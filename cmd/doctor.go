@@ -18,6 +18,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/learn"
+	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/peer"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -95,11 +97,11 @@ func (a *app) diagnose() []check {
 		}
 	}
 
-	for _, ck := range lessonsDoctor(c) {
+	for _, ck := range lesson.Doctor(c) {
 		add("lessons", ck[0], "%s", ck[1])
 	}
 
-	for _, ck := range learnDoctor(c) {
+	for _, ck := range learn.Doctor(c) {
 		add("learn", ck[0], "%s", ck[1])
 	}
 

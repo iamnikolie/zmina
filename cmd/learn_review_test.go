@@ -31,7 +31,7 @@ func TestReview564LogFailureKeepsSpentBudget(t *testing.T) {
 	a := &app{out: io.Discard, err: io.Discard, crew: path}
 	c, err := crew.Load(path)
 	require.NoError(t, err)
-	_, err = a.learnCount(c, learnYesterday(now, c.Location()), now)
+	_, err = a.learnCount(c, learn.Yesterday(now, c.Location()), now)
 	require.NoError(t, err)
 	eventPath := c.Layout().Events()
 	calls := 0
@@ -48,7 +48,7 @@ func TestReview564LogFailureKeepsSpentBudget(t *testing.T) {
 	}
 	t.Cleanup(func() { learnSeat = nil })
 	require.Error(t, a.learnPass(context.Background(), false, false))
-	assert.InDelta(t, 4.0, loadLearnState(c).Reserved, 0.001, "the cost the log did not take is held")
+	assert.InDelta(t, 4.0, learn.LoadState(c).Reserved, 0.001, "the cost the log did not take is held")
 	_ = a.learnPass(context.Background(), false, false)
 	assert.Equal(t, 1, calls, "failure to persist cost must not allow a second full-budget model call")
 
@@ -57,14 +57,14 @@ func TestReview564LogFailureKeepsSpentBudget(t *testing.T) {
 	_ = a.learnPass(context.Background(), false, false)
 	assert.Equal(t, 1, calls)
 	assert.InDelta(t, 4.0, learnSpent(t, c, now), 0.001)
-	assert.Zero(t, loadLearnState(c).Reserved)
+	assert.Zero(t, learn.LoadState(c).Reserved)
 }
 
 // learnSpent is the week's spend, read without an error.
 func learnSpent(t *testing.T, c *crew.Crew, now time.Time) float64 {
 	t.Helper()
 
-	spent, err := learnWeekSpend(c, now)
+	spent, err := learn.WeekSpend(c, now)
 	require.NoError(t, err)
 
 	return spent
@@ -79,8 +79,8 @@ func TestReview564PickRestartDoesNotDuplicate(t *testing.T) {
 	require.NoError(t, err)
 	_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
 	require.NoError(t, err)
-	st := learnState{Open: &learnOpen{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
-	require.NoError(t, saveLearnState(c, st))
+	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
+	require.NoError(t, learn.SaveState(c, st))
 	a := &app{out: io.Discard, err: io.Discard, crew: path}
 	a.learnAnswered(c, &st, now)
 	require.Nil(t, st.Open, "first try creates task")
@@ -88,7 +88,7 @@ func TestReview564PickRestartDoesNotDuplicate(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, first)
 	// A process dies or its learn state save fails after task creation, before Open.After/Open completion is saved.
-	restarted := loadLearnState(c)
+	restarted := learn.LoadState(c)
 	require.NotNil(t, restarted.Open)
 	a.learnAnswered(c, &restarted, now.Add(time.Minute))
 	highest, err := taskStore(c).Highest()
@@ -108,18 +108,18 @@ func TestReview564UnknownVersionsAreNotVerifiedCoverage(t *testing.T) {
 	c, err := crew.Load(path)
 	require.NoError(t, err)
 	now := time.Now()
-	last := learnYesterday(now, c.Location())
+	last := learn.Yesterday(now, c.Location())
 	ship := learn.AddDays(last, -20)
 	rows := []learn.Row{{Day: ship, Crew: "default", Version: "v0.1.0-1-g" + fix[:9]}}
 	for _, d := range learn.Days(learn.AddDays(ship, 1), last) {
 		// A catch-up row keeps no version: the program that ran its events is explicitly unknown.
 		rows = append(rows, learn.Row{Day: d, Crew: "default"})
 	}
-	_, err = learnStore(c).Add(rows, learn.AddDays(last, 1))
+	_, err = learn.StoreOf(c).Add(rows, learn.AddDays(last, 1))
 	require.NoError(t, err)
 	tk, err := taskStore(c).Add(task.Task{Role: "dispatcher", State: task.Done, Repo: repo, Branch: "zmina/t-1", Base: "main", Fork: fork}, now)
 	require.NoError(t, err)
-	st := learnState{Picks: []learnPick{{ID: "2026-11-01 C-1", Signal: "stuck", Base: 4, Task: tk.ID, Crews: []string{"default"}}}}
+	st := learn.State{Picks: []learn.Pick{{ID: "2026-11-01 C-1", Signal: "stuck", Base: 4, Task: tk.ID, Crews: []string{"default"}}}}
 	a := &app{out: io.Discard, err: io.Discard, crew: path}
 	a.learnFollow(c, &st, now)
 	require.Equal(t, fix, st.Picks[0].Commit)
@@ -137,9 +137,9 @@ func TestReview564NewPassDoesNotAbandonOpenChoice(t *testing.T) {
 	require.NoError(t, err)
 	q, err := askStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick the earlier candidate", Rec: "nothing"}, now.Add(-3*24*time.Hour))
 	require.NoError(t, err)
-	st := learnState{Passed: learnMonday(now.AddDate(0, 0, -7), c.Location()), Open: &learnOpen{Ask: q.ID, Day: learn.AddDays(learnYesterday(now, c.Location()), -3),
+	st := learn.State{Passed: learn.Monday(now.AddDate(0, 0, -7), c.Location()), Open: &learn.Open{Ask: q.ID, Day: learn.AddDays(learn.Yesterday(now, c.Location()), -3),
 		Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Earlier fix"}}, Base: map[string]float64{"stuck": 4}, Crews: []string{"default"}}}
-	require.NoError(t, saveLearnState(c, st))
+	require.NoError(t, learn.SaveState(c, st))
 	learnSeat = func(string) lesson.Seat {
 		return func(context.Context, string, string, string, float64) ([]byte, error) {
 			return []byte(`{"total_cost_usd":1,"structured_output":{"candidates":[{"signal":"panic","title":"New fix","evidence":"e","cause":"c","change":"x","forecast":"f","risk":"r"}]}}`), nil
@@ -148,7 +148,7 @@ func TestReview564NewPassDoesNotAbandonOpenChoice(t *testing.T) {
 	t.Cleanup(func() { learnSeat = nil })
 	a := &app{out: io.Discard, err: io.Discard, crew: path}
 	_ = a.learnPass(context.Background(), false, true)
-	st = loadLearnState(c)
+	st = learn.LoadState(c)
 	old, err := askStore(c).Get(q.ID)
 	require.NoError(t, err)
 	tracked := st.Open != nil && st.Open.Ask == q.ID
@@ -171,7 +171,7 @@ func TestReview564OwnTaskCanReachObservation(t *testing.T) {
 	require.NoError(t, err)
 	_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
 	require.NoError(t, err)
-	st := learnState{Open: &learnOpen{Ask: q.ID, Day: learn.AddDays(learnYesterday(now, c.Location()), -30),
+	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: learn.AddDays(learn.Yesterday(now, c.Location()), -30),
 		Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}, Base: map[string]float64{"stuck": 4}, Crews: []string{"default"}}}
 	a := &app{out: io.Discard, err: io.Discard, crew: path}
 	a.learnAnswered(c, &st, now.AddDate(0, 0, -25))
@@ -195,13 +195,13 @@ func TestReview564OwnTaskCanReachObservation(t *testing.T) {
 	tk.State = task.Done
 	tk.Updated = now.AddDate(0, 0, -25)
 	require.NoError(t, taskStore(c).Put(tk))
-	last := learnYesterday(now, c.Location())
+	last := learn.Yesterday(now, c.Location())
 	ship := learn.AddDays(last, -20)
 	var rows []learn.Row
 	for _, day := range learn.Days(ship, last) {
 		rows = append(rows, learn.Row{Day: day, Crew: "default", Version: "v0.1.0-1-g" + fix[:9]})
 	}
-	_, err = learnStore(c).Add(rows, learn.AddDays(last, 1))
+	_, err = learn.StoreOf(c).Add(rows, learn.AddDays(last, 1))
 	require.NoError(t, err)
 	a.learnFollow(c, &st, now)
 	assert.NotEmpty(t, st.Picks[0].From, "the loop's own task is done, its fix is merged and counted, but observation must start")
@@ -219,7 +219,7 @@ func TestReview575BudgetSurvivesHistoryLoss(t *testing.T) {
 			c, err := crew.Load(path)
 			require.NoError(t, err)
 			a := &app{out: io.Discard, err: io.Discard, crew: path}
-			_, err = a.learnCount(c, learnYesterday(now, c.Location()), now)
+			_, err = a.learnCount(c, learn.Yesterday(now, c.Location()), now)
 			require.NoError(t, err)
 			calls := 0
 			learnSeat = func(string) lesson.Seat {
@@ -251,7 +251,7 @@ func TestReview575BudgetSurvivesHistoryLoss(t *testing.T) {
 				}
 				t.Logf("rotation constants MaxSize=%d Generations=%d", events.MaxSize, events.Generations)
 			}
-			t.Logf("spend after %s %.2f, state reserved %.2f", mode, learnSpent(t, c, now), loadLearnState(c).Reserved)
+			t.Logf("spend after %s %.2f, state reserved %.2f", mode, learnSpent(t, c, now), learn.LoadState(c).Reserved)
 			_ = a.learnPass(context.Background(), false, false)
 			assert.Equal(t, 1, calls, "weekly cap must survive normal history rotation or truncation")
 		})
@@ -270,8 +270,8 @@ func TestReview575WorktreeFailureIsRetried(t *testing.T) {
 	require.NoError(t, err)
 	_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
 	require.NoError(t, err)
-	st := learnState{Open: &learnOpen{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
-	require.NoError(t, saveLearnState(c, st))
+	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
+	require.NoError(t, learn.SaveState(c, st))
 	a := &app{out: io.Discard, err: io.Discard, crew: path}
 	a.learnAnswered(c, &st, now)
 	require.NotNil(t, st.Open, "failed worktree keeps question for retry")
@@ -280,7 +280,7 @@ func TestReview575WorktreeFailureIsRetried(t *testing.T) {
 	require.Equal(t, task.Dropped, tk.State)
 	t.Logf("first task %s %s: %s", tk.ID, tk.State, tk.Note)
 	require.NoError(t, os.Remove(blocked))
-	restarted := loadLearnState(c)
+	restarted := learn.LoadState(c)
 	require.NotNil(t, restarted.Open)
 	require.NotNil(t, restarted.Open.After)
 	a.learnAnswered(c, &restarted, now.Add(time.Minute))
@@ -309,7 +309,7 @@ func TestLearnDroppedTaskIsRetriedADayLater(t *testing.T) {
 	_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
 	require.NoError(t, err)
 
-	st := learnState{Open: &learnOpen{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
+	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
 	a := &app{out: io.Discard, err: io.Discard, crew: path}
 
 	for range 3 {
@@ -323,7 +323,7 @@ func TestLearnDroppedTaskIsRetriedADayLater(t *testing.T) {
 	require.NotNil(t, st.Open)
 	assert.Contains(t, st.Open.Failed, "T-2 was dropped")
 
-	a.learnAnswered(c, &st, now.Add(learnTaskRetry+time.Minute))
+	a.learnAnswered(c, &st, now.Add(learn.TaskRetry+time.Minute))
 
 	highest, err = taskStore(c).Highest()
 	require.NoError(t, err)
@@ -341,9 +341,9 @@ func TestLearnStateThatDoesNotReadStartsNoPass(t *testing.T) {
 	}})
 	c, err := crew.Load(path)
 	require.NoError(t, err)
-	require.NoError(t, os.MkdirAll(learnDir(c), 0o700))
+	require.NoError(t, os.MkdirAll(learn.Dir(c), 0o700))
 
-	state := filepath.Join(learnDir(c), "state.json")
+	state := filepath.Join(learn.Dir(c), "state.json")
 	require.NoError(t, os.WriteFile(state, []byte(`{"week": "`), 0o600))
 
 	calls := 0
@@ -369,7 +369,7 @@ func TestLearnStateThatDoesNotReadStartsNoPass(t *testing.T) {
 
 func learnDoctorText(c *crew.Crew) string {
 	var out []string
-	for _, row := range learnDoctor(c) {
+	for _, row := range learn.Doctor(c) {
 		out = append(out, row[0]+" "+row[1])
 	}
 

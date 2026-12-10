@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/learn"
 	"github.com/iamnikolie/zmina/internal/lesson"
 )
 
@@ -32,7 +33,7 @@ func learnWeekCrew(t *testing.T, now time.Time, seat func(budget float64) float6
 	a := &app{out: io.Discard, err: io.Discard, crew: path}
 
 	// The rise is in the history: a log lost later still has something to pass over.
-	_, err = a.learnCount(c, learnYesterday(now, c.Location()), now)
+	_, err = a.learnCount(c, learn.Yesterday(now, c.Location()), now)
 	require.NoError(t, err)
 
 	learnSeat = func(string) lesson.Seat {
@@ -52,11 +53,11 @@ func learnWeekCrew(t *testing.T, now time.Time, seat func(budget float64) float6
 func learnWake(t *testing.T, c *crew.Crew) {
 	t.Helper()
 
-	st, err := readLearnState(c)
+	st, err := learn.ReadState(c)
 	require.NoError(t, err)
 
 	st.Snoozed = nil
-	require.NoError(t, saveLearnState(c, st))
+	require.NoError(t, learn.SaveState(c, st))
 }
 
 func TestLearnLogOnlySpendBecomesDurable(t *testing.T) {
@@ -76,15 +77,15 @@ func TestLearnLogOnlySpendBecomesDurable(t *testing.T) {
 	require.NoError(t, a.learnPass(context.Background(), false, false))
 	require.Equal(t, []float64{1}, budgets, "the log's spend is taken off the budget")
 
-	monday := learnMonday(now, c.Location())
-	assert.InDelta(t, 3.5, loadLearnState(c).weekSpent(monday), 0.001, "the log's spend and the pass's are in the state")
+	monday := learn.Monday(now, c.Location())
+	assert.InDelta(t, 3.5, learn.LoadState(c).WeekSpent(monday), 0.001, "the log's spend and the pass's are in the state")
 
 	// The log goes: the week keeps what it spent.
 	require.NoError(t, os.Remove(c.Layout().Events()))
 	learnWake(t, c)
 	require.NoError(t, a.learnPass(context.Background(), false, false))
 	require.Equal(t, []float64{1, 0.5}, budgets)
-	assert.InDelta(t, 4.0, loadLearnState(c).weekSpent(monday), 0.001)
+	assert.InDelta(t, 4.0, learn.LoadState(c).WeekSpent(monday), 0.001)
 }
 
 func TestLearnClockExcursionDoesNotRefundTheWeek(t *testing.T) {
@@ -115,8 +116,8 @@ func TestLearnClockExcursionDoesNotRefundTheWeek(t *testing.T) {
 	require.NoError(t, a.learnPass(context.Background(), false, false))
 	assert.Len(t, budgets, ran, "the week's budget stays spent: no model run")
 
-	st := loadLearnState(c)
-	assert.InDelta(t, 4.0, st.weekSpent(learnMonday(now, c.Location())), 0.001)
+	st := learn.LoadState(c)
+	assert.InDelta(t, 4.0, st.WeekSpent(learn.Monday(now, c.Location())), 0.001)
 }
 
 func TestLearnOldStateKeepsItsWeek(t *testing.T) {
@@ -129,21 +130,21 @@ func TestLearnOldStateKeepsItsWeek(t *testing.T) {
 
 		return 0
 	})
-	monday := learnMonday(now, c.Location())
+	monday := learn.Monday(now, c.Location())
 
-	require.NoError(t, os.MkdirAll(learnDir(c), 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(learnDir(c), "state.json"),
+	require.NoError(t, os.MkdirAll(learn.Dir(c), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(learn.Dir(c), "state.json"),
 		[]byte(`{"counted":"2026-01-01","week":"`+monday+`","spent":3}`), 0o600))
 
-	st, err := readLearnState(c)
+	st, err := learn.ReadState(c)
 	require.NoError(t, err)
-	assert.InDelta(t, 3.0, st.weekSpent(monday), 0.001)
+	assert.InDelta(t, 3.0, st.WeekSpent(monday), 0.001)
 	assert.Equal(t, "2026-01-01", st.Counted)
 
 	// Saved, the pair is gone and the spend is under its week.
-	require.NoError(t, saveLearnState(c, st))
+	require.NoError(t, learn.SaveState(c, st))
 
-	raw, err := os.ReadFile(filepath.Join(learnDir(c), "state.json"))
+	raw, err := os.ReadFile(filepath.Join(learn.Dir(c), "state.json"))
 	require.NoError(t, err)
 
 	var saved map[string]any
@@ -157,21 +158,21 @@ func TestLearnOldStateKeepsItsWeek(t *testing.T) {
 }
 
 func TestLearnWeekSpendOnlyRises(t *testing.T) {
-	var st learnState
+	var st learn.State
 
-	st.charge("2026-11-30", 2)
-	st.raise("2026-11-30", 1)
-	assert.InDelta(t, 2.0, st.weekSpent("2026-11-30"), 0.001, "a smaller sum does not lower the week")
+	st.Charge("2026-11-30", 2)
+	st.Raise("2026-11-30", 1)
+	assert.InDelta(t, 2.0, st.WeekSpent("2026-11-30"), 0.001, "a smaller sum does not lower the week")
 
-	st.raise("2026-11-30", 3)
-	st.charge("2026-12-07", 1)
-	assert.InDelta(t, 3.0, st.weekSpent("2026-11-30"), 0.001, "another week leaves it as it is")
-	assert.InDelta(t, 1.0, st.weekSpent("2026-12-07"), 0.001)
+	st.Raise("2026-11-30", 3)
+	st.Charge("2026-12-07", 1)
+	assert.InDelta(t, 3.0, st.WeekSpent("2026-11-30"), 0.001, "another week leaves it as it is")
+	assert.InDelta(t, 1.0, st.WeekSpent("2026-12-07"), 0.001)
 
-	for i := range learnKeepWeeks + 5 {
-		st.charge(time.Date(2030, 1, 7, 0, 0, 0, 0, time.UTC).AddDate(0, 0, 7*i).Format(time.DateOnly), 1)
+	for i := range learn.KeepWeeks + 5 {
+		st.Charge(time.Date(2030, 1, 7, 0, 0, 0, 0, time.UTC).AddDate(0, 0, 7*i).Format(time.DateOnly), 1)
 	}
 
-	assert.Len(t, st.Weeks, learnKeepWeeks)
-	assert.Zero(t, st.weekSpent("2026-11-30"), "the oldest weeks go first")
+	assert.Len(t, st.Weeks, learn.KeepWeeks)
+	assert.Zero(t, st.WeekSpent("2026-11-30"), "the oldest weeks go first")
 }

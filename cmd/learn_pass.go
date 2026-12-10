@@ -5,12 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -20,7 +16,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doc"
 	"github.com/iamnikolie/zmina/internal/events"
-	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/learn"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/limits"
@@ -30,108 +25,8 @@ import (
 // learnSeat replaces the Claude seat in tests.
 var learnSeat func(model string) lesson.Seat
 
-// learnRunStale is how long a pass marked running is taken as going; one older is gone.
-const learnRunStale = time.Hour
-
-// learnLockWaitFor is how long a pass that ran waits for the lock to write what it did: a count holds it for seconds.
-const learnLockWaitFor = 2 * time.Minute
-
-// learnLockWait takes the learn lock, waiting up to wait for a holder to let it go.
-func learnLockWait(ctx context.Context, c *crew.Crew, wait time.Duration) (func(), bool) {
-	deadline := time.Now().Add(wait)
-
-	for {
-		if unlock, ok := learnLock(c); ok {
-			return unlock, true
-		}
-
-		if time.Now().After(deadline) {
-			return nil, false
-		}
-
-		select {
-		case <-ctx.Done():
-			return nil, false
-		case <-time.After(200 * time.Millisecond):
-		}
-	}
-}
-
 // learnNow is the pass's clock: a test steps it.
 var learnNow = time.Now
-
-// learnMonday is the Monday of the week now is in, on the clock, as 2006-01-02.
-func learnMonday(now time.Time, loc *time.Location) string {
-	local := now.In(loc)
-
-	return local.AddDate(0, 0, -(int(local.Weekday())+6)%7).Format(time.DateOnly)
-}
-
-// learnPassDue says whether the week's pass should start: weekly on, Monday past its time (or later in a week that had
-// none), not passed this week, none going, no question of an earlier one unsettled.
-func learnPassDue(c *crew.Crew, st learnState, now time.Time) bool {
-	if !c.Learn.WeeklyOn() || st.Passed == learnMonday(now, c.Location()) || st.Open != nil {
-		return false
-	}
-
-	if !st.Running.IsZero() && now.Sub(st.Running) < learnRunStale {
-		return false
-	}
-
-	local := now.In(c.Location())
-	h, m := c.Learn.RunAt()
-	monday, _ := time.ParseInLocation(time.DateOnly, learnMonday(now, c.Location()), c.Location())
-
-	return !local.Before(time.Date(monday.Year(), monday.Month(), monday.Day(), h, m, 0, 0, c.Location()))
-}
-
-// learnWeekSpend is what the passes cost since Monday, from the carrier's log; a log that does not read is an error,
-// never a week that spent nothing.
-func learnWeekSpend(c *crew.Crew, now time.Time) (float64, error) {
-	monday, _ := time.ParseInLocation(time.DateOnly, learnMonday(now, c.Location()), c.Location())
-
-	evs, err := eventLog(c).Read(events.Filter{Since: monday})
-	if err != nil {
-		return 0, fmt.Errorf("the week's spend does not read: %w", err)
-	}
-
-	var sum float64
-
-	for _, e := range evs {
-		if e.Event == "learn-cost" {
-			if v, err := strconv.ParseFloat(strings.TrimPrefix(strings.Fields(e.Detail + " ")[0], "$"), 64); err == nil {
-				sum += v
-			}
-		}
-	}
-
-	return sum, nil
-}
-
-// spawnLearnPass starts `zmina learn pass --scheduled` in a process of its own, its output in learn/run.log.
-func spawnLearnPass(c *crew.Crew) {
-	exe, err := os.Executable()
-	if err != nil || fsxMkdir(learnDir(c)) != nil {
-		return
-	}
-
-	logf, err := os.OpenFile(filepath.Join(learnDir(c), "run.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return
-	}
-
-	defer func() { _ = logf.Close() }()
-
-	cmd := exec.Command(exe, "--crew", c.Path, "learn", "pass", "--scheduled")
-	cmd.Stdout, cmd.Stderr = logf, logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-
-	if err := cmd.Start(); err == nil {
-		_ = cmd.Process.Release()
-	}
-}
-
-func fsxMkdir(dir string) error { return fsx.MkdirAll(dir, 0o700) }
 
 func (a *app) learnPassCommand() *cobra.Command {
 	var dry, scheduled bool
@@ -168,14 +63,14 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 
 	// A dry run reads and prints, with learn on or off: no lock, no state, no model.
 	if dry {
-		spent, err := learnWeekSpend(c, now)
+		spent, err := learn.WeekSpend(c, now)
 		if err != nil {
 			return err
 		}
 
-		st := loadLearnState(c)
+		st := learn.LoadState(c)
 
-		_, err = a.learnRunPass(ctx, c, st, now, c.Learn.RunWeekBudget()-max(spent, st.weekSpent(learnMonday(now, c.Location()))), true)
+		_, err = a.learnRunPass(ctx, c, st, now, c.Learn.RunWeekBudget()-max(spent, st.WeekSpent(learn.Monday(now, c.Location()))), true)
 
 		return err
 	}
@@ -188,14 +83,14 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 		return quiet(scheduled, "learn.weekly is off in this crew's file")
 	}
 
-	monday := learnMonday(now, c.Location())
+	monday := learn.Monday(now, c.Location())
 
-	unlock, ok := learnLock(c)
+	unlock, ok := learn.Lock(c)
 	if !ok {
 		return quiet(scheduled, "the learn lock is taken: a count or a pass is going")
 	}
 
-	st, err := readLearnState(c)
+	st, err := learn.ReadState(c)
 	if err != nil {
 		unlock()
 
@@ -203,7 +98,7 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 	}
 
 	// One pass at a time, scheduled or not: the budget is held for the one going.
-	if !st.Running.IsZero() && now.Sub(st.Running) < learnRunStale {
+	if !st.Running.IsZero() && now.Sub(st.Running) < learn.RunStale {
 		unlock()
 
 		return quiet(scheduled, "a pass is going since "+st.Running.In(c.Location()).Format("15:04"))
@@ -232,7 +127,7 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 		if st.Running.IsZero() {
 			said = fmt.Sprintf("$%.2f spent by the last pass, its cost not written then", st.Reserved)
 		} else {
-			st.charge(monday, st.Reserved)
+			st.Charge(monday, st.Reserved)
 		}
 
 		if err := logCrewErr(c, "learn-cost", said); err != nil {
@@ -244,18 +139,18 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 
 	// The log's sum for the week is folded into the state's, saved with this pass's hold: a cost only the log holds (an
 	// older zmina's) is kept once it has been read, and a log rotated, cut or lost later gives nothing back.
-	spent, err := learnWeekSpend(c, now)
+	spent, err := learn.WeekSpend(c, now)
 	if err != nil {
 		unlock()
 
 		return fmt.Errorf("learn: the pass is not started: %w", err)
 	}
 
-	st.raise(monday, spent)
-	budget := c.Learn.RunWeekBudget() - st.weekSpent(monday)
+	st.Raise(monday, spent)
+	budget := c.Learn.RunWeekBudget() - st.WeekSpent(monday)
 
 	st.Running, st.Reserved = now, max(budget, 0)
-	if err := saveLearnState(c, st); err != nil {
+	if err := learn.SaveState(c, st); err != nil {
 		unlock()
 
 		return fmt.Errorf("learn: the pass is not started, its state does not save: %w", err)
@@ -268,30 +163,30 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 	// The cost is in the log at once, lock or none: the log is what the week's budget is read from. One the log does
 	// not take stays held in the state, and the next pass writes it before it starts.
 	var unwritten error
-	if res.spent > 0 {
-		unwritten = logCrewErr(c, "learn-cost", fmt.Sprintf("$%.2f", res.spent))
+	if res.Spent > 0 {
+		unwritten = logCrewErr(c, "learn-cost", fmt.Sprintf("$%.2f", res.Spent))
 	}
 
-	unlock, ok = learnLockWait(ctx, c, learnLockWaitFor)
+	unlock, ok = learn.LockWait(ctx, c, learn.LockWaitFor)
 	if !ok {
-		return fmt.Errorf("learn: the pass ran (%s) but its state is not written: the learn lock stayed taken", learnSaid(res, perr))
+		return fmt.Errorf("learn: the pass ran (%s) but its state is not written: the learn lock stayed taken", learn.Said(res, perr))
 	}
 
 	defer unlock()
 
 	// A state that does not read now is not written over: its hold stays, and the next pass refuses until it reads.
-	st, err = readLearnState(c)
+	st, err = learn.ReadState(c)
 	if err != nil {
-		return errors.Join(fmt.Errorf("learn: the pass ran (%s) but its state does not read: %w", learnSaid(res, perr), err), unwritten)
+		return errors.Join(fmt.Errorf("learn: the pass ran (%s) but its state does not read: %w", learn.Said(res, perr), err), unwritten)
 	}
 
 	st.Running, st.Reserved, st.Passed, st.LastError = time.Time{}, 0, monday, ""
-	st.charge(monday, res.spent)
+	st.Charge(monday, res.Spent)
 
 	if unwritten != nil {
-		st.Reserved = res.spent
+		st.Reserved = res.Spent
 		unwritten = fmt.Errorf("learn: the pass's cost $%.2f is not in the log, held for the next pass to write: %w",
-			res.spent, unwritten)
+			res.Spent, unwritten)
 	}
 
 	if perr != nil {
@@ -300,11 +195,11 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 		a.logCrew(c, "learn-failed", perr.Error())
 
 		// A pass that failed before the seat spent anything is tried again on the next beat of the week.
-		if res.spent == 0 && !res.ran {
+		if res.Spent == 0 && !res.Ran {
 			st.Passed = ""
 		}
 
-		if err := saveLearnState(c, st); err != nil {
+		if err := learn.SaveState(c, st); err != nil {
 			return errors.Join(perr, err)
 		}
 
@@ -315,74 +210,41 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 		st.Snoozed = map[string]int{}
 	}
 
-	for _, r := range res.all {
+	for _, r := range res.All {
 		if !r.Risen {
 			delete(st.Snoozed, r.Signal)
 		}
 	}
 
-	for _, r := range res.risen {
+	for _, r := range res.Risen {
 		st.Snoozed[r.Signal] = r.X
 	}
 
-	if res.open != nil {
-		st.Open = res.open
+	if res.Open != nil {
+		st.Open = res.Open
 	}
 
 	if unwritten != nil {
 		st.LastError = unwritten.Error()
 	}
 
-	if err := saveLearnState(c, st); err != nil {
+	if err := learn.SaveState(c, st); err != nil {
 		return errors.Join(unwritten, err)
 	}
 
-	a.logCrew(c, "learn-pass", res.said)
-	fmt.Fprintln(a.out, res.said)
+	a.logCrew(c, "learn-pass", res.Said)
+	fmt.Fprintln(a.out, res.Said)
 
 	return unwritten
 }
 
-// learnPast is the candidates offered before, each with the verdict its pick has by now.
-func learnPast(st learnState) []learn.Past {
-	out := slices.Clone(st.Past)
-
-	for i := range out {
-		for _, p := range st.Picks {
-			if p.ID == out[i].ID && p.Verdict != "" {
-				out[i].Verdict = p.Verdict
-			}
-		}
-	}
-
-	return out
-}
-
-// learnSaid is what a pass came to, for an error that has to say it.
-func learnSaid(res learnResult, err error) string {
-	if err != nil {
-		return err.Error()
-	}
-
-	return res.said
-}
-
-// learnResult is what a pass did, for the record.
-type learnResult struct {
-	all, risen []learn.Rise
-	open       *learnOpen
-	spent      float64
-	ran        bool
-	said       string
-}
-
 // learnRunPass is the pass's work out of the lock; budget is what its seat may spend.
-func (a *app) learnRunPass(ctx context.Context, c *crew.Crew, st learnState, now time.Time, budget float64,
+func (a *app) learnRunPass(ctx context.Context, c *crew.Crew, st learn.State, now time.Time, budget float64,
 	dry bool,
-) (learnResult, error) {
-	var res learnResult
+) (learn.Result, error) {
+	var res learn.Result
 
-	last := learnYesterday(now, c.Location())
+	last := learn.Yesterday(now, c.Location())
 	first := learn.AddDays(last, -7*(learn.PassWeeks+learn.BaseWeeks)+1)
 	rows, missed := a.learnRows(first, last)
 	local := slices.Clone(rows)
@@ -393,28 +255,28 @@ func (a *app) learnRunPass(ctx context.Context, c *crew.Crew, st learnState, now
 		missed = append(missed, peers.Problems...)
 	}
 
-	res.all = learn.Judge(rows, last, learn.PassWeeks, st.Snoozed)
-	res.risen = learn.Risen(res.all)
+	res.All = learn.Judge(rows, last, learn.PassWeeks, st.Snoozed)
+	res.Risen = learn.Risen(res.All)
 
-	if len(res.risen) == 0 {
-		res.said = "nothing rose in the week to " + last + ": no model run"
+	if len(res.Risen) == 0 {
+		res.Said = "nothing rose in the week to " + last + ": no model run"
 
 		if dry {
-			fmt.Fprintln(a.out, res.said)
+			fmt.Fprintln(a.out, res.Said)
 		}
 
 		return res, nil
 	}
 
 	if budget <= 0.05 && !dry {
-		res.said = fmt.Sprintf("%d rose, but the week's budget ($%.2f) is spent: no model run", len(res.risen), c.Learn.RunWeekBudget())
+		res.Said = fmt.Sprintf("%d rose, but the week's budget ($%.2f) is spent: no model run", len(res.Risen), c.Learn.RunWeekBudget())
 
 		return res, nil
 	}
 
-	in := learn.Input{Day: last, Rises: res.risen, Missed: missed, Examples: map[string][]learn.Example{}}
+	in := learn.Input{Day: last, Rises: res.Risen, Missed: missed, Examples: map[string][]learn.Example{}}
 
-	for _, r := range res.all {
+	for _, r := range res.All {
 		if !r.Fresh() {
 			in.Others = append(in.Others, r)
 		}
@@ -422,7 +284,7 @@ func (a *app) learnRunPass(ctx context.Context, c *crew.Crew, st learnState, now
 
 	tasks := a.learnExamples(&in, learn.AddDays(last, -6), last)
 	in.Cost = a.learnCost(tasks, now.AddDate(0, 0, -35))
-	in.Past = learnPast(st)
+	in.Past = learn.PastOf(st)
 
 	prompt, err := learn.Prompt(in)
 	if err != nil {
@@ -463,14 +325,14 @@ func (a *app) learnRunPass(ctx context.Context, c *crew.Crew, st learnState, now
 
 	var ans learn.Answer
 
-	res.ran = true
-	res.spent, err = lesson.Ask(ctx, seat, wt, prompt, learn.CandidateSchema, budget, &ans)
+	res.Ran = true
+	res.Spent, err = lesson.Ask(ctx, seat, wt, prompt, learn.CandidateSchema, budget, &ans)
 
 	if err != nil {
 		return res, err
 	}
 
-	cands, err := learn.Vet(ans, res.risen)
+	cands, err := learn.Vet(ans, res.Risen)
 	if err != nil {
 		return res, err
 	}
@@ -490,7 +352,7 @@ func (a *app) learnRunPass(ctx context.Context, c *crew.Crew, st learnState, now
 
 	slices.Sort(crews)
 
-	body := learn.Report(last, crews, res.risen, cands, ans.Note, learnChecked(st), missed, res.spent)
+	body := learn.Report(last, crews, res.Risen, cands, ans.Note, learn.Checked(st), missed, res.Spent)
 
 	rev, _, err := doc.Store{Dir: c.Layout().Docs()}.Save(learn.Doc, body, doc.SaveOpts{Force: true, By: "zmina learn",
 		Note: "the week to " + last, At: now})
@@ -498,7 +360,7 @@ func (a *app) learnRunPass(ctx context.Context, c *crew.Crew, st learnState, now
 		return res, err
 	}
 
-	res.said = fmt.Sprintf("%d rose, %d candidates: %s revision %d", len(res.risen), len(cands), learn.Doc, rev.N)
+	res.Said = fmt.Sprintf("%d rose, %d candidates: %s revision %d", len(res.Risen), len(cands), learn.Doc, rev.N)
 
 	if len(cands) == 0 {
 		return res, nil
@@ -510,20 +372,20 @@ func (a *app) learnRunPass(ctx context.Context, c *crew.Crew, st learnState, now
 	}
 
 	// A pick's verdict is counted on this node's history, so its base is this node's too.
-	res.open = &learnOpen{Ask: id, Day: last, Candidates: cands, Base: map[string]float64{}}
+	res.Open = &learn.Open{Ask: id, Day: last, Candidates: cands, Base: map[string]float64{}}
 	for _, r := range learn.Judge(local, last, 1, nil) {
-		res.open.Base[r.Signal] = r.M
+		res.Open.Base[r.Signal] = r.M
 	}
 
 	for _, r := range local {
-		if !slices.Contains(res.open.Crews, r.Crew) {
-			res.open.Crews = append(res.open.Crews, r.Crew)
+		if !slices.Contains(res.Open.Crews, r.Crew) {
+			res.Open.Crews = append(res.Open.Crews, r.Crew)
 		}
 	}
 
-	slices.Sort(res.open.Crews)
+	slices.Sort(res.Open.Crews)
 
-	res.said += ", asked " + id
+	res.Said += ", asked " + id
 
 	return res, nil
 }
@@ -577,7 +439,7 @@ func (a *app) learnExamples(in *learn.Input, first, last string) map[string]map[
 			continue
 		}
 
-		deny, err := lessonDeny(c)
+		deny, err := lesson.Deny(c)
 		if err != nil {
 			continue
 		}
@@ -659,40 +521,4 @@ func learnPlanHeld(a *app, now time.Time) bool {
 	})
 
 	return held
-}
-
-// learnDoctor checks a crew with the weekly pass on: zmina's source found, claude on PATH, the last pass. Each is a level
-// and a line.
-func learnDoctor(c *crew.Crew) [][2]string {
-	if !c.Learn.WeeklyOn() {
-		return nil
-	}
-
-	var out [][2]string
-
-	switch {
-	case c.Learn.Repo == "":
-		out = append(out, [2]string{"fail", "learn.repo is not set: the weekly pass reads zmina's source from a checkout"})
-	case !fileExists(filepath.Join(c.Learn.Repo, ".git")):
-		out = append(out, [2]string{"fail", "learn.repo " + c.Learn.Repo + " is not a git checkout"})
-	default:
-		out = append(out, [2]string{"ok", "zmina's source: " + c.Learn.Repo})
-	}
-
-	if _, err := exec.LookPath("claude"); err != nil {
-		out = append(out, [2]string{"fail", "claude is not on PATH: the weekly pass cannot run"})
-	}
-
-	st, err := readLearnState(c)
-
-	switch {
-	case err != nil:
-		out = append(out, [2]string{"fail", err.Error() + ": no pass starts and the beat writes nothing until it reads"})
-	case st.LastError != "":
-		out = append(out, [2]string{"warn", "the last pass failed: " + st.LastError})
-	case st.Passed != "":
-		out = append(out, [2]string{"ok", "the last pass: the week of " + st.Passed})
-	}
-
-	return out
 }

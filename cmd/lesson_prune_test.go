@@ -85,8 +85,8 @@ func TestLessonPruneIsOffByDefault(t *testing.T) {
 	assert.Zero(t, *calls)
 
 	c := mustCrew(t, file)
-	assert.False(t, pruneDue(c, lesson.PruneState{}, lesson.RunState{}, time.Now()))
-	assert.Empty(t, pruneDoctor(c))
+	assert.False(t, lesson.PruneDue(c, lesson.PruneState{}, lesson.RunState{}, time.Now()))
+	assert.Empty(t, lesson.PruneDoctor(c))
 }
 
 // A pass by hand: the removal is one commit on a pushed branch, the owner's todo names the rule, its verdict, its
@@ -156,7 +156,7 @@ func TestLessonPruneEndToEnd(t *testing.T) {
 	gitOut(t, other, "commit", "-q", "-m", "Prune rules")
 	gitOut(t, other, "push", "-q", "origin", "main", ":"+branch)
 
-	a.pruneBeat(time.Now().Add(lessonsCheckEvery))
+	a.pruneBeat(time.Now().Add(lesson.CheckEvery))
 
 	pst, err = lesson.LoadPruneState(lessonDir(c))
 	require.NoError(t, err)
@@ -164,7 +164,7 @@ func TestLessonPruneEndToEnd(t *testing.T) {
 
 	todo, _, err := zm(t, file, "todo", "ls")
 	require.NoError(t, err)
-	assert.NotContains(t, todo, pruneTodoTitle)
+	assert.NotContains(t, todo, lesson.PruneTodoTitle)
 	assert.NotContains(t, gitOut(t, checkout, "show", "HEAD:CLAUDE.md"), "old.sh", "caught up")
 }
 
@@ -174,30 +174,30 @@ func TestPruneDue(t *testing.T) {
 	require.Equal(t, time.Monday, monday.Weekday())
 
 	none := lesson.RunState{}
-	assert.True(t, pruneDue(c, lesson.PruneState{}, none, monday))
-	assert.False(t, pruneDue(c, lesson.PruneState{LastRun: monday.AddDate(0, 0, -7).Add(time.Hour)}, none, monday.Add(-time.Hour)),
+	assert.True(t, lesson.PruneDue(c, lesson.PruneState{}, none, monday))
+	assert.False(t, lesson.PruneDue(c, lesson.PruneState{LastRun: monday.AddDate(0, 0, -7).Add(time.Hour)}, none, monday.Add(-time.Hour)),
 		"before its time on its day")
-	assert.True(t, pruneDue(c, lesson.PruneState{}, none, monday.Add(-time.Hour)), "never run: the first beat after it is on")
-	assert.True(t, pruneDue(c, lesson.PruneState{LastRun: monday.AddDate(0, 0, -7)}, none, monday), "last week's")
-	assert.False(t, pruneDue(c, lesson.PruneState{LastRun: monday.Add(-10 * time.Minute)}, none, monday), "ran this week")
-	assert.True(t, pruneDue(c, lesson.PruneState{LastRun: monday.AddDate(0, 0, -7)}, none, monday.AddDate(0, 0, 3)),
+	assert.True(t, lesson.PruneDue(c, lesson.PruneState{}, none, monday.Add(-time.Hour)), "never run: the first beat after it is on")
+	assert.True(t, lesson.PruneDue(c, lesson.PruneState{LastRun: monday.AddDate(0, 0, -7)}, none, monday), "last week's")
+	assert.False(t, lesson.PruneDue(c, lesson.PruneState{LastRun: monday.Add(-10 * time.Minute)}, none, monday), "ran this week")
+	assert.True(t, lesson.PruneDue(c, lesson.PruneState{LastRun: monday.AddDate(0, 0, -7)}, none, monday.AddDate(0, 0, 3)),
 		"a machine asleep on Monday runs it later in the week")
-	assert.False(t, pruneDue(c, lesson.PruneState{LastRun: monday}, none, monday.AddDate(0, 0, 6)), "once a week")
-	assert.False(t, pruneDue(c, lesson.PruneState{Open: &lesson.Open{Branch: "lessons/prune-x"}}, none, monday), "an MR open")
-	assert.False(t, pruneDue(c, lesson.PruneState{Held: "refused"}, none, monday), "held")
-	assert.False(t, pruneDue(c, lesson.PruneState{}, lesson.RunState{Running: monday.Add(-time.Minute)}, monday), "the triage runs")
+	assert.False(t, lesson.PruneDue(c, lesson.PruneState{LastRun: monday}, none, monday.AddDate(0, 0, 6)), "once a week")
+	assert.False(t, lesson.PruneDue(c, lesson.PruneState{Open: &lesson.Open{Branch: "lessons/prune-x"}}, none, monday), "an MR open")
+	assert.False(t, lesson.PruneDue(c, lesson.PruneState{Held: "refused"}, none, monday), "held")
+	assert.False(t, lesson.PruneDue(c, lesson.PruneState{}, lesson.RunState{Running: monday.Add(-time.Minute)}, monday), "the triage runs")
 
 	off := &crew.Crew{Lessons: crew.Lessons{Prune: crew.Prune{On: true}}}
-	assert.False(t, pruneDue(off, lesson.PruneState{}, none, monday), "the lessons block off")
+	assert.False(t, lesson.PruneDue(off, lesson.PruneState{}, none, monday), "the lessons block off")
 }
 
 func TestPruneReaders(t *testing.T) {
 	cfg := lesson.Config{Repo: "/os", Agents: "/os/agents", Roles: []string{"dev", "ops"}, Targets: map[string]string{"ops": "docs/ops.md"}}
 
-	assert.Equal(t, "every seat's turn", readers(cfg, "CLAUDE.md"))
-	assert.Equal(t, "each turn of dev", readers(cfg, "agents/dev/AGENT.md"))
-	assert.Equal(t, "each turn of ops", readers(cfg, "docs/ops.md"))
-	assert.Equal(t, "a turn that loads the skill review", readers(cfg, "skills/review/SKILL.md"))
+	assert.Equal(t, "every seat's turn", lesson.Readers(cfg, "CLAUDE.md"))
+	assert.Equal(t, "each turn of dev", lesson.Readers(cfg, "agents/dev/AGENT.md"))
+	assert.Equal(t, "each turn of ops", lesson.Readers(cfg, "docs/ops.md"))
+	assert.Equal(t, "a turn that loads the skill review", lesson.Readers(cfg, "skills/review/SKILL.md"))
 }
 
 // A pass that fails before it cuts its branch leaves a branch of that name alone, the dry run's as the real one's:

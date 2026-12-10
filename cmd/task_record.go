@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -138,7 +139,7 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 		// lesson the scan refuses must not stay in the record either.
 		var lessonErr error
 		if _, ok := values["lessons"]; ok {
-			lessonErr = lessonsFromCheckpoint(s, values, t.Role, t.ID)
+			lessonErr = lesson.FromCheckpoint(s, values, t.Role, t.ID)
 			delete(values, "lessons")
 		}
 		if lessonErr != nil {

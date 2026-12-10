@@ -20,6 +20,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
+	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/rule"
@@ -870,7 +871,7 @@ func closeTwins(s *shift.Shift) {
 // staleLessonQuestion reports whether an ask is a lessons run's questions as an earlier build put them on the owner's
 // todo: made by the ticker, a check, with that title. The questions are the dispatcher's now.
 func staleLessonQuestion(a asks.Ask) bool {
-	return a.Open() && a.By == "ticker" && a.Kind == asks.Check && a.Title == lessonQuestionsTitle
+	return a.Open() && a.By == "ticker" && a.Kind == asks.Check && a.Title == lesson.QuestionsTitle
 }
 
 // moveLessonQuestions hands each such todo to the dispatcher, its questions whole in the note, and closes it as done
@@ -885,15 +886,15 @@ func moveLessonQuestions(s *shift.Shift) {
 			continue
 		}
 
-		if _, err := s.Note("ticker", lessonQuestionsNote(a.ID+", from the owner's todo: "+a.Text), false); err != nil {
+		if _, err := s.Note("ticker", lesson.QuestionsNote(a.ID+", from the owner's todo: "+a.Text), false); err != nil {
 			continue
 		}
 
-		if _, err := store.Close(a.ID, asks.Done, lessonQuestionsMoved, s.Now()); err != nil {
+		if _, err := store.Close(a.ID, asks.Done, lesson.QuestionsMoved, s.Now()); err != nil {
 			continue
 		}
 
-		s.Log("ticker", "lessons-asked", "", a.ID+": "+lessonQuestionsMoved)
+		s.Log("ticker", "lessons-asked", "", a.ID+": "+lesson.QuestionsMoved)
 	}
 }
 

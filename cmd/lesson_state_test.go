@@ -180,7 +180,7 @@ func TestLessonsFollowSaysWhenAMergedLessonCannotBeSaved(t *testing.T) {
 	var out bytes.Buffer
 
 	a := &app{out: &out, err: os.Stderr, crew: file}
-	a.lessonsBeat(time.Now().Add(lessonsRecheck))
+	a.lessonsBeat(time.Now().Add(lesson.Recheck))
 
 	assert.Contains(t, out.String(), "lessons: ")
 	assert.Contains(t, out.String(), "lesson LS-1")
