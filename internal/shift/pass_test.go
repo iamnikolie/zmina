@@ -53,3 +53,37 @@ func TestPassDispatcherTakesSignalsFromItsInbox(t *testing.T) {
 	assert.Contains(t, string(raw), "designer: idle 20m holding T-1")
 	assert.Empty(t, f.s.State.Notes, "the notes went with the post")
 }
+
+// The pass draws none of a role's words on its screen: what its last run came to, kept in its record, is its status line, and a
+// start drops the line of the session before, which is not the new one's.
+func TestPassSaysWhatItsLastRunCameTo(t *testing.T) {
+	f, _ := nativeFixture(t, strings.Replace(crewYAML, "  dispatcher:\n    boot: read d and boot\n",
+		"  dispatcher:\n    runtime: pass\n    model: sonnet\n    budget: 4\n", 1))
+	f.s.CodexInbox = codex.Inbox{}
+
+	rs := f.s.State.Role("dispatcher")
+	rs.Now, rs.NowAt = "Read the change to my instructions.", f.now.Add(-time.Hour)
+
+	require.NoError(t, f.s.Up("dispatcher"))
+	assert.Empty(t, f.s.State.Role("dispatcher").Now, "a start drops what the session before said")
+	assert.True(t, f.s.State.Role("dispatcher").NowAt.IsZero())
+
+	r, err := f.s.Role("dispatcher")
+	require.NoError(t, err)
+
+	*f.now = f.now.Add(3 * time.Minute)
+	at, said := *f.now, "Lead is idle and waits on the owner, so no action."
+	reg := &codex.Registry{Dir: f.s.PassDir()}
+	require.NoError(t, reg.Save(codex.Record{Session: registry.Session{PID: f.tm.up["dispatcher"], Name: r.Session,
+		SessionID: "pass-1", Status: "idle", StatusUpdatedAt: at.UnixMilli()},
+		Turn: registry.Turn{Ended: true, At: at, Said: said}}))
+
+	v, _, _ := f.s.Look("dispatcher")
+	assert.Equal(t, said, v.Now)
+	assert.True(t, v.NowAt.Equal(at), "since the run ended, not since it was looked at")
+
+	*f.now = f.now.Add(time.Minute)
+	f.s.watchScreen("dispatcher", *f.now)
+	assert.Equal(t, said, f.s.State.Role("dispatcher").Now, "kept for the stretch the next run is under way")
+	assert.True(t, f.s.State.Role("dispatcher").NowAt.Equal(at))
+}

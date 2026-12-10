@@ -51,8 +51,8 @@ most 4 questions to the owner a day. A step the ladder does not allow is refused
 `budget:` on the entry is what the runs may cost a day ($10 when none; one run at most $0.30), kept in
 `state/pass/spend.json`; past it nothing is acked, and the owner's todo hears once a day that the lines wait. A run
 that printed nothing (no login, no network) costs nothing. Each run's
-cost is logged (`pass-cost`) and `zmina usage` shows `Dispatcher pass $x: <crew> $y (n times)`. A batch of FYI lines
-alone has no run. A pass
+cost is logged (`pass-cost`) and `zmina usage` shows `Dispatcher pass $x: <crew> $y (n times)`. The last run's
+account is the seat's status line (`now` in `zmina ls`), from when that run ended. A batch of FYI lines alone has no run. A pass
 takes `model`, `budget` and `keep`; Claude's, Codex's and Antigravity's keys, `args` and `delivery: tmux` are refused. No context
 grows, so nothing is compacted or restarted for it.
 

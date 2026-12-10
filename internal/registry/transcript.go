@@ -53,6 +53,9 @@ type Turn struct {
 	Model string `json:",omitempty"`
 	// Opened is the line that started the last turn (see opening); nil when it is not in the part read.
 	Opened *Opening `json:",omitempty"`
+	// Said is what a bridge of zmina's own said at the end of its last turn, in one line: the dispatcher pass's account of its
+	// last batch. Empty for a claude and a Codex role, whose words are read off the screen (NowLine).
+	Said string `json:",omitempty"`
 }
 
 // line is the part of a transcript line zmina reads.

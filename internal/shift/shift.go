@@ -591,11 +591,13 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 		v.Ended = rs.LastEnd
 	}
 
+	var turn registry.Turn
+
 	if sess != nil {
 		why.Session = sess
 		v.Status, v.SessionID, v.Since = sess.Status, sess.SessionID, sess.StatusSince()
 		v.WaitingFor = waitKind(sess)
-		turn, _ := s.registryFor(name).Last(sess.SessionID)
+		turn, _ = s.registryFor(name).Last(sess.SessionID)
 		v.Context, v.Opened = turn.Context, turn.Opened
 		v.Long = rs.LongTalk != "" && rs.LongTalk == sess.SessionID
 	}
@@ -630,6 +632,11 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 					v.NowAt = s.Now()
 				}
 			}
+		}
+
+		// A bridge of zmina's own says in words what its last turn came to, where a model session's words are on its screen.
+		if turn.Said != "" {
+			v.Now, v.NowAt = clip(turn.Said), turn.At
 		}
 
 		why.ScreenDialog = screen
@@ -1282,6 +1289,8 @@ func (s *Shift) start(name string, o UpOptions) error {
 
 	rs.Started, rs.Up, rs.Downing, rs.Pending, rs.Dir = s.Now(), true, time.Time{}, nil, o.Dir
 	rs.LastEnd = nil
+	// What the session before said it was doing is not this one's: the new session's screen or record says it again.
+	rs.Now, rs.NowAt = "", time.Time{}
 	s.markBell(name, r, rs.Started)
 	rs.Releasing, rs.ReleaseTasks, rs.ReleaseIdle = time.Time{}, nil, 0
 	rs.Partial, rs.NoPrompt, rs.BlockedNoted, rs.Trusted, rs.Booted = "", time.Time{}, false, false, time.Time{}

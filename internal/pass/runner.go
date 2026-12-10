@@ -90,12 +90,19 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 	rec := codex.Record{Session: registry.Session{PID: pid, Name: o.Name, Inbox: inbox, SessionID: "pass-" + strconv.Itoa(pid)}}
 	rec.Cwd, _ = os.Getwd()
 
+	// What the last run came to, kept across saves: what zmina shows as the role's status line (Turn.Said).
+	said := ""
+
 	// The mode marker and the input line under it are what zmina reads on the screen, as a Codex bridge's (internal/tmux).
 	save := func(status string) error {
 		now := o.now()
 		rec.Status, rec.StatusUpdatedAt = status, now.UnixMilli()
 		// A run under way is a turn not ended: a post then joins the queue, it does not count as taken at once.
 		rec.Turn = registry.Turn{Ended: status == "idle", At: now}
+		if status == "idle" {
+			// Said at the end of a turn, as At: a run under way has said nothing yet, and zmina keeps the last line it read.
+			rec.Turn.Said = said
+		}
 
 		if err := reg.Save(rec); err != nil {
 			return err
@@ -174,6 +181,7 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 
 			res := Handle(ctx, o, text)
 			fmt.Fprint(out, res.String())
+			said = res.Said()
 
 			if err := save("idle"); err != nil {
 				return err

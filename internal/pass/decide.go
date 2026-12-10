@@ -104,6 +104,18 @@ func (r Result) String() string {
 	return b.String()
 }
 
+// Said is the run in one line, for the role's status line: its account, else what stopped it, else that nothing came of it.
+func (r Result) Said() string {
+	switch {
+	case r.Summary != "":
+		return strings.Join(strings.Fields(r.Summary), " ")
+	case r.Err != nil:
+		return "the run failed: " + strings.Join(strings.Fields(r.Err.Error()), " ")
+	}
+
+	return ""
+}
+
 // ackIDs are the S-ids a batch's lines wait for their ack under.
 var ackIDs = regexp.MustCompile(`\(zmina (S-\d+(?:[ ,]+S-\d+)*)`)
 
