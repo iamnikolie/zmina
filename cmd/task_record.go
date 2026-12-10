@@ -21,7 +21,7 @@ import (
 func (a *app) taskRecordCommand(kind string) *cobra.Command {
 	var file, revision, handoff string
 	var asJSON, full bool
-	c := &cobra.Command{Use: kind + " <id>", Short: "Read or save a role-shaped worker " + kind, Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	c := &cobra.Command{Use: kind + " <id>", Short: "Read or save a role-shaped worker " + kind, Args: cobra.ExactArgs(1), Example: recordExample(kind), RunE: func(cmd *cobra.Command, args []string) error {
 		if file != "" {
 			return a.saveRecordFile(args[0], kind, file, handoff, cmd)
 		}
@@ -68,6 +68,31 @@ func (a *app) taskRecordCommand(kind string) *cobra.Command {
 	c.Flags().BoolVar(&full, "full", false, "every section whole (default: the summary whole, the rest clipped to a line)")
 	handoffFlag(c, &handoff)
 	return c
+}
+
+// recordExample is the help example of task result and task checkpoint: the JSON to save, one string for each section of
+// the role's handoff shape. The sections are the crew's own, so the example names the ones a crew file with no handoff:
+// gets (crew.HandoffFor, the lessons section left out as recordShape does), and says where the role's own are shown.
+func recordExample(kind string) string {
+	var (
+		c crew.Crew
+		r crew.Role
+	)
+
+	parts := make([]string, 0, 8)
+
+	for _, sec := range recordShape(c.HandoffFor(&r)).Sections {
+		parts = append(parts, fmt.Sprintf("%q:%q", sec.Name, "..."))
+	}
+
+	file := "zmina task " + kind + " T-1 --file " + kind + ".json"
+	show := "zmina task " + kind + " T-1 --full"
+	width := max(len(file), len(show)) + 2
+
+	return "  # one string for each section of your crew's handoff shape (zmina task handoff T-1 --json shows it); by default:\n" +
+		"  echo '{" + strings.Join(parts, ",") + "}' | zmina task " + kind + " T-1 --file -\n" +
+		fmt.Sprintf("  %-*s # the same JSON from a file\n", width, file) +
+		fmt.Sprintf("  %-*s # read the saved one", width, show)
 }
 
 // noteFetched tells an open rotation of the task's role that the role read the task's note: run by the role itself, named by
