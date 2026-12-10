@@ -3,7 +3,6 @@ package cmd
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -17,22 +16,7 @@ const (
 	// turnAnswerMax bounds the owner's words of an answer given through a plugin to the question a role's turn ended on: the words are
 	// taken whole or not at all, never cut.
 	turnAnswerMax = plugin.TextMax
-	// turnHeadMax is how much of the question a line of an answer quotes, to name what it answers.
-	turnHeadMax = 120
 )
-
-// zminaOpen is a bracket that would open a line of zmina's (`[zmina`, with the spaces a sender may put in it).
-var zminaOpen = regexp.MustCompile(`(?i)\[\s*zmina`)
-
-// quoted is a text of the owner's or a role's made fit to stand between « and » in a line a role reads: control characters gone, white
-// space folded to single spaces, a session tag masked and the text cut to n characters (shift.QuoteN), the quotation marks that would end
-// the quotation turned into single ones (so no word of it can leave it and read as zmina's own), and a bracket that would open a line of
-// zmina's broken.
-func quoted(text string, n int) string {
-	text = strings.NewReplacer("«", "‹", "»", "›").Replace(shift.QuoteN(text, n))
-
-	return zminaOpen.ReplaceAllString(text, "(zmina")
-}
 
 // turnAnswerLine is the line a role is given when the owner answers the question its turn ended on through a plugin. It opens as zmina's
 // own lines do, so it is never taken for a line the owner typed, and it names the question it answers (when that turn ended, and how its
@@ -40,8 +24,8 @@ func quoted(text string, n int) string {
 // and where they are recorded: a role is told that the owner's decisions are in the ledger, and a line from zmina is no approval by itself.
 // at is when the turn ended, as the crew tells time.
 func turnAnswerLine(via, at, question, words string) string {
-	return "[zmina] The owner's answer to the question your turn ended on at " + at + " («" + quoted(question, turnHeadMax) +
-		"»), given through plugin " + via + " and recorded in the ledger (zmina log): «" + quoted(words, turnAnswerMax) + "»"
+	return "[zmina] The owner's answer to the question your turn ended on at " + at + " («" + todoflow.Quoted(question, todoflow.TurnHeadMax) +
+		"»), given through plugin " + via + " and recorded in the ledger (zmina log): «" + todoflow.Quoted(words, turnAnswerMax) + "»"
 }
 
 // answerTurn gives the role the owner's words as the answer to the question its last turn ended on: `zmina send --by <plugin> --dialog
@@ -117,8 +101,8 @@ func (a *app) answerTurn(s *shift.Shift, via, dialog, role, text string) error {
 	}
 
 	// Given: what the owner said is in the ledger, as the answer to a todo item is, and no other card of the question answers it again.
-	s.Log(role, "answered", f.Task, fmt.Sprintf("its turn's question: «%s» (answered through plugin %s)", quoted(words, 200), via))
-	noteDecision(s, plugin.EventDialogID(role, fingerprint, mark), todoflow.AnsweredBy(nil, s.By, via), 0, quoted(words, plugin.AnswerMax))
+	s.Log(role, "answered", f.Task, fmt.Sprintf("its turn's question: «%s» (answered through plugin %s)", todoflow.Quoted(words, 200), via))
+	noteDecision(s, plugin.EventDialogID(role, fingerprint, mark), todoflow.AnsweredBy(nil, s.By, via), 0, todoflow.Quoted(words, plugin.AnswerMax))
 
 	for _, pl := range s.Crew.Plugins {
 		other := plugin.Armed{Path: s.Crew.Layout().PluginArmed(pl.Name), Lock: s.Crew.Layout().PluginArmedLock(pl.Name)}

@@ -247,7 +247,7 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 		return err
 	}
 
-	logCrewVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(abs)}.Events()}, saved.Versions)
+	crew.LogVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(abs)}.Events()}, saved.Versions)
 
 	a.warnCrewHistory(saved)
 
@@ -269,21 +269,9 @@ func noticeCrewFile(path string, raw []byte) error {
 		return err
 	}
 
-	logCrewVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(path)}.Events()}, []crew.Recorded{r})
+	crew.LogVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(path)}.Events()}, []crew.Recorded{r})
 
 	return nil
-}
-
-// logCrewVersions writes a crew-changed event for each version a change kept: the role it is about when it is one,
-// what changed and by which command. The first time zmina looked at the file is a start, not a change.
-func logCrewVersions(log *events.Log, vs []crew.Recorded) {
-	for _, r := range vs {
-		if !r.Wrote || r.First {
-			continue
-		}
-
-		_ = log.Add(events.Event{Role: r.Role, Event: "crew-changed", By: r.By, Detail: r.Detail()})
-	}
 }
 
 // warnCrewHistory says on stderr that a change was made but its version could not be kept.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/rulework"
 )
 
 // shadowItem is a typed accept ask in shadow, created at, that the rule gave answer on and that compared as agreed ("" for not
@@ -51,7 +52,7 @@ func TestRuleReportCountsAndJudges(t *testing.T) {
 	}
 
 	t.Run("ready", func(t *testing.T) {
-		r := ruleReport(agreeing(), "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
+		r := rulework.RuleReport(agreeing(), "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
 		assert.Equal(t, 10, r.Asks)
 		assert.Equal(t, 10, r.Answered)
 		assert.Equal(t, 10, r.Agree)
@@ -63,7 +64,7 @@ func TestRuleReportCountsAndJudges(t *testing.T) {
 
 	t.Run("a false yes", func(t *testing.T) {
 		items := append(agreeing(), ownerAnswered(shadowItem(11, day(1), asks.AnswerYes, asks.RuleFalseYes), asks.Answered))
-		r := ruleReport(items, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
+		r := rulework.RuleReport(items, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
 		assert.False(t, r.Ready)
 		assert.Equal(t, []string{"1 false-yes, needs none"}, r.Why)
 	})
@@ -74,28 +75,28 @@ func TestRuleReportCountsAndJudges(t *testing.T) {
 			items = append(items, shadowItem(20+i, day(2), asks.AnswerOwner, asks.RuleMissed))
 		}
 
-		r := ruleReport(items, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
+		r := rulework.RuleReport(items, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
 		assert.Equal(t, 3, r.Missed)
 		assert.Equal(t, []string{"3 of 13 missed, needs at most 20%"}, r.Why)
 
 		items = append(agreeing(), shadowItem(20, day(2), asks.AnswerOwner, asks.RuleMissed))
-		r = ruleReport(items, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
+		r = rulework.RuleReport(items, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
 		assert.True(t, r.Ready, "1 of 11 is within a fifth: %v", r.Why)
 	})
 
 	t.Run("too young, too few", func(t *testing.T) {
-		r := ruleReport(agreeing()[6:], "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
+		r := rulework.RuleReport(agreeing()[6:], "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
 		assert.Equal(t, []string{"4 answered, needs 10", "5 days in shadow, needs 7"}, r.Why)
 	})
 
 	t.Run("thin after three weeks", func(t *testing.T) {
 		items := []asks.Ask{shadowItem(1, day(22), asks.AnswerYes, asks.RuleAgree), shadowItem(2, day(3), asks.AnswerYes, asks.RuleAgree)}
-		r := ruleReport(items, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
+		r := rulework.RuleReport(items, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
 		assert.Equal(t, []string{"not enough: 2 answered in 22 days, stays in shadow"}, r.Why)
 	})
 
 	t.Run("since", func(t *testing.T) {
-		r := ruleReport(agreeing(), "accept", crew.RuleShadow, day(5), now, time.Time{})
+		r := rulework.RuleReport(agreeing(), "accept", crew.RuleShadow, day(5), now, time.Time{})
 		assert.Equal(t, 4, r.Asks, "the asks of the last five days")
 	})
 
@@ -111,7 +112,7 @@ func TestRuleReportCountsAndJudges(t *testing.T) {
 		notShadow.Rule.Mode = ""
 		plain := asks.Ask{ID: "A-7", Kind: asks.Decision, State: asks.Yes, ClosedBy: "owner", Created: day(2)}
 
-		r := ruleReport([]asks.Ask{waiting, openAsk, answeredUngathered, lapsed, otherKind, notShadow, plain}, "accept",
+		r := rulework.RuleReport([]asks.Ask{waiting, openAsk, answeredUngathered, lapsed, otherKind, notShadow, plain}, "accept",
 			crew.RuleShadow, time.Time{}, now, time.Time{})
 		assert.Equal(t, 4, r.Asks)
 		assert.Equal(t, 0, r.Answered)
@@ -134,7 +135,7 @@ func TestRuleReportCountsAndJudges(t *testing.T) {
 		}
 		look := lookOf(asks.Open, "")
 
-		r := ruleReport([]asks.Ask{item, look}, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
+		r := rulework.RuleReport([]asks.Ask{item, look}, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
 		assert.Equal(t, 1, r.Asks, "the look is not an ask of its own")
 		assert.Equal(t, 1, r.ByRole)
 		assert.Equal(t, 1, r.LooksOpen)
@@ -143,23 +144,23 @@ func TestRuleReportCountsAndJudges(t *testing.T) {
 		// he answered the look: his answer is the item's baseline (carried to it)
 		answered := lookOf(asks.Answered, asks.RuleAgree)
 		item.Rule.Agreed = asks.RuleAgree
-		r = ruleReport([]asks.Ask{item, answered}, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
+		r = rulework.RuleReport([]asks.Ask{item, answered}, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
 		assert.Equal(t, 1, r.ByOwner)
 		assert.Equal(t, 0, r.LooksOpen)
 
 		// he redid the item instead, and the look stays open: his redo is the baseline, the look counts for nothing
 		redone := shadowItem(1, day(3), asks.AnswerOwner, asks.RuleAgree)
 		redone.State, redone.Rule.Look = asks.Answered, "A-2"
-		r = ruleReport([]asks.Ask{redone, look}, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
+		r = rulework.RuleReport([]asks.Ask{redone, look}, "accept", crew.RuleShadow, time.Time{}, now, time.Time{})
 		assert.Equal(t, 1, r.ByOwner)
 		assert.Equal(t, 0, r.LooksOpen)
 	})
 
 	t.Run("no shadow data", func(t *testing.T) {
-		r := ruleReport(nil, "accept", crew.RuleOff, time.Time{}, now, time.Time{})
+		r := rulework.RuleReport(nil, "accept", crew.RuleOff, time.Time{}, now, time.Time{})
 		assert.False(t, r.Ready)
 		assert.Equal(t, []string{"no shadow data"}, r.Why)
-		assert.Equal(t, "accept (off): no shadow data\n", r.line())
+		assert.Equal(t, "accept (off): no shadow data\n", r.Line())
 	})
 }
 
@@ -193,7 +194,7 @@ func TestRulesReportCommand(t *testing.T) {
 	require.NoError(t, err)
 
 	var got struct {
-		Kinds []ruleTally `json:"kinds"`
+		Kinds []rulework.RuleTally `json:"kinds"`
 	}
 
 	require.NoError(t, json.Unmarshal([]byte(out), &got))

@@ -16,8 +16,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
-	"github.com/iamnikolie/zmina/internal/todoflow"
-	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // Decisions by rules, on (see Rules in the skill reference). A kind the crew file sets on acts only when the owner's hand set it so: the newest
@@ -27,50 +25,6 @@ import (
 // installed; crew-sync: the asked push, signed with owner.key; seat: one more instance, taken back when nothing queued for
 // seatBackAfter) and a decided item lands for the owner's digest. His redo of that item demotes the kind to shadow (rules.json) until
 // zmina rules resume <kind>, by his hand.
-
-// ruleDemote writes the demotion the owner's answer in words to an item a rule took makes, by is who answers: before the item closes,
-// so a close that fails or stops halfway leaves the kind demoted, never the answer kept without its demotion. Nothing when the kind
-// is demoted already. The caller holds the state lock.
-func ruleDemote(s *shift.Shift, item asks.Ask, by, words string) error {
-	if !rulework.RuleRedoable(item) {
-		return nil
-	}
-
-	// A journal that does not read demotes every kind already, and is not written over.
-	j := rulework.ReadRulesJournal(s.Crew)
-	if _, ok := j.Demoted(item.Rule.Kind); ok {
-		return nil
-	}
-
-	return j.Add(s.Crew, rulework.RulesEntry{Kind: item.Rule.Kind, What: rulework.RuleDemoted, At: s.Now(), Item: item.ID, By: by,
-		Why: txt.Clip(oneLine(words), 200)})
-}
-
-// ruleRedone is the owner's redo of an item a rule took, or his answer in words to a sample of a draft a rule accepted (a look,
-// criteria:<kind>), once the item is closed: the kind is demoted to shadow (ruleDemote wrote it before the close; written here
-// too when it is not there), and the item keeps that its rule's yes was wrong. It says what to add to the dispatcher's note, ""
-// when the item is no such one. The caller holds the state lock.
-func ruleRedone(s *shift.Shift, item asks.Ask, words string) (string, error) {
-	if !rulework.RuleRedoable(item) || item.State != asks.Answered {
-		return "", nil
-	}
-
-	r := item.Rule
-
-	if err := ruleDemote(s, item, item.ClosedBy, words); err != nil {
-		return "", err
-	}
-
-	r.Agreed = asks.RuleFalseYes
-	if err := askStore(s.Crew).Put(item); err != nil {
-		return "", err
-	}
-
-	s.Log("zmina", "rule-demoted", item.Task, fmt.Sprintf("%s · %s redone: %s is shadow until zmina rules resume %s", item.ID,
-		rulework.RuleVersion(r), r.Kind, r.Kind))
-
-	return "; rules: " + r.Kind + " is shadow again until the owner runs zmina rules resume " + r.Kind, nil
-}
 
 // takeAccept is the accept rule's yes, on: with the ledger held, the facts zmina keeps are read again and the rule run again on them
 // with the git facts the gather found and the head the worktree is at now; only a yes still moves local main to the gate's merge, as
@@ -111,7 +65,7 @@ func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask 
 	// The ledger's facts again, fresh; git's as the gather found them, on the head the worktree is at now.
 	now := rule.AcceptFacts{Decide: f.Decide, Security: f.Security, Head: strings.TrimSpace(head), MergeClean: f.MergeClean,
 		MergeEmpty: f.MergeEmpty, Verify: f.Verify, VerifyBy: f.VerifyBy, Diff: f.Diff}
-	acceptLedgerFacts(&now, s.Crew, t, tasks, items)
+	rulework.AcceptLedgerFacts(&now, s.Crew, t, tasks, items)
 
 	if v := rule.Accept(now); v.Answer != rule.Yes || now.Head != g.Head {
 		return "the task changed since the facts were gathered", nil
@@ -142,56 +96,11 @@ func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask 
 		return "", err
 	}
 
-	if err := acceptRecorded(s, ask, g); err != nil {
+	if err := rulework.AcceptRecorded(s, ask, g); err != nil {
 		return "", err
 	}
 
 	return "", rulework.RuleEnd(s, ask.Rule.Kind, ask.ID, rulework.RuleTaken, "")
-}
-
-// ruleRecorded is the trail of an ask its rule closed with a yes and took: a decided item for the owner's digest (his redo of it
-// demotes the kind), the event, the dispatcher's note and a line to the role that asked. The caller holds the state lock.
-func ruleRecorded(s *shift.Shift, closed asks.Ask, tk rulework.RuleTake) error {
-	by := rulework.RuleVersion(closed.Rule)
-
-	rr := *closed.Rule
-	rr.Of, rr.Look, rr.Agreed, rr.Facts = closed.ID, "", "", slices.Clone(closed.Rule.Facts)
-
-	add := asks.Ask{Kind: asks.Decided, Role: "zmina", By: by, Task: closed.Task, Project: closed.Project,
-		Title:  tk.Title,
-		Text:   fmt.Sprintf("%s, %s answering %s", tk.Did, by, closed.ID),
-		Reason: fmt.Sprintf("every fact of %s held (%d facts); %s. Redo it to say it was wrong: the kind goes back to shadow", by, len(rr.Facts), tk.Why),
-		Rule:   &rr}
-
-	where := "for the owner's digest"
-
-	if tk.Sample {
-		rr.Sample = true
-		add.Kind, add.Class, add.Text, add.Rec = asks.Decision, tk.Class, tk.Full, "fine"
-		add.Reason = fmt.Sprintf("every fact of %s held (%d facts); %s. Answer in words to say it was wrong: the kind goes back to "+
-			"shadow", by, len(rr.Facts), tk.Why)
-
-		where = "a sample for the owner"
-		if tk.Class == asks.Decide {
-			where += ", at once"
-		}
-	}
-
-	item, err := s.Asks.Add(add, s.Now())
-	if err != nil {
-		return err
-	}
-
-	s.Log("zmina", "rule-taken", closed.Task, fmt.Sprintf("%s · closed by %s: %s; %s %s", closed.ID, by, tk.Short, item.ID, where))
-
-	if asker := todoflow.AskerOf(s, closed, "zmina"); asker != "" && todoflow.AskerUp(s, asker) {
-		todoflow.QueueAsker(s, asker, closed, fmt.Sprintf("[zmina] Your %s («%s») was taken by %s: %s It is recorded in the ledger (zmina log).",
-			closed.ID, quoted(closed.Text, turnHeadMax), by, tk.Told))
-	}
-
-	_, err = s.Note("zmina", fmt.Sprintf("%s · taken by %s: %s; %s records it for the owner", closed.ID, by, tk.Short, item.ID), false)
-
-	return err
 }
 
 // rulesSetCommand writes a kind's mode in the crew file, by the owner's hand only: the one way a kind counts as on.
@@ -235,7 +144,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 						return err
 					}
 
-					logCrewVersions(eventLog(s.Crew), e.Saved.Versions)
+					crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
 				}
 
 				if err := e.SetRule(kind, mode); err != nil {
@@ -248,7 +157,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 					return err
 				}
 
-				logCrewVersions(eventLog(s.Crew), e.Saved.Versions)
+				crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
 				a.warnCrewHistory(e.Saved)
 
 				if len(e.Saved.Versions) == 0 {
@@ -371,7 +280,7 @@ func (a *app) rulesSetPings(word string) error {
 				return err
 			}
 
-			logCrewVersions(eventLog(s.Crew), e.Saved.Versions)
+			crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
 		}
 
 		if err := e.SetPings(n); err != nil {
@@ -384,7 +293,7 @@ func (a *app) rulesSetPings(word string) error {
 			return err
 		}
 
-		logCrewVersions(eventLog(s.Crew), e.Saved.Versions)
+		crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
 		a.warnCrewHistory(e.Saved)
 
 		if len(e.Saved.Versions) == 0 {

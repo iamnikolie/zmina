@@ -179,7 +179,7 @@ func (a *app) adoptSource(target string, useClone bool) error {
 
 	// The file as it is now is a version of the history before anything changes: a restore brings it back.
 	if r, err := crew.HistoryOf(path).Notice(raw); err == nil {
-		logCrewVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(path)}.Events()}, []crew.Recorded{r})
+		crew.LogVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(path)}.Events()}, []crew.Recorded{r})
 	}
 
 	dir := filepath.Dir(abs)
@@ -266,7 +266,7 @@ func (a *app) adoptSource(target string, useClone bool) error {
 		}
 
 		if r, err := crew.HistoryOf(path).Record(now, by(), how); err == nil {
-			logCrewVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(path)}.Events()}, []crew.Recorded{r})
+			crew.LogVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(path)}.Events()}, []crew.Recorded{r})
 		}
 	}
 

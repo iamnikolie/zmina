@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todoflow"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -17,7 +18,7 @@ import (
 // named to the dispatcher, whose send starts it, when the question waits on it (a security question is the owner's already, so
 // nobody is told). It returns what the asker is told on stderr.
 func tellLead(s *shift.Shift, lead string, ask asks.Ask) string {
-	head := "«" + quoted(todoflow.CmpTitle(ask), turnHeadMax) + "»"
+	head := "«" + todoflow.Quoted(todoflow.CmpTitle(ask), todoflow.TurnHeadMax) + "»"
 
 	var line string
 
@@ -27,7 +28,7 @@ func tellLead(s *shift.Shift, lead string, ask asks.Ask) string {
 	} else {
 		line = "[zmina] " + ask.Role + " asks you " + ask.ID + " " + head
 		if ask.Rec != "" {
-			line += " · recommended: «" + quoted(ask.Rec, turnAnswerMax) + "»"
+			line += " · recommended: «" + todoflow.Quoted(ask.Rec, turnAnswerMax) + "»"
 		}
 
 		line += ": answer it with zmina todo yes|done|answer " + ask.ID + ", or lift it to the owner with zmina todo lift " +
@@ -94,11 +95,11 @@ func answerAsLead(s *shift.Shift, from, action string, ask asks.Ask, words, recS
 
 	switch action {
 	case "yes":
-		chose = "yes, your recommendation «" + quoted(ask.Rec, turnAnswerMax) + "»"
+		chose = "yes, your recommendation «" + todoflow.Quoted(ask.Rec, turnAnswerMax) + "»"
 	case "done":
 		chose = "done"
 	case "answer":
-		chose = "«" + quoted(words, turnAnswerMax) + "»"
+		chose = "«" + todoflow.Quoted(words, turnAnswerMax) + "»"
 	case "ignore":
 		chose = "set aside"
 	}
@@ -112,7 +113,7 @@ func answerAsLead(s *shift.Shift, from, action string, ask asks.Ask, words, recS
 
 	out := ask.ID + " · " + action
 	asker := todoflow.AskerOf(s, ask, from)
-	line := "[zmina] Your lead " + todoflow.BaseRole(from) + " answered your " + ask.ID + " («" + quoted(ask.Text, turnHeadMax) + "»): " +
+	line := "[zmina] Your lead " + todoflow.BaseRole(from) + " answered your " + ask.ID + " («" + todoflow.Quoted(ask.Text, todoflow.TurnHeadMax) + "»): " +
 		chose + ". It is recorded in the ledger (zmina log)."
 
 	var err error
@@ -153,7 +154,7 @@ func answerAsLead(s *shift.Shift, from, action string, ask asks.Ask, words, recS
 	}
 
 	s.Log(from, "answered", ask.Task, note)
-	if err := ruleSettled(s, ask, false); err != nil {
+	if err := rulework.RuleSettled(s, ask, false); err != nil {
 		return "", err
 	}
 
@@ -232,7 +233,7 @@ func (a *app) liftAsk(s *shift.Shift, id string) (string, error) {
 	out := ask.ID + " · lifted to the owner"
 
 	if asker := todoflow.AskerOf(s, ask, s.By); asker != "" && todoflow.AskerUp(s, asker) {
-		line := "[zmina] Your lead " + to + " lifted your " + ask.ID + " («" + quoted(ask.Text, turnHeadMax) +
+		line := "[zmina] Your lead " + to + " lifted your " + ask.ID + " («" + todoflow.Quoted(ask.Text, todoflow.TurnHeadMax) +
 			"») to the owner: his answer comes to you when he gives it."
 		if todoflow.QueueAsker(s, asker, ask, line) {
 			out += " · told " + asker

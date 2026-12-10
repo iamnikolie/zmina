@@ -168,7 +168,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return fmt.Errorf("%s's file is not taken here: %w", target, err)
 			}
 
-			logCrewVersions(eventLog(cr), put.Saved.Versions)
+			crew.LogVersions(eventLog(cr), put.Saved.Versions)
 
 			for _, w := range put.Warnings {
 				fmt.Fprintf(a.err, "zmina: warning: %s\n", w)

@@ -276,7 +276,7 @@ func (a *app) localCrewPut(key string, payload []byte, base string, create bool,
 		Home: crew.ExpandHome("~/.zmina")})
 	if err == nil {
 		if c, err := crew.Load(path); err == nil {
-			logCrewVersions(eventLog(c), res.Saved.Versions)
+			crew.LogVersions(eventLog(c), res.Saved.Versions)
 		}
 	}
 

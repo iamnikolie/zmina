@@ -18,6 +18,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
 
@@ -92,6 +93,18 @@ func (r Recorded) Detail() string {
 	}
 
 	return what + " (" + r.How + ")"
+}
+
+// LogVersions writes a crew-changed event for each version a change kept: the role it is about when it is one,
+// what changed and by which command. The first time zmina looked at the file is a start, not a change.
+func LogVersions(log *events.Log, vs []Recorded) {
+	for _, r := range vs {
+		if !r.Wrote || r.First {
+			continue
+		}
+
+		_ = log.Add(events.Event{Role: r.Role, Event: "crew-changed", By: r.By, Detail: r.Detail()})
+	}
 }
 
 func sumOf(raw []byte) string {

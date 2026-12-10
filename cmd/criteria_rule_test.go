@@ -190,7 +190,7 @@ func TestCriteriaRuleSampleKeepsTheWholeDraft(t *testing.T) {
 	ch := criteria.Check{Kind: "card", Draft: draft, DraftSum: criteria.Sum([]byte(text))}
 	require.NoError(t, os.WriteFile(draft, []byte("Another text.\n"), 0o600))
 
-	got := sampleText(ch, asks.Ask{ID: "A-1"}, 1, "rule criteria:card v1")
+	got := rulework.SampleText(ch, asks.Ask{ID: "A-1"}, 1, "rule criteria:card v1")
 	assert.Contains(t, got, "The draft changed since the check")
 	assert.NotContains(t, got, "Another text.")
 }

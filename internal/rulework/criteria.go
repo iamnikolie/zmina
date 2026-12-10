@@ -2,9 +2,12 @@ package rulework
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/asks"
@@ -13,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // SampleFirst is how many drafts a rule accepts, from the kind's start or its last resume, that all go to the owner as samples;
@@ -181,4 +185,175 @@ func CriteriaCheckOf(s *shift.Shift, ask asks.Ask) (*criteria.Check, error) {
 	}
 
 	return nil, nil
+}
+
+// CriteriaAuthor is whose draft it is, as the checker is asked: the role that asked (a draft is its own author's ask) and its
+// model family. A draft the owner's hand asked about has no author to set the checker's family by: no check runs.
+func CriteriaAuthor(c *crew.Crew, held asks.Ask) (criteria.Ask, string) {
+	author := shift.RoleOf(held.Role)
+	if author == "" || author == "zmina" {
+		return criteria.Ask{}, "the draft's author is no role of the crew (" + txt.Dash(held.Role) + ")"
+	}
+
+	r, err := c.Role(shift.SeatBase(author))
+	if err != nil {
+		return criteria.Ask{}, "the draft's author " + author + " is no role of the crew"
+	}
+
+	ask := criteria.Ask{Author: author, AuthorFamily: criteria.Claude}
+	if r.IsCodex() {
+		ask.AuthorFamily = criteria.Codex
+	}
+
+	return ask, ""
+}
+
+// TakeCriteria is a meaning rule's yes, on, while the ask waits: with the ledger held, the check is read again against the files (the
+// version file still the text it read, the draft still the text it read), the kind's latest version is still the one it read, and
+// rules.json reads; only then is the ask closed by the rule, the draft accepted. A decided item lands for the owner's digest, or, for
+// the first ten accepted since the kind's start or last resume and one of each five after, a look that shows him the draft in full,
+// at once while rules.pings allows that day. It says why it took nothing, "" when it took it. The caller holds the state lock.
+func TakeCriteria(s *shift.Shift, ask asks.Ask, ch *criteria.Check, stop func(string) error) (string, error) {
+	if ch == nil {
+		return "no check ran", nil
+	}
+
+	store := CriteriaStoreOf(s.Crew)
+
+	why, err := store.Stale(*ch)
+	if err != nil {
+		return "the check does not read against its files: " + err.Error(), nil //nolint:nilerr // a reason to take nothing
+	}
+
+	if why != "" {
+		return why, nil
+	}
+
+	v, err := store.Latest(ch.Kind)
+	if err != nil || v.N != ch.Version {
+		return fmt.Sprintf("criteria %s v%d is no longer the latest", ch.Kind, ch.Version), nil //nolint:nilerr // a reason to take nothing
+	}
+
+	if why := store.Owned(v); why != "" {
+		return "criteria " + ch.Kind + " " + why, nil
+	}
+
+	if ch.Bounds == "" {
+		return "the checker was held to no spend cap and to no two texts", nil
+	}
+
+	if ch.DraftSum != ask.Rule.DraftSum {
+		return "the draft checked is not the text asked about", nil
+	}
+
+	j := ReadRulesJournal(s.Crew)
+	if j.Unread {
+		return "rules.json does not read", nil
+	}
+
+	items, _, err := s.Asks.Scan()
+	if err != nil {
+		return "", err
+	}
+
+	n, _ := AcceptedSince(items, ask.Rule.Kind, ResumedAt(j, ask.Rule.Kind))
+	n++
+
+	if err := RuleIntent(s, ask, RulesEntry{N: n}); err != nil {
+		return "", err
+	}
+
+	closed, err := (&asks.Store{Dir: s.Crew.Layout().Asks(), Rename: s.Crew.Canonical}).CloseBy(ask.ID, asks.Yes, "", RuleVersion(ask.Rule), s.Now())
+	if err != nil {
+		return "", err
+	}
+
+	if err := stop("effect"); err != nil {
+		return "", err
+	}
+
+	if err := criteriaRecorded(s, closed, ch, n); err != nil {
+		return "", err
+	}
+
+	return "", RuleEnd(s, ask.Rule.Kind, ask.ID, RuleTaken, "")
+}
+
+// criteriaRecorded is the trail of the n-th draft a meaning rule accepted, closed: the owner's item (a sample, the first ones and
+// one of each five after, at once while rules.pings allows that day; else a decided item for his digest), unless it is there
+// already.
+// The caller holds the state lock.
+func criteriaRecorded(s *shift.Shift, closed asks.Ask, ch *criteria.Check, n int) error {
+	items, _, err := s.Asks.Scan()
+	if err != nil {
+		return err
+	}
+
+	by := RuleVersion(closed.Rule)
+	draft := ch.Draft
+	met := fmt.Sprintf("%d of %d criteria of %s v%d met (check %d, checker %s for %s, %s)", len(ch.Results), len(ch.Results), ch.Kind,
+		ch.Version, ch.N, ch.Family, ch.Author, ch.AuthorFamily)
+
+	tk := RuleTake{
+		Title: "Accepted the " + ch.Kind + " draft " + filepath.Base(draft) + " by rule",
+		Did:   "Accepted the " + ch.Kind + " draft " + draft + ": " + met,
+		Why:   "accepted no. " + strconv.Itoa(n) + " of the kind since its start or last resume",
+		Short: fmt.Sprintf("%s draft %s accepted (no. %d)", ch.Kind, draft, n),
+		Told:  "your draft " + draft + " is accepted: " + met + ".",
+	}
+
+	_, samples := AcceptedSince(items, closed.Rule.Kind, ResumedAt(ReadRulesJournal(s.Crew), closed.Rule.Kind))
+
+	if Sampled(n, SampleTaken(n, samples), rand.IntN) {
+		tk.Sample = true
+		tk.Class = asks.Look
+
+		// rules.pings as the owner's hand last wrote it: a cap raised by anyone else reads as none.
+		if pings, _ := RulePings(s.Crew); SamplesAtOnce(items, s.Now()) < pings {
+			tk.Class = asks.Decide
+		}
+
+		tk.Title = "Look: " + ch.Kind + " draft " + filepath.Base(draft) + " accepted by rule (no. " + strconv.Itoa(n) + ")"
+		tk.Full = SampleText(*ch, closed, n, by)
+	}
+
+	return RuleRecordedOnce(s, closed, tk)
+}
+
+// SampleText is a sample as the owner reads it: what was accepted and by which check, each criterion the checker answered with
+// its quote, how to answer, and the draft whole as the checker read it.
+func SampleText(ch criteria.Check, closed asks.Ask, n int, by string) string {
+	var b strings.Builder
+
+	fmt.Fprintf(&b, "%s accepted the %s draft %s answering %s (accepted no. %d; the first %d come to you, then one of each %d, "+
+		"drawn at random). Criteria v%d %s, check %d by a %s checker for %s (%s):\n", by, ch.Kind, ch.Draft, closed.ID, n, SampleFirst, SampleEvery,
+		ch.Version, txt.Short12(ch.Sum), ch.N, ch.Family, ch.Author, ch.AuthorFamily)
+
+	for _, r := range ch.Results {
+		fmt.Fprintf(&b, "  %d. %s", r.N, oneLine(r.Text))
+
+		if r.Quote != "" {
+			fmt.Fprintf(&b, " · «%s»", oneLine(r.Quote))
+		}
+
+		b.WriteString("\n")
+	}
+
+	// The answer before the draft: a view that clips the text (a phone, a plugin) still says what a yes and words do.
+	b.WriteString("\nYes: it is fine. Answer in words if it should not have been accepted: " + ch.Kind + " goes back to shadow.\n")
+
+	// The draft whole, as the checker read it: the item keeps it, whatever becomes of the file.
+	text, err := os.ReadFile(ch.Draft)
+
+	switch {
+	case err != nil:
+		fmt.Fprintf(&b, "\nThe draft does not read now (%v); the checker read the text of sum %s.\n", err, txt.Short12(ch.DraftSum))
+	case criteria.Sum(text) != ch.DraftSum:
+		fmt.Fprintf(&b, "\nThe draft changed since the check: the checker read the text of sum %s, the file is %s now.\n",
+			txt.Short12(ch.DraftSum), txt.Short12(criteria.Sum(text)))
+	default:
+		fmt.Fprintf(&b, "\nThe draft, whole, as the checker read it (%d bytes, sum %s):\n%s\n", len(text), txt.Short12(ch.DraftSum), text)
+	}
+
+	return b.String()
 }

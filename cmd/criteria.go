@@ -227,7 +227,7 @@ func (a *app) criteriaCheckCommand() *cobra.Command {
 					return err
 				}
 
-				s.Log(roleOf(s.By), "criteria-check", ch.Task, criteriaCheckLine(ch))
+				s.Log(shift.RoleOf(s.By), "criteria-check", ch.Task, criteriaCheckLine(ch))
 
 				if asJSON {
 					data, err := json.MarshalIndent(ch, "", "  ")
@@ -263,7 +263,7 @@ func (a *app) criteriaCheckCommand() *cobra.Command {
 // checker, so those are the owner's hand. The owner names the author, or the task's role is.
 func (a *app) criteriaCheckAsk(s *shift.Shift, tuned bool, taskID, author string) (criteria.Ask, error) {
 	by := s.By
-	role := roleOf(by)
+	role := shift.RoleOf(by)
 
 	if tuned || (author != "" && author != role) {
 		if err := a.ownerHandIn(s, "naming a check's author, model or budget"); err != nil {
@@ -297,7 +297,7 @@ func (a *app) criteriaCheckAsk(s *shift.Shift, tuned bool, taskID, author string
 		return criteria.Ask{}, errors.New("name the draft's author: --author <role>, or --task T-n of the role that wrote it")
 	}
 
-	r, err := s.Crew.Role(seatBase(ask.Author))
+	r, err := s.Crew.Role(shift.SeatBase(ask.Author))
 	if err != nil {
 		return criteria.Ask{}, err
 	}
@@ -308,22 +308,6 @@ func (a *app) criteriaCheckAsk(s *shift.Shift, tuned bool, taskID, author string
 	}
 
 	return ask, nil
-}
-
-// roleOf is the role an actor is, "" for the owner's hand and for a Codex thread that is no seat's.
-func roleOf(by string) string {
-	if by == "" || by == "hand" || by == shift.ActorCodexThread {
-		return ""
-	}
-
-	return by
-}
-
-// seatBase is a role name without its copy number: dev#2 runs as dev's copy, on dev's settings.
-func seatBase(name string) string {
-	b, _, _ := strings.Cut(name, "#")
-
-	return b
 }
 
 // criteriaCheckLine is a check in one line, as the log keeps it.
