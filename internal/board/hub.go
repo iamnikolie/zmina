@@ -1,4 +1,4 @@
-package cmd
+package board
 
 import (
 	"encoding/json"
@@ -7,14 +7,17 @@ import (
 	"time"
 )
 
-// uiHubFresh is how old a shared snapshot may be when a stream asks for one: under uiPoll, so a stream ticking every
-// uiPoll still sees each change within one tick, and every other stream that ticks meanwhile shares the same one.
-const uiHubFresh = uiPoll * 3 / 4
+// Poll is how often the page's stream looks at the shift; a snapshot goes out only when it changed.
+const Poll = 2 * time.Second
 
-// uiHub makes the cockpit's snapshot once for every stream open at the time. A snapshot reads every crew's state and
+// uiHubFresh is how old a shared snapshot may be when a stream asks for one: under Poll, so a stream ticking every
+// Poll still sees each change within one tick, and every other stream that ticks meanwhile shares the same one.
+const uiHubFresh = Poll * 3 / 4
+
+// Hub makes the cockpit's snapshot once for every stream open at the time. A snapshot reads every crew's state and
 // probes the screen of every role that is up; computed per tab, a phone, a desktop and a forgotten tab triple it.
-type uiHub struct {
-	compute func() uiSnapshot
+type Hub struct {
+	compute func() Snapshot
 	now     func() time.Time
 
 	// busy is held while a snapshot is computed: a stream that asks meanwhile waits for it instead of making another.
@@ -28,12 +31,13 @@ type uiHub struct {
 	made int
 }
 
-func newUIHub(compute func() uiSnapshot) *uiHub {
-	return &uiHub{compute: compute, now: time.Now}
+// NewHub is a hub whose snapshots are made by compute.
+func NewHub(compute func() Snapshot) *Hub {
+	return &Hub{compute: compute, now: time.Now}
 }
 
-// get is a snapshot as JSON no older than uiHubFresh.
-func (h *uiHub) get() []byte {
+// Get is a snapshot as JSON no older than uiHubFresh.
+func (h *Hub) Get() []byte {
 	if raw, ok := h.cached(); ok {
 		return raw
 	}
@@ -62,29 +66,29 @@ func (h *uiHub) get() []byte {
 	return raw
 }
 
-func (h *uiHub) cached() ([]byte, bool) {
+func (h *Hub) cached() ([]byte, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	return h.raw, h.raw != nil && h.now().Sub(h.at) < uiHubFresh
 }
 
-// drop forgets the shared snapshot, so the next stream tick reads the shift again.
-func (h *uiHub) drop() {
+// Drop forgets the shared snapshot, so the next stream tick reads the shift again.
+func (h *Hub) Drop() {
 	h.mu.Lock()
 	h.raw = nil
 	h.gen++
 	h.mu.Unlock()
 }
 
-// dropAfterChanges forgets the shared snapshot after every request that may change something (anything but GET or
+// DropAfterChanges forgets the shared snapshot after every request that may change something (anything but GET or
 // HEAD): what the owner just did shows on the next tick, not one shared snapshot later.
-func (h *uiHub) dropAfterChanges(next http.Handler) http.Handler {
+func (h *Hub) DropAfterChanges(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next.ServeHTTP(w, r)
 
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			h.drop()
+			h.Drop()
 		}
 	})
 }

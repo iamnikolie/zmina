@@ -327,7 +327,7 @@ func (a *app) uiWorkRoute(mux *http.ServeMux, shared func() []byte) {
 			return
 		}
 
-		var snap uiSnapshot
+		var snap board.Snapshot
 		if shared != nil {
 			_ = json.Unmarshal(shared(), &snap)
 		}

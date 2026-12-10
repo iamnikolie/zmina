@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -42,7 +43,7 @@ var contextSeat = func(namespace string) lesson.Seat {
 }
 
 // contextPrompt is what the model is given: the card as the board has it, and how to say it.
-func contextPrompt(d uiCardDetail, lang string) string {
+func contextPrompt(d board.CardDetail, lang string) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "You help the owner of an AI team answer one thing that waits on him. He is busy, does not read the "+
@@ -100,7 +101,7 @@ type uiContexter struct {
 	busy map[string]chan struct{}
 }
 
-func (e *uiContexter) context(ctx context.Context, namespace string, d uiCardDetail, lang string) (uiContext, error) {
+func (e *uiContexter) context(ctx context.Context, namespace string, d board.CardDetail, lang string) (uiContext, error) {
 	need := ""
 	if d.Needs != nil {
 		need = d.Needs.ID + d.Needs.Text + d.Needs.Note
@@ -188,12 +189,12 @@ func (a *app) uiContextRoute(mux *http.ServeMux, shared func() []byte) {
 	e := &uiContexter{done: map[string]uiContext{}, busy: map[string]chan struct{}{}}
 
 	mux.HandleFunc("GET /api/board/context", func(w http.ResponseWriter, r *http.Request) {
-		var s uiSnapshot
+		var s board.Snapshot
 		_ = json.Unmarshal(shared(), &s)
 
 		q := r.URL.Query()
 
-		d, ok := cardDetail(s, q.Get("at"), q.Get("id"))
+		d, ok := board.CardDetailOf(s, q.Get("at"), q.Get("id"))
 		if !ok {
 			http.Error(w, "no such card on the board", http.StatusNotFound)
 

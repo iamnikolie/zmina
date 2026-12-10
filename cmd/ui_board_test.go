@@ -21,7 +21,7 @@ func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
 		return board.Role{View: shift.View{Role: name, State: "up", Status: status, Since: now.Add(-time.Minute), Opened: o}}
 	}
 
-	s := uiSnapshot{Now: now, Crews: []board.CrewView{
+	s := board.Snapshot{Now: now, Crews: []board.CrewView{
 		{Key: "office", Name: "office", Roles: []board.Role{
 			role("dev", "busy", nil),
 			role("analyst", "idle", nil),
@@ -29,7 +29,7 @@ func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
 		}, Done: []board.Done{{ID: "T-1", Title: "the old one", Role: "dev", At: now.Add(-time.Hour)}}},
 		{Key: "gone", Name: "gone", Retired: true},
 	},
-		Work: []uiWork{
+		Work: []board.Work{
 			{Crew: "office", ID: "T-2", Title: "the build", Role: "dev", Lane: "go", Updated: now},
 			{Crew: "office", ID: "T-3", Title: "the report", Role: "analyst", Lane: "go", Updated: now},
 			{Crew: "office", ID: "T-4", Title: "the sign-off", Role: "analyst", Lane: "you", Updated: now},
@@ -44,7 +44,7 @@ func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
 		},
 	}
 
-	b := boardOf(s, []board.MapOrg{{Name: "acme", Crews: []string{"office"}}})
+	b := board.BoardOf(s, []board.MapOrg{{Name: "acme", Crews: []string{"office"}}})
 	assert.Equal(t, []string{"acme"}, b.Orgs)
 
 	col := map[string]board.Card{}
@@ -103,7 +103,7 @@ func TestBoardPutsEveryPieceOfWorkInItsColumn(t *testing.T) {
 // work says why it waits in one word.
 func TestBoardSaysWhoIsAtAWork(t *testing.T) {
 	now := time.Now()
-	s := uiSnapshot{Now: now, Crews: []board.CrewView{{Key: "office", Name: "office", Roles: []board.Role{
+	s := board.Snapshot{Now: now, Crews: []board.CrewView{{Key: "office", Name: "office", Roles: []board.Role{
 		{View: shift.View{Role: "dev", State: "up", Status: "busy", Since: now}},
 		{View: shift.View{Role: "dev#2", State: "up", Status: "shell", Since: now}},
 	}}},
@@ -116,13 +116,13 @@ func TestBoardSaysWhoIsAtAWork(t *testing.T) {
 			{Crew: "office", Work: work.Work{ID: "W-4", Title: "Waits on a role"}, Status: work.Status{State: work.Waiting,
 				WaitsOn: "alex"}},
 		},
-		Work: []uiWork{
+		Work: []board.Work{
 			{Crew: "office", ID: "T-1", Title: "build", Role: "dev", Lane: "go", Updated: now},
 			{Crew: "office", ID: "T-2", Title: "docs", Role: "dev#2", Lane: "go", Updated: now},
 		},
 	}
 
-	b := boardOf(s, nil)
+	b := board.BoardOf(s, nil)
 
 	col := map[string]board.Card{}
 	for _, c := range b.Cards {
@@ -150,7 +150,7 @@ func TestBoardShowsTopWorks(t *testing.T) {
 		return work.Status{State: state, Now: nowLine, Steps: 2, StepsDone: 1}
 	}
 
-	s := uiSnapshot{Now: now, Crews: []board.CrewView{
+	s := board.Snapshot{Now: now, Crews: []board.CrewView{
 		{Key: "office", Name: "office", Roles: []board.Role{{View: shift.View{Role: "dev", State: "up", Status: "idle"}}},
 			Done: []board.Done{{ID: "T-5", Title: "a step done", Role: "dev", At: now}}},
 		{Key: "box/lab", Name: "lab", Node: "box", Remote: true},
@@ -163,7 +163,7 @@ func TestBoardShowsTopWorks(t *testing.T) {
 			{Crew: "office", Work: work.Work{ID: "W-3", Title: "The letter is sent", Updated: now}, Status: work.Status{State: work.Waiting,
 				WaitsOn: work.OnOutside, WaitsWhat: "the client's reply"}},
 		},
-		Work: []uiWork{
+		Work: []board.Work{
 			{Crew: "office", ID: "T-2", Title: "build", Role: "dev", Lane: "go", Updated: now},
 			{Crew: "office", ID: "T-3", Title: "fix", Role: "dev", Lane: "go", Updated: now},
 			{Crew: "office", ID: "T-4", Title: "no work", Role: "dev", Lane: "go", Updated: now},
@@ -171,7 +171,7 @@ func TestBoardShowsTopWorks(t *testing.T) {
 		Todo: []todolist.Item{{Crew: "office", ID: "A-1", Kind: "decision", Title: "Ship it today?", Work: "W-2", Decide: true}},
 	}
 
-	b := boardOf(s, nil)
+	b := board.BoardOf(s, nil)
 
 	col := map[string]board.Card{}
 	for _, c := range b.Cards {
@@ -192,7 +192,7 @@ func TestBoardShowsTopWorks(t *testing.T) {
 	assert.Equal(t, board.BoardQueue, col["office/T-4"].Column, "a task of no work is its own card")
 	require.Len(t, b.Cards, 3)
 
-	d, ok := cardDetail(s, "office", "W-1")
+	d, ok := board.CardDetailOf(s, "office", "W-1")
 	require.True(t, ok)
 	assert.Equal(t, "work", d.Kind)
 	assert.Contains(t, d.Asked, "Parts done: 0 of 0")
@@ -203,7 +203,7 @@ func TestBoardShowsTopWorks(t *testing.T) {
 // A work's card and an ask's card say them in the owner's plain text once it is made, and in the roles' words until then.
 func TestBoardSaysWorksInTheOwnersPlainText(t *testing.T) {
 	now := time.Now()
-	s := uiSnapshot{Now: now, Crews: []board.CrewView{{Key: "office", Name: "office"}},
+	s := board.Snapshot{Now: now, Crews: []board.CrewView{{Key: "office", Name: "office"}},
 		Works: []board.WorkItem{
 			{Crew: "office", Work: work.Work{ID: "W-1", Title: "Old branches go away", State: work.Waiting, Updated: now},
 				Status: work.Status{State: work.Waiting, WaitsOn: work.OnOwner, Now: "waiting on you: merge T-9?", Asked: "merge T-9?"},
@@ -218,7 +218,7 @@ func TestBoardSaysWorksInTheOwnersPlainText(t *testing.T) {
 	}
 
 	col := map[string]board.Card{}
-	for _, c := range boardOf(s, nil).Cards {
+	for _, c := range board.BoardOf(s, nil).Cards {
 		col[c.Key] = c
 	}
 
@@ -234,14 +234,14 @@ func TestBoardSaysWorksInTheOwnersPlainText(t *testing.T) {
 // A role whose turn began with a task's handoff line is taking that task up: the board says the task, not the line.
 func TestBoardReadsAHandoffLineAsItsTask(t *testing.T) {
 	now := time.Now()
-	s := uiSnapshot{Now: now, Crews: []board.CrewView{{Key: "office", Name: "office", Roles: []board.Role{
+	s := board.Snapshot{Now: now, Crews: []board.CrewView{{Key: "office", Name: "office", Roles: []board.Role{
 		{View: shift.View{Role: "dev", State: "up", Status: "busy", Since: now,
 			Opened: &registry.Opening{Trigger: registry.TriggerHandoff, Head: `Read handoff packet "/home/alex/.zmina/handoffs/T-7/ab12.md"`}}},
 	}}},
-		Work: []uiWork{{Crew: "office", ID: "T-7", Title: "the fix", Role: "dev2", Lane: "go", Updated: now}},
+		Work: []board.Work{{Crew: "office", ID: "T-7", Title: "the fix", Role: "dev2", Lane: "go", Updated: now}},
 	}
 
-	b := boardOf(s, nil)
+	b := board.BoardOf(s, nil)
 	require.Len(t, b.Busy, 1)
 	assert.Equal(t, "T-7", b.Busy[0].ID)
 	assert.Equal(t, "the fix", b.Busy[0].Title)

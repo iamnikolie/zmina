@@ -67,7 +67,7 @@ func TestTalkerDoesOnlyWhatItMay(t *testing.T) {
 	var buf bytes.Buffer
 
 	a := &app{out: &buf, err: &buf, crew: file}
-	snap := uiSnapshot{
+	snap := board.Snapshot{
 		Crews: []board.CrewView{{Key: "default", Name: "default", Roles: []board.Role{{}}}},
 		Works: []board.WorkItem{{Crew: "default", Work: work.Work{ID: "W-9", Title: "An old one"}, Status: work.Status{State: work.Going, Now: "dev: x"}}},
 	}

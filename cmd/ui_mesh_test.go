@@ -70,7 +70,7 @@ func getJSON(t *testing.T, url string, v any) {
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(v))
 }
 
-func snapKeys(s uiSnapshot) []string {
+func snapKeys(s board.Snapshot) []string {
 	var keys []string
 	for _, c := range s.Crews {
 		keys = append(keys, c.Key)
@@ -87,7 +87,7 @@ func TestCockpitMergesPeersAndNeverWaitsForOne(t *testing.T) {
 
 	// The peer's own answer to crew/status: its local crews, here the same two, live.
 	a := &app{out: io.Discard, err: io.Discard}
-	var peer uiSnapshot
+	var peer board.Snapshot
 	raw, err := a.localStatus("")
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(raw, &peer))
@@ -118,14 +118,14 @@ func TestCockpitMergesPeersAndNeverWaitsForOne(t *testing.T) {
 	}}
 	srv := cockpitServer(t, f.cache())
 
-	var snap uiSnapshot
+	var snap board.Snapshot
 
 	start := time.Now()
 	getJSON(t, srv.URL+"/api/state", &snap)
 	assert.Less(t, time.Since(start), 3*time.Second, "a peer that never answers does not hold the page")
 
 	require.Eventually(t, func() bool {
-		snap = uiSnapshot{}
+		snap = board.Snapshot{}
 		getJSON(t, srv.URL+"/api/state", &snap)
 
 		return len(snap.Crews) == 4
@@ -178,7 +178,7 @@ func TestCockpitMergesPeersAndNeverWaitsForOne(t *testing.T) {
 	f.mu.Unlock()
 
 	require.Eventually(t, func() bool {
-		snap = uiSnapshot{}
+		snap = board.Snapshot{}
 		getJSON(t, srv.URL+"/api/state", &snap)
 
 		return len(snap.Nodes) == 3 && snap.Nodes[1].State == "stale" && snap.Nodes[1].Error == "no route"
@@ -198,7 +198,7 @@ func TestCockpitOffTheOwnersNodeReadsNoPeer(t *testing.T) {
 		fetch: func(string, string) ([]byte, error) { return nil, errors.New("must not be called") }}
 	srv := cockpitServer(t, f.cache())
 
-	var snap uiSnapshot
+	var snap board.Snapshot
 	getJSON(t, srv.URL+"/api/state", &snap)
 	time.Sleep(100 * time.Millisecond)
 
@@ -214,7 +214,7 @@ func TestCockpitWithoutMeshIsThisNodeOnly(t *testing.T) {
 
 	srv, _ := uiServer(t, true, "")
 
-	var snap uiSnapshot
+	var snap board.Snapshot
 	getJSON(t, srv.URL+"/api/state", &snap)
 
 	assert.Empty(t, snap.Self)
@@ -224,7 +224,7 @@ func TestCockpitWithoutMeshIsThisNodeOnly(t *testing.T) {
 
 func TestOnlyACrewStoppedOnPurposeLeavesAll(t *testing.T) {
 	now := time.Now()
-	snap := uiSnapshot{Now: now, Crews: []board.CrewView{
+	snap := board.Snapshot{Now: now, Crews: []board.CrewView{
 		{Key: "stopped", Stopped: now.Add(-time.Hour), LastTick: now.Add(-time.Hour)},
 		{Key: "live", LastTick: now.Add(-time.Minute)},
 		{Key: "silent", LastTick: now.Add(-uiDormant - time.Minute)},

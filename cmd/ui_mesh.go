@@ -30,7 +30,7 @@ const (
 
 // uiPeerState is what the cache holds of one peer.
 type uiPeerState struct {
-	snap    *uiSnapshot
+	snap    *board.Snapshot
 	cost    *board.Cost
 	read    time.Time // last good read of its crews
 	costAt  time.Time // last good read of its spend
@@ -139,7 +139,7 @@ func (c *uiPeerCache) read(node, kind string) {
 	raw, err := c.fetch(ctx, node, kind)
 
 	var (
-		snap uiSnapshot
+		snap board.Snapshot
 		cost board.Cost
 	)
 
@@ -180,12 +180,12 @@ func (c *uiPeerCache) read(node, kind string) {
 }
 
 // nodes is the mesh as the page shows it, and a copy of each peer's last snapshot and spend.
-func (c *uiPeerCache) nodes() (string, []board.Node, map[string]*uiSnapshot, map[string]*board.Cost) {
+func (c *uiPeerCache) nodes() (string, []board.Node, map[string]*board.Snapshot, map[string]*board.Cost) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	now := c.now()
-	snaps, costs := map[string]*uiSnapshot{}, map[string]*board.Cost{}
+	snaps, costs := map[string]*board.Snapshot{}, map[string]*board.Cost{}
 
 	var out []board.Node
 
@@ -227,7 +227,7 @@ func (c *uiPeerCache) nodes() (string, []board.Node, map[string]*uiSnapshot, map
 }
 
 // cockpitSnapshot is this node's crews and every peer's, each peer's keys named node/crew.
-func (a *app) cockpitSnapshot(peers *uiPeerCache) uiSnapshot {
+func (a *app) cockpitSnapshot(peers *uiPeerCache) board.Snapshot {
 	snap := a.uiSnapshot()
 	if peers == nil {
 		markDormant(&snap)
@@ -264,14 +264,14 @@ func (a *app) cockpitSnapshot(peers *uiPeerCache) uiSnapshot {
 		snap.Nodes = append(snap.Nodes, n)
 	}
 
-	snap.sortAll()
+	snap.SortAll()
 	markDormant(&snap)
 
 	return snap
 }
 
 // mergePeer adds a peer's snapshot to snap, every crew key as node/crew.
-func mergePeer(snap *uiSnapshot, p uiSnapshot, node string, stale bool) {
+func mergePeer(snap *board.Snapshot, p board.Snapshot, node string, stale bool) {
 	key := func(k string) string { return node + "/" + k }
 
 	for _, cv := range p.Crews {
@@ -329,7 +329,7 @@ func mergePeer(snap *uiSnapshot, p uiSnapshot, node string, stale bool) {
 
 // markDormant folds away a crew stopped on purpose that holds nothing waiting on the owner; a crew not stopped
 // whose ticker has been silent past uiDormant stays, marked silent.
-func markDormant(snap *uiSnapshot) {
+func markDormant(snap *board.Snapshot) {
 	for i, c := range snap.Crews {
 		silent := c.LastTick.IsZero() || snap.Now.Sub(c.LastTick) > uiDormant
 		snap.Crews[i].Dormant = !c.Stopped.IsZero() && c.Waiting == 0

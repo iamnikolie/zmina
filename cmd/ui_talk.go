@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -166,7 +167,7 @@ func talkArgs(x talkAction) ([]string, error) {
 }
 
 // talkPrompt is what the model is given: how to talk, the works, the open one, the talk so far and the message.
-func talkPrompt(in talkIn, s uiSnapshot, open *uiWorkPage, lang string) string {
+func talkPrompt(in talkIn, s board.Snapshot, open *uiWorkPage, lang string) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "You are the talker of an AI team: the owner asks you about the team's work, or has it changed. Answer in "+
@@ -271,7 +272,7 @@ func recOf(t todolist.Item) string {
 }
 
 // talk answers one message.
-func (a *app) talk(ctx context.Context, in talkIn, s uiSnapshot, lang string) (talkOut, error) {
+func (a *app) talk(ctx context.Context, in talkIn, s board.Snapshot, lang string) (talkOut, error) {
 	out := talkOut{Done: []string{}, Failed: []string{}}
 
 	in.Text = strings.TrimSpace(in.Text)
@@ -377,7 +378,7 @@ func (a *app) uiTalkRoute(mux *http.ServeMux, shared func() []byte) {
 			return
 		}
 
-		var s uiSnapshot
+		var s board.Snapshot
 		_ = json.Unmarshal(shared(), &s)
 
 		owner := ""

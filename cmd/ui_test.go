@@ -71,7 +71,7 @@ func TestUISnapshotShowsEveryCrew(t *testing.T) {
 
 	defer func() { _ = resp.Body.Close() }()
 
-	var snap uiSnapshot
+	var snap board.Snapshot
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&snap))
 	require.Len(t, snap.Crews, 2)
 	assert.ElementsMatch(t, []string{"default", "ops"}, []string{snap.Crews[0].Key, snap.Crews[1].Key})
@@ -102,7 +102,7 @@ func TestUISnapshotCarriesTheOrganizationACrewNames(t *testing.T) {
 	raw, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 
-	var snap uiSnapshot
+	var snap board.Snapshot
 	require.NoError(t, json.Unmarshal(raw, &snap))
 
 	orgs := map[string]string{}
@@ -141,7 +141,7 @@ func TestUIWorkLeadsWithWhatNeedsTheOwner(t *testing.T) {
 
 	defer func() { _ = resp.Body.Close() }()
 
-	var snap uiSnapshot
+	var snap board.Snapshot
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&snap))
 	require.Len(t, snap.Work, 2)
 
@@ -299,7 +299,7 @@ func TestUISnapshotCarriesTheVersionThatServesIt(t *testing.T) {
 
 	defer func() { _ = resp.Body.Close() }()
 
-	var snap uiSnapshot
+	var snap board.Snapshot
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&snap))
 	assert.Equal(t, "v-example", snap.Version)
 }
@@ -401,7 +401,7 @@ func TestUILanes(t *testing.T) {
 
 	defer func() { _ = resp.Body.Close() }()
 
-	var snap uiSnapshot
+	var snap board.Snapshot
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&snap))
 
 	lanes := map[string]string{}

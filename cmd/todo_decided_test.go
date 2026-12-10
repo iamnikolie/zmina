@@ -547,7 +547,7 @@ func TestUIDecidedHoldsNothingAndIsNotCounted(t *testing.T) {
 
 	defer func() { _ = resp.Body.Close() }()
 
-	var snap uiSnapshot
+	var snap board.Snapshot
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&snap))
 	require.Len(t, snap.Todo, 2)
 
