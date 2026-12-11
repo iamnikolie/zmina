@@ -1,6 +1,6 @@
-// The header line, across the whole page: the mark, Board | Todo | People | Workspace, the organizations, whether the page is live, the
-// other pages.
-import { useEffect, useState, type ReactNode } from "react";
+// The header line, across the whole page: the mark, Board | Todo | People | Docs | Workspace, the organizations, whether the page is
+// live, the other pages.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { get } from "../api";
 import type { Place } from "../hooks/useHashState";
 import type { BoardState } from "../types";
@@ -28,6 +28,17 @@ export function Header({ place, go, board, waiting, unread, lost, newer, childre
     get<{ lang?: string }>("api/settings").then((s) => setLang((s.lang || "auto").toUpperCase()), () => {});
   }, []);
 
+  // The views scroll sideways on a phone: the one in front stays in sight.
+  const views = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = views.current;
+    const el = box?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!box || !el) return;
+    if (el.offsetLeft < box.scrollLeft) box.scrollLeft = el.offsetLeft;
+    else if (el.offsetLeft + el.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = el.offsetLeft + el.offsetWidth - box.clientWidth;
+  }, [place.view, waiting, unread]);
+  const liveWord = lost ? "connection lost" : board ? "live" : "reading crews";
+
   return (
     <header className={css.top}>
       <a className={css.brand} href="./" aria-label="zmina">
@@ -39,7 +50,7 @@ export function Header({ place, go, board, waiting, unread, lost, newer, childre
         <span>zmina</span>
       </a>
       <h1>{NAMES[place.view]}</h1>
-      <div className={css.seg} role="tablist" aria-label="View">
+      <div className={`${css.seg} ${css.views}`} role="tablist" aria-label="View" ref={views}>
         {(["board", "todo", "people", "docs", "workspace"] as const).map((v) => (
           <button
             key={v}
@@ -63,9 +74,9 @@ export function Header({ place, go, board, waiting, unread, lost, newer, childre
           <Orgs board={board} place={place} go={go} className={css.filter} />
         </div>
       )}
-      <div className={`${css.live} ${lost ? css.lost : board ? css.on : ""}`}>
+      <div className={`${css.live} ${lost ? css.lost : board ? css.on : ""}`} role="status" title={liveWord} aria-label={liveWord}>
         <span className={css.dot} />
-        <span>{lost ? "connection lost" : board ? "live" : "reading crews"}</span>
+        <span>{liveWord}</span>
       </div>
       <nav className={css.links}>
         <a href="settings.html" title="Settings">

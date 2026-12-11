@@ -21,6 +21,7 @@
 .seg b { font: 500 11px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 .seg button[aria-pressed="true"] b { color: var(--muted); }
 .filter { margin-left: auto; }
+.views { position: relative; }
 
 .live { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: 13px; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); transition: background .4s var(--ease); }
@@ -37,11 +38,25 @@
 .links b { font: 600 11px var(--mono); color: var(--faint); margin-left: .25rem; }
 .reload { color: var(--you); border-color: var(--you); }
 
+/* Five views, the board's filters and the organizations on one 1440 px line: tighter buttons, and the live dot without its word
+   (its title says it; «connection lost» keeps its word). A header that still cannot hold them grows a row (min-height above). */
+@media (min-width: 901px) and (max-width: 1560px) {
+  .top { padding: 0 1.5rem; }
+  .seg button { padding: .3rem .5rem; gap: .3rem; }
+  .live:not(.lost) span:last-child { display: none; }
+}
+
 .wide { display: contents; }
 .wide:empty { display: none; }
 @media (max-width: 900px) {
   .wide { display: none !important; }
-  .top { height: auto; flex-wrap: wrap; gap: .75rem 1.25rem; padding: .8rem 1rem; }
+  /* Two rows: the mark; then the views, scrolling sideways, with the live dot (alone, D-24 ws5) at their right. */
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .8rem 1rem; }
+  .brand { grid-column: 1 / -1; }
+  .views { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .views::-webkit-scrollbar { display: none; }
+  .views button { flex: none; }
+  .live:not(.lost) span:last-child { display: none; }
   .links { display: none; }
   .filter { order: 5; margin-left: 0; }
 }

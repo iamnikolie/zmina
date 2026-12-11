@@ -202,12 +202,12 @@ function Lane({ spans, from, to, height, ticks, onTask, label }: { spans: Span[]
   );
 }
 
-// spanOf is the day the lanes share: from the earliest reply to now.
+// spanOf is the day the lanes share: from the earliest reply to now, and never less than six hours, so that one short run
+// is a block on a day and not the whole bar.
 function spanOf(persons: (Person | undefined)[], now: number): [number, number] {
   let from = now;
   for (const p of persons) for (const s of p?.lane || []) from = Math.min(from, new Date(s.from).getTime());
-  if (from === now) from = now - 3600_000;
-  return [from, now];
+  return [Math.min(from, now - 6 * 3600_000), now];
 }
 
 // openTask opens a task's panel: the board's own card, else one made from what People knows (a finished task the board no
@@ -554,7 +554,7 @@ function AgentLevel(p: Props & { seat: Seat | undefined }) {
       <section className={css.section}>
         <h3>Today</h3>
         {me?.lane.length ? (
-          <Lane spans={me.lane} from={from} to={to} height={28} ticks onTask={(t) => openTask(p, at, t)} />
+          <Lane spans={me.lane} from={from} to={to} height={10} ticks onTask={(t) => openTask(p, at, t)} />
         ) : (
           <p className={css.empty}>{!dayIn(p) ? "Reading the day…" : me ? "No replies today." : "This crew's machine does not send its day yet."}</p>
         )}
@@ -592,7 +592,8 @@ function FamilyLevel(p: Props & { seats: Seat[] }) {
         }
         name={
           <>
-            {fam} <em className={css.times}>×{seats.length}</em>
+            {fam}
+            {seats.length > 1 && <em className={css.times}> ×{seats.length}</em>}
           </>
         }
         line={said(session, <span className={work ? css.work : css.faint}>{work ? work + " at work" : "none at work"}</span>)}

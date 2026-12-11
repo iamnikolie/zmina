@@ -384,7 +384,6 @@ interface TabItemProps {
 function TabItem(p: TabItemProps) {
   const { role, at } = parts(p.tab.seat);
   const s = p.seat;
-  const label = p.twin && s ? role + " · " + s.crew : role;
   const mark = s?.state === "you" ? "you" : p.unseen ? "unseen" : "";
   return (
     <div
@@ -392,8 +391,9 @@ function TabItem(p: TabItemProps) {
       tabIndex={0}
       data-tab=""
       aria-selected={p.active}
-      className={`${css.tab} ${p.active ? css.active : ""} ${p.active && p.focused ? css.focused : ""} ${p.dragging ? css.dragging : ""}`}
+      className={`${css.tab} ${p.active ? css.active : ""} ${p.active && p.focused ? css.focused : ""} ${p.dragging ? css.dragging : ""} ${mark === "you" ? css.waits : ""}`}
       title={(s?.crew || at) + " / " + role + " · " + (p.tab.kind === "chat" ? "chat" : "terminal")}
+      aria-label={role + (p.twin && s ? " in " + s.crew : "") + ", " + (p.tab.kind === "chat" ? "chat" : "terminal")}
       draggable={p.draggable}
       onClick={p.onSelect}
       onMouseDown={(e) => e.button === 1 && e.preventDefault()}
@@ -419,10 +419,16 @@ function TabItem(p: TabItemProps) {
       }}
       onDragEnd={p.onDragEnd}
     >
-      <Face seat={s || { role }} size={16} state={s?.state} still />
+      <span className={`${css.face} ${s?.state === "off" ? css.stopped : ""}`}>
+        <Face seat={s || { role }} size={16} state={s?.state} still />
+      </span>
       {mark && <span className={`${css.mark} ${mark === "you" ? css.you : ""}`} title={mark === "you" ? "Waits on you" : "New since you looked"} />}
-      <span className={css.name}>{label}</span>
-      <span className={css.kind}>{p.tab.kind === "chat" ? "chat" : "term"}</span>
+      {/* One line that ends in an ellipsis: the crew, after the name, is cut first. */}
+      <span className={css.label}>
+        <b>{role}</b>
+        {p.twin && s && <span className={css.crew}> {s.crew}</span>}
+      </span>
+      <KindGlyph kind={p.tab.kind} />
       <button
         type="button"
         className={css.x}
@@ -436,6 +442,22 @@ function TabItem(p: TabItemProps) {
         ×
       </button>
     </div>
+  );
+}
+
+// KindGlyph is what a tab shows: a chat (Lucide message-square) or a terminal (Lucide terminal), 14px, in --faint.
+function KindGlyph({ kind }: { kind: Kind }) {
+  return (
+    <svg className={css.kind} viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {kind === "chat" ? (
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      ) : (
+        <>
+          <polyline points="4 17 10 11 4 5" />
+          <line x1="12" x2="20" y1="19" y2="19" />
+        </>
+      )}
+    </svg>
   );
 }
 

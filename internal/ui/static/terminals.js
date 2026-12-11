@@ -16,7 +16,7 @@
     if (!embed || window.parent === window) return;
     try {
       const from = window.parent.getComputedStyle(window.parent.document.documentElement);
-      for (const name of ["--bg", "--panel", "--panel2", "--line", "--line2", "--ink", "--muted", "--faint"]) {
+      for (const name of ["--bg", "--panel", "--panel2", "--line", "--line2", "--ink", "--muted", "--faint", "--work", "--you", "--bad"]) {
         const value = from.getPropertyValue(name).trim();
         if (value) document.documentElement.style.setProperty(name, value);
       }
@@ -33,7 +33,15 @@
   let recognition = null, listening = false, draftSession = "", draftLabel = "", baseDraft = "", clearedDraft = null;
   try { language.value = localStorage.getItem("zmina-speech-language") || "ru-RU"; } catch (_) { /* storage may be disabled */ }
   language.addEventListener("change", () => { try { localStorage.setItem("zmina-speech-language", language.value); } catch (_) { /* optional */ } });
-  const theme = () => { const css = getComputedStyle(document.documentElement); return {background: css.getPropertyValue("--bg").trim(), foreground: css.getPropertyValue("--ink").trim(), cursor: css.getPropertyValue("--ink").trim()}; };
+  // The terminal's colours are the page's: the ANSI green, red, yellow, blue and cyan are the tokens (work, bad, you, muted),
+  // so a tmux status line is in the system and not lime. Where the page has no such token (the standalone one) xterm's own stay.
+  const ANSI = {green: "--work", brightGreen: "--work", red: "--bad", brightRed: "--bad", yellow: "--you", brightYellow: "--you", blue: "--muted", brightBlue: "--muted", cyan: "--muted", brightCyan: "--muted"};
+  const theme = () => {
+    const css = getComputedStyle(document.documentElement), token = name => css.getPropertyValue(name).trim();
+    const colours = {background: token("--bg"), foreground: token("--ink"), cursor: token("--ink")};
+    for (const [colour, name] of Object.entries(ANSI)) if (token(name)) colours[colour] = token(name);
+    return colours;
+  };
   const terminal = new Terminal({fontSize: embed ? 13 : 16, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", theme: theme(), scrollback: 5000, allowProposedApi: false});
   const fit = new FitAddon.FitAddon(); terminal.loadAddon(fit); terminal.open(byId("terminal"));
   let socket = null, targets = [], loading = 0;

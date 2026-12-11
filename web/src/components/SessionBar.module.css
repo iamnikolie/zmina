@@ -9,12 +9,6 @@
 .btn.stop:hover:not(:disabled) { color: var(--bad); border-color: var(--bad); }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.undo { color: var(--ink); }
-/* Open in Workspace: 28px, quiet. */
-.open {
-  flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none;
-  color: var(--faint); font: 16px/1 var(--sans); cursor: pointer;
-}
-.open:hover { color: var(--ink); }
 .more { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; font-size: 16px; line-height: 1; }
 .menu {
   position: absolute; z-index: 8; left: 0; top: calc(100% + 4px); min-width: 160px; display: flex; flex-direction: column; padding: .3rem;

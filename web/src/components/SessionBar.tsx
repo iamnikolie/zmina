@@ -1,4 +1,4 @@
-// A role's session buttons (D-24 s1-s3, placed by s1'): on People's head of one agent «Restart» «Stop» ⧉ (an agent that is off
+// A role's session buttons (D-24 s1-s3, placed by s1'): on People's head of one agent «Restart» «Stop» «Workspace» (an agent that is off
 // has «Start» instead), on a family's head, and on a role's with copies, «+ dev#6», the copy one more session starts. Stop
 // and Restart wait 5 s first: the head's state line says «Stopping in 5 s» and the button turns into «Undo». Under 861 px
 // the text buttons go behind one «⋯». The calls are POST api/seat; what the server answers, or why it refuses, is said in
@@ -212,8 +212,8 @@ export function SessionRow({ seat, session, family, remote }: Props) {
         ))
       )}
       {!family && toWorkspace && (
-        <button type="button" className={css.open} title="Open in Workspace" aria-label="Open in Workspace" onClick={() => toWorkspace(seatKey(seat.at, seat.role), "term")}>
-          ⧉
+        <button type="button" className={css.btn} title="Open this role in the Workspace" onClick={() => toWorkspace(seatKey(seat.at, seat.role), "term")}>
+          Workspace
         </button>
       )}
     </div>

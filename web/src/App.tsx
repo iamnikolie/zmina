@@ -178,7 +178,7 @@ export function App() {
           {place.view === "board" && live.board && <Filters cards={shown} filter={filter} setFilter={setFilter} />}
         </Header>
         {inWorkspace && <Workspace layout={ws.layout} update={ws.update} phone={width <= PHONE} seats={allSeats} pickable={seats} ready={!!live.board} />}
-        <div className={css.stage} style={{ ...(s.narrow ? {} : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }), ...(inWorkspace ? { display: "none" } : {}) }}>
+        <div className={`${css.stage} ${s.narrow && !seatOpen ? css.clear : ""}`} style={{ ...(s.narrow ? {} : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }), ...(inWorkspace ? { display: "none" } : {}) }}>
           {place.view === "board" && (
             <Bar
               busy={busy}

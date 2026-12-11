@@ -11,15 +11,24 @@
 .tabs { position: relative; z-index: 1; flex: 0 1 auto; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tab {
-  position: relative; flex: none; max-width: 200px; height: 36px; display: flex; align-items: center; gap: .45rem; padding: 0 .7rem;
+  position: relative; flex: none; max-width: 240px; height: 36px; display: flex; align-items: center; gap: .45rem; padding: 0 .7rem;
   color: var(--muted); cursor: pointer; user-select: none; outline-offset: -2px;
 }
 .tab:hover { color: var(--ink); }
 .tab.active { background: var(--bg); color: var(--ink); box-shadow: inset 0 1px 0 var(--line), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
 .tab.active.focused { box-shadow: inset 0 2px 0 var(--ink), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
 .tab.dragging { opacity: .9; }
-.name { font: 500 13px var(--sans); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kind { flex: none; font: 11px var(--mono); color: var(--faint); }
+/* A role that waits on you (D-24 ws2): a 1px --you ring on the tab as well as the dot. */
+.tab.waits { box-shadow: inset 0 0 0 1px var(--you); }
+.tab.active.waits { box-shadow: inset 0 0 0 1px var(--you), inset 0 1px 0 var(--line), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
+.tab.active.focused.waits { box-shadow: inset 0 2px 0 var(--ink), inset 0 0 0 1px var(--you), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
+.face { flex: none; display: inline-flex; }
+.face.stopped { opacity: .45; }
+/* The tab is as wide as its content, up to 240px; the name is 500 13px and the crew after it 12px --faint, cut first (D-24 ws1). */
+.label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px var(--sans); }
+.label b { font-weight: 500; }
+.crew { font: 400 12px var(--sans); color: var(--faint); }
+.kind { flex: none; color: var(--faint); }
 .mark { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
 .mark.you { background: var(--you); }
 .x {
