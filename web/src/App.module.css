@@ -1,19 +1,15 @@
-/* --pill-h is the floating «Session» pill: a phone's page ends one pill and 24px above its bottom edge, so that its last line is
-   never under it (D-25 d10, D-24 ws5). */
-.app { --pill-h: 40px; height: 100%; display: flex; flex-direction: column; }
+.app { height: 100%; display: flex; flex-direction: column; }
 /* Row 1 is the bar over the board (Bar.module.css), the width the session leaves; the session and an open panel take both rows. */
 /* Under the header: the board (or the map), whatever width is left, and the session pinned to the right edge. */
 .stage { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-.gap { grid-column: 2; grid-row: 2; min-width: 0; }
 .left { grid-column: 1; grid-row: 2; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.seatOpen {
-  position: fixed; right: 1rem; bottom: 1rem; z-index: 6; height: var(--pill-h); display: inline-flex; align-items: center; padding: 0 1.1rem; border-radius: 999px;
-  border: 1px solid var(--work); background: var(--panel); color: var(--work); font: 600 14px var(--sans); cursor: pointer;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
-}
-.seatOpen:hover { background: color-mix(in srgb, var(--work) 14%, var(--panel)); }
+.grip { grid-column: 3; grid-row: 1 / 3; width: 10px; margin-left: -5px; z-index: 6; cursor: col-resize; touch-action: none; }
+.grip:hover, .grip:focus-visible, .grip:active { background: linear-gradient(90deg, transparent 4px, var(--muted) 4px 6px, transparent 6px); }
 @media (max-width: 900px) {
+  .app { height: 100%; max-height: 100dvh; padding-bottom: var(--nav-height); }
   .stage { display: block; overflow-y: auto; }
-  .stage.clear { padding-bottom: calc(var(--pill-h) + 24px); }
   .left { overflow: visible; }
+}
+@container (max-width: 319px) {
+  .app { --nav-height: calc(100px + env(safe-area-inset-bottom)); }
 }

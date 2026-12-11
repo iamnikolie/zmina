@@ -1,63 +1,53 @@
-.top {
-  /* Four views and the board's filters fill a 1440 px line: the gap gives way a little before the filters wrap, and a header
-     whose filters wrap anyway grows instead of letting them spill out of it. */
-  min-height: var(--head-h); flex: none; display: flex; align-items: center; gap: clamp(1rem, 1.2vw, 1.75rem); padding: 0 1.75rem;
-  border-bottom: 1px solid var(--line); white-space: nowrap;
-}
-.brand { display: flex; align-items: center; gap: .5rem; color: var(--ink); text-decoration: none; font-weight: 600; }
-.brand svg { width: 22px; height: 22px; color: var(--you); }
-/* The page's name is the Board | Todo control beside it: the heading stays for screen readers only. */
-.top h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
-
-/* A segmented control: Board | Today, and the organizations. */
-.seg { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-.seg button {
-  display: inline-flex; align-items: baseline; gap: .4rem; padding: .3rem .65rem; border: 0; border-radius: 6px;
-  background: none; color: var(--muted); font: 500 13px var(--sans); cursor: pointer;
-  transition: background .15s var(--ease), color .15s var(--ease);
-}
-.seg button:hover { color: var(--ink); background: var(--panel2); }
-.seg button[aria-selected="true"], .seg button[aria-pressed="true"] { background: var(--line2); color: var(--ink); }
-.seg b { font: 500 11px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
-.seg button[aria-pressed="true"] b { color: var(--muted); }
-.filter { margin-left: auto; }
-.views { position: relative; }
-
-.live { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: 13px; }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); transition: background .4s var(--ease); }
+.top { display: flex; flex: none; align-items: center; gap: clamp(12px, 2vw, 32px); padding: 0 24px; min-height: var(--head-h); border-bottom: 1px solid var(--line); }
+.top h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.brand { display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; font-weight: 600; }
+.brand svg { width: 22px; height: 22px; color: var(--ink); }
+.top :is(button,select), .panel a { background: transparent; padding: 7px 10px; border: 0; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; border-radius: 6px; white-space: nowrap; text-decoration: none; }
+.top :is(button,select):hover, .panel a:hover { color: var(--ink); background: var(--panel2); }
+.views { display: flex; gap: 4px; }
+.views button { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.views button[aria-selected=true], .tools button[aria-pressed=true] { color: var(--ink); background: var(--line2); }
+.views b, .panel b { font: 600 12px var(--mono); color: var(--muted); }
+.views .waiting { color: var(--you); }
+.tools { margin-left: auto; display: flex; gap: 4px; align-items: center; min-width: 0; }
+.tools select, .tools button { max-width: 210px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tools select { background: var(--panel); color: var(--ink); }
+.tools button:last-child { flex: none; }
+.tools button.filtered { color: var(--ink); box-shadow: inset 0 -2px var(--muted); }
+.panel { width: min(94vw, 440px); max-height: 85dvh; padding: 16px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); border-radius: 12px; }
+.panel::backdrop { background: rgb(0 0 0 / .48); }
+.panelHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.panel a { display: inline-flex; align-items: center; margin-top: 12px; }
+.live { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
+.dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
 .on .dot { background: var(--work); }
 .lost { color: var(--bad); }
 .lost .dot { background: var(--bad); }
-
-.links { display: flex; gap: .35rem; }
-.links a, .reload {
-  color: var(--muted); text-decoration: none; padding: .35rem .7rem; border: 1px solid var(--line); border-radius: 6px;
-  font: 13px var(--sans); background: none; cursor: pointer;
+@media (max-width: 1200px) {
+  .top { gap: 10px; padding: 0 12px; }
+  .top :is(button,select) { padding-inline: 7px; font-size: 13px; }
+  .live:not(.lost) span:last-child, .brand span { display: none; }
 }
-.links a:hover, .reload:hover { color: var(--ink); border-color: var(--muted); }
-.links b { font: 600 11px var(--mono); color: var(--faint); margin-left: .25rem; }
-.reload { color: var(--you); border-color: var(--you); }
-
-/* Five views, the board's filters and the organizations on one 1440 px line: tighter buttons, and the live dot without its word
-   (its title says it; «connection lost» keeps its word). A header that still cannot hold them grows a row (min-height above). */
-@media (min-width: 901px) and (max-width: 1560px) {
-  .top { padding: 0 1.5rem; }
-  .seg button { padding: .3rem .5rem; gap: .3rem; }
-  .live:not(.lost) span:last-child { display: none; }
-}
-
-.wide { display: contents; }
-.wide:empty { display: none; }
 @media (max-width: 900px) {
-  .wide { display: none !important; }
-  /* Two rows: the mark; then the views, scrolling sideways, with the live dot (alone, D-24 ws5) at their right. */
-  .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .8rem 1rem; }
-  .brand { grid-column: 1 / -1; }
-  .views { min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .views::-webkit-scrollbar { display: none; }
-  .views button { flex: none; }
-  .live:not(.lost) span:last-child { display: none; }
-  .links { display: none; }
-  .filter { order: 5; margin-left: 0; }
+  .top { padding-top: env(safe-area-inset-top); gap: 8px; min-height: 56px; flex-wrap: wrap; }
+  .tools { flex: 1; justify-content: flex-end; }
+  .tools select { max-width: 38vw; }
+  .tools button:not(:last-child) { max-width: 27vw; }
+  .live.lost { order: 4; width: 100%; padding-bottom: 8px; }
+  .views { position: fixed; bottom: 0; inset-inline: 0; z-index: 4; height: var(--nav-height); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); gap: 1px; background: var(--panel); border-top: 1px solid var(--line2); }
+  .views button { flex: 1 1 auto; padding: 0 3px; flex-direction: column; line-height: 1.15; gap: 2px; font-size: clamp(11px,3.3vw,14px); }
+  .views b { font-size: 11px; }
+  .top .reload { position: absolute; right: 6px; top: 56px; background: var(--panel2); z-index: 3; }
 }
-.waiting { margin-left: .4rem; font: 600 11px var(--mono); color: var(--you); }
+
+/* On a highly magnified phone, keep all five destinations in reach. */
+@container (max-width: 319px) {
+  .top { gap: 4px; padding-inline: 8px; }
+  .brand { display: none; }
+  .tools { flex-wrap: wrap; justify-content: start; gap: 0 4px; }
+  .tools select { flex-basis: 100%; max-width: 100%; }
+  .tools button:not(:last-child) { max-width: 50%; }
+  .views { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .views button { grid-column: span 2; font-size: 12px; }
+  .views button:nth-child(n+4) { grid-column: span 3; }
+}
