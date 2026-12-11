@@ -86,7 +86,13 @@ try {
     assert(document.querySelector('[aria-label="Waiting for you"]').querySelectorAll('button').length===2, "Waiting seats");
     assert(button("Open Done today") || document.querySelector('[title="Open Done today"]'),"Done starts folded");
     assert(!shown("analyst"), "Off roster collapsed");
-    assert(!shown("Busy now"),"Repeated active agent");
+    assert(!shown("More at work") && !shown("Active groups"), "Repeated active agent");
+    const copies = ["editor#2", "editor#3"].map(role=>({...seats[2],role}));
+    publish({...snapshot,seats:[...seats,...copies],busy:[...snapshot.busy,...copies]});
+    await wait(()=>shown("Active groups"));
+    assert(!shown("Busy now"), "Partial roster presented as total");
+    publish();
+    await wait(()=>!shown("Active groups"));
     const waiting = () => all('[aria-label="Waiting for you"] button');
     waiting()[0].click();
     await wait(()=>button("Publish"));

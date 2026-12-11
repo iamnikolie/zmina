@@ -84,6 +84,8 @@ export function Bar({ busy, cards, work, seats, now, allOrgs, openKey, onOpen, r
   // Keep the family controls and roles whose cards are out of view.
   const groups = families(busy).filter(([r, copy]) => copy || !work.some(c =>
     c.key === r.card && c.at === r.at && (c.role === r.role || c.roles?.includes(r.role))));
+  const groupTitle = !ready ? "Active agents" : groups.every(g => g.length > 1)
+    ? "Active groups" : "More at work";
   const member = (x: Seat) => {
     const card = x.state === "you" && cards.find(({ asks: q }) =>
       q?.role === x.role && (q.node ? q.node + "/" + q.crew : q.crew) === x.at);
@@ -128,10 +130,8 @@ export function Bar({ busy, cards, work, seats, now, allOrgs, openKey, onOpen, r
           <div className={css.members}>{waiting.map(member)}</div>
         </section>
       )}
-      {(!ready || groups.length > 0) && <section className={css.busy} aria-label="Busy now">
-        <h2>
-          Busy now {ready && <b>{groups.flat().length}</b>}
-        </h2>
+      {(!ready || groups.length > 0) && <section className={css.busy} aria-label={groupTitle}>
+        <h2>{groupTitle}</h2>
         {!ready && <Loading />}
         <div className={css.tiles}>
           {groups.map((f) => {

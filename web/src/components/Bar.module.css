@@ -1,9 +1,7 @@
 .bar { position: relative; grid-column: 1 / 3; grid-row: 1; min-width: 0; max-height: 36dvh; overflow-y: auto; flex: none; display: flex; flex-direction: column; gap: .55rem; padding: .8rem 1.25rem .75rem; border-bottom: 1px solid var(--line); }
 
-/* «Busy now N» heads the tiles, as each column's name heads its cards; the tiles take the bar's whole width. */
 .busy { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
 .busy h2 { flex: none; margin: 0; font-size: 15px; font-weight: 600; color: var(--work); }
-.busy h2 b { margin-left: .5rem; font: 600 15px var(--mono); font-variant-numeric: tabular-nums; }
 .tiles { min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%,184px),1fr)); gap: 8px; padding-top: 6px; }
 .tiles:empty { display: none; }
 .tile {
