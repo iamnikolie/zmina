@@ -141,6 +141,9 @@ roles:
     place: beta                          # with nodes:, the node that runs it (default home), or a list ([alpha, beta]): each runs its copy; every other node keeps it in the file and never starts it
     # roam: true                         # with a place of two nodes or more: one agent held by one node at a time, that hops (Roaming)
     # twin: true                         # with a place of two nodes or more: a copy on each, one agent, each told what the others did (Twins)
+    # folder: notes                      # with a place of two nodes or more, in an organization: this folder under its dir is one over the nodes, kept through the shared space (Seat folder)
+    # folder_skip: ["data/**"]           # globs relative to the folder its sync leaves out, kept on each node as they are
+    # folder_max: 200M                   # what the folder's shelf in the space may take (default 200M, never past the space's budget)
     was: [dev-beta]                      # its old names (Old names): what was kept under one is the role's, a line or task to one reaches it
   scribe:
     schedule: "0 19 * * 1-5"             # cron: minute hour day-of-month month day-of-week, on timezone: (default: this machine's)

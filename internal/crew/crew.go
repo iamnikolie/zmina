@@ -162,6 +162,14 @@ type Role struct {
 	// (twin.go). Refused, with a load warning, where roam is, for a role whose lines are typed (its hooks carry the stream),
 	// and beside roam: true.
 	Twin bool `yaml:"twin"`
+	// Folder is the role's seat folder, a path relative to its dir that is one folder over the nodes of its place: what a copy
+	// writes there reaches the others through the organization's shared space (folder.go). Refused, with a load warning, for a
+	// crew in no organization, a role placed on fewer than two nodes, the dispatcher, a temporary role and a pool.
+	Folder string `yaml:"folder"`
+	// FolderSkip are globs, relative to the folder, of what its sync leaves out ("**" any number of folders).
+	FolderSkip []string `yaml:"folder_skip"`
+	// FolderMax is how much the folder's shelf in the space may take (a size: 200M, 1G); empty: DefaultFolderMax.
+	FolderMax string `yaml:"folder_max"`
 	// Instances, when set, makes the role a set of that many instances (the role itself and its copies #2 … #N): a task
 	// given to the role's name goes to a free instance, else a new one up to N, else queues at the least loaded; an
 	// instance goes down as soon as it holds no task after closing one, so an idle instance is always a fresh one. 0: an
@@ -558,7 +566,9 @@ type Crew struct {
 	// holders are the roaming roles' holders as this node's records say (roam.go): only roles whose roam is taken.
 	holders map[string]Holder
 	// twins are the roles whose twin: true is taken (twin.go).
-	twins     map[string]bool
+	twins map[string]bool
+	// folders are the roles whose folder: is taken, with what it is (folder.go).
+	folders   map[string]SeatFolder
 	bootGrace time.Duration
 	renotify  time.Duration
 	askShelf  time.Duration
@@ -767,6 +777,10 @@ func build(path string, raw []byte, strict bool, node func() (name, why string),
 	}
 
 	for _, w := range c.twin() {
+		c.Warnings = append(c.Warnings, filepath.Base(path)+" "+w)
+	}
+
+	for _, w := range c.folder() {
 		c.Warnings = append(c.Warnings, filepath.Base(path)+" "+w)
 	}
 

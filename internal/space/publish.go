@@ -91,20 +91,9 @@ func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int
 			continue
 		}
 
-		b := blobs[it.SHA256]
-
-		if int64(len(b)) > MaxFile {
-			return Published{}, tooBig(it.Path, int64(len(b)))
+		if err := CheckContent(it.Path, blobs[it.SHA256]); err != nil {
+			return Published{}, err
 		}
-
-		if kind, ok := Archive(it.Path, b); ok {
-			return Published{}, &ArchiveError{Path: it.Path, Kind: kind}
-		}
-
-		if found := Scan(b); len(found) > 0 {
-			return Published{}, &ScanError{Path: it.Path, Findings: found}
-		}
-
 	}
 
 	var out Published
@@ -172,6 +161,24 @@ func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int
 	})
 
 	return out, err
+}
+
+// CheckContent says whether the space takes b as the content of a file at p: at most MaxFile bytes (ErrTooBig), no archive or
+// compressed file (an ArchiveError), nothing the scan finds a secret in (a ScanError). Home checks the same again.
+func CheckContent(p string, b []byte) error {
+	if int64(len(b)) > MaxFile {
+		return tooBig(p, int64(len(b)))
+	}
+
+	if kind, ok := Archive(p, b); ok {
+		return &ArchiveError{Path: p, Kind: kind}
+	}
+
+	if found := Scan(b); len(found) > 0 {
+		return &ScanError{Path: p, Findings: found}
+	}
+
+	return nil
 }
 
 // ReadSource reads the file a role publishes: a regular file of at most MaxFile bytes, never through a symbolic

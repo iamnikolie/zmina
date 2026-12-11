@@ -23,7 +23,7 @@ func (a *app) seatCommand() *cobra.Command {
 	}
 
 	c.AddCommand(a.seatAddCommand(), a.seatSetCommand(), a.seatRemoteCommand(), a.seatRmCommand(), a.seatMergeCommand(), a.seatPlaceCommand(),
-		a.moveCommand(), a.seatHopCommand(), a.seatPromoteCommand())
+		a.moveCommand(), a.seatHopCommand(), a.seatPromoteCommand(), a.seatFolderCommand())
 
 	return c
 }

@@ -156,6 +156,10 @@ func (a *app) spacePutCommand() *cobra.Command {
 					return space.Operation{}, nil, err
 				}
 
+				if err := notSeat(dst); err != nil {
+					return space.Operation{}, nil, err
+				}
+
 				data, err := space.ReadSource(crew.ExpandHome(args[0]))
 				if err != nil {
 					return space.Operation{}, nil, err
@@ -177,6 +181,10 @@ func (a *app) spaceRmCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.publish(func(h spaceHere) (space.Operation, map[string][]byte, error) {
+				if err := notSeat(args[0]); err != nil {
+					return space.Operation{}, nil, err
+				}
+
 				return space.Operation{Items: []space.Item{{Action: space.ActionRm, Path: args[0]}}}, nil, nil
 			})
 		},
@@ -190,10 +198,28 @@ func (a *app) spaceMvCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.publish(func(h spaceHere) (space.Operation, map[string][]byte, error) {
+				for _, p := range args {
+					if err := notSeat(p); err != nil {
+						return space.Operation{}, nil, err
+					}
+				}
+
 				return space.Operation{Items: []space.Item{{Action: space.ActionMv, From: args[0], Path: args[1]}}}, nil, nil
 			})
 		},
 	}
+}
+
+// notSeat refuses a role's own publication under a crew's seats/: each role's seat folder there is written by its sync alone,
+// which reads what landed by what it published; a hand's put, rm or mv there would be taken for the other node's change. Home
+// cannot tell the two apart (both are the crew's), so this is the client's guard against a slip, not a right.
+func notSeat(p string) error {
+	if !space.SeatPath(p) {
+		return nil
+	}
+
+	return &space.PathError{Path: p, Why: fmt.Sprintf("%s/%s/ holds the crew's seat folders, each published by its role's folder sync "+
+		"(zmina seat folder status), never by hand: write the file in the role's folder", space.Shelf(p), space.Seats)}
 }
 
 // spaceStatus is the shared space as zmina space status --json gives it.

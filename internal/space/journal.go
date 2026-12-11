@@ -395,6 +395,29 @@ func (j Journal) forget(e Entry) error {
 	return os.RemoveAll(gone)
 }
 
+// Forget takes the refused publication id out of the journal (pending/rejected/): its author read the refusal and keeps it
+// elsewhere. A publication that waits is not forgotten (an error), and one the journal does not hold is no error.
+func (j Journal) Forget(id string) error {
+	e, err := j.Get(id)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if e.Rejected == "" {
+		return fmt.Errorf("operation %s waits to land: only a refused one is forgotten", id)
+	}
+
+	if err := j.forget(e); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+
+	return nil
+}
+
 // Reject moves the waiting publication id to pending/rejected/ with why: the author's own file is not touched and
 // nothing in the space is undone. It runs in two steps, each durable: the reason is written into the entry (from then
 // on it no longer waits: List leaves it out), then the entry moves. A Reject cut short between them is finished by

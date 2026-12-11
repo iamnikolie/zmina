@@ -279,7 +279,7 @@ func (a *app) spaceLogCommand() *cobra.Command {
 
 // spaceTick is the beat's task export of the crew (at most every exportEvery) and refresh of the crew's space: at most once
 // every syncEvery for the node's copy, whichever crew's beat gets there first, bounded in time and outside the crew's state
-// lock. It prints an export it queued, what landed or was refused, a new revision, and a failure when it is new.
+// lock; then the sync of each seat folder of a role placed here (seatFolderBeat). It prints an export it queued, what landed or was refused, a new revision, and a failure when it is new.
 func (a *app) spaceTick() {
 	h, err := a.spaceAt()
 	if err != nil || h.open != nil {
@@ -301,17 +301,23 @@ func (a *app) spaceTick() {
 		lines = append(lines, "space "+h.sp.Name+": "+err.Error())
 	}
 
+	// Each seat folder of a role placed here syncs after the refresh (or with the copy as it is, when this beat does none): what
+	// it queues goes to home at the next.
+	defer func() {
+		for _, line := range a.seatFolderBeat(h) {
+			lines = append(lines, "space "+h.sp.Name+": "+line)
+		}
+
+		a.printTick(lines)
+	}()
+
 	at, was := h.sp.LastRefresh()
 	if !at.IsZero() && time.Since(at) < syncEvery {
-		a.printTick(lines)
-
 		return
 	}
 
 	s, err := a.spaceRefresh(context.Background(), h)
 	if errors.Is(err, space.ErrBusy) {
-		a.printTick(lines)
-
 		return
 	}
 
@@ -325,6 +331,4 @@ func (a *app) spaceTick() {
 	if err != nil && err.Error() != was {
 		lines = append(lines, "space "+h.sp.Name+": "+err.Error())
 	}
-
-	a.printTick(lines)
 }

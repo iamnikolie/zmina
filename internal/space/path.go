@@ -24,6 +24,9 @@ const (
 	Common = "common"
 	// Tasks is the reserved folder of a shelf, <shelf>/tasks/, written only by a node's task export.
 	Tasks = "tasks"
+	// Seats is the folder of a crew's shelf its roles' seat folders are kept in, <crew>/seats/<role>/: written by the sync of
+	// each role's folder, never by a role's own publication.
+	Seats = "seats"
 )
 
 // PathError is a path the space does not take, and why.
@@ -119,6 +122,16 @@ func Reserved(p string) bool {
 
 	return len(segs) >= 2 && strings.EqualFold(segs[1], Tasks)
 }
+
+// SeatPath reports whether p is in a crew's seat folders, <crew>/seats or anything under it, in any case; common/ has none.
+func SeatPath(p string) bool {
+	segs := strings.Split(p, "/")
+
+	return len(segs) >= 2 && !strings.EqualFold(segs[0], Common) && strings.EqualFold(segs[1], Seats)
+}
+
+// SeatShelf is where the seat folder of crew's role is kept in the space.
+func SeatShelf(crew, role string) string { return crew + "/" + Seats + "/" + role }
 
 // CheckWrite says whether a role of crew may write p: its own shelf or common/, never a shelf's tasks/ folder (that is
 // its node's task export). p must already pass CheckPath. Home checks the same again for every write; the check here
