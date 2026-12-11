@@ -1007,6 +1007,39 @@ func TestQueueOutcomeIsFixedByItsRevision(t *testing.T) {
 	require.Error(t, err, "a gist over GistMax is refused, as the receiver refuses it")
 }
 
+// TestOutcomeAnswerIsBoundedAndOnlyForAClosure: the answer a waited task's closure carries is at most AnswerMax and is no
+// part of a result's outcome; a request that waits says so, and one that does not says nothing of it. AnswerFits says whether the
+// body holding an answer is within BodyMax at the longest ids, which its length alone does not (JSON writes a quote as two bytes).
+func TestOutcomeAnswerIsBoundedAndOnlyForAClosure(t *testing.T) {
+	b := newOwner(t, "beta")
+	to := Address{Node: "alpha", Crew: "ops"}
+
+	_, err := b.QueueOutcome("ops", to, "alpha-r1", "analyst", "dev", TaskOutcome{TaskID: "T-4", Event: "done", Revision: 1,
+		Answer: strings.Repeat("a", AnswerMax)}, time.Now())
+	require.NoError(t, err)
+
+	_, err = b.QueueOutcome("ops", to, "alpha-r1", "analyst", "dev", TaskOutcome{TaskID: "T-4", Event: "done", Revision: 2,
+		Answer: strings.Repeat("a", AnswerMax+1)}, time.Now())
+	require.ErrorContains(t, err, "an answer of 12001 bytes, at most 12000")
+
+	_, err = b.QueueOutcome("ops", to, "alpha-r1", "analyst", "dev", TaskOutcome{TaskID: "T-4", Event: "result-ready", Revision: 1,
+		Answer: "the table"}, time.Now())
+	require.ErrorContains(t, err, "result-ready carries no answer: only a closure does")
+
+	assert.True(t, AnswerFits(TaskOutcome{TaskID: "T-4", Event: "done", Revision: 1, Gist: strings.Repeat("g", GistMax),
+		Answer: strings.Repeat("a", 12000)}))
+	assert.False(t, AnswerFits(TaskOutcome{TaskID: "T-4", Event: "done", Revision: 1, Answer: strings.Repeat("\"", 9000)}),
+		"nine thousand quotes are eighteen thousand bytes of JSON")
+
+	req, err := NewCrewBody(KindTaskRequest, "alpha-2", "dev", "analyst", "", TaskRequest{Asked: "x", Wait: true})
+	require.NoError(t, err)
+	assert.Contains(t, string(req.Payload), `"wait":true`)
+
+	req, err = NewCrewBody(KindTaskRequest, "alpha-2", "dev", "analyst", "", TaskRequest{Asked: "x"})
+	require.NoError(t, err)
+	assert.NotContains(t, string(req.Payload), "wait", "a request that does not wait reads as it did before")
+}
+
 // TestCrewBodySyncBothWays: over the transport, a question and its answer.
 func TestCrewBodySyncBothWays(t *testing.T) {
 	p, laptop, ops, _ := trio(t)
