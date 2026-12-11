@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 	"sort"
 	"strings"
+	"time"
 )
 
 func (a *app) contextCommand() *cobra.Command {
@@ -35,7 +36,7 @@ func (a *app) contextCommand() *cobra.Command {
 	}}
 	pack.Flags().BoolVar(&asJSON, "json", false, "bounded projection, counts and full index locator")
 	follow := &cobra.Command{Use: "followup", Short: "Record unresolved promises explicitly, without transcript inference"}
-	var taskID, source string
+	var taskID, source, due string
 	add := &cobra.Command{Use: "add <text...>", Short: "Record a promise the dispatcher has not kept yet (F-n)", Args: cobra.MinimumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		return a.withState(func(s *shift.Shift) error {
 			st, err := recovery.Load(s.Crew.StateDir())
@@ -61,7 +62,13 @@ func (a *app) contextCommand() *cobra.Command {
 					return err
 				}
 			}
-			f := recovery.Followup{ID: fmt.Sprintf("F-%d", n), Text: text, Task: taskID, Source: source, At: s.Now()}
+			f := recovery.Followup{ID: fmt.Sprintf("F-%d", n), Text: text, Task: taskID, Source: source, At: s.Now(), By: s.By}
+			if due != "" {
+				f.Due, err = time.Parse(time.RFC3339, due)
+				if err != nil {
+					return fmt.Errorf("--due needs an RFC3339 timestamp: %w", err)
+				}
+			}
 			st.Followups[f.ID] = f
 			if err := recovery.Save(s.Crew.StateDir(), st); err != nil {
 				return err
@@ -72,6 +79,7 @@ func (a *app) contextCommand() *cobra.Command {
 	}}
 	add.Flags().StringVar(&taskID, "task", "", "related task ID")
 	add.Flags().StringVar(&source, "source", "", "owner message or other provenance")
+	add.Flags().StringVar(&due, "due", "", "promised delivery time (RFC3339)")
 	resolve := &cobra.Command{Use: "resolve <id>", Short: "Mark a follow-up kept", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		return a.withState(func(s *shift.Shift) error {
 			st, err := recovery.Load(s.Crew.StateDir())
@@ -81,6 +89,9 @@ func (a *app) contextCommand() *cobra.Command {
 			f, ok := st.Followups[args[0]]
 			if !ok {
 				return fmt.Errorf("no follow-up %s", args[0])
+			}
+			if !f.Resolved.IsZero() {
+				return nil
 			}
 			f.Resolved = s.Now()
 			st.Followups[f.ID] = f

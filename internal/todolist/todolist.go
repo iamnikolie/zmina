@@ -22,6 +22,7 @@ const OverdueAfter = 24 * time.Hour
 // Item is one thing waiting on the owner: an ask (decision or check) or a task in state waiting; or, last, a
 // decided item, which waits on nobody and is there for him to read.
 type Item struct {
+	Impact *Impact `json:"impact,omitempty"`
 	// Crew is the crew's key on the ui page, which shows every crew's todo as one list.
 	Crew string `json:"crew,omitempty"`
 	ID   string `json:"id"`

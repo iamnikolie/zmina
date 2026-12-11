@@ -22,6 +22,7 @@ export interface Card {
   need_kind?: string;
   need_id?: string;
   need_at?: string;
+  impact?: { score: number; revision: string; reasons: string[]; affected?: string[]; until?: string };
   result_of?: string;
   now?: string;
   done?: number;
