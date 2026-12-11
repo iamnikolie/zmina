@@ -60,7 +60,8 @@ func (a *app) ownerHelp(root *cobra.Command) {
 			}
 		}
 
-		fmt.Fprintln(w, "\nEvery command: zmina help all · one: zmina help <command> · for agents: zmina skill")
+		fmt.Fprintln(w, "\nTry zmina demo offline or browse starter crews with zmina template list")
+		fmt.Fprintln(w, "Every command: zmina help all · one: zmina help <command> · for agents: zmina skill")
 	})
 
 	root.SetHelpCommand(&cobra.Command{

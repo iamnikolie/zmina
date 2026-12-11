@@ -97,8 +97,14 @@ func (l landing) current(t task.Task) bool {
 // A rebase, a stacked branch and a hand-recorded squash use the same test as
 // the after-merge check. Failure to read git is never evidence of delivery.
 func CheckLandings(c *crew.Crew, b *work.Book, now time.Time) Landings {
+	return CheckLandingsContext(context.Background(), c, b, now)
+}
+
+// CheckLandingsContext also carries the caller's deadline and Git isolation
+// through the branch reads of a self-contained offline delivery.
+func CheckLandingsContext(parent context.Context, c *crew.Crew, b *work.Book, now time.Time) Landings {
 	found := Landings{}
-	ctx, cancel := context.WithTimeout(context.Background(), workBranchesFor)
+	ctx, cancel := context.WithTimeout(parent, workBranchesFor)
 	defer cancel()
 	rules := deliveryRules(c, b.Tasks)
 	var view *reached.View
