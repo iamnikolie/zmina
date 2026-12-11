@@ -347,6 +347,12 @@ func TestPlacementNotesFlagARoleUpOnTwoNodesAndOneUpWhereItIsNotPlaced(t *testin
 	got = notesText(placementNotes(c, healthOfCrew("acme", "aa"),
 		[]mesh.Peer{peerWith("beta", healthOfCrew("acme", "aa", "dispatcher"))}, nil))
 	assert.NotContains(t, strings.Join(got, "\n"), "dispatcher is up")
+
+	// A role placed on both nodes runs a copy on each: up on both is the design, no double run.
+	c = loadSpread(t, "home: alpha\nnodes: {alpha: {}, beta: {}}\nroles:\n  dispatcher: {}\n  analyst: {place: [alpha, beta]}\n", "alpha")
+	got = notesText(placementNotes(c, healthOfCrew("acme", "aa", "analyst"),
+		[]mesh.Peer{peerWith("beta", healthOfCrew("acme", "aa", "analyst"))}, []string{"analyst"}))
+	assert.NotContains(t, strings.Join(got, "\n"), "one role on two nodes")
 }
 
 func TestPlacementNotesSayWhenThisMachineIsNoNodeOrNotListed(t *testing.T) {
