@@ -2,6 +2,7 @@ package mesh
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"errors"
@@ -36,6 +37,44 @@ const callChunk = 1 << 20
 
 // callsMax is the most sessions one call-back opens: the work waiting for a node is a handful of calls.
 const callsMax = 64
+
+// callBufMax is the most bytes a session of a call-back holds that it has not read: a request or an answer is at most a
+// frame, so twice that is a peer that sends faster than the session reads, and the session ends.
+const callBufMax = 2 * frameMax
+
+// How long a call-back may run. The node that calls in asks for a time (call/back's Wait), within the session it holds: at
+// least callBackMin, up to a few seconds before its held session ends, at most callBackMax, which is also the most the node
+// called grants. What the work did not finish in it, the next call-in goes on with. callEndWait is how long the node called
+// waits for the caller's call/end once the work is done: a caller that went (a laptop closed mid-way) is not waited for.
+const (
+	callBackMin = 20 * time.Second
+	callBackMax = 60 * time.Second
+)
+
+// callEndWait is how long the node called waits for the caller's call/end once the work is done (Node.callEndWait in a test).
+const callEndWait = 10 * time.Second
+
+// errCallFull ends a session of a call-back whose peer sent more than it read.
+var errCallFull = fmt.Errorf("a session of a call-back holds at most %d bytes it has not read", callBufMax)
+
+// callBackBudget is the time a node that calls in at now, holding its session until until (zero: one round), asks for its call-back.
+func callBackBudget(now, until time.Time) time.Duration {
+	budget := callBackMin
+	if left := until.Sub(now) - 5*time.Second; !until.IsZero() && left > budget {
+		budget = left
+	}
+
+	return min(budget, callBackMax)
+}
+
+// callBackGrant is the time the node called gives the work for a call-back that asked for wait seconds.
+func callBackGrant(wait int) time.Duration {
+	if wait <= 0 {
+		return callBackMin
+	}
+
+	return min(time.Duration(wait)*time.Second, callBackMax)
+}
 
 // ErrNoRoute marks a live call to a node this node has no way to: no address of its own, no relay. It is reached only while it calls
 // in (a call-back).
@@ -283,11 +322,18 @@ func newCallPipe() *callPipe {
 	return p
 }
 
+// put keeps b for the reader; a session that would hold more than callBufMax unread ends with errCallFull.
 func (p *callPipe) put(b []byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if p.err == nil {
+	switch {
+	case p.err != nil:
+	case p.buf.Len()+len(b) > callBufMax:
+		p.buf.Reset()
+		p.err = errCallFull
+		p.cond.Broadcast()
+	default:
 		p.buf.Write(b)
 		p.cond.Broadcast()
 	}
@@ -320,8 +366,9 @@ func (p *callPipe) Read(b []byte) (int, error) {
 }
 
 // serveCallBack answers call/back on the session of the node that calls in: call/none when nothing waits for it, else call/ready, the
-// work run over the stream (CallsFor), then call/end, waiting for the node's own call/end before the session goes on.
-func (n *Node) serveCallBack(ctx context.Context, c *conn, s *TerminalServices, t Transport) error {
+// work run over the stream (CallsFor) for the time the node asked for (wait, seconds; callBackGrant), then call/end, waiting
+// callEndWait at most for the node's own call/end before the session goes on.
+func (n *Node) serveCallBack(ctx context.Context, c *conn, s *TerminalServices, t Transport, wait int) error {
 	var work func(context.Context, Transport)
 
 	if s != nil && s.CallsFor != nil && c.peer.CallBack {
@@ -336,7 +383,7 @@ func (n *Node) serveCallBack(ctx context.Context, c *conn, s *TerminalServices, 
 		return err
 	}
 
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithTimeout(ctx, callBackGrant(wait))
 	defer cancel()
 
 	m := &callMux{c: c, subs: map[int]*callPipe{}}
@@ -346,17 +393,43 @@ func (n *Node) serveCallBack(ctx context.Context, c *conn, s *TerminalServices, 
 
 	work(ctx, &callBack{next: t, node: c.peer.Name, mux: m})
 
-	if err := m.send(wire{Op: opCallEnd}); err != nil {
+	// A call-back the caller broke off, or that carried what it may not, is over: nothing more is said on it.
+	select {
+	case err := <-done:
+		if err == nil {
+			err = fmt.Errorf("the call-back of %s ended before its work", c.peer.Name)
+		}
+
 		return err
+	default:
 	}
 
-	return <-done
+	ended := make(chan error, 1)
+
+	go func() {
+		if err := m.send(wire{Op: opCallEnd}); err != nil {
+			ended <- err
+
+			return
+		}
+
+		ended <- <-done
+	}()
+
+	endWait := cmp.Or(n.callEndWait, callEndWait)
+
+	select {
+	case err := <-ended:
+		return err
+	case <-time.After(endWait):
+		return fmt.Errorf("the call-back of %s did not end within %s of its work: the session ends", c.peer.Name, endWait)
+	}
 }
 
-// callBackIn asks the node this one called whether it has live calls for this one (call/back), and when it has, answers them on this
-// stream until its call/end: each session it opens is served as any session is (Answer), from it alone. Then the session goes on.
-func (n *Node) callBackIn(c *conn, deliver Deliver, now func() time.Time) error {
-	if err := c.send(wire{Op: opCallBack}); err != nil {
+// callBackIn asks the node this one called whether it has live calls for this one (call/back), for budget at most, and when it has,
+// answers them on this stream until its call/end: each session it opens is served as any session is (Answer), from it alone. Then the session goes on.
+func (n *Node) callBackIn(c *conn, deliver Deliver, now func() time.Time, budget time.Duration) error {
+	if err := c.send(wire{Op: opCallBack, Wait: int(budget / time.Second)}); err != nil {
 		return err
 	}
 

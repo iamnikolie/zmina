@@ -48,7 +48,8 @@ type wire struct {
 	Envs            []Envelope `json:"envs,omitempty"`
 	IDs             []string   `json:"ids,omitempty"`
 	Err             string     `json:"err,omitempty"`
-	// Wait, on a pull, is how many seconds the peer may hold it for something to arrive.
+	// Wait, on a pull, is how many seconds the peer may hold it for something to arrive; on a call/back, how many seconds
+	// the caller gives the live calls (callBackGrant).
 	Wait int `json:"wait,omitempty"`
 	// BodyMax, in a hello, is the longest body the node takes (BodyMax); an older node sends none.
 	BodyMax  int              `json:"body_max,omitempty"`
@@ -403,7 +404,7 @@ func (n *Node) serve(ctx context.Context, rw io.ReadWriter, deliver Deliver, now
 			}
 		case opCallBack:
 			// The node that calls in asks for the live calls that wait for it: the session goes on after them.
-			if err := n.serveCallBack(ctx, c, services, transport); err != nil {
+			if err := n.serveCallBack(ctx, c, services, transport, w.Wait); err != nil {
 				return err
 			}
 		case opTwinEntries:
@@ -520,8 +521,9 @@ const pullWait = 10 * time.Second
 // Hold is Call kept open until the time given: it hands over and takes in rounds, each pull waiting up to pullWait
 // at the peer for something for this node, so a line on either side moves within seconds while nothing moves when
 // there is nothing. A zero until is one round.
-// Before the rounds, a node that answers live calls (Answer) asks the peer for the ones it keeps for it (call/back),
-// and answers them on this stream.
+// A node that answers live calls (Answer) asks the peer, after a first round that does not wait, for the ones it keeps
+// for it (call/back), and answers them on this stream for callBackBudget at most; the held rounds go on after them. So
+// what goes between the two nodes moves in every session, however long the live calls take over several of them.
 func (n *Node) Hold(rw io.ReadWriter, want string, deliver Deliver, now func() time.Time, until time.Time) (out, in int,
 	problems []string, err error,
 ) {
@@ -532,16 +534,11 @@ func (n *Node) Hold(rw io.ReadWriter, want string, deliver Deliver, now func() t
 		return 0, 0, nil, err
 	}
 
-	// Live calls the peer keeps for this node (which it may have no address of) go first, while the session has its whole time.
-	if n.Answer != nil && c.peer.CallBack {
-		if err := n.callBackIn(c, deliver, now); err != nil {
-			return 0, 0, nil, err
-		}
-	}
+	callBack := n.Answer != nil && c.peer.CallBack
 
-	for {
+	for first := true; ; first = false {
 		wait := time.Duration(0)
-		if left := until.Sub(now()); left > time.Second {
+		if left := until.Sub(now()); left > time.Second && (!first || !callBack) {
 			wait = min(pullWait, left)
 		}
 
@@ -550,6 +547,18 @@ func (n *Node) Hold(rw io.ReadWriter, want string, deliver Deliver, now func() t
 
 		if err != nil {
 			return out, in, problems, err
+		}
+
+		if first && callBack {
+			if err := n.callBackIn(c, deliver, now, callBackBudget(now(), until)); err != nil {
+				return out, in, problems, err
+			}
+
+			if until.Sub(now()) > time.Second {
+				continue
+			}
+
+			break
 		}
 
 		if wait == 0 {

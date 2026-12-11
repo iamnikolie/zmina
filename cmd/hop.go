@@ -277,10 +277,9 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 		return nil
 	}
 
+	// The work's context ends with the call-back's time (a few seconds before the caller's session does) or with the call: a step cut
+	// short there goes on at the next call-in, and the move's lock is not held past it.
 	return func(ctx context.Context, t mesh.Transport) {
-		ctx, cancel := context.WithTimeout(ctx, moveTakeTimeout)
-		defer cancel()
-
 		for _, h := range hops {
 			if ctx.Err() != nil {
 				return
@@ -554,9 +553,10 @@ func (a *app) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 		return a.hopWaitLocked(ctx, me, j)
 	}
 
-	// It called in: the wait is over (one cut short begins again).
+	// It calls in: the wait goes on from now, so a hop whose transfer spans several call-ins is given up only half an hour after the
+	// last one, and is not said to begin waiting again.
 	if !j.Hop.Waits.IsZero() {
-		j.Hop.Waits = time.Time{}
+		j.Hop.Waits = time.Now().UTC()
 		if err := move.Save(layout, j); err != nil {
 			return "", err
 		}

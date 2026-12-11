@@ -49,6 +49,8 @@ type Node struct {
 	// Answer, when set, are the services this node answers the live calls a peer it calls in to keeps for it (call/back): a node with
 	// no address, which no peer can dial, sets it on its sync rounds so that a hop to it goes while it calls in. nil asks for none.
 	Answer *TerminalServices
+	// callEndWait, when set, replaces callEndWait (a test's).
+	callEndWait time.Duration
 }
 
 // ErrNoNode is returned while this ~/.zmina has no node yet (`zmina node init`).

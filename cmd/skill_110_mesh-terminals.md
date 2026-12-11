@@ -69,7 +69,12 @@ not fail it: the work waits (a hop says `waits for <node> to call in`). The node
 with that peer (the ticker's, every minute, and `zmina node sync`), asks whether a live call waits for it
 (`call/back`, only to a peer that said `call_back` in its hello); when one does, its own stream carries it, the
 called node as the caller: each call a whole session of its own, which the node answers as `zmina node serve` would
-and authenticates end to end (only the node it called may open one), then the sync goes on. A node whose zmina did
+and authenticates end to end (only the node it called may open one; at most 64 a call-back, each holding at most
+32 MiB it has not read), then the sync goes on. It comes after the session's first round, so lines move in every
+session, and it gets the time the caller asks for: a few seconds less than its held session (the ticker's: 35 s),
+at least 20 s, at most 60 s. What it does not finish, the next call-in goes on with (a conversation's transfer goes
+on where it stopped). A caller that breaks off ends the call-back's work at once; one that does not end it is not
+waited for past 10 s. A node whose zmina did
 not say `call_back` is never waited for: what needs it is refused, naming the update. Today the work kept for a
 call-back is a hop (Roaming). Update zmina on the gateway, destination and any relay before using this protocol extension; older
 nodes continue exchanging ordinary notes but do not support terminal operations. The browser assets are

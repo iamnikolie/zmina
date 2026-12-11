@@ -32,14 +32,20 @@ type Hop struct {
 	Placed   bool `json:"placed,omitempty"`
 	TakeSent bool `json:"take_sent,omitempty"`
 	// Waits is since when the hop waits for its target to call in: a node with no address (a laptop that reaches this node by ssh on
-	// its own sync rounds) is reached only then (mesh/callback.go). Zero while it does not wait; cleared when the target calls in.
+	// its own sync rounds) is reached only then (mesh/callback.go). Zero for a target this node reaches by itself; set when the hop
+	// first finds it cannot, and again at each call-in, so it is the time since the target was last heard.
 	Waits time.Time `json:"waits,omitzero"`
 }
 
-// Waiting says what an open hop waits for, "" when it does not wait for its target to call in.
+// Waiting says what an open hop waits for, "" when it does not wait for its target to call in. Once the take was sent, it waits for the
+// target's word on it, with no time limit.
 func (j Journal) Waiting(now time.Time) string {
-	if j.Hop == nil || j.Hop.Waits.IsZero() {
+	switch {
+	case j.Hop == nil || j.Hop.Waits.IsZero():
 		return ""
+	case j.Hop.TakeSent:
+		return fmt.Sprintf("waits for %s to call in and say whether it took the role (last heard %s ago; no time limit)", j.To,
+			txt.Age(now.Sub(j.Hop.Waits)))
 	}
 
 	return fmt.Sprintf("waits for %s to call in (for %s)", j.To, txt.Age(now.Sub(j.Hop.Waits)))

@@ -669,7 +669,8 @@ func moveRefsOf(s *shift.Shift, j move.Journal) []move.RefAt {
 func lockMove(layout crew.Layout, role string) (func(), error) {
 	release, err := move.Lock(layout, role, moveLockWait)
 	if errors.Is(err, move.ErrBusy) {
-		return nil, fmt.Errorf("a step of the move of %s is still running on this node (a push to origin, most likely): try again in a minute", role)
+		return nil, fmt.Errorf("a step of the move of %s is still running on this node (a push to origin, or a hop carried by its target's "+
+			"call-in, most likely): try again in a minute", role)
 	}
 
 	return release, err

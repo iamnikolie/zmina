@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"strings"
@@ -39,6 +40,14 @@ func nopDeliver(string, string, string, string, time.Time) error { return nil }
 func (w *moveWorld) callIn() {
 	w.t.Helper()
 
+	require.NoError(w.t, w.callInCut(false))
+}
+
+// callInCut is callIn; cut, when set, breaks beta's stream off as the first chunk of a conversation reaches it (a laptop closed
+// mid-way), and the error is beta's session's.
+func (w *moveWorld) callInCut(cut bool) error {
+	w.t.Helper()
+
 	left, right := net.Pipe()
 	alpha := &app{out: io.Discard, err: io.Discard, moveFault: w.hook}
 	served := make(chan struct{})
@@ -66,6 +75,13 @@ func (w *moveWorld) callIn() {
 	beta := w.nodes["beta"]
 	beta.Answer = &mesh.TerminalServices{
 		Transcript: func(c mesh.TranscriptCall) (res mesh.TranscriptResult, err error) {
+			if cut {
+				cut = false
+				_ = left.Close()
+
+				return res, errors.New("the laptop was closed")
+			}
+
 			w.as("beta", func() { res, err = pa.localTranscript(c) })
 
 			return
@@ -82,7 +98,7 @@ func (w *moveWorld) callIn() {
 
 	<-served
 
-	require.NoError(w.t, err)
+	return err
 }
 
 // untilWaits takes the hop id on, as alpha's beats would, until it says it waits for beta to call in.
@@ -106,7 +122,7 @@ func (w *moveWorld) untilWaits(id string) string {
 }
 
 // byCallIn takes the hop id on to its end the way it goes to a node with no address: alpha's beat, then beta's call-in, again, until
-// no hop is open on alpha.
+// no hop is open on alpha. A beat's error is only one the test expects.
 func (w *moveWorld) byCallIn(id string) {
 	w.t.Helper()
 
@@ -124,7 +140,12 @@ func (w *moveWorld) byCallIn(id string) {
 			return
 		}
 
-		_, _ = w.hop("roam", "beta", "--resume", id)
+		// A beat fails only for the crash itself, or while it waits for beta's word on a take.
+		if out, err := w.hop("roam", "beta", "--resume", id); err != nil {
+			assert.True(w.t, errors.Is(err, errCrash) || strings.Contains(err.Error(), "the process died here") ||
+				strings.Contains(err.Error(), "is asked whether it took the role when it calls in next") ||
+				strings.Contains(err.Error(), "is taking it"), "%s: %v", out, err)
+		}
 
 		if !open() {
 			return
@@ -324,4 +345,73 @@ func TestHopToANodeWithAnAddressIsNotKeptForACallIn(t *testing.T) {
 	assert.Contains(t, last, "went to beta")
 	assert.NotContains(t, last, "waits")
 	w.hopEnd(true)
+}
+
+// A take sent to beta whose answer was lost waits for beta's word with no time limit: half an hour without a call-in does not call it
+// off (beta may have taken the role), --abort without --force is refused, and the wait is said. beta's next call-in settles it.
+func TestHopWaitingForTheWordOnASentTakeIsNeverGivenUp(t *testing.T) {
+	w := hopWorld(t)
+	w.noAddress(true)
+
+	out, err := w.hop("roam", "beta")
+	require.NoError(t, err, out)
+
+	id := w.idOf(out)
+	w.untilWaits(id)
+
+	w.as("alpha", func() {
+		layout := mustCrew(t, w.file("alpha")).Layout()
+		j, _, err := move.Open(layout, "roam")
+		require.NoError(t, err)
+
+		j.Hop.TakeSent, j.Hop.Waits = true, time.Now().Add(-hopCallInWait-time.Hour)
+		require.NoError(t, move.Save(layout, j))
+	})
+
+	out, err = w.hop("roam", "beta", "--resume", id)
+	require.Error(t, err, out)
+	assert.Contains(t, err.Error(), "beta has no address, and is asked whether it took the role when it calls in next")
+	assert.True(t, w.journal("alpha", "roam"), "not given up")
+	assert.Equal(t, "alpha", w.holder("alpha", "roam").Node)
+
+	_, err = w.hop("roam", "beta", "--abort", id)
+	require.Error(t, err, "no abort without beta's word")
+	assert.True(t, w.journal("alpha", "roam"))
+
+	ls, err := w.on("alpha", "ls")
+	require.NoError(t, err)
+	assert.Contains(t, ls, "waits for beta to call in and say whether it took the role")
+
+	// beta took nothing of it: its word calls the hop off.
+	w.callIn()
+	w.hopEnd(false)
+}
+
+// A call-in cut short while the conversation goes keeps the hop: the next beat waits on without saying it begins to wait again, the
+// wait counted from that call-in, and the next call-in takes the hop to its end.
+func TestHopCutShortInACallInGoesOnAtTheNext(t *testing.T) {
+	w := hopWorld(t)
+	w.noAddress(true)
+
+	out, err := w.hop("roam", "beta")
+	require.NoError(t, err, out)
+
+	id := w.idOf(out)
+	w.untilWaits(id)
+
+	first := w.waits(id)
+
+	time.Sleep(10 * time.Millisecond)
+	require.Error(t, w.callInCut(true), "beta's stream broke off")
+	assert.True(t, w.journal("alpha", "roam"), "kept for the next call-in")
+	assert.True(t, w.waits(id).After(first), "the wait counts from the call-in")
+
+	again, err := w.hop("roam", "beta", "--resume", id)
+	require.NoError(t, err, again)
+	assert.NotContains(t, again, "waits for beta to call in:", "the wait is not begun again")
+	assert.NotContains(t, again, "called off")
+
+	w.callIn()
+	w.hopEnd(true)
+	assert.Contains(t, w.screen("beta", "roam"), "--resume "+transcriptSID)
 }

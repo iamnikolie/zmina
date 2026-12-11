@@ -89,10 +89,11 @@ Each node keeps `roam/<role>.json` next to the crew file: `{"holder": "beta", "e
   dials): a hop to it waits once the role is put down and its work packed, `zmina ls` saying `hopping to beta: waits for
   beta to call in (for 0m)` beside the holder and `zmina doctor` the same; the event is `hop-waits`. The laptop's next sync
   round with this node (its ticker, about every minute; `zmina node sync` at once) carries the hop over its own stream
-  (Mesh terminals: Call-back), and it completes there as any hop. `--abort` calls it off while it waits, and a hop that
-  waits over 30 minutes (the laptop off or asleep) is called off by itself, `beta did not call in for 31m`: the role goes
-  on here on its tasks and its conversation. A take whose answer was lost waits the same way for the laptop's word
-  (never the 30 minutes: only `--abort --force` ends it without that word). A node with no address whose zmina does not
+  (Mesh terminals: Call-back), and it completes there as any hop. A conversation too big for one call-in goes
+  on at the next. `--abort` calls it off while it waits, and a hop that has not heard from the laptop for 30 minutes
+  (off or asleep) is called off by itself, `beta did not call in for 31m`: the role goes on here on its tasks and its
+  conversation. A take whose answer was lost waits the same way for the laptop's word (`waits for beta to call in and
+  say whether it took the role`), never given up: only `--abort --force` ends it without that word. A node with no address whose zmina does not
   call in (`call_back`, Mesh terminals) is refused when the hop is asked. A move (`zmina seat move`) is the owner's
   node's: to the owner's own laptop it is a step of that node itself; to another node with no address it is refused at
   its first check, before anything is parked.

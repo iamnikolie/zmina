@@ -239,3 +239,210 @@ func TestASessionOnACallBackComesOnlyFromTheNodeCalled(t *testing.T) {
 	_, err := other.open(newConn(left), "laptop", time.Now)
 	require.ErrorContains(t, err, "comes from it, not from other")
 }
+
+// rawCallIn opens a session to the hub as the laptop, by hand, and asks for its call-back: the test then plays the laptop's side
+// frame by frame. served is what the hub's session returned.
+func rawCallIn(t *testing.T, hub, laptop *Node, services *TerminalServices) (c *conn, served chan error) {
+	t.Helper()
+
+	left, right := net.Pipe()
+	served = make(chan error, 1)
+
+	go func() {
+		defer func() { _ = right.Close() }()
+
+		served <- hub.ServeTerminals(context.Background(), right, (&inbox{}).deliver, time.Now, services, nil)
+	}()
+
+	t.Cleanup(func() { _ = left.Close() })
+
+	c = newConn(left)
+	_, err := laptop.open(c, "hub", time.Now)
+	require.NoError(t, err)
+	require.NoError(t, c.send(wire{Op: opCallBack, Wait: 5}))
+
+	w, err := c.expectOneOf(opCallNone, opCallReady)
+	require.NoError(t, err)
+	require.Equal(t, opCallReady, w.Op)
+
+	return c, served
+}
+
+func waitServed(t *testing.T, served chan error) error {
+	t.Helper()
+
+	select {
+	case err := <-served:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("the hub's session did not end")
+
+		return nil
+	}
+}
+
+// The node that calls in only answers: a call/open (or any frame but data, close and end) from it ends the call-back, the work's
+// context first, and the session.
+func TestACallBackRefusesASessionOpenedByTheNodeThatCalledIn(t *testing.T) {
+	hub, laptop, _, _, _ := callWorld(t)
+
+	ctxEnded := make(chan error, 1)
+	services := &TerminalServices{CallsFor: func(string) func(context.Context, Transport) {
+		return func(ctx context.Context, _ Transport) {
+			<-ctx.Done()
+			ctxEnded <- ctx.Err()
+		}
+	}}
+
+	c, served := rawCallIn(t, hub, laptop, services)
+	require.NoError(t, c.send(wire{Op: opCallOpen, Call: 1}))
+
+	assert.ErrorIs(t, <-ctxEnded, context.Canceled)
+
+	err := waitServed(t, served)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `a call-back carries "call/open"`)
+}
+
+// The node called opens at most callsMax sessions on one call-back; the node that calls in refuses a session opened again under a
+// number it saw, or past callsMax, and ends the call-back.
+func TestACallBackOpensAtMostCallsMaxSessionsEachOnce(t *testing.T) {
+	hub, laptop, p, _, _ := callWorld(t)
+	require.NoError(t, syncIn(t, laptop, p).Err)
+
+	var (
+		opened  int
+		overErr error
+	)
+
+	p.services.CallsFor = func(string) func(context.Context, Transport) {
+		if opened > 0 {
+			return nil
+		}
+
+		return func(ctx context.Context, tr Transport) {
+			for range callsMax {
+				rw, err := hub.route(ctx, tr, "laptop", nil)
+				if err != nil {
+					return
+				}
+
+				opened++
+				_ = rw.Close()
+			}
+
+			_, overErr = hub.route(ctx, tr, "laptop", nil)
+		}
+	}
+
+	require.NoError(t, syncIn(t, laptop, p).Err)
+	assert.Equal(t, callsMax, opened)
+	require.Error(t, overErr)
+	assert.Contains(t, overErr.Error(), "at most")
+
+	for _, c := range []struct {
+		name string
+		ids  []int
+	}{{"a number seen", []int{1, 1}}, {"past callsMax", []int{callsMax + 1}}} {
+		t.Run(c.name, func(t *testing.T) {
+			p.services.CallsFor = func(string) func(context.Context, Transport) {
+				return func(ctx context.Context, tr Transport) {
+					m := tr.(*callBack).mux
+					for _, id := range c.ids {
+						_ = m.send(wire{Op: opCallOpen, Call: id})
+					}
+
+					<-ctx.Done()
+				}
+			}
+
+			s := syncIn(t, laptop, p)
+			require.Error(t, s.Err)
+			assert.Contains(t, s.Err.Error(), "opened session")
+		})
+	}
+}
+
+// A caller that never says call/end, once the work is done, is not waited for past callEndWait: the hub's session ends.
+func TestACallBackWhoseCallerNeverEndsIsNotWaitedFor(t *testing.T) {
+	hub, laptop, _, _, _ := callWorld(t)
+	hub.callEndWait = 50 * time.Millisecond
+
+	services := &TerminalServices{CallsFor: func(string) func(context.Context, Transport) {
+		return func(context.Context, Transport) {}
+	}}
+
+	c, served := rawCallIn(t, hub, laptop, services)
+
+	w, err := c.expectOneOf(opCallEnd)
+	require.NoError(t, err)
+	require.Equal(t, opCallEnd, w.Op)
+
+	err = waitServed(t, served)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "did not end within")
+}
+
+// The work runs for the time the caller asked for, within the caller's session, and never past callBackMax.
+func TestACallBackHasTheTimeTheCallerGivesIt(t *testing.T) {
+	now := time.Now()
+
+	assert.Equal(t, callBackMin, callBackBudget(now, time.Time{}), "one round: the least")
+	assert.Equal(t, 35*time.Second, callBackBudget(now, now.Add(40*time.Second)), "a held session: up to a few seconds before its end")
+	assert.Equal(t, callBackMax, callBackBudget(now, now.Add(10*time.Minute)))
+	assert.Equal(t, callBackMax, callBackGrant(3600), "a caller asks no more than the most")
+	assert.Equal(t, callBackMin, callBackGrant(0))
+
+	hub, laptop, _, _, _ := callWorld(t)
+
+	deadline := make(chan time.Time, 1)
+	services := &TerminalServices{CallsFor: func(string) func(context.Context, Transport) {
+		return func(ctx context.Context, _ Transport) {
+			d, _ := ctx.Deadline()
+			deadline <- d
+		}
+	}}
+
+	start := time.Now()
+	c, served := rawCallIn(t, hub, laptop, services)
+
+	_, err := c.expectOneOf(opCallEnd)
+	require.NoError(t, err)
+	require.NoError(t, c.send(wire{Op: opCallEnd}))
+	require.NoError(t, c.send(wire{Op: "bye"}))
+	require.NoError(t, waitServed(t, served))
+
+	assert.WithinDuration(t, start.Add(5*time.Second), <-deadline, time.Second, "the five seconds the caller asked for")
+}
+
+// A session of a call-back that is sent more than it reads ends, what it held dropped.
+func TestACallBackSessionHoldsABoundedBuffer(t *testing.T) {
+	p := newCallPipe()
+	p.put(bytes.Repeat([]byte("x"), callBufMax))
+	p.put([]byte("one byte more"))
+
+	_, err := p.Read(make([]byte, 10))
+	require.ErrorIs(t, err, errCallFull)
+}
+
+// The round before the call-back moves the lines between the two nodes even when the call-back is cut short.
+func TestTheSyncRoundGoesBeforeTheCallBack(t *testing.T) {
+	hub, laptop, p, _, _ := callWorld(t)
+	require.NoError(t, syncIn(t, laptop, p).Err)
+
+	tell(t, hub, "ops", "laptop/ops", "while a hop is on its way")
+
+	p.services.CallsFor = func(string) func(context.Context, Transport) {
+		return func(ctx context.Context, tr Transport) {
+			_ = tr.(*callBack).mux.send(wire{Op: "not/a/call"})
+			<-ctx.Done()
+		}
+	}
+
+	box := &inbox{}
+	ss := laptop.Sync(putCtx(t), p, []Discovery{Book{laptop}}, box.deliver, "", 5*time.Second, 0, time.Now)
+	require.Len(t, ss, 1)
+	require.Error(t, ss[0].Err, "the call-back was cut")
+	assert.Equal(t, 1, ss[0].In)
+	assert.Len(t, box.list(), 1)
+}
