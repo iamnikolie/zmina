@@ -161,8 +161,11 @@ func seatFolderLines(rep seatfolder.Report, dry bool) []string {
 	}
 
 	for _, c := range rep.Conflicts {
-		out = append(out, fmt.Sprintf("conflict: %s changed here and on %s: this node's is kept (and published), %s's %s beside it as %s", c.Path,
-			c.From, c.From, verb("is", "would be"), c.Copy))
+		out = append(out, conflictLine(c, verb("is", "would be")))
+	}
+
+	if rep.Guard != "" && rep.Guard != rep.PrevGuard {
+		out = append(out, "held: "+rep.Guard)
 	}
 
 	for _, hf := range rep.Held {
@@ -177,6 +180,16 @@ func seatFolderLines(rep seatfolder.Report, dry bool) []string {
 	return out
 }
 
+// conflictLine says a conflict copy: whose version it holds, and whose took the path.
+func conflictLine(c seatfolder.ConflictCopy, is string) string {
+	if c.Over != "" {
+		return fmt.Sprintf("conflict: %s changed here and on %s at once: %s's landed first and %s the path, this node's %s kept beside it as %s",
+			c.Path, c.Over, c.Over, map[string]string{"is": "takes", "would be": "would take"}[is], is, c.Copy)
+	}
+
+	return fmt.Sprintf("conflict: %s is held here, and %s changed it: %s's version %s beside it as %s", c.Path, c.From, c.From, is, c.Copy)
+}
+
 // heldLabel is how a held file is named: refused (the space's rules), not carried (by design), shelf full.
 func heldLabel(kind string) string {
 	switch kind {
@@ -184,6 +197,8 @@ func heldLabel(kind string) string {
 		return "refused, kept here"
 	case seatfolder.KindFull:
 		return "shelf full, kept here"
+	case seatfolder.KindUnwritable:
+		return "cannot write here"
 	}
 
 	return "not carried, kept here"
@@ -215,6 +230,8 @@ type seatFolderStatus struct {
 	Err       string                    `json:"err,omitempty"`
 	Max       int64                     `json:"max,omitempty"`
 	Problem   string                    `json:"problem,omitempty"`
+	// Guard says the removals the last sync held back, too many at once.
+	Guard string `json:"guard,omitempty"`
 }
 
 func (a *app) seatFolderStatusCommand() *cobra.Command {
@@ -290,9 +307,10 @@ func seatFolderStatusOf(h spaceHere, name string) seatFolderStatus {
 		return st
 	}
 
-	st.Rev, st.Synced, st.Agreed, st.Waiting, st.Deferred, st.Err = s.Rev, s.Synced, len(s.Agreed), s.Waiting(), s.Deferred, s.Err
+	st.Rev, st.Synced, st.Agreed, st.Waiting, st.Deferred, st.Err, st.Guard = s.Rev, s.Synced, len(s.Agreed), s.Waiting(), s.Deferred, s.Err,
+		s.Guard
 
-	for _, kind := range []string{seatfolder.KindRefused, seatfolder.KindFull, seatfolder.KindNotCarried} {
+	for _, kind := range []string{seatfolder.KindRefused, seatfolder.KindUnwritable, seatfolder.KindFull, seatfolder.KindNotCarried} {
 		for _, p := range s.HeldOf(kind) {
 			st.Held = append(st.Held, seatfolder.HeldFile{Path: p, Held: s.Held[p]})
 		}
@@ -349,7 +367,12 @@ func (a *app) printSeatFolderStatus(st seatFolderStatus) {
 		fmt.Fprintf(a.out, "  conflict copies written here: %d\n", len(st.Conflicts))
 
 		for _, c := range st.Conflicts {
-			fmt.Fprintf(a.out, "    %s: %s's version of %s (%s)\n", c.Copy, c.From, c.Path, c.At.Local().Format("2006-01-02 15:04"))
+			line := fmt.Sprintf("    %s: %s's version of %s", c.Copy, c.From, c.Path)
+			if c.Over != "" {
+				line += fmt.Sprintf(" (%s's landed first and took the path)", c.Over)
+			}
+
+			fmt.Fprintf(a.out, "%s, %s\n", line, c.At.Local().Format("2006-01-02 15:04"))
 		}
 	}
 
@@ -358,16 +381,20 @@ func (a *app) printSeatFolderStatus(st seatFolderStatus) {
 			space.FormatSize(seatfolder.Beat.Bytes))
 	}
 
+	if st.Guard != "" {
+		fmt.Fprintf(a.out, "  held: %s\n", st.Guard)
+	}
+
 	if st.Err != "" {
 		fmt.Fprintf(a.out, "  last sync: %s\n", st.Err)
 	}
 }
 
 func (a *app) seatFolderSeedCommand() *cobra.Command {
-	var dry bool
+	var dry, removals bool
 
 	c := &cobra.Command{
-		Use:   "seed <role> [--dry-run]",
+		Use:   "seed <role> [--dry-run] [--allow-removals]",
 		Short: "Sync the role's seat folder on this node now, whole: publish what the space lacks, take what it holds (--dry-run: say what it would publish and what the scan refuses, write nothing)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -385,7 +412,7 @@ func (a *app) seatFolderSeedCommand() *cobra.Command {
 				return err
 			}
 
-			cfg.Limit, cfg.Wait, cfg.Dry = seatfolder.Limit{}, time.Minute, dry
+			cfg.Limit, cfg.Wait, cfg.Dry, cfg.AllowRemovals = seatfolder.Limit{}, time.Minute, dry, removals
 
 			rep, err := seatfolder.Sync(cfg)
 			if err != nil {
@@ -421,6 +448,7 @@ func (a *app) seatFolderSeedCommand() *cobra.Command {
 	}
 
 	c.Flags().BoolVar(&dry, "dry-run", false, "say what would be published and what the scan would refuse; write nothing")
+	c.Flags().BoolVar(&removals, "allow-removals", false, "publish the removals the guard holds back (too many files gone at once): they are meant")
 
 	return c
 }
@@ -457,7 +485,7 @@ func seatFolderNotes(c *crew.Crew, now time.Time) []placementNote {
 				txt.Plural(len(w), "1 file", fmt.Sprintf("%d files", len(w))), name, w[0].Since.In(c.Location()).Format("Jan 2 15:04"), name)})
 		}
 
-		for _, kind := range []string{seatfolder.KindRefused, seatfolder.KindFull} {
+		for _, kind := range []string{seatfolder.KindRefused, seatfolder.KindUnwritable, seatfolder.KindFull} {
 			if held := st.HeldOf(kind); len(held) > 0 {
 				out = append(out, placementNote{Level: "warn", Text: fmt.Sprintf("%s's folder: %s: %s (%s); they stay on this node, and are tried "+
 					"again when they change (zmina seat folder status %s)", name, heldLabel(kind), clipList(held), st.Held[held[0]].Why, name)})
@@ -467,6 +495,10 @@ func seatFolderNotes(c *crew.Crew, now time.Time) []placementNote {
 		if n := len(st.HeldOf(seatfolder.KindNotCarried)); n > 0 {
 			out = append(out, placementNote{Level: "ok", Text: fmt.Sprintf("%s's folder does not carry %s by design (folder_skip, over the space's "+
 				"file limit, archives): zmina seat folder status %s", name, txt.Plural(n, "1 path", fmt.Sprintf("%d paths", n)), name)})
+		}
+
+		if st.Guard != "" {
+			out = append(out, placementNote{Level: "warn", Text: fmt.Sprintf("%s's folder: %s", name, st.Guard)})
 		}
 
 		if st.Err != "" {

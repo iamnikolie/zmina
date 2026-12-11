@@ -27,6 +27,9 @@ const (
 	KindNotCarried = "not carried"
 	// KindFull is a file that would take the shelf past its folder_max.
 	KindFull = "shelf full"
+	// KindUnwritable is a file of the space the sync cannot write here (a folder where it goes, a name another file holds in
+	// another case): doctor warns of it.
+	KindUnwritable = "cannot write here"
 )
 
 // Version is the state file's format.
@@ -52,18 +55,24 @@ type Pending struct {
 	Since time.Time `json:"since"`
 }
 
-// Stamp is what the sync last read of a file here: its size and modification time, and the content they stood for.
+// Stamp is what the sync last read of a file here: its size, modification time, inode change time and inode, and the content
+// they stood for. A write that keeps the size and sets the modification time back (cp -p, rsync -t) still moves the change
+// time, and a file replaced by a rename has another inode.
 type Stamp struct {
 	Size  int64  `json:"size"`
 	MTime int64  `json:"mtime"`
+	CTime int64  `json:"ctime,omitempty"`
+	Ino   uint64 `json:"ino,omitempty"`
 	SHA   string `json:"sha256"`
 }
 
-// ConflictCopy is a version of a file the space brought while the file here had changed too: kept beside it.
+// ConflictCopy is a version of a file kept beside it when the file changed on two nodes at once: From is the node whose version
+// the copy holds; Over, when the copy holds this node's own, the node whose version took the path (it landed first).
 type ConflictCopy struct {
 	Path string    `json:"path"`
 	Copy string    `json:"copy"`
 	From string    `json:"from"`
+	Over string    `json:"over,omitempty"`
 	At   time.Time `json:"at"`
 }
 
@@ -90,6 +99,8 @@ type State struct {
 	// Err is what stopped the last sync, or what it could not do for now (the space full); ErrAt when.
 	Err   string    `json:"err,omitempty"`
 	ErrAt time.Time `json:"err_at,omitzero"`
+	// Guard says the removals the last sync held back, too many at once (MassRemoval); empty when it held none.
+	Guard string `json:"guard,omitempty"`
 }
 
 // ReadState reads the state at p; none is an empty state.

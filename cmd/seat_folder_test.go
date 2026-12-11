@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/seatfolder"
 )
 
 // seatFolderWorld is crew web of organization acme over alpha (this test's node, the space's home) and beta, its role analyst
@@ -176,4 +177,19 @@ func TestTheBeatSyncsTheSeatFolder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "agreed: 1 files at rev ")
 	assert.Contains(t, out, "waiting to publish: none")
+}
+
+// A sync's lines say whose version took the path and where this node's went, and removals held back, once.
+func TestSeatFolderLinesSayConflictsAndHeldRemovals(t *testing.T) {
+	lines := seatFolderLines(seatfolder.Report{
+		Conflicts: []seatfolder.ConflictCopy{{Path: "n.md", Copy: "n.conflict-beta-20261212-140501.md", From: "beta", Over: "alpha"}},
+		Guard:     "4 of the 5 files agreed are gone",
+	}, false)
+	assert.Equal(t, []string{
+		"conflict: n.md changed here and on alpha at once: alpha's landed first and takes the path, this node's is kept beside it as n.conflict-beta-20261212-140501.md",
+		"held: 4 of the 5 files agreed are gone",
+	}, lines)
+
+	again := seatFolderLines(seatfolder.Report{Guard: "same", PrevGuard: "same"}, false)
+	assert.Empty(t, again, "said once")
 }

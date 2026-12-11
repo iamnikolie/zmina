@@ -56,14 +56,29 @@ type Config struct {
 	Wait time.Duration
 	// Dry does everything but the writes: nothing is published, written or kept, and the report says what would be.
 	Dry bool
-	Now func() time.Time
+	// AllowRemovals publishes the removals of a sync the guard would hold (MassRemoval): the owner's word that they are meant.
+	AllowRemovals bool
+	Now           func() time.Time
 }
 
 // Shelf is where the folder is kept in the space.
 func (c Config) Shelf() string { return space.SeatShelf(c.Author.Crew, c.Author.Role) }
 
+// beforePublish and publishOn are the step before a publication and the publication itself: tests put a refresh or a failure
+// there.
+var (
+	beforePublish = func() {}
+	publishOn     = func(o space.Org, a space.Author, op space.Operation, blobs map[string][]byte, budget int64, base string) (space.Published, error) {
+		return o.PublishOn(a, op, blobs, budget, base)
+	}
+)
+
 // ErrBusy is a sync that found another sync of the same folder running.
 var ErrBusy = errors.New("another sync of this seat folder is running")
+
+// ErrFolderGone is a folder, or a folder in it, that is not there or does not read: the sync stops rather than take its files
+// for removed.
+var ErrFolderGone = errors.New("the seat folder cannot be read whole")
 
 // Change is a publication of a file of the folder: a put or a rm, and the bytes it carries.
 type Change struct {
@@ -93,6 +108,8 @@ type Report struct {
 	Waiting, Deferred int
 	// Err is what the sync could not do for now (the space full), PrevErr what the last one said.
 	Err, PrevErr string
+	// Guard says the removals this sync held back (too many at once), PrevGuard what the last one said.
+	Guard, PrevGuard string `json:",omitempty"`
 }
 
 // Sync syncs the folder once, holding its lock: the publications of the folder that landed or were refused are read, then
@@ -166,6 +183,8 @@ type local struct {
 	sha   string
 	size  int64
 	mtime int64
+	ctime int64
+	ino   uint64
 	perm  fs.FileMode
 	// held says why it is not published; unknown is a file the bound left unread this time.
 	held    *Held
@@ -213,7 +232,7 @@ func run(cfg Config, rep *Report) error {
 
 	s := &syncer{cfg: cfg, now: cfg.Now().UTC(), shelf: cfg.Shelf(), st: st, rep: rep, before: maps(st.Held), files: cfg.Limit.Files,
 		bytes: cfg.Limit.Bytes}
-	rep.PrevErr = st.Err
+	rep.PrevErr, rep.PrevGuard = st.Err, st.Guard
 
 	if s.log, err = cfg.Space.Log(); err != nil {
 		return err
@@ -425,6 +444,10 @@ func (s *syncer) walk() error {
 	fi, err := os.Lstat(root)
 
 	switch {
+	case errors.Is(err, fs.ErrNotExist) && len(s.st.Agreed) > 0:
+		// A folder gone (moved, renamed, its volume not mounted) is no removal of its files.
+		return fmt.Errorf("%w: %s, which held %d agreed files, is not there (moved, renamed, or its volume not mounted): "+
+			"nothing of it is read as removed, and the sync waits until it is back", ErrFolderGone, root, len(s.st.Agreed))
 	case errors.Is(err, fs.ErrNotExist):
 		s.missing = true
 		s.st.Held, s.st.Cache = map[string]Held{}, map[string]Stamp{}
@@ -453,11 +476,8 @@ func (s *syncer) walk() error {
 
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			if p == root {
-				return err
-			}
-
-			return nil
+			// A folder that does not read is no removal of what it holds: the sync stops until it reads.
+			return fmt.Errorf("%w: %s: %w: nothing under it is read as removed, and the sync waits until it reads", ErrFolderGone, p, err)
 		}
 
 		if p == root {
@@ -503,10 +523,14 @@ func (s *syncer) walk() error {
 
 		info, err := d.Info()
 		if err != nil {
+			// Gone between the listing and the look, or not readable: not known this time, never a removal.
+			s.local[rel] = local{present: true, unknown: true}
+
 			return nil
 		}
 
 		l := local{present: true, size: info.Size(), mtime: info.ModTime().UnixNano(), perm: info.Mode().Perm()}
+		l.ctime, l.ino = inodeOf(info)
 
 		if g := skipped(s.cfg.Skip, rel); g != "" {
 			hold(rel, &l, KindNotCarried, skipWhy+" "+g, "")
@@ -537,7 +561,7 @@ func (s *syncer) walk() error {
 			return nil
 		}
 
-		if c, ok := s.st.Cache[rel]; ok && c.Size == l.size && c.MTime == l.mtime {
+		if c, ok := s.st.Cache[rel]; ok && c.Size == l.size && c.MTime == l.mtime && c.CTime == l.ctime && c.Ino == l.ino {
 			l.sha = c.SHA
 			cache[rel] = c
 		} else if !s.take(0, l.size) {
@@ -550,7 +574,7 @@ func (s *syncer) walk() error {
 			l.unknown = true
 		} else {
 			l.sha = space.Sum(b)
-			cache[rel] = Stamp{Size: l.size, MTime: l.mtime, SHA: l.sha}
+			cache[rel] = Stamp{Size: l.size, MTime: l.mtime, CTime: l.ctime, Ino: l.ino, SHA: l.sha}
 
 			if kind, ok := space.Archive(rel, b); ok {
 				hold(rel, &l, KindNotCarried, "an archive ("+kind+"): the space takes none", l.sha)
@@ -560,7 +584,8 @@ func (s *syncer) walk() error {
 		}
 
 		// A file held for its content stays held while its content is the same.
-		if c, ok := carried[rel]; ok && l.held == nil && !l.unknown && c.SHA != "" && c.SHA == l.sha && c.Kind != KindFull {
+		if c, ok := carried[rel]; ok && l.held == nil && !l.unknown && c.SHA != "" && c.SHA == l.sha && c.Kind != KindFull &&
+			c.Kind != KindUnwritable {
 			hold(rel, &l, c.Kind, c.Why, c.SHA)
 		}
 
@@ -592,6 +617,8 @@ func (s *syncer) merge() error {
 	for rel := range s.st.Agreed {
 		keys[rel] = true
 	}
+
+	guard := s.massRemoval(keys)
 
 	for _, rel := range sortedKeys(keys) {
 		if _, ok := s.st.Pending[rel]; ok {
@@ -648,6 +675,8 @@ func (s *syncer) merge() error {
 			} else {
 				s.removeHere(rel, agreed)
 			}
+		case there == agreed && !l.present && guard:
+			// One of too many removals at once: held back, the file stays in the space and on the other nodes.
 		case there == agreed:
 			// Only this node changed it.
 			s.queue(rel, l)
@@ -659,10 +688,11 @@ func (s *syncer) merge() error {
 			delete(s.st.Agreed, rel)
 			s.queue(rel, l)
 		default:
-			// Changed on both sides: the space's is kept beside this node's, and this node's is published over it.
-			if ok, err := s.conflictCopy(rel, sf); err == nil && ok {
-				s.st.Agreed[rel] = there
-				s.queue(rel, l)
+			// Changed on both sides: the version that landed first (the space's) takes the path, and this node's, which came
+			// second, is kept beside it here. No version a node published and saw land is ever replaced by a later one that did
+			// not see it.
+			if s.keepOwnBeside(rel, l, sf) {
+				s.pull(rel, sf, l)
 			}
 		}
 	}
@@ -684,6 +714,72 @@ func (s *syncer) merge() error {
 	}
 
 	return nil
+}
+
+// Mass removal: more than half of the files agreed gone from the folder in one sync (at least massMin of them), or more than
+// massMax, is taken for a folder emptied by mistake (a volume mounted empty, a move gone wrong), not for removals meant: none
+// of them is published until the owner says so (Config.AllowRemovals: zmina seat folder seed <role> --allow-removals).
+const (
+	massMin = 3
+	massMax = 100
+)
+
+// massRemoval counts the files agreed that are gone from the folder while the space still holds them as agreed, and says
+// whether they are too many to publish as removals; the state says so (Guard) while they are.
+func (s *syncer) massRemoval(keys map[string]bool) bool {
+	n := 0
+
+	for rel := range keys {
+		l := s.local[rel]
+		agreed := s.st.Agreed[rel]
+
+		if _, waits := s.st.Pending[rel]; waits || l.present || agreed == "" || s.space[rel].SHA256 != agreed {
+			continue
+		}
+
+		n++
+	}
+
+	s.st.Guard = ""
+
+	if s.cfg.AllowRemovals || n < massMin || n*2 <= len(s.st.Agreed) && n <= massMax {
+		return false
+	}
+
+	s.st.Guard = fmt.Sprintf("%d of the %d files agreed are gone from the folder at once: their removal is not published (a folder "+
+		"emptied by mistake, a volume mounted empty, looks the same); they stay in the space and on the other nodes. Put them back, "+
+		"or, if the removal is meant: zmina seat folder seed %s --allow-removals", n, len(s.st.Agreed), s.cfg.Author.Role)
+	s.rep.Guard = s.st.Guard
+
+	return true
+}
+
+// refund gives the bound back what a step took and did not do.
+func (s *syncer) refund(files int, bytes int64) {
+	if s.cfg.Limit != (Limit{}) {
+		s.files += files
+		s.bytes += bytes
+	}
+}
+
+// errChanged is a file here that changed between the sync's look and its write: the next sync takes it as it is then.
+var errChanged = errors.New("changed meanwhile")
+
+// cannotWrite holds a file of the space the sync could not write (or remove) here, with why, said once and warned of by doctor;
+// one that changed meanwhile is the next sync's, silently. The bound gets back what the step took.
+func (s *syncer) cannotWrite(rel, sha string, size int64, err error) {
+	s.refund(1, size)
+
+	if errors.Is(err, errChanged) {
+		return
+	}
+
+	h := Held{Kind: KindUnwritable, Why: err.Error(), SHA: sha, Size: size, At: s.now}
+	if b, ok := s.before[rel]; ok && sameHeld(b, h) {
+		h.At = b.At
+	}
+
+	s.st.Held[rel] = h
 }
 
 var homeCopyRe = regexp.MustCompile(`^(.+)\.conflict-[0-9a-f]{32}$`)
@@ -758,6 +854,9 @@ func (s *syncer) pull(rel string, f space.File, l local) {
 
 	data, err := s.readCopy(f)
 	if err != nil {
+		// The copy moved on under the sync (a refresh replaced the view): the next sync reads the new one.
+		s.refund(1, f.Size)
+
 		return
 	}
 
@@ -767,6 +866,8 @@ func (s *syncer) pull(rel string, f space.File, l local) {
 	}
 
 	if err := s.place(rel, data, l, expect); err != nil {
+		s.cannotWrite(rel, f.SHA256, f.Size, err)
+
 		return
 	}
 
@@ -790,10 +891,14 @@ func (s *syncer) removeHere(rel, agreed string) {
 
 	p := filepath.Join(s.cfg.Folder, filepath.FromSlash(rel))
 	if sumOf(p) != agreed {
+		s.refund(1, 0)
+
 		return
 	}
 
 	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		s.cannotWrite(rel, "", 0, fmt.Errorf("the space removed it, and it cannot be removed here: %w", err))
+
 		return
 	}
 
@@ -802,16 +907,9 @@ func (s *syncer) removeHere(rel, agreed string) {
 	s.rep.Deleted = append(s.rep.Deleted, rel)
 }
 
-// conflictCopy keeps the space's version of rel beside the file here, name.conflict-<node>-<time>.ext after the node and time
-// of the revision that made it. A copy of that content already beside it (a sync cut short after writing it) is the copy: none
-// is written twice. It reports whether the version is kept here.
+// conflictCopy keeps the space's version of rel beside the file held here, after the node and time of the revision that made
+// it. It reports whether the version is kept here.
 func (s *syncer) conflictCopy(rel string, f space.File) (bool, error) {
-	if !s.take(1, f.Size) {
-		s.rep.Deferred++
-
-		return false, nil
-	}
-
 	node, at := "space", s.now
 
 	for i := len(s.log) - 1; i >= 0; i-- {
@@ -823,6 +921,47 @@ func (s *syncer) conflictCopy(rel string, f space.File) (bool, error) {
 			break
 		}
 	}
+
+	return s.keepBeside(rel, f.SHA256, f.Size, node, at, "", func() ([]byte, error) { return s.readCopy(f) })
+}
+
+// keepOwnBeside keeps this node's version of rel beside it, before the space's takes the path: the space's landed first. It
+// reports whether this node's is kept (only then is the path written over).
+func (s *syncer) keepOwnBeside(rel string, l local, over space.File) bool {
+	by := "space"
+
+	for i := len(s.log) - 1; i >= 0; i-- {
+		if slices.ContainsFunc(s.log[i].Items, func(it space.Item) bool { return it.Path == s.full(rel) && it.SHA256 == over.SHA256 }) {
+			by = s.log[i].Node
+
+			break
+		}
+	}
+
+	ok, err := s.keepBeside(rel, l.sha, l.size, s.cfg.Author.Node, s.now, by, func() ([]byte, error) {
+		b, err := space.ReadSource(filepath.Join(s.cfg.Folder, filepath.FromSlash(rel)))
+		if err == nil && space.Sum(b) != l.sha {
+			err = errChanged
+		}
+
+		return b, err
+	})
+
+	return err == nil && ok
+}
+
+// keepBeside writes a version of rel (sha, size, read by content) beside it, name.conflict-<node>-<time>.ext after the node
+// whose version it is and when; over is the node whose version keeps the path, when it is not the file here. A copy of that
+// content already beside it (a sync cut short after writing it) is the copy: none is written twice. It reports whether the
+// version is kept here.
+func (s *syncer) keepBeside(rel, sha string, size int64, node string, at time.Time, over string, content func() ([]byte, error)) (bool, error) {
+	if !s.take(1, size) {
+		s.rep.Deferred++
+
+		return false, nil
+	}
+
+	f := space.File{SHA256: sha, Size: size}
 
 	dir := filepath.Join(s.cfg.Folder, filepath.FromSlash(path.Dir(rel)))
 	ext := path.Ext(rel)
@@ -856,7 +995,7 @@ func (s *syncer) conflictCopy(rel string, f space.File) (bool, error) {
 	}
 
 	cp := path.Join(path.Dir(rel), name)
-	c := ConflictCopy{Path: rel, Copy: cp, From: node, At: s.now}
+	c := ConflictCopy{Path: rel, Copy: cp, From: node, Over: over, At: s.now}
 
 	if s.cfg.Dry {
 		s.rep.Conflicts = append(s.rep.Conflicts, c)
@@ -864,12 +1003,16 @@ func (s *syncer) conflictCopy(rel string, f space.File) (bool, error) {
 		return true, nil
 	}
 
-	data, err := s.readCopy(f)
+	data, err := content()
 	if err != nil {
+		s.refund(1, size)
+
 		return false, err
 	}
 
 	if err := s.place(cp, data, local{}, ""); err != nil {
+		s.cannotWrite(rel, sha, size, fmt.Errorf("its other version cannot be kept beside it as %s: %w", cp, err))
+
 		return false, err
 	}
 
@@ -970,7 +1113,7 @@ func (s *syncer) place(rel string, data []byte, was local, expect string) error 
 		case err != nil:
 			return err
 		case !fi.IsDir():
-			return fmt.Errorf("%s is no folder: %s is not written", dir, rel)
+			return fmt.Errorf("%s is a file where a folder goes", strings.TrimPrefix(filepath.ToSlash(strings.TrimPrefix(dir, root)), "/"))
 		}
 	}
 
@@ -1008,11 +1151,22 @@ func (s *syncer) place(rel string, data []byte, was local, expect string) error 
 
 	if expect == "" {
 		if err := os.Link(name, target); err != nil {
+			if errors.Is(err, fs.ErrExist) {
+				return taken(dir, path.Base(rel))
+			}
+
 			return err
 		}
+
+		// The temporary name goes before the file's stamp is taken: its removal moves the file's change time.
+		_ = os.Remove(name)
 	} else {
+		if fi, err := os.Lstat(target); err == nil && fi.IsDir() {
+			return fmt.Errorf("a folder is where %s goes", rel)
+		}
+
 		if sumOf(target) != expect {
-			return fmt.Errorf("%s changed: not written over", rel)
+			return errChanged
 		}
 
 		if err := os.Rename(name, target); err != nil {
@@ -1025,10 +1179,33 @@ func (s *syncer) place(rel string, data []byte, was local, expect string) error 
 	}
 
 	if fi, err := os.Lstat(target); err == nil {
-		s.st.Cache[rel] = Stamp{Size: fi.Size(), MTime: fi.ModTime().UnixNano(), SHA: space.Sum(data)}
+		ctime, ino := inodeOf(fi)
+		s.st.Cache[rel] = Stamp{Size: fi.Size(), MTime: fi.ModTime().UnixNano(), CTime: ctime, Ino: ino, SHA: space.Sum(data)}
 	}
 
 	return nil
+}
+
+// taken says why a name the sync writes is taken in dir: a file made there meanwhile (errChanged: the next sync takes it), a
+// folder, or a file of the same letters in another case on a disk that does not tell them apart (neither goes by itself).
+func taken(dir, name string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+
+	for _, e := range entries {
+		switch {
+		case e.Name() == name && e.IsDir():
+			return fmt.Errorf("a folder is where %s goes", name)
+		case e.Name() == name:
+			return errChanged
+		case strings.EqualFold(e.Name(), name):
+			return fmt.Errorf("%s holds this name in another case here, and this disk does not tell the two apart", e.Name())
+		}
+	}
+
+	return errChanged
 }
 
 // publish hands what is queued to the space's journal: each file whose publication with others home refused alone, the rest
@@ -1119,7 +1296,19 @@ func (s *syncer) publishGroup(items []item) error {
 		return err
 	}
 
-	_, err := s.cfg.Space.Publish(s.cfg.Author, op, blobs, s.cfg.Budget)
+	// The publication is based on the revision the sync decided on, never a later one a refresh brought meanwhile: home then
+	// judges what another node changed since as the conflict it is.
+	beforePublish()
+
+	_, err := publishOn(s.cfg.Space, s.cfg.Author, op, blobs, s.cfg.Budget, s.cp.Rev)
+
+	// The journal took it and a later step failed (the usage read after it): it is queued all the same, and never queued twice.
+	if err != nil {
+		if e, gerr := s.cfg.Space.Journal().Get(op.OpID); gerr == nil && e.Rejected == "" {
+			err = nil
+		}
+	}
+
 	if err == nil {
 		for _, it := range took {
 			delete(s.st.Solo, it.rel)

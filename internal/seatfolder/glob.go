@@ -40,11 +40,18 @@ func match(pat, segs []string) bool {
 	return len(segs) == 0
 }
 
-// skipped is the first of globs rel matches, "" when none does.
+// skipped is the first of globs rel, or a folder rel is in, matches; "" when none does. A folder a glob names is left out
+// whole, on both sides: what is under it is neither published nor brought here, nor removed.
 func skipped(globs []string, rel string) string {
-	for _, g := range globs {
-		if Match(g, rel) {
-			return g
+	segs := strings.Split(rel, "/")
+
+	for i := 1; i <= len(segs); i++ {
+		p := strings.Join(segs[:i], "/")
+
+		for _, g := range globs {
+			if Match(g, p) {
+				return g
+			}
 		}
 	}
 

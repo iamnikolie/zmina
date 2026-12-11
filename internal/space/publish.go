@@ -56,6 +56,17 @@ type Published struct {
 // blobs are the puts' content by SHA-256. op's base is what the copy was last refreshed to. Nothing is written when a
 // check fails. Home checks all of it again.
 func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int64) (Published, error) {
+	return o.publish(a, op, blobs, budget, nil)
+}
+
+// PublishOn is Publish with op based on revision base, the copy's revision its author decided on (empty: no copy then),
+// rather than the copy's revision now: a refresh between the decision and the publication must not hide from home what
+// another node changed meanwhile. base must be a revision the copy has been at.
+func (o Org) PublishOn(a Author, op Operation, blobs map[string][]byte, budget int64, base string) (Published, error) {
+	return o.publish(a, op, blobs, budget, &base)
+}
+
+func (o Org) publish(a Author, op Operation, blobs map[string][]byte, budget int64, base *string) (Published, error) {
 	if op.Org != o.Name {
 		return Published{}, fmt.Errorf("operation %s is for organization %s, not %s", op.OpID, op.Org, o.Name)
 	}
@@ -105,6 +116,9 @@ func (o Org) Publish(a Author, op Operation, blobs map[string][]byte, budget int
 		}
 
 		op.BaseRev = head.Rev
+		if base != nil {
+			op.BaseRev = *base
+		}
 
 		tree, waiting, err := o.Tree()
 		if err != nil {

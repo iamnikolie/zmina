@@ -289,9 +289,9 @@ func TestAnEditHereOutlivesARemovalThere(t *testing.T) {
 	assert.Equal(t, "a, edited on beta\n", read(t, w.beta, "a.txt"))
 }
 
-// Both nodes change one file at once: nothing is lost. Home keeps the second publication as its conflict copy; beta, whose
-// publication came second, keeps its own at the path and alpha's beside it as notes.conflict-alpha-<time>.md, publishes its own
-// again, and the folders end the same; home's copy, the same content as the path's by then, goes.
+// Both nodes change one file at once: nothing is lost, and no version a node saw land is replaced. Home keeps the second
+// publication as its conflict copy; the path keeps alpha's, which landed first, on both nodes; beta, whose publication came second,
+// keeps its own beside it as notes.conflict-beta-<time>.md and says so; alpha's file is never touched.
 func TestAConcurrentEditKeepsBoth(t *testing.T) {
 	w := newWorld(t)
 	write(t, w.alpha, "notes.md", "v1\n")
@@ -323,28 +323,32 @@ func TestAConcurrentEditKeepsBoth(t *testing.T) {
 	require.Len(t, rep.Conflicts, 1)
 	c := rep.Conflicts[0]
 	assert.Equal(t, "notes.md", c.Path)
-	assert.Equal(t, "alpha", c.From)
-	assert.Regexp(t, `^notes\.conflict-alpha-\d{8}-\d{6}\.md$`, c.Copy)
-	assert.Equal(t, "beta's v2\n", read(t, w.beta, "notes.md"))
-	assert.Equal(t, "alpha's v2\n", read(t, w.beta, c.Copy))
+	assert.Equal(t, "beta", c.From)
+	assert.Equal(t, "alpha", c.Over)
+	assert.Regexp(t, `^notes\.conflict-beta-\d{8}-\d{6}\.md$`, c.Copy)
+	assert.Equal(t, "alpha's v2\n", read(t, w.beta, "notes.md"))
+	assert.Equal(t, "beta's v2\n", read(t, w.beta, c.Copy))
+	assert.Empty(t, rep.Queued, "the copy is never published, nor beta's version over alpha's")
 
 	w.settle()
 
-	assert.Equal(t, "beta's v2\n", read(t, w.alpha, "notes.md"))
-	assert.Equal(t, "beta's v2\n", read(t, w.beta, "notes.md"))
-	assert.Equal(t, "alpha's v2\n", read(t, w.beta, c.Copy), "alpha's version is kept")
-	assert.False(t, exists(w.alpha, c.Copy), "a conflict copy is never published back")
+	assert.Equal(t, "alpha's v2\n", read(t, w.alpha, "notes.md"))
+	assert.Equal(t, "alpha's v2\n", read(t, w.beta, "notes.md"))
+	assert.Equal(t, "beta's v2\n", read(t, w.beta, c.Copy), "beta's version is kept")
+	assert.Equal(t, []string{"notes.md"}, files(t, w.alpha), "alpha, whose edit landed first, keeps it untouched")
+	assert.Equal(t, 2, puts(t, w.alpha, "notes.md"), "notes.md was put twice: v1 and alpha's, never beta's over it")
 
 	view, err = w.beta.sp.Files()
 	require.NoError(t, err)
-	assert.NotContains(t, view, homeCopy, "home's copy held what the path holds now")
+	assert.Contains(t, view, homeCopy, "home's copy holds a version no path holds: it stays")
 
 	// The same sync again writes no second copy.
 	assert.Empty(t, w.sync(w.beta).Conflicts)
 	assert.Len(t, state(t, w.beta).Conflicts, 1)
 }
 
-// Both change one file and beta sees alpha's before it publishes: the conflict is settled here, with no copy at home.
+// Both change one file and beta sees alpha's before it publishes: the conflict is settled here, with no copy at home; the
+// version that landed first keeps the path.
 func TestAConflictSeenBeforePublishingIsSettledHere(t *testing.T) {
 	w := newWorld(t)
 	write(t, w.alpha, "x.csv", "1\n")
@@ -357,11 +361,13 @@ func TestAConflictSeenBeforePublishingIsSettledHere(t *testing.T) {
 	write(t, w.beta, "x.csv", "2 beta\n")
 	rep := w.beat(w.beta)
 	require.Len(t, rep.Conflicts, 1)
-	assert.Equal(t, []Change{{Path: "x.csv", Action: space.ActionPut, Size: 7}}, rep.Queued)
+	assert.Empty(t, rep.Queued)
 
 	w.settle()
-	assert.Equal(t, "2 beta\n", read(t, w.alpha, "x.csv"))
-	assert.Equal(t, "2 alpha\n", read(t, w.beta, rep.Conflicts[0].Copy))
+	assert.Equal(t, "2 alpha\n", read(t, w.alpha, "x.csv"))
+	assert.Equal(t, "2 alpha\n", read(t, w.beta, "x.csv"))
+	assert.Equal(t, "2 beta\n", read(t, w.beta, rep.Conflicts[0].Copy))
+	assert.Equal(t, []string{"x.csv"}, files(t, w.alpha))
 }
 
 // A file the scan finds a secret in stays in the folder, unpublished: the sync says so once, keeps it held with the rule, and
@@ -620,7 +626,7 @@ func TestADrySyncWritesNothing(t *testing.T) {
 }
 
 // A second node with files of its own: it takes what it lacks, publishes what the space lacks, and a path both hold with other
-// content keeps its own with the space's beside it.
+// content keeps the first node's, the second's own beside it there.
 func TestTheSecondNodeMergesWithTheFirst(t *testing.T) {
 	w := newWorld(t)
 	write(t, w.alpha, "a.txt", "alpha a\n")
@@ -639,12 +645,12 @@ func TestTheSecondNodeMergesWithTheFirst(t *testing.T) {
 		assert.Equal(t, "alpha a\n", read(t, n, "a.txt"))
 		assert.Equal(t, "beta b\n", read(t, n, "b.txt"))
 		assert.Equal(t, "same\n", read(t, n, "same.txt"))
-		assert.Equal(t, "beta's\n", read(t, n, "both.txt"))
+		assert.Equal(t, "alpha's\n", read(t, n, "both.txt"))
 	}
 
 	conflicts := state(t, w.beta).Conflicts
 	require.Len(t, conflicts, 1)
-	assert.Equal(t, "alpha's\n", read(t, w.beta, conflicts[0].Copy))
+	assert.Equal(t, "beta's\n", read(t, w.beta, conflicts[0].Copy))
 	assert.Equal(t, 1, puts(t, w.alpha, "same.txt"))
 }
 

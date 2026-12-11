@@ -6,6 +6,10 @@ every node of its place (`analyst/` under `/srv/acme` on one node, under `/Users
 through the organization's shared space (Shared space). What a copy writes there reaches the other nodes by itself, at
 their beats; nothing is ever lost: a file both sides changed is kept twice.
 
+**Update every node of the place first.** A zmina from before this build refuses a crew file with `folder:` (an unknown
+role key) and so stops running the crew on that node: add the key only once every node of the crew runs this build or a
+later one.
+
 ```yaml
 org: acme
 nodes: {alpha: {dir: /srv/acme}, beta: {dir: ~/acme}}
@@ -36,7 +40,8 @@ with `.conflict-`), a symbolic link (to a file or a folder, inside or out: never
 synced at all, and status says so), anything that is no regular file. Kept on the node as they are, **not carried**,
 listed in `zmina seat folder status`, never an error and never tried again until they change: a path a `folder_skip`
 glob matches (relative to the folder; `*` within a name, `**` any number of folders; a folder that matches is left out
-whole), a file over the space's 20 MiB, an archive or compressed file (by its name or its first bytes). **Refused**, kept on
+whole, on both sides: what is under it is neither published, nor brought here, nor removed, here or on another node, also
+when the glob is added after the files were synced), a file over the space's 20 MiB, an archive or compressed file (by its name or its first bytes). **Refused**, kept on
 the node, listed with the rule, said once on the beat and warned of by `zmina doctor` until it changes: a file the scan
 finds a secret in (the rule and the line, never the value), a name the space's path rules refuse, a file home refused.
 **Shelf full**: a file that would take the shelf past `folder_max` (or the space's budget, whichever is less: the files
@@ -57,16 +62,35 @@ held and why, and the conflict copies it wrote. Then each file goes the way it c
   whole (a hidden temporary file beside it takes its name; never over a file made or changed meanwhile, checked again
   just before), a new file 0644 (0600 in a folder others may not read), one written over keeping its mode; **removed in
   the space**: removed here when it is still the agreed content;
-- **changed on both sides**: this node's file stays at its path and is published over the other; the other side's is
-  written beside it as `<name>.conflict-<node>-<time><ext>` (the node and time of the revision that made it; `-2`, … when
-  taken; a copy of that content already there is the copy), and never published back. When both publications raced to
-  home, home kept the second as its own conflict copy (Shared space: Conflicts); the node that made it settles it as
-  above, and once the path holds that content again the sync removes home's copy. The other version is still in the
-  space's history and in the copy beside the file: nothing is lost;
+- **changed on both sides**: the version that **landed first** keeps the path, on every node; the node whose change came
+  second keeps its own beside it as `<name>.conflict-<node>-<time><ext>` (its own node's name and the time it was kept;
+  `-2`, … when taken; a copy of that content already there is the copy), takes the first version at the path, and says so
+  (on the beat: `conflict: notes.md changed here and on alpha at once: alpha's landed first and takes the path, this
+  node's is kept beside it as …`, and in `status`). A conflict copy is never published back. So no version a node saw land
+  is ever replaced by one made without seeing it, and the version that lost the path stays where it was written. When both
+  publications raced to home, home kept the second as its own conflict copy (Shared space: Conflicts): it stays on the
+  shelf, and the node that made it settles it here as above. A file held here (refused, not carried) keeps its path, and
+  the space's version is written beside it, named after the node and time of the revision that made it;
 - **removed on one side, changed on the other**: the change is kept (written here, or published again).
 
+- **cannot be written here** (a folder where the file goes; a file of the same letters in another case, on a disk that
+  does not tell them apart): held as `cannot write here` with why, said once, warned of by doctor, tried again each beat
+  without counting against its bound; a file changed between the sync's look and its write is simply the next beat's.
+
+Every publication is based on the revision of the copy the sync decided on, never a later one a refresh brought
+meanwhile: home then judges another node's change since as the conflict it is.
+
+**Never a removal by mistake.** A folder that is not there while files were agreed (renamed, moved, its volume not
+mounted), or a folder in it that does not read, is no removal: the sync of that role stops, says why (`status`: `last
+sync: …`; doctor warns), and goes on once the folder reads again. A folder not there before anything was agreed is made
+by the first file brought. **Too many removals at once** — more than half of the files agreed, at least 3, or more than
+100 — are held back, none published: the files stay in the space and on the other nodes, and `status` and doctor say
+`held: N of the M files agreed are gone from the folder at once …`. Put them back, or, if the removal is meant,
+`zmina seat folder seed <role> --allow-removals` publishes them.
+
 A sync does at most **200 files and 50 MiB** (read, published or written) a beat; the rest waits for the next, and
-`status` says how many. A file is read again only when its size or modification time changed. A sync cut short at any
+`status` says how many. A file is read again only when its size, modification time, change time or inode changed (an
+edit that keeps the size and sets the modification time back, `cp -p`, `rsync -t`, is still seen). A sync cut short at any
 step leaves what the next finishes: a file waits in the state under its publication's id before the journal takes it,
 so one found in neither the journal nor the log was never queued and is made again (once); one that landed meanwhile is
 read from the log; a file written here before the state said so is the agreed one at the next look (both sides hold the
@@ -75,10 +99,10 @@ the state holds its refusal.
 
 | Command | What it does |
 |---|---|
-| `zmina seat folder status [<role>] [--json]` | each seat folder of this crew on this node (or the role's): its folder and shelf, the files agreed and the revision, when it last synced, files waiting to publish (`rm` for a removal) and since when, files kept here and why (`refused, kept here`, `shelf full, kept here`, `not carried, kept here`), the conflict copies written here, how many wait past the bound, what stopped the last sync. A role not placed here, or whose folder is ignored, says so. Any role may run it. |
-| `zmina seat folder seed <role> [--dry-run]` | sync the role's folder on this node now, whole, with no bound: publish what the space lacks, take what it holds, by the rules above (the first node seeds; the second's beat, or its own seed, then takes what it lacks and publishes what the space lacks, and a path both hold with other content keeps the second node's with the first's beside it as its conflict copy). Prints what it queued, wrote and kept, then `waits for <home> (…)`. `--dry-run` says what it would publish, write and keep and what the scan would refuse, and writes nothing (no journal, no state, no file), also while the space is not open here. Any role may run it. |
+| `zmina seat folder status [<role>] [--json]` | each seat folder of this crew on this node (or the role's): its folder and shelf, the files agreed and the revision, when it last synced, files waiting to publish (`rm` for a removal) and since when, files kept here and why (`refused, kept here`, `cannot write here`, `shelf full, kept here`, `not carried, kept here`), the conflict copies written here (whose version each holds, and whose took the path), how many wait past the bound, removals held back (`held: …`), what stopped the last sync. A role not placed here, or whose folder is ignored, says so. Any role may run it. |
+| `zmina seat folder seed <role> [--dry-run] [--allow-removals]` | sync the role's folder on this node now, whole, with no bound: publish what the space lacks, take what it holds, by the rules above (the first node seeds; the second's beat, or its own seed, then takes what it lacks and publishes what the space lacks, and a path both hold with other content keeps the first node's, the second's own kept beside it there as its conflict copy). `--allow-removals` publishes the removals the guard holds back. Prints what it queued, wrote and kept, then `waits for <home> (…)`. `--dry-run` says what it would publish, write and keep and what the scan would refuse, and writes nothing (no journal, no state, no file), also while the space is not open here. Any role may run it. |
 
 `zmina doctor` (placement) says, for each folder on the node, `analyst's folder analyst is one over alpha, beta, kept on the
 shelf office/seats/analyst/ of the space: N files agreed`; warns when files have waited to be published for more than 10
-minutes, of files refused or held by a full shelf, and of a sync that stopped (a folder that is a link, a state that does
-not read); and says, without a warning, how many paths the folder does not carry by design.
+minutes, of files refused, not writable here or held by a full shelf, of removals held back, and of a sync that stopped (a
+folder gone or unreadable, a folder that is a link, a state that does not read); and says, without a warning, how many paths the folder does not carry by design.
