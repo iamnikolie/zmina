@@ -82,16 +82,20 @@ dispatch:
 
 ## 3. One dispatcher for an organization
 
-- [ ] 11. The organization's home node (`home` in its declaration) runs the active dispatcher. Every node sends what
-  is for dispatch (its signals and notes) to it over the mesh, as organization lines.
-- [ ] 12. Takeover: a node that has not reached home for a set time (5 minutes) handles its own signals with the same
+- [~] 11. The organization's home node (`home` in its declaration) runs the active dispatcher. Every node sends what
+  is for dispatch (its signals and notes) to it over the mesh, as organization lines. (Done for the built-in dispatcher:
+  one per member crew, on home; the seat on another node keeps, acks and hands what it is given to home as a typed body
+  of the crew, `dispatch`, and home notes it under its source there, `dev@beta`. Remains: a restart of a seat on another
+  node and a hand-over of a task held there are not carried, so home refuses them; a watch's note from another node is
+  not acked there by home's order.)
+- [x] 12. Takeover: a node that has not reached home for a set time (5 minutes) handles its own signals with the same
   rules, acting only on its own seats. When home answers again it hands back and sends home what it did, as info.
-- [ ] 13. Never two acting on one seat: a standby node acts on the seats placed on it only; a step about a seat on
+- [x] 13. Never two acting on one seat: a standby node acts on the seats placed on it only; a step about a seat on
   another node is taken only by the active one.
-- [ ] 14. The ladder, the owner-question count and the budget are the active node's; a standby keeps its own for the
+- [x] 14. The ladder, the owner-question count and the budget are the active node's; a standby keeps its own for the
   time it acts and sends them home with the hand-back.
-- [ ] 15. A crew in no organization keeps a dispatcher of its own on its node, as today.
-- [ ] 16. `zmina ls` and the UI say which node dispatches now, and since when.
+- [x] 15. A crew in no organization keeps a dispatcher of its own on its node, as today.
+- [x] 16. `zmina ls` and the UI say which node dispatches now, and since when.
 
 ## 4. No relays
 
@@ -178,3 +182,17 @@ The owner left these to the session (11 Dec), and each was taken as proposed:
   The crew that takes a duty over closes what the last holder left open in the other crews' todos (`shift.Yield`, under a try-lock of
   their state, never waiting) and respects the owner's close, kept in `claims.json` until the condition clears (`internal/duty`,
   `shift.Duties`). A login item's crew that finds the duty come to it in a skipped beat asks and raises at once.
+- 11 Dec: items 11–16, one dispatcher for an organization. One dispatcher per member crew, all on home, not one for the
+  whole organization: a crew's orders, notes, routes, limits and ledger are its own, the pass runs as one crew's dispatcher
+  through that crew's commands, and the declaration names crews and a home, no rules of its own. It applies to a crew whose
+  dispatcher is the pass, spread over nodes, with home among its dispatcher nodes and bound to it by the declaration; any
+  other crew keeps its own dispatcher (`pass.StandOf`, `ModeOwn`). A node that is not home keeps what its seat takes in
+  `pass/carry.json`, acks it, and queues it for home (`mesh.KindDispatch`, envelope id fixed by its key, so a retry is one
+  envelope). Home notes each part under its source there (`dev@beta`), and its orders and model act on it; a seat there is
+  named `role@node` and reached by a line or a task only. Takeover is read on this node's clock only: its address book's last
+  session with home (`Peer.OK`), 5 minutes. Standing in, it takes back what still waits in its outbox for home (under the sync
+  lock) and acts on it, on its own seats only; a step about another seat is refused in code and left for home. Signals queued
+  while home was down are the stand-in's: home gets them only as the hand-back's info. The hand-back carries the owner's
+  questions, the cost and the ladder's steps, which home keeps once by its id (`pass/backs.json`, under the crew's lock) and
+  counts from when it took them. `zmina ls` and the dispatcher's page say `home alpha` or `standing in on beta since 14:05,
+  home unreachable`.

@@ -25,6 +25,8 @@ export interface DispatchInfo {
   runs: number;
   asks_today: number;
   nudged: number;
+  // which node dispatches the crew now in its organization: "home alpha", "standing in on beta since 14:05, home unreachable"
+  dispatches?: string;
   err?: string;
 }
 

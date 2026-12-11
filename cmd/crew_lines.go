@@ -323,6 +323,8 @@ func (a *app) crewLinesFrom() mesh.CrewDeliver {
 			return a.takeCrewLine(key, from, id, b, sent)
 		case b.Kind == mesh.KindReceipt:
 			return a.takeCrewReceipt(key, from, b)
+		case b.Kind == mesh.KindDispatch:
+			return a.takeDispatch(key, from, b)
 		case from.Crew != key:
 			// Between the crews of an organization only lines and their receipts go: a task is its own crew's ledger's, and is
 			// refused here whoever sent it; the role is reached by a line.

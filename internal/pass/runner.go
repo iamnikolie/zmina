@@ -45,6 +45,8 @@ type Options struct {
 	// Rules reads the crew file's dispatch rules anew for each batch; nil is none (no orders, no notes, the default
 	// limits).
 	Rules func() Rules
+	// Org reaches the organization's home: nil for a dispatcher of its own (ModeOwn), as before.
+	Org Org
 }
 
 // Seat runs the model once on a prompt held to a schema and returns its structured answer and cost.
@@ -163,6 +165,9 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 	tick := time.NewTicker(poll)
 	defer tick.Stop()
 
+	// The organization's beat (Carry) runs right after a batch was held for home, and every carryEvery besides.
+	var carryAt time.Time
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -174,6 +179,41 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 			}
 
 			text := takeAll(inbox, out)
+
+			if o.Org != nil {
+				// A node that is not home acts on none of what it takes while home is reached: it holds it for home.
+				if text != "" {
+					if m := o.Org.Stand().Mode; m == ModeMember || m == ModeStandby {
+						if err := Hold(ctx, o, text); err != nil {
+							fmt.Fprintln(out, "[zmina pass] "+err.Error())
+						}
+
+						text, carryAt = "", time.Time{}
+					}
+				}
+
+				if now := o.now(); !now.Before(carryAt) {
+					carryAt = now.Add(carryEvery)
+
+					if loadCarry(o.Dir).busy() {
+						if err := save("busy"); err != nil {
+							return err
+						}
+
+						for _, res := range Carry(ctx, o) {
+							fmt.Fprint(out, res.String())
+							if s := res.Said(); s != "" {
+								said = s
+							}
+						}
+
+						if err := save("idle"); err != nil {
+							return err
+						}
+					}
+				}
+			}
+
 			if text == "" {
 				continue
 			}
@@ -192,6 +232,10 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 		}
 	}
 }
+
+// carryEvery is how often the pass of an organization's crew looks whether what it holds can go to home, or is its own
+// to act on.
+const carryEvery = 15 * time.Second
 
 // takeAll takes every line that waits in the inbox, oldest first, marked taken as it goes, and returns them as one
 // batch without zmina's marks; "" when none waits.

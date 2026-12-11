@@ -80,13 +80,25 @@ type Result struct {
 	Acked   []string
 	Cost    float64
 	Err     error
+	// Retry says the batch was not answered and is to be given again (it is not acked): no run, a crew that did not read,
+	// the day's budget spent, every step broken.
+	Retry bool
+	// Owner is how many questions it put to the owner; Steps the ladder's steps it took, a seat and an op each; Deferred
+	// the lines it left for home, standing in: the steps about a seat on another node it could not take.
+	Owner    int
+	Steps    [][2]string
+	Deferred []string
 }
 
 // String is the result as the seat's console shows it.
 func (r Result) String() string {
 	var b strings.Builder
 
-	fmt.Fprintf(&b, "\n%s ─ batch\n%s\n", r.At.Format("15:04:05"), indent(clip(r.Batch, 1200)))
+	if r.Batch != "" {
+		fmt.Fprintf(&b, "\n%s ─ batch\n%s\n", r.At.Format("15:04:05"), indent(clip(r.Batch, 1200)))
+	} else {
+		fmt.Fprintf(&b, "\n%s ─ home\n", r.At.Format("15:04:05"))
+	}
 
 	if r.Summary != "" {
 		fmt.Fprintf(&b, "  = %s\n", r.Summary)
@@ -153,6 +165,13 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 
 	body := dropRecovery(text)
 	ids := IDs(text)
+	st := o.stand()
+
+	// retry leaves the batch unanswered: its lines are not acked, so that they are given again.
+	retry := func() {
+		ids = nil
+		res.Retry = true
+	}
 
 	defer func() {
 		if len(ids) > 0 {
@@ -177,25 +196,47 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 	rungs.limit(rules.Dispatch)
 	rungs.prune(now)
 
+	// What the nodes that stood in for home did meanwhile counts here, from when home took it.
+	backs := loadBacks(o.Dir)
+	rungs.back = backSteps(backs)
+
 	stepped := map[string]bool{}
 	tried, failed := 0, 0
 
 	// step does one action, the orders' or the model's, within the ladder and one step about a role a batch, and says
-	// who decided it in the crew's log.
-	step := func(a Action, by string, snap Snap) bool {
+	// who decided it in the crew's log. A step the node's place in its organization does not allow is refused before
+	// anything else (left says it is one for home).
+	step := func(a Action, by string, snap Snap) (ok, left bool) {
+		if st.Mode != ModeOwn {
+			a.Role, a.Subject = rules.seat(a.Role), rules.seat(a.Subject)
+
+			if why, left := placeRefusal(st, rules, a, knows(o, snap, rules, st)); why != "" {
+				res.Refused = append(res.Refused, by+why)
+
+				return false, left
+			}
+		}
+
 		if s := subjectOf(a); s != "" && ladderOp(a.Op) {
 			if stepped[s] {
 				res.Refused = append(res.Refused, fmt.Sprintf("%s %s: one step about a role in a batch", a.Op, s))
 
-				return false
+				return false, false
 			}
 
 			stepped[s] = true
 		}
 
-		done, why, broke := apply(ctx, o, rungs, snap, a, now)
+		done, why, broke := apply(ctx, o, rungs, snap, a, now, knows(o, snap, rules, st))
 		if done != "" {
 			res.Done = append(res.Done, by+done)
+
+			switch {
+			case a.Op == OpOwner:
+				res.Owner++
+			case ladderOp(a.Op):
+				res.Steps = append(res.Steps, [2]string{subjectOf(a), a.Op})
+			}
 
 			if o.Log != nil {
 				o.Log("pass-step", strings.TrimSpace(cmp(by, "model: "))+" "+clip(done, 300))
@@ -214,7 +255,7 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 			failed++
 		}
 
-		return done != ""
+		return done != "", false
 	}
 
 	// The crew's standing orders take their lines first, in code: no run, no cost, the same step every time.
@@ -225,7 +266,7 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 	if taken, rest := rules.Orders(Parts(body), onces, now); len(taken) > 0 {
 		snap = Snapshot(ctx, o.Zmina, body)
 		if len(snap.Roles) == 0 {
-			ids = nil
+			retry()
 			res.Err = fmt.Errorf("the crew could not be read: %s", firstLine(snap.Seats))
 
 			return res
@@ -239,14 +280,23 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 				res.Done = append(res.Done, by+"already taken for this one ("+t.Order.Do.OncePer+")")
 			case !t.Step:
 				res.Done = append(res.Done, by+"seen, nothing to do")
-			case step(t.Action, by, snap):
-				if k := onceKey(t.Order, t.Part, rules.fields(t.Part), now); k != "" {
-					onces[k] = now
+			default:
+				ok, left := step(t.Action, by, snap)
+				if ok {
+					if k := onceKey(t.Order, t.Part, rules.fields(t.Part), now); k != "" {
+						onces[k] = now
+					}
+				}
+
+				// A step for home: the note goes to it as it came, for home's orders to take.
+				if left {
+					res.Deferred = append(res.Deferred, "[zmina] "+t.Part.Raw)
 				}
 			}
 
-			// A watch's note an order took is answered: the watch does not say it again.
-			if slices.Contains(rules.Watches, t.Part.Source) && t.Part.URL != "" {
+			// A watch's note an order took is answered: the watch does not say it again. A watch of another node is that
+			// node's to answer.
+			if slices.Contains(rules.Watches, t.Part.Source) && t.Part.URL != "" && rules.ownNode(t.Part.Node) {
 				_, _ = o.Zmina(ctx, "watch", "ack", t.Part.Source, t.Part.URL)
 			}
 		}
@@ -269,9 +319,9 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 	ledger := plain.Ledger{Path: filepath.Join(o.Dir, "spend.json")}
 	day := now.Format("2006-01-02")
 
-	if ledger.Spent(day)+RunBudget > o.Budget {
+	if ledger.Spent(day)+backCost(backs, day)+RunBudget > o.Budget {
 		// Not acked: the shift says the lines again (renotify), and the owner hears once a day that they wait.
-		ids = nil
+		retry()
 		res.Err = fmt.Errorf("the day's budget ($%.2f) is spent", o.Budget)
 
 		if rungs.count(budgetKey, OpOwner, now, 24*time.Hour) == 0 {
@@ -297,13 +347,13 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 
 	if len(snap.Roles) == 0 {
 		// The crew could not be read: no run on nothing, and the lines wait for the next try.
-		ids = nil
+		retry()
 		res.Err = fmt.Errorf("the crew could not be read: %s", firstLine(snap.Seats))
 
 		return res
 	}
 	prompt := Prompt(o.Role, body, snap, rungs.allowed(snap.Roles, now),
-		rungs.ownerMax()-rungs.count(ownerKey, OpOwner, now, 24*time.Hour), rules.rulesText())
+		rungs.ownerMax()-rungs.count(ownerKey, OpOwner, now, 24*time.Hour), rules.rulesText()+st.prompt(rules))
 
 	var ans Answer
 
@@ -317,7 +367,7 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 
 	if err != nil {
 		// No answer: the lines are not acked, so that the shift says them again (renotify).
-		ids = nil
+		retry()
 		res.Err = err
 
 		return res
@@ -326,12 +376,15 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 	res.Summary = ans.Summary
 
 	for _, a := range ans.Actions {
-		step(a, "", snap)
+		if _, left := step(a, "", snap); left {
+			res.Deferred = append(res.Deferred, fmt.Sprintf("[zmina] zmina@%s: left for home by the stand-in: %s %s: %s (%s)",
+				st.Node, a.Op, cmp(a.Role, "--route"), clip(cmp(a.Text, a.Title), 300), clip(a.Why, 120)))
+		}
 	}
 
 	// Every step the run asked for broke on a zmina command: the lines wait to be said again, not dropped.
 	if tried > 0 && failed == tried {
-		ids = nil
+		retry()
 	}
 
 	if err := rungs.save(o.Dir); err != nil && res.Err == nil {
@@ -395,11 +448,8 @@ func ladderOp(op string) bool { return op == OpTell || op == OpRestart || op == 
 
 // apply does one action within the ladder: it returns what was done, or why it was not, and whether a zmina command
 // it ran failed (as against a step refused).
-func apply(ctx context.Context, o Options, rungs *Rungs, snap Snap, a Action, now time.Time) (string, string, bool) {
+func apply(ctx context.Context, o Options, rungs *Rungs, snap Snap, a Action, now time.Time, known func(string) bool) (string, string, bool) {
 	subject := subjectOf(a)
-
-	// A role of the crew, and not the dispatcher itself: a line to itself would only come back as its next batch.
-	known := func(role string) bool { return role != "" && role != o.Role && slices.Contains(snap.Roles, role) }
 
 	switch a.Op {
 	case OpNone, "":
@@ -553,6 +603,10 @@ type Rungs struct {
 	// a day, the window the steps about a role count in.
 	nudges, owner int
 	window        time.Duration
+
+	// back are the steps the nodes that stood in for home took meanwhile, at the time home took them: counted with the
+	// node's own, never saved with them.
+	back map[string][]Step
 }
 
 // limit sets the ladder's limits from the crew file's dispatch block (nil: the defaults).
@@ -639,7 +693,7 @@ func (r *Rungs) add(key, op string, now time.Time) {
 func (r *Rungs) count(key, op string, now time.Time, within time.Duration) int {
 	n := 0
 
-	for _, s := range r.Steps[key] {
+	for _, s := range append(slices.Clone(r.Steps[key]), r.back[key]...) {
 		if s.Op == op && now.Sub(s.At) <= within {
 			n++
 		}
@@ -671,8 +725,18 @@ func (r *Rungs) may(subject, op string, now time.Time) bool {
 func (r *Rungs) allowed(roles []string, now time.Time) map[string][]string {
 	out := map[string][]string{}
 
-	for _, role := range roles {
-		if len(r.Steps[role]) == 0 {
+	// The seats of other nodes (role@node) the steps name are listed too.
+	seats := slices.Clone(roles)
+	for _, m := range []map[string][]Step{r.Steps, r.back} {
+		for k := range m {
+			if strings.Contains(k, "@") && !slices.Contains(seats, k) {
+				seats = append(seats, k)
+			}
+		}
+	}
+
+	for _, role := range seats {
+		if len(r.Steps[role])+len(r.back[role]) == 0 {
 			continue
 		}
 

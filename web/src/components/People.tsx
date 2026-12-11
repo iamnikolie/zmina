@@ -704,7 +704,7 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
         face={<Face seat={s || { role }} size={72} state={s?.state} breath still />}
         name={role}
         line={stateLine(s, busyOf(p.board!, at, role), p.now)}
-        sub={[s?.crew || at, nodeOf(p.board!, at), d.runtime === "pass" ? "built-in dispatcher" : d.runtime].filter(Boolean).join(" · ")}
+        sub={[s?.crew || at, nodeOf(p.board!, at), d.runtime === "pass" ? "built-in dispatcher" : d.runtime, d.dispatches].filter(Boolean).join(" · ")}
         readouts={
           <>
             <Readout value={money(d.cost)} label="today" zero={!d.cost} />
