@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/acceptance"
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -18,6 +19,18 @@ import (
 // Complete records which task revisions the work closed on. A top-level
 // closure and the obligation to tell the owner are a single durable write.
 func Complete(s *shift.Shift, b *work.Book, w work.Work, now time.Time) error {
+	if w.Acceptance != "" {
+		r, err := acceptance.Load(s.Crew.StateDir(), w.ID, w.Acceptance)
+		if err != nil {
+			return err
+		}
+		if err := r.Approved(w, b.Steps(w.ID)); err != nil {
+			return err
+		}
+		if err := r.CheckStage(s.Crew.Dir); err != nil {
+			return fmt.Errorf("final acceptance check: %w", err)
+		}
+	}
 	w.State, w.Wait, w.Updated = work.Done, nil, now
 	w.Closed = &work.Closure{By: "zmina", At: now, State: work.Done, Note: "every step and part is done",
 		Proof: work.Proof(b.Steps(w.ID)), OutYes: w.OutReceipt(), Acceptance: w.Acceptance}

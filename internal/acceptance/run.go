@@ -12,7 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
 )
@@ -167,6 +169,9 @@ func (r Record) Compare(w work.Work, steps []task.Task, source Source, after Obs
 }
 
 func (r Record) Current(w work.Work, steps []task.Task) error {
+	if r.Attempt != "" {
+		return errors.New("incomplete acceptance trial, run acceptance again")
+	}
 	if r.Run == nil || r.Run.Turn != w.AcceptanceTurn {
 		return errors.New("need a run for this opening")
 	}
@@ -192,7 +197,7 @@ func (r *Record) Judge(w work.Work, steps []task.Task, by string, v Judgment, no
 		return fmt.Errorf("review reserved for %s", r.Plan.Reviewer)
 	}
 	for _, t := range steps {
-		if t.Role == by && t.Review == nil && t.Verify == nil {
+		if route.Base(t.Role) == route.Base(by) && t.Review == nil && t.Verify == nil {
 			return errors.New("an author cannot accept their own work")
 		}
 	}
@@ -228,25 +233,64 @@ func (r Record) Approved(w work.Work, steps []task.Task) error {
 		return fmt.Errorf("needs independent acceptance by %s", r.Plan.Reviewer)
 	}
 	for _, t := range steps {
-		if t.Role == r.Review.By && t.Review == nil && t.Verify == nil {
+		if route.Base(t.Role) == route.Base(r.Review.By) && t.Review == nil && t.Verify == nil {
 			return errors.New("reviewer is also an author")
 		}
 	}
 	return nil
 }
 
+// CheckAuthors reads immutable handoffs outside the crew lock. A later
+// reassignment cannot turn an original author into an independent judge.
+// The caller must also compare Binding under the lock before publishing.
+func (r Record) CheckAuthors(c *crew.Crew, steps []task.Task) error {
+	if r.Run == nil {
+		return errors.New("need a trial before checking authors")
+	}
+	found := false
+	reviewer := route.Base(c.Canonical(r.Plan.Reviewer))
+	for _, p := range work.Proof(steps) {
+		if p.Revision == "" || p.ReviewOf != "" {
+			continue
+		}
+		doc, err := record.Load(c.StateDir(), "result", p.Task, p.Revision)
+		if err != nil || doc.Task != p.Task || doc.Role == "" || doc.By == "" {
+			return fmt.Errorf("pinned author handoff unavailable for %s", p.Task)
+		}
+		if route.Base(c.Canonical(doc.Role)) == reviewer || route.Base(c.Canonical(doc.By)) == reviewer {
+			return fmt.Errorf("an author of %s cannot accept their own work", p.Task)
+		}
+		if p.Task == r.Run.Source.Task && p.Revision == r.Run.Source.Revision {
+			found = true
+		}
+	}
+	if !found {
+		return errors.New("pinned author handoff unavailable")
+	}
+	return nil
+}
+
 // CheckDelivery also verifies the reviewed bytes are still available at
 // delivery. Never execute the staged code or make network requests on a beat.
-func CheckDelivery(dir, stage string, w work.Work, steps []task.Task) error {
-	r, err := Load(dir, w.ID, w.Acceptance)
+func CheckDelivery(c *crew.Crew, w work.Work, steps []task.Task) error {
+	r, err := Load(c.StateDir(), w.ID, w.Acceptance)
 	if err != nil {
 		return err
 	}
 	if err = r.Approved(w, steps); err != nil {
 		return err
 	}
-	if doc, err := record.Load(dir, "result", r.Run.Source.Task, r.Run.Source.Revision); err != nil || doc.Task != r.Run.Source.Task {
-		return errors.New("pinned author handoff unavailable")
+	if err = r.CheckAuthors(c, steps); err != nil {
+		return err
+	}
+	return r.CheckStage(c.Dir)
+}
+
+// CheckStage reads only the bounded local tree. Repeat at the point of
+// automatic closure because the staged files can change outside the lock.
+func (r Record) CheckStage(stage string) error {
+	if r.Run == nil {
+		return errors.New("missing acceptance trial")
 	}
 	s, err := Capture(stage, r.Plan)
 	if err != nil {

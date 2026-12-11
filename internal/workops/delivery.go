@@ -122,7 +122,7 @@ func CheckLandingsContext(parent context.Context, c *crew.Crew, b *work.Book, no
 		if w.Acceptance != "" {
 			steps := b.Steps(w.ID)
 			l := landing{acceptBinding: acceptance.Binding(w, steps)}
-			if err := acceptance.CheckDelivery(c.StateDir(), c.Dir, w, steps); err != nil {
+			if err := acceptance.CheckDelivery(c, w, steps); err != nil {
 				l.acceptWhy = err.Error()
 			}
 			found[w.ID] = l
@@ -172,6 +172,20 @@ func ApplyLandings(s *shift.Shift, b *work.Book, checks Landings) {
 		verified[t.ID] = true
 	}
 	assess(s.Crew, b, verified)
+	// An ordinary ready part can finish in this sweep. An acceptance
+	// part still has a final byte check that can fail at commit. Its
+	// parent waits for the recorded child closure regardless of order.
+	for _, part := range b.Works {
+		if !part.State.Open() || part.Acceptance == "" {
+			continue
+		}
+		for _, raw := range part.Parents {
+			ref, err := work.ParseRef(raw)
+			if err == nil && ref.Local(b.Node, b.Crew) && b.Pending[ref.ID] == "" {
+				b.Pending[ref.ID] = "confirmed delivery of " + part.ID
+			}
+		}
+	}
 	for _, w := range b.Works {
 		if !w.State.Open() || w.Acceptance == "" || b.Pending[w.ID] != "" {
 			continue

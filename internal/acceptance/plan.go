@@ -84,12 +84,14 @@ func Intent(w work.Work) Brief { return Brief{w.Title, w.Why, w.DoneWhen, w.Deli
 // Record is immutable on disk. A successful write of the work file publishes
 // a new reference. Until then an interrupted command has had no effect.
 type Record struct {
-	Work      string            `json:"work"`
-	Previous  string            `json:"previous,omitempty"`
-	Planned   time.Time         `json:"planned_at"`
-	Brief     Brief             `json:"brief"`
-	Plan      Plan              `json:"plan"`
-	Before    Observation       `json:"before"`
+	Work     string      `json:"work"`
+	Previous string      `json:"previous,omitempty"`
+	Planned  time.Time   `json:"planned_at"`
+	Brief    Brief       `json:"brief"`
+	Plan     Plan        `json:"plan"`
+	Before   Observation `json:"before"`
+	// Attempt is set before probes begin. An interrupted or failed probe can never inherit a prior verdict.
+	Attempt   string            `json:"incomplete_trial,omitempty"`
 	Run       *Run              `json:"run,omitempty"`
 	Review    *Review           `json:"review,omitempty"`
 	Measures  []Measurement     `json:"measurements,omitempty"`

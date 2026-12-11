@@ -49,6 +49,15 @@ func TestDecisionCommandsPreserveIndividualSafeguards(t *testing.T) {
 	require.Len(t, group, 1)
 	require.Equal(t, []string{one.ID, two.ID}, group[0].IDs)
 	token := group[0].Token
+	_, err = workStore(c).Close("W-1", work.Done, "hand", "delivered", now)
+	require.NoError(t, err)
+	deliveryRun(t, file, "work", "reopen", "W-1")
+	_, _, err = zm(t, file, "decisions", "answer", token, "--option", "April")
+	require.ErrorContains(t, err, "stale")
+	group = groups()
+	require.Len(t, group, 1)
+	require.NotEqual(t, token, group[0].Token)
+	token = group[0].Token
 	t.Setenv("ZMINA_ROLE", "dev")
 	_, _, err = zm(t, file, "decisions", "answer", token, "--option", "April")
 	require.ErrorContains(t, err, "owner")

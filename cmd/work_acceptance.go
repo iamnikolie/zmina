@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 
@@ -105,6 +106,33 @@ func (a *app) writeAcceptance(s *shift.Shift, v acceptanceView, verb string) err
 	return nil
 }
 
+// Publish a unique incomplete attempt before any stage scan or probe.
+// An interrupted trial holds automatic delivery. Concurrent trials may
+// publish only if their own attempt is still the active work revision.
+func (a *app) beginAcceptanceTrial(id, attempt string) error {
+	return a.withState(func(s *shift.Shift) error {
+		if err := a.ownerHandIn(s, "acceptance observations"); err != nil {
+			return err
+		}
+		w, err := workStore(s.Crew).Get(id)
+		if err != nil {
+			return err
+		}
+		if !w.State.Open() {
+			return errors.New("need an open work")
+		}
+		if w.Acceptance == "" {
+			return errors.New("approve an acceptance plan first")
+		}
+		r, err := acceptance.Load(s.Crew.StateDir(), w.ID, w.Acceptance)
+		if err != nil {
+			return err
+		}
+		r.Run, r.Review, r.Attempt = nil, nil, attempt
+		return a.writeAcceptance(s, acceptanceView{w: w, r: r}, "trial-started")
+	})
+}
+
 // Capture outside the state lock. Only publish if the same work, opening,
 // plan and author revisions are still current under the lock.
 func (a *app) acceptanceObserve(ctx context.Context, id, file, origin string, plan, replace bool) error {
@@ -112,8 +140,14 @@ func (a *app) acceptanceObserve(ctx context.Context, id, file, origin string, pl
 		return err
 	}
 	var p acceptance.Plan
+	var attempt string
 	if plan {
 		if err := acceptance.Input(file, &p); err != nil {
+			return err
+		}
+	} else {
+		attempt = rand.Text()
+		if err := a.beginAcceptanceTrial(id, attempt); err != nil {
 			return err
 		}
 	}
@@ -138,8 +172,8 @@ func (a *app) acceptanceObserve(ctx context.Context, id, file, origin string, pl
 				return errors.New("reviewer must be hand or a role of this crew")
 			}
 			v.r = acceptance.Record{Work: v.w.ID, Brief: acceptance.Intent(v.w), Planned: s.Now(), Plan: p, Reminders: v.r.Reminders}
-		} else if v.w.Acceptance == "" {
-			return errors.New("approve an acceptance plan first")
+		} else if v.r.Attempt != attempt {
+			return errors.New("acceptance trial superseded")
 		}
 		snap, err := acceptance.Capture(s.Crew.Dir, v.r.Plan)
 		if err != nil {
@@ -160,6 +194,7 @@ func (a *app) acceptanceObserve(ctx context.Context, id, file, origin string, pl
 			v.r.Before = obs
 		} else {
 			run := v.r.Compare(v.w, v.steps, src, obs)
+			v.r.Attempt = ""
 			v.r.Run = &run
 			v.r.Review = nil
 		}
@@ -203,8 +238,33 @@ func (a *app) acceptanceObserve(ctx context.Context, id, file, origin string, pl
 func (a *app) acceptanceWrite(id, file string, review bool) error {
 	var v acceptance.Judgment
 	var reading acceptance.Reading
+	var checked string
 	if review {
 		if err := acceptance.Input(file, &v); err != nil {
+			return err
+		}
+		// The handoffs may be archived. Load them before acquiring the
+		// state lock and bind the result to the exact reviewed proof.
+		if err := a.readState(func(s *shift.Shift) error {
+			view, err := a.acceptanceView(s, id)
+			if err != nil {
+				return err
+			}
+			if view.w.Acceptance == "" {
+				return errors.New("no acceptance plan")
+			}
+			if !view.w.State.Open() {
+				return errors.New("work already closed")
+			}
+			if s.By != view.r.Plan.Reviewer {
+				return fmt.Errorf("review reserved for %s", view.r.Plan.Reviewer)
+			}
+			if err := view.r.Current(view.w, view.steps); err != nil {
+				return err
+			}
+			checked = acceptance.Binding(view.w, view.steps)
+			return view.r.CheckAuthors(s.Crew, view.steps)
+		}); err != nil {
 			return err
 		}
 	} else {
@@ -231,6 +291,9 @@ func (a *app) acceptanceWrite(id, file string, review bool) error {
 				if err := a.ownerHandIn(s, "acceptance review"); err != nil {
 					return err
 				}
+			}
+			if checked != acceptance.Binding(view.w, view.steps) {
+				return errors.New("delivery changed while checking authors, review again")
 			}
 			before := view.r.Review
 			if err = view.r.Judge(view.w, view.steps, s.By, v, s.Now()); err != nil {
