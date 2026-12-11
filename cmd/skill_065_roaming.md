@@ -54,7 +54,7 @@ Each node keeps `roam/<role>.json` next to the crew file: `{"holder": "beta", "e
 - **`zmina doctor`** and **`zmina node ls`** say, under placement, `analyst roams over alpha, beta: held by beta (epoch 2,
   hop <id>)`, and warn when a node of the crew told a later record (taken at the next beat) or another holder at the
   same epoch.
-- **`zmina ls`** and the events (`hop-asked`, `hop-begun`, `hop-done`, `hop-aborted`, `hop-taken`) say where a hop is.
+- **`zmina ls`** and the events (`hop-asked`, `hop-begun`, `hop-waits`, `hop-done`, `hop-aborted`, `hop-taken`) say where a hop is.
 
 ### A hop: the role goes to another node of its place
 
@@ -85,6 +85,17 @@ Each node keeps `roam/<role>.json` next to the crew file: `{"holder": "beta", "e
 - **Where it arrived.** The role resumed by a hop reads first one line: where it came from and where it is now, its
   directory here (a path of the other node in its conversation may not be here), what this node `has:`, what of its kit
   does not resolve here, the tasks it brought under their ids here (`T-7 (was alpha/T-3)`), and the way back.
+- **A node with no address** (a laptop that reaches the server by ssh on its own sync rounds, which the server never
+  dials): a hop to it waits once the role is put down and its work packed, `zmina ls` saying `hopping to beta: waits for
+  beta to call in (for 0m)` beside the holder and `zmina doctor` the same; the event is `hop-waits`. The laptop's next sync
+  round with this node (its ticker, about every minute; `zmina node sync` at once) carries the hop over its own stream
+  (Mesh terminals: Call-back), and it completes there as any hop. `--abort` calls it off while it waits, and a hop that
+  waits over 30 minutes (the laptop off or asleep) is called off by itself, `beta did not call in for 31m`: the role goes
+  on here on its tasks and its conversation. A take whose answer was lost waits the same way for the laptop's word
+  (never the 30 minutes: only `--abort --force` ends it without that word). A node with no address whose zmina does not
+  call in (`call_back`, Mesh terminals) is refused when the hop is asked. A move (`zmina seat move`) is the owner's
+  node's: to the owner's own laptop it is a step of that node itself; to another node with no address it is refused at
+  its first check, before anything is parked.
 - **Safe on failure.** The target resumes the role on its conversation and keeps its receipt, the point of no return,
   before anything is closed here. Until then any failure (refused, not reachable, a process that died) puts everything
   back: the tasks open again here, the role resumed here on its conversation when it was up, the role and the

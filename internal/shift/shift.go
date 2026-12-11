@@ -22,6 +22,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/limits"
+	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/screenrules"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -385,6 +386,9 @@ type View struct {
 	// Holder is the node that holds a roaming role now (roam: true), as this node's record says; "-" when no node does
 	// (its record does not read). Empty for a role that does not roam. Read on every look, never kept in the state.
 	Holder string `json:"holder,omitempty"`
+	// Hop is the hop of a roaming role open on this node, in words ("hopping to beta: waits for beta to call in (for 2m)"), empty when
+	// none. Read from its journal on every look; it is not kept in the state.
+	Hop string `json:"hop,omitempty"`
 	// Lead is the role this one works under (the crew file's lead:), empty for an ordinary role. Read from the crew file
 	// on every look; it is not kept in the state.
 	Lead string `json:"lead,omitempty"`
@@ -568,6 +572,13 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 
 		if s.Crew.Roams(r) {
 			v.Holder = cmp.Or(s.Crew.HolderOf(r).Node, "-")
+
+			if j, ok, err := move.Open(s.Crew.Layout(), name); err == nil && ok && j.IsHop() {
+				v.Hop = "hopping to " + j.To
+				if w := j.Waiting(s.Now()); w != "" {
+					v.Hop += ": " + w
+				}
+			}
 		}
 
 		if !s.Crew.PlacedHere(r) {

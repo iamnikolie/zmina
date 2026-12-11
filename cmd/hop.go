@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -157,6 +158,10 @@ func (a *app) hopAsk(role, node, by string) error {
 		return errors.New(why)
 	}
 
+	if why := callInRefusal(me, a.transport(), node); why != "" {
+		return errors.New(why)
+	}
+
 	var (
 		ask   move.HopAsk
 		again bool
@@ -238,6 +243,59 @@ func (a *app) hopBeat() {
 
 		line, err := a.hopStep(ctx, role, "")
 		a.hopTell(cr.Layout(), role, line, err)
+	}
+}
+
+// callsFor is the live work this node keeps for peer, a node it has no route to, to run while peer calls in (mesh/callback.go): the
+// hops of roaming roles to it that are open here and ready to go there, each taken on by hopStep over the call as the ticker would over
+// an address. nil when nothing waits for it, and for a node this one has a route to. It runs in the process that serves peer's session
+// (zmina node serve), beside the ticker: the move's lock keeps the two from stepping into one hop together.
+func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
+	// A node this one reaches by itself is reached so by the ticker: its call-in carries nothing.
+	if me, err := openNode(); err != nil || me.Reaches(a.transport(), peer) {
+		return nil
+	}
+
+	type waiting struct{ key, role string }
+
+	var hops []waiting
+
+	for _, c := range uiCrews(a.extraCrew()) {
+		cr, err := crew.Load(c.Path)
+		if err != nil || !cr.Spread() {
+			continue
+		}
+
+		for _, role := range cr.Roaming() {
+			if j, open, _ := move.Open(cr.Layout(), role); open && j.IsHop() && j.To == peer && j.Phase == move.PhaseReady {
+				hops = append(hops, waiting{key: c.Key, role: role})
+			}
+		}
+	}
+
+	if len(hops) == 0 {
+		return nil
+	}
+
+	return func(ctx context.Context, t mesh.Transport) {
+		ctx, cancel := context.WithTimeout(ctx, moveTakeTimeout)
+		defer cancel()
+
+		for _, h := range hops {
+			if ctx.Err() != nil {
+				return
+			}
+
+			c, err := a.moveApp(h.key)
+			if err != nil {
+				continue
+			}
+
+			c.pushTransport = t
+
+			line, err := c.hopStep(ctx, h.role, "")
+			c.hopTell(crew.Layout{Dir: filepath.Dir(c.crewPath())}, h.role, line, err)
+		}
 	}
 }
 
@@ -491,6 +549,19 @@ func (a *app) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 		return a.hopSettle(ctx, me, j, nil)
 	}
 
+	// A node with no address is reached only while it calls in (mesh/callback.go): the hop waits for that here, the role down.
+	if !me.Reaches(a.transport(), j.To) {
+		return a.hopWaitLocked(ctx, me, j)
+	}
+
+	// It called in: the wait is over (one cut short begins again).
+	if !j.Hop.Waits.IsZero() {
+		j.Hop.Waits = time.Time{}
+		if err := move.Save(layout, j); err != nil {
+			return "", err
+		}
+	}
+
 	if j.Hop.Session != "" && !j.Hop.Placed {
 		if _, err := a.sendTranscript(ctx, me, cr, j.Role, j.To, j.Hop.Session, j.Hop.Transfer, j.Hop.Dir); err != nil {
 			if ctx.Err() != nil {
@@ -539,6 +610,61 @@ func (a *app) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 	return a.hopCommitLocked(ctx, j, ans)
 }
 
+// hopCallInWait is how long a hop waits for a node with no address to call in before it is called off: such a node syncs about every
+// minute while it is on, so half an hour without a call is a machine that is off or asleep.
+const hopCallInWait = 30 * time.Minute
+
+// callInRefusal is why a live call to node cannot wait for it to call in, "" when it can or need not: a node this node has no route
+// to (no address, no relay) whose zmina did not say call_back in its last session is never reached.
+func callInRefusal(me *mesh.Node, t mesh.Transport, node string) string {
+	if me.Reaches(t, node) || peerOf(me, node).CallBack {
+		return ""
+	}
+
+	return fmt.Sprintf("%s has no address and no relay, and its zmina does not call in for live calls (it said no call_back in its last "+
+		"session): update zmina on %s, or give it an address (zmina node peer add)", node, node)
+}
+
+// hopWaitLocked is a step of a hop to a node with no address, when that node is not calling in: the hop waits for its next call-in
+// (its sync with this node, about every minute), the role down here; past hopCallInWait it is called off and the role goes on here.
+// The take is not sent yet, so calling it off asks nothing of the target. It runs under the move's lock.
+func (a *app) hopWaitLocked(ctx context.Context, me *mesh.Node, j move.Journal) (string, error) {
+	if why := callInRefusal(me, a.transport(), j.To); why != "" {
+		return a.hopAbortLocked(ctx, j.Role, j.ID, why)
+	}
+
+	if !j.Hop.Waits.IsZero() {
+		if waited := time.Since(j.Hop.Waits); waited > hopCallInWait {
+			return a.hopAbortLocked(ctx, j.Role, j.ID, fmt.Sprintf("%s did not call in for %s: it has no address, so a hop to it goes only while it "+
+				"syncs with this node (is it off or asleep?)", j.To, txt.Age(waited)))
+		}
+
+		return "", nil
+	}
+
+	err := a.withState(func(s *shift.Shift) error {
+		again, open, err := move.Open(s.Crew.Layout(), j.Role)
+		if err != nil || !open || again.ID != j.ID {
+			return err
+		}
+
+		again.Hop.Waits = s.Now().UTC()
+		if err := move.Save(s.Crew.Layout(), again); err != nil {
+			return err
+		}
+
+		s.Log(j.Role, "hop-waits", j.ID, "for "+j.To+" to call in: it has no address")
+
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+
+	return fmt.Sprintf("hop %s of %s waits for %s to call in: %s has no address, so the hop goes on at its next sync with %s (about a minute); "+
+		"called off if it does not call in within %s", j.ID, j.Role, j.To, j.To, me.Name, txt.Age(hopCallInWait)), nil
+}
+
 // hopSettle ends a hop whose take was sent and did not answer with a receipt (taken said why, nil for a take of an earlier beat): the
 // target is asked to call the take off, and says whether it took the role (the hop ends here), took nothing (the hop is called off and
 // the role goes on here), or is still taking it (the next beat asks again). It runs under the move's lock.
@@ -547,6 +673,11 @@ func (a *app) hopSettle(ctx context.Context, me *mesh.Node, j move.Journal, take
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", nil
+		}
+
+		if errors.Is(err, mesh.ErrNoRoute) {
+			return "", fmt.Errorf("hop %s of %s: %s has no address, and is asked whether it took the role when it calls in next: %s stays down "+
+				"here until it says; zmina seat hop %s %s --abort %s --force calls it off without it", j.ID, j.Role, j.To, j.Role, j.Role, j.To, j.ID)
 		}
 
 		return "", fmt.Errorf("hop %s of %s: %s was not asked whether it took the role (%v): %s stays down here until it says; the next beat "+

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -271,6 +272,14 @@ func (a *app) checkPlacement(c *crew.Crew, st *shift.State, add func(name, level
 	for _, name := range c.Names() {
 		if j, ok, err := move.Open(c.Layout(), name); err != nil {
 			add("placement", "fail", "the move journal of %s does not read, so the role is not started: %v", name, err)
+		} else if ok && j.IsHop() {
+			wait := ""
+			if w := j.Waiting(time.Now()); w != "" {
+				wait = fmt.Sprintf("; it %s: %s has no address, and the hop goes on at its next sync with this node", w, j.To)
+			}
+
+			add("placement", "warn", "%s is hopping to %s (%s, %s)%s: zmina seat hop %s %s --resume %s takes it on, --abort %s calls it off",
+				name, j.To, j.ID, j.Phase, wait, name, j.To, j.ID, j.ID)
 		} else if ok {
 			add("placement", "warn", "%s has a move to %s open (%s, %s): zmina seat move %s %s --resume %s finishes it, --abort %s calls it off",
 				name, j.To, j.ID, j.Phase, name, j.To, j.ID, j.ID)

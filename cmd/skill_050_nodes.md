@@ -46,7 +46,8 @@ is for the other, and take what the other has. In a held session each pull waits
 something for this node, so a line on either side moves within seconds, and nothing moves while there is nothing:
 one ssh session per peer a minute. A line that arrives is typed into the dispatcher at once when it is idle with an
 empty input line, not at the next tick. So a laptop that sleeps still gets its lines: it takes them from
-the server once it wakes. A node with no way to a destination hands the line to a peer that told it reaches
+the server once it wakes. A live call a peer keeps for this node (a hop of a roaming role to it, while this node has no
+address there) runs first in the session, over this node's own stream: **call-back**, below. A node with no way to a destination hands the line to a peer that told it reaches
 that node; the destination checks the writer's signature, not the carrier (up to 4 carriers). A line arrives
 as a note for that crew's **dispatcher only** — an address names a node and a crew, never a role, so nothing
 reaches a seat past its dispatcher — wrapped as data:

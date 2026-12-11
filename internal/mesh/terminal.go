@@ -88,6 +88,10 @@ type TerminalServices struct {
 	// has checked that the node of the session signed it for this node, its sequence, its names, its id and its sizes; the node
 	// checks that the sender is a place of the role, does the step, and answers in JSON the mesh does not read.
 	RoleHop func(HopCall) ([]byte, error)
+	// CallsFor is the live work this node keeps for a peer it cannot reach (no address, no relay), asked when that peer calls in and
+	// asks for it (call/back): nil when nothing waits for it. The work is run with a Transport that reaches the peer over its call,
+	// and its context ends when that call does.
+	CallsFor func(peer string) func(context.Context, Transport)
 }
 
 // TerminalRequest is signed against a fresh server challenge, so a certified peer cannot turn a
@@ -606,7 +610,8 @@ func (n *Node) terminalConnect(ctx context.Context, t Transport, node string) (i
 }
 
 // route creates a byte tunnel; the destination still authenticates the original caller end to end.
-// Unlike queued notes, live terminals need every hop online, and never wait in an outbox.
+// Unlike queued notes, live terminals need every hop online, and never wait in an outbox. A node with no address
+// and no relay is reached only while it calls in (callback.go): the work that needs it waits for that, not the route.
 func (n *Node) route(ctx context.Context, t Transport, target string, via []string) (io.ReadWriteCloser, error) {
 	if !ValidName(target) || target == n.Name || len(via) >= maxHops || slices.Contains(via, n.Name) {
 		return nil, errors.New("invalid or looping terminal route")
@@ -619,6 +624,9 @@ func (n *Node) routeVia(ctx context.Context, t Transport, target string, via, vi
 		return nil, errors.New("looping terminal relay discovery")
 	}
 	visiting = append(slices.Clone(visiting), target)
+	if cb, ok := t.(*callBack); ok && cb.node == target {
+		return cb.mux.open(ctx)
+	}
 	book, err := n.Peers()
 	if err != nil {
 		return nil, err
@@ -665,7 +673,7 @@ func (n *Node) routeVia(ctx context.Context, t Transport, target string, via, vi
 		errs = append(errs, err)
 	}
 	if len(errs) == 0 {
-		return nil, fmt.Errorf("no live route to %s: no address or relay", target)
+		return nil, fmt.Errorf("no live route to %s: %w", target, ErrNoRoute)
 	}
 	return nil, fmt.Errorf("no live route to %s: %w", target, errors.Join(errs...))
 }
