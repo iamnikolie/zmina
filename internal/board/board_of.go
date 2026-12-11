@@ -264,7 +264,7 @@ func treeQuestion(s Snapshot, w WorkItem, seen map[string]bool) string {
 			continue
 		}
 
-		if t.Work == w.ID || t.Task != "" && slices.Contains(w.Steps, t.Task) {
+		if t.AboutWork(w.ID) || t.Task != "" && slices.Contains(w.Steps, t.Task) {
 			return t.Plain.Question
 		}
 	}

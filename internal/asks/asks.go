@@ -166,6 +166,10 @@ type Ask struct {
 	// same thing lasts, never its words or a count. One open item holds each condition; zmina updates its words, and closes it
 	// when the condition clears. Absent on every other ask, and on an older one, which read and behave as before.
 	Cond string `json:"cond,omitempty"`
+	// Stuck are the works (W-n) a question about stuck works lists: every work that stood still past the work beat's span in
+	// one beat, asked as one look. An answer that drops (work.StuckDrops) drops each it names; keeping, the recommendation a
+	// lapse takes, leaves them as they are. Absent on every other ask, and on an older one, which read and behave as before.
+	Stuck []string `json:"stuck,omitempty"`
 }
 
 // BudgetWeek is how far back a role's questions count against its ask_budget.

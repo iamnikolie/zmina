@@ -31,6 +31,9 @@ newer before it is set: an older one only warns of the unknown key.
   would start one another in a chain), a slash command, a line for the dispatcher, or for a copy (`up --as`). The reply ends `; dev is
   down: started it` or `; dev is down: not started (<why>)`, by the reasons above. A line has no net: a refusal reaches the sender
   only, and the line waits as it always did. Events: `line-started`, `line-refused`.
+- **Answers.** The owner's answer to an ask whose role is down starts that role on the ask's task, when the task is its own and
+  open or waiting, by the same start and the same refusals as Assign; the answer is then queued for it (Todo). An answer another
+  role records starts nothing. Events: `answer-started`, `answer-refused`.
 - **Released is not put down.** With `assign` on, a seat the ticker released (`release_idle_minutes`) is not held: a task given to it
   later starts it, which is the case this key is for (without the key it stays held, as `zmina explain` has always said).
 - **A routine down.** The dispatcher puts a seat down after its work as a matter of course, and a seat held for that would never be

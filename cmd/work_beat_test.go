@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"bytes"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -213,8 +215,181 @@ func TestWorkStuckGoesToTheOwnerOnce(t *testing.T) {
 	for _, it := range all {
 		if it.Work == "W-1" && strings.Contains(it.Title, "has not moved") {
 			n++
+
+			assert.Equal(t, asks.Look, it.Class, "a stall is for the digest, not the phone")
+			assert.Equal(t, []string{"W-1"}, it.Stuck)
 		}
 	}
 
 	assert.Equal(t, 1, n)
+}
+
+// stuckWorks makes n works, each with a step at work, and runs the beat past workStuckAfter.
+func stuckWorks(t *testing.T, n int) (string, time.Time) {
+	t.Helper()
+
+	file := testCrew(t, workCrewRoles)
+
+	for i := 1; i <= n; i++ {
+		_, _, err := zm(t, file, "work", "new", "--title", fmt.Sprintf("Page %d of the acme site", i), "--why", "alex asked",
+			"--done-when", "the page is up")
+		require.NoError(t, err)
+
+		_, _, err = zm(t, file, "task", "new", "dev", "--work", fmt.Sprintf("W-%d", i), "write the page")
+		require.NoError(t, err)
+	}
+
+	return file, time.Now().Add(workStuckAfter + time.Hour)
+}
+
+// stuckAsks are the open asks about stuck works.
+func stuckAsks(t *testing.T, file string) []asks.Ask {
+	t.Helper()
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	all, _, err := askStore(c).Scan()
+	require.NoError(t, err)
+
+	var out []asks.Ask
+
+	for _, it := range all {
+		if len(it.Stuck) > 0 {
+			out = append(out, it)
+		}
+	}
+
+	return out
+}
+
+// Works that turn stuck in one beat go to the owner as one question for his digest, never one push each: it lists each work
+// with what it is at, offers keep all and drop all, and is not asked again.
+func TestStuckWorksMakeOneLookForTheDigest(t *testing.T) {
+	file, later := stuckWorks(t, 3)
+
+	workBeatRun(t, file, later)
+	workBeatRun(t, file, later.Add(time.Hour))
+
+	got := stuckAsks(t, file)
+	require.Len(t, got, 1, "one question for every work stuck in the beat, and none again")
+
+	a := got[0]
+	assert.Equal(t, asks.Look, a.Class, "a stall waits for the digest")
+	assert.False(t, a.Decides())
+	assert.Equal(t, []string{"W-1", "W-2", "W-3"}, a.Stuck)
+	assert.Empty(t, a.Work, "a question about several works names none of them alone")
+	assert.Equal(t, []string{work.StuckKeepAll, work.StuckDropAll}, a.Options)
+	assert.Equal(t, work.StuckKeepAll, a.Rec, "a lapse keeps them")
+	assert.Contains(t, a.Title, "3 works have not moved")
+
+	for i := 1; i <= 3; i++ {
+		assert.Contains(t, a.Text, fmt.Sprintf("W-%d \"Page %d of the acme site\"", i, i))
+
+		told := getWork(t, file, fmt.Sprintf("W-%d", i)).Told
+		assert.True(t, slices.ContainsFunc(told, func(k string) bool { return strings.HasPrefix(k, "stuck:") }), told)
+	}
+
+	assert.Contains(t, a.Text, "dev", "what each is at")
+}
+
+// A question made whose works were not marked told after it (the beat died between the two) is not asked again: the works
+// it lists are only marked.
+func TestStuckWorksAskedAlreadyAreOnlyMarked(t *testing.T) {
+	file, later := stuckWorks(t, 1)
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	_, err = askStore(c).Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "stuck", Stuck: []string{"W-1"}, Rec: work.StuckKeepAll},
+		time.Now())
+	require.NoError(t, err)
+
+	workBeatRun(t, file, later)
+
+	assert.Len(t, stuckAsks(t, file), 1)
+	assert.NotEmpty(t, getWork(t, file, "W-1").Told)
+}
+
+// The owner's answer to a question about stuck works is applied to each work it names: by id, or all of them.
+func TestStuckAnswerDropsTheWorksItNames(t *testing.T) {
+	for _, tc := range []struct {
+		answer  string
+		dropped []string
+	}{
+		{"drop W-2", []string{"W-2"}},
+		{"don't drop all", nil},
+		{work.StuckDropAll, []string{"W-1", "W-2", "W-3"}},
+		{work.StuckKeepAll, nil},
+	} {
+		t.Run(tc.answer, func(t *testing.T) {
+			file, later := stuckWorks(t, 3)
+			workBeatRun(t, file, later)
+
+			got := stuckAsks(t, file)
+			require.Len(t, got, 1)
+
+			_, _, err := zm(t, file, "todo", "answer", got[0].ID, tc.answer)
+			require.NoError(t, err)
+
+			for i := 1; i <= 3; i++ {
+				id := fmt.Sprintf("W-%d", i)
+				want := work.Going
+				if slices.Contains(tc.dropped, id) {
+					want = work.Dropped
+				}
+
+				assert.Equal(t, want, getWork(t, file, id).State, id)
+			}
+		})
+	}
+}
+
+// backdate puts every work and task of the crew back by d, as if made then: the beat then runs on the real clock, the one the
+// asks it writes are dated by.
+func backdate(t *testing.T, file string, d time.Duration) {
+	t.Helper()
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	works, _, err := workStore(c).Scan()
+	require.NoError(t, err)
+
+	for _, w := range works {
+		w.Created, w.Updated = w.Created.Add(-d), w.Updated.Add(-d)
+		require.NoError(t, workStore(c).Put(w))
+	}
+
+	tasks, _, err := taskStore(c).Scan()
+	require.NoError(t, err)
+
+	for _, tk := range tasks {
+		tk.Created, tk.Updated = tk.Created.Add(-d), tk.Updated.Add(-d)
+		require.NoError(t, taskStore(c).Put(tk))
+	}
+}
+
+// A work an open question lists that moves and stands still again is asked of again for its new stall, alone; the works
+// that did not move are not.
+func TestStuckWorkThatMovedIsAskedAgainWhileTheQuestionIsOpen(t *testing.T) {
+	file, _ := stuckWorks(t, 2)
+	backdate(t, file, workStuckAfter+time.Hour)
+
+	workBeatRun(t, file, time.Now())
+	require.Len(t, stuckAsks(t, file), 1)
+
+	_, _, err := zm(t, file, "work", "set", "W-1", "--now", "alex sent the copy")
+	require.NoError(t, err)
+
+	again := time.Now().Add(workStuckAfter + time.Hour)
+	workBeatRun(t, file, again)
+	workBeatRun(t, file, again.Add(time.Hour))
+
+	got := stuckAsks(t, file)
+	require.Len(t, got, 2)
+
+	slices.SortFunc(got, func(a, b asks.Ask) int { return a.Created.Compare(b.Created) })
+	assert.Equal(t, []string{"W-1", "W-2"}, got[0].Stuck)
+	assert.Equal(t, []string{"W-1"}, got[1].Stuck, "only the work that moved, for its new stall")
 }
