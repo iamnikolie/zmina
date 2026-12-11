@@ -12,6 +12,7 @@ import (
 func TestMain(m *testing.M) {
 	fsx.NoSync = true
 	lockWait = 100 * time.Millisecond
+	seedLockWait = 100 * time.Millisecond
 
 	os.Exit(m.Run())
 }

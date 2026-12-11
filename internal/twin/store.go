@@ -31,7 +31,10 @@ var ErrBusy = errors.New("another step of this twin's stream is running on this 
 // Lock takes the role's stream lock (twin/<role>.lock): every read-modify-write of the role's stream files (its own stream, the
 // streams its twins sent, the cursors, the memory sums) is done under it, the file read again there. The lock is the process's, so
 // it is free again when the process dies.
-func Lock(l crew.Layout, role string) (func(), error) {
+func Lock(l crew.Layout, role string) (func(), error) { return lockWithin(l, role, lockWait) }
+
+// lockWithin is Lock waiting at most wait.
+func lockWithin(l crew.Layout, role string, wait time.Duration) (func(), error) {
 	if err := fsx.MkdirAll(l.Twin(), 0o700); err != nil {
 		return nil, err
 	}
@@ -41,7 +44,7 @@ func Lock(l crew.Layout, role string) (func(), error) {
 		return nil, err
 	}
 
-	deadline := time.Now().Add(lockWait)
+	deadline := time.Now().Add(wait)
 
 	for {
 		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
