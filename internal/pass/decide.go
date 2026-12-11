@@ -11,16 +11,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/plain"
 )
 
-// Window is how long the steps taken about one role count toward its ladder: a stall longer than this starts again
-// from the first step.
-const Window = 4 * time.Hour
+// Window is how long the steps taken about one role count toward its ladder when the crew file says nothing (dispatch:
+// limits: window): a stall longer than this starts again from the first step.
+const Window = crew.DefaultDispatchWindow
 
-// OwnerMax is how many questions the pass may put to the owner a day.
-const OwnerMax = 4
+// OwnerMax is how many questions the pass may put to the owner a day when the crew file says nothing.
+const OwnerMax = crew.DefaultOwnerQuestions
 
 // Ops are what a run may ask the pass to do.
 const (
@@ -134,8 +135,9 @@ func IDs(text string) []string {
 	return ids
 }
 
-// Handle answers one batch: it reads the crew, asks the model, does what it may of what the model asked, and acks the
-// batch's lines. A batch the budget cannot pay for goes to the owner's todo as it came, once a day at most, and is
+// Handle answers one batch: the crew's standing orders (dispatch: orders) take the lines they name first, in code; for
+// the rest it reads the crew, asks the model, does what it may of what the model asked, and acks the batch's lines.
+// Each step is logged with who decided it, an order or the model. A batch the budget cannot pay for goes to the owner's todo as it came, once a day at most, and is
 // acked too: the lines say again what still stands.
 func Handle(ctx context.Context, o Options, text string) (res Result) {
 	now := o.now()
@@ -154,15 +156,110 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 		}
 	}()
 
+	if strings.TrimSpace(body) == "" {
+		return res
+	}
+
+	var rules Rules
+	if o.Rules != nil {
+		rules = o.Rules()
+	}
+
+	rungs := loadRungs(o.Dir)
+	rungs.limit(rules.Dispatch)
+	rungs.prune(now)
+
+	stepped := map[string]bool{}
+	tried, failed := 0, 0
+
+	// step does one action, the orders' or the model's, within the ladder and one step about a role a batch, and says
+	// who decided it in the crew's log.
+	step := func(a Action, by string, snap Snap) bool {
+		if s := subjectOf(a); s != "" && ladderOp(a.Op) {
+			if stepped[s] {
+				res.Refused = append(res.Refused, fmt.Sprintf("%s %s: one step about a role in a batch", a.Op, s))
+
+				return false
+			}
+
+			stepped[s] = true
+		}
+
+		done, why, broke := apply(ctx, o, rungs, snap, a, now)
+		if done != "" {
+			res.Done = append(res.Done, by+done)
+
+			if o.Log != nil {
+				o.Log("pass-step", strings.TrimSpace(cmp(by, "model: "))+" "+clip(done, 300))
+			}
+		}
+
+		if why != "" {
+			res.Refused = append(res.Refused, by+why)
+		}
+
+		if done != "" || broke {
+			tried++
+		}
+
+		if broke {
+			failed++
+		}
+
+		return done != ""
+	}
+
+	// The crew's standing orders take their lines first, in code: no run, no cost, the same step every time.
+	var snap Snap
+
+	onces := loadOnces(o.Dir, now)
+
+	if taken, rest := rules.Orders(Parts(body), onces, now); len(taken) > 0 {
+		snap = Snapshot(ctx, o.Zmina, body)
+		if len(snap.Roles) == 0 {
+			ids = nil
+			res.Err = fmt.Errorf("the crew could not be read: %s", firstLine(snap.Seats))
+
+			return res
+		}
+
+		for _, t := range taken {
+			by := "order " + t.Order.ID + ": "
+
+			switch {
+			case t.Again:
+				res.Done = append(res.Done, by+"already taken for this one ("+t.Order.Do.OncePer+")")
+			case !t.Step:
+				res.Done = append(res.Done, by+"seen, nothing to do")
+			case step(t.Action, by, snap):
+				if k := onceKey(t.Order, t.Part, rules.fields(t.Part), now); k != "" {
+					onces[k] = now
+				}
+			}
+
+			// A watch's note an order took is answered: the watch does not say it again.
+			if slices.Contains(rules.Watches, t.Part.Source) && t.Part.URL != "" {
+				_, _ = o.Zmina(ctx, "watch", "ack", t.Part.Source, t.Part.URL)
+			}
+		}
+
+		if err := onces.save(o.Dir); err != nil && res.Err == nil {
+			res.Err = err
+		}
+
+		body = remaining(body, rest)
+	}
+
 	if strings.TrimSpace(body) == "" || InfoOnly(body) {
+		if err := rungs.save(o.Dir); err != nil && res.Err == nil {
+			res.Err = err
+		}
+
 		return res
 	}
 
 	ledger := plain.Ledger{Path: filepath.Join(o.Dir, "spend.json")}
 	day := now.Format("2006-01-02")
-
-	rungs := loadRungs(o.Dir)
-	rungs.prune(now)
 
 	if ledger.Spent(day)+RunBudget > o.Budget {
 		// Not acked: the shift says the lines again (renotify), and the owner hears once a day that they wait.
@@ -186,7 +283,10 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 		return res
 	}
 
-	snap := Snapshot(ctx, o.Zmina, body)
+	if len(snap.Roles) == 0 {
+		snap = Snapshot(ctx, o.Zmina, body)
+	}
+
 	if len(snap.Roles) == 0 {
 		// The crew could not be read: no run on nothing, and the lines wait for the next try.
 		ids = nil
@@ -194,7 +294,8 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 
 		return res
 	}
-	prompt := Prompt(o.Role, body, snap, rungs.allowed(snap.Roles, now), OwnerMax-rungs.count(ownerKey, OpOwner, now, 24*time.Hour))
+	prompt := Prompt(o.Role, body, snap, rungs.allowed(snap.Roles, now),
+		rungs.ownerMax()-rungs.count(ownerKey, OpOwner, now, 24*time.Hour), rules.rulesText())
 
 	var ans Answer
 
@@ -216,36 +317,8 @@ func Handle(ctx context.Context, o Options, text string) (res Result) {
 
 	res.Summary = ans.Summary
 
-	stepped := map[string]bool{}
-	tried, failed := 0, 0
-
 	for _, a := range ans.Actions {
-		if s := subjectOf(a); s != "" && ladderOp(a.Op) {
-			if stepped[s] {
-				res.Refused = append(res.Refused, fmt.Sprintf("%s %s: one step about a role in a batch", a.Op, s))
-
-				continue
-			}
-
-			stepped[s] = true
-		}
-
-		done, why, broke := apply(ctx, o, rungs, snap, a, now)
-		if done != "" {
-			res.Done = append(res.Done, done)
-		}
-
-		if why != "" {
-			res.Refused = append(res.Refused, why)
-		}
-
-		if done != "" || broke {
-			tried++
-		}
-
-		if broke {
-			failed++
-		}
+		step(a, "", snap)
 	}
 
 	// Every step the run asked for broke on a zmina command: the lines wait to be said again, not dropped.
@@ -329,7 +402,7 @@ func apply(ctx context.Context, o Options, rungs *Rungs, snap Snap, a Action, no
 		}
 
 		if !rungs.may(subject, OpTell, now) {
-			return "", fmt.Sprintf("tell %s: not after two nudges or a restart in %s", a.Role, Window), false
+			return "", fmt.Sprintf("tell %s: not after %d nudges or a restart in %s", a.Role, rungs.nudgesMax(), rungs.win()), false
 		}
 
 		if _, err := o.Zmina(ctx, "send", a.Role, "--when-idle", "--", a.Text); err != nil {
@@ -345,7 +418,7 @@ func apply(ctx context.Context, o Options, rungs *Rungs, snap Snap, a Action, no
 		}
 
 		if !rungs.may(subject, OpRestart, now) {
-			return "", fmt.Sprintf("restart %s: not before a nudge, and once in %s", a.Role, Window), false
+			return "", fmt.Sprintf("restart %s: not before a nudge, and once in %s", a.Role, rungs.win()), false
 		}
 
 		if _, err := o.Zmina(ctx, "restart", a.Role); err != nil {
@@ -356,12 +429,15 @@ func apply(ctx context.Context, o Options, rungs *Rungs, snap Snap, a Action, no
 
 		return fmt.Sprintf("restart %s (%s)", a.Role, a.Why), "", false
 	case OpReassign:
-		if a.Task == "" || !known(a.Role) || !known(subject) || subject == a.Role {
+		// The holder may be the dispatcher itself: a task routed to it is handed to the role that does the work.
+		holder := subject == o.Role || known(subject)
+		if a.Task == "" || !known(a.Role) || !holder || subject == a.Role {
 			return "", fmt.Sprintf("reassign %q from %q to %q: a task, the role that holds it and another role are needed",
 				a.Task, subject, a.Role), false
 		}
 
-		if !rungs.may(subject, OpReassign, now) {
+		// A task the dispatcher holds was never the work of a stalled role: it is handed on without the ladder.
+		if subject != o.Role && !rungs.may(subject, OpReassign, now) {
 			return "", fmt.Sprintf("reassign %s: not before %s was nudged and restarted", a.Task, subject), false
 		}
 
@@ -401,8 +477,8 @@ func apply(ctx context.Context, o Options, rungs *Rungs, snap Snap, a Action, no
 
 		return fmt.Sprintf("task %s: %s", strings.TrimSpace(firstLine(outp)), clip(a.Title, 120)), "", false
 	case OpOwner:
-		if rungs.count(ownerKey, OpOwner, now, 24*time.Hour) >= OwnerMax {
-			return "", fmt.Sprintf("owner: %d questions today already; %q held", OwnerMax, clip(a.Title, 60)), false
+		if rungs.count(ownerKey, OpOwner, now, 24*time.Hour) >= rungs.ownerMax() {
+			return "", fmt.Sprintf("owner: %d questions today already; %q held", rungs.ownerMax(), clip(a.Title, 60)), false
 		}
 
 		args := []string{"todo", "add", "--from", o.Role}
@@ -442,6 +518,40 @@ const (
 // the model.
 type Rungs struct {
 	Steps map[string][]Step `json:"steps"`
+
+	// The crew file's limits (dispatch: limits), read for each batch: nudges before a restart, questions to the owner
+	// a day, the window the steps about a role count in.
+	nudges, owner int
+	window        time.Duration
+}
+
+// limit sets the ladder's limits from the crew file's dispatch block (nil: the defaults).
+func (r *Rungs) limit(d *crew.Dispatch) {
+	r.nudges, r.owner, r.window = d.NudgesMax(), d.OwnerMax(), d.WindowSpan()
+}
+
+func (r *Rungs) win() time.Duration {
+	if r.window > 0 {
+		return r.window
+	}
+
+	return Window
+}
+
+func (r *Rungs) ownerMax() int {
+	if r.owner > 0 {
+		return r.owner
+	}
+
+	return OwnerMax
+}
+
+func (r *Rungs) nudgesMax() int {
+	if r.nudges > 0 {
+		return r.nudges
+	}
+
+	return crew.DefaultDispatchNudges
 }
 
 // Step is one step taken.
@@ -479,10 +589,11 @@ func (r *Rungs) save(dir string) error {
 	return fsx.WriteFile(rungsPath(dir), raw, 0o600)
 }
 
-// prune drops the steps older than a day: the owner's count reads a day, every other a Window.
+// prune drops the steps older than a day: the owner's count reads a day, every other a window (at most 48h, so
+// the day is kept whole for the owner's count and a longer window reads what is left).
 func (r *Rungs) prune(now time.Time) {
 	for k, steps := range r.Steps {
-		steps = slices.DeleteFunc(steps, func(s Step) bool { return now.Sub(s.At) > 24*time.Hour })
+		steps = slices.DeleteFunc(steps, func(s Step) bool { return now.Sub(s.At) > 48*time.Hour })
 		if len(steps) == 0 {
 			delete(r.Steps, k)
 		} else {
@@ -507,16 +618,16 @@ func (r *Rungs) count(key, op string, now time.Time, within time.Duration) int {
 	return n
 }
 
-// may says whether a step about a role is allowed now: two nudges, then one restart after a nudge, then one hand-over
+// may says whether a step about a role is allowed now: two nudges (dispatch: limits: nudges), then one restart after a nudge, then one hand-over
 // after a restart; past that only the owner.
 func (r *Rungs) may(subject, op string, now time.Time) bool {
-	tells := r.count(subject, OpTell, now, Window)
-	restarts := r.count(subject, OpRestart, now, Window)
-	moved := r.count(subject, OpReassign, now, Window)
+	tells := r.count(subject, OpTell, now, r.win())
+	restarts := r.count(subject, OpRestart, now, r.win())
+	moved := r.count(subject, OpReassign, now, r.win())
 
 	switch op {
 	case OpTell:
-		return tells < 2 && restarts == 0
+		return tells < r.nudgesMax() && restarts == 0
 	case OpRestart:
 		return tells >= 1 && restarts == 0
 	case OpReassign:

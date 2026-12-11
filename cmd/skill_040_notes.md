@@ -45,9 +45,11 @@ commands as the dispatcher: `tell` (`send --when-idle`), `restart`, `reassign` (
 with no answer, a crew that could not be read, or steps that all broke on their command ack nothing, so the lines are
 said again (renotify).
 
-The ladder is code's, kept in `state/pass/rungs.json`: about one role in 4h, at most two nudges, then one restart
+The ladder is code's, kept in `state/pass/rungs.json`: about one role in 4h (`dispatch: limits: window`), at most two
+nudges (`nudges`), then one restart
 after a nudge, then one hand-over after a restart, past that only the owner; one step about a role a batch; at
-most 4 questions to the owner a day. A step the ladder does not allow is refused and shown on the seat's screen.
+most 4 questions to the owner a day (`owner_questions`). A task the dispatcher itself holds is handed on without the
+ladder. A step the ladder does not allow is refused and shown on the seat's screen.
 `budget:` on the entry is what the runs may cost a day ($10 when none; one run at most $0.30), kept in
 `state/pass/spend.json`; past it nothing is acked, and the owner's todo hears once a day that the lines wait. A run
 that printed nothing (no login, no network) costs nothing. Each run's
@@ -62,5 +64,40 @@ roles:
     runtime: pass
     model: sonnet
     budget: 10
+```
+
+**Dispatch rules.** The crew file's `dispatch:` block is what the owner sets down for the pass; it is read for each
+batch, so an edit holds from the next one. `orders:` are standing orders that code applies before any run: each takes
+the notes of the batch's `[zmina]` lines it names and does one step, through the same ladder; a batch the orders
+take whole has no run, and the model reads only what is left. `when:` names one of `watch:` (a watch's note),
+`notice:` (the shift's notice about a role: `idle-holding`, `idle`, `busy`, `blocked`, `ended`, `unstarted`; `role:`
+narrows it, `dev*` is dev and its copies) or `from:` (a signal's sender: a role or family, `zmina`, another crew),
+and `has:` narrows to a note holding those words. `do:` is one of `task: <role>` or `task: route` (with `title:`),
+`tell:` (to `to:`, else the role the note is about), `restart: true`, `owner: <title>` or `none: true` (seen, nothing
+to do); `text:`, `kind:`, `project:` go with a task, and `once_per:` (`url`, `subject`, `role`, `task`, `day`) keeps it
+to one step for the same one, for a month. Texts may say `{text}`, `{subject}`, `{from}`, `{url}` (a watch's note),
+`{role}` and `{task}` (a notice). A watch's note an order took is acked (`zmina watch ack`). `why:` says whose word it
+is. `notes:` are lines the model reads before its own judgment, with the orders listed so it knows what code did;
+it may propose a new order in its summary, never add one. `limits:` sets `nudges` (1–5), `owner_questions` (1–20 a
+day) and `window` (30m–48h). The check refuses an order it cannot read (an unknown watch, notice or role, no step or
+two, a field its notes lack, two orders on one line) and warns when the dispatcher is not a pass. Each step is logged
+(`pass-step`) with who decided it: `order <id>` or `model`.
+
+```yaml
+dispatch:
+  orders:
+    - id: call-summaries
+      when: {watch: calls}
+      do: {task: sales, title: "Summary of {subject}", once_per: url}
+      why: owner, 30 Nov
+    - id: nudge-idle
+      when: {notice: idle-holding, role: dev*}
+      do: {tell: "{role}, you hold {task} and are idle: go on, or say what you wait for"}
+    - id: clone-housekeeping
+      when: {from: zmina, has: unpushed commit}
+      do: {none: true}
+  notes:
+    - Work that fits no seat goes to the owner's list, not to the nearest role.
+  limits: {nudges: 2, owner_questions: 4, window: 4h}
 ```
 

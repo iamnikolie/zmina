@@ -53,6 +53,15 @@ func (a *app) passCommand() *cobra.Command {
 				}, dir, prompt, schema, budget, out)
 			}
 			o.Zmina = passZmina
+			// The crew file is read for each batch: an order or a note added to it holds from the next batch on.
+			o.Rules = func() pass.Rules {
+				c, err := a.loadCrew()
+				if err != nil {
+					return pass.Rules{}
+				}
+
+				return pass.RulesOf(c)
+			}
 			if c, err := a.loadCrew(); err == nil {
 				log := eventLog(c)
 				o.Log = func(event, detail string) {

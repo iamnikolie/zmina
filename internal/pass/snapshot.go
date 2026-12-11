@@ -228,11 +228,13 @@ func age(d time.Duration) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
-// Prompt is one run's whole prompt: who it is, the rules it acts by, the crew, the ladder, and the batch.
-func Prompt(role, batch string, snap Snap, allowed map[string][]string, ownerLeft int) string {
+// Prompt is one run's whole prompt: who it is, the rules it acts by and the crew file's own (notes, standing orders),
+// the crew, the ladder, and the batch.
+func Prompt(role, batch string, snap Snap, allowed map[string][]string, ownerLeft int, crewRules string) string {
 	var b strings.Builder
 
 	b.WriteString(rules)
+	b.WriteString(crewRules)
 
 	fmt.Fprintf(&b, "\n\n## The crew's roles (you are %q)\n%s", role, snap.Seats)
 	fmt.Fprintf(&b, "\n## Active tasks\n%s\n", snap.Tasks)

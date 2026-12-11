@@ -42,6 +42,9 @@ type Options struct {
 	Now func() time.Time
 	// Poll is how often the inbox is looked at; 0 is a second.
 	Poll time.Duration
+	// Rules reads the crew file's dispatch rules anew for each batch; nil is none (no orders, no notes, the default
+	// limits).
+	Rules func() Rules
 }
 
 // Seat runs the model once on a prompt held to a schema and returns its structured answer and cost.
