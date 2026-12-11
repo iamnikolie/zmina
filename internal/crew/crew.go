@@ -183,6 +183,8 @@ type Role struct {
 	ownDir      bool
 	kit         kit.Kit
 	kitErr      error
+	// temp marks a temporary role: read from this node's crew.d/temp-roles.yaml, never from the crew file (temp.go).
+	temp bool
 }
 
 // The values of context_action.
@@ -549,7 +551,9 @@ type Crew struct {
 	loc       *time.Location
 	routes    route.Table
 	// was is every role's old names, old name to role (was.go).
-	was      map[string]string
+	was map[string]string
+	// tempLeft is the store's entries the load left out (temp.go, TempLeftOut).
+	tempLeft []TempLeft
 	kitRoots []kit.Root
 	// Roles are keyed by role name.
 	Roles map[string]*Role `yaml:"roles"`
@@ -600,14 +604,17 @@ func Load(path string) (*Crew, error) { return load(path, false, thisNode) }
 
 // LoadFor is Load for the named node ("" for a machine that is none), whoever the machine is: the node whose overlay
 // of nodes: is merged and whose slice PlacedHere answers for.
-func LoadFor(path, node string) (*Crew, error) {
-	return load(path, false, func() (string, string) {
+func LoadFor(path, node string) (*Crew, error) { return load(path, false, namedNode(node)) }
+
+// namedNode answers for the named node, whoever the machine is.
+func namedNode(node string) func() (string, string) {
+	return func() (string, string) {
 		if node == "" {
 			return "", "no node was named"
 		}
 
 		return node, ""
-	})
+	}
 }
 
 // NoFileError is a crew file that is not there.
@@ -621,9 +628,43 @@ func (e *NoFileError) Error() string {
 // it is written.
 func LoadStrict(path string) (*Crew, error) { return load(path, true, thisNode) }
 
-// load reads the crew file; node says which node this is, and is asked only of a file that declares nodes:, so a crew
-// that does not reads nothing more than it did.
+// LoadFile is Load of the crew file alone, without this node's temporary roles: what git, a push and the file's history hold.
+func LoadFile(path string) (*Crew, error) {
+	return loadWith(path, loadOpts{node: thisNode, fileOnly: true})
+}
+
+// LoadFileStrict is LoadStrict of the crew file alone (LoadFile).
+func LoadFileStrict(path string) (*Crew, error) {
+	return loadWith(path, loadOpts{strict: true, node: thisNode, fileOnly: true})
+}
+
+// LoadFileFor is LoadFor of the crew file alone (LoadFile).
+func LoadFileFor(path, node string) (*Crew, error) {
+	return loadWith(path, loadOpts{node: namedNode(node), fileOnly: true})
+}
+
+// load reads the crew file and merges this node's temporary roles into it (temp.go); node says which node this is, and is
+// asked only of a file that declares nodes:, so a crew that does not reads nothing more than it did.
 func load(path string, strict bool, node func() (name, why string)) (*Crew, error) {
+	return loadWith(path, loadOpts{strict: strict, node: node})
+}
+
+// loadOpts says how a crew file is read: strict refuses a role whose dir is not a directory; fileOnly leaves the temporary roles
+// out (the crew file alone, as git, a push and the history know it); temp, when not nil, is the temporary roles' store to merge
+// in place of the one on disk, and tempStrict makes a problem with it an error instead of a warning (the check of a temp edit).
+type loadOpts struct {
+	strict     bool
+	node       func() (name, why string)
+	fileOnly   bool
+	temp       []byte
+	tempStrict bool
+}
+
+// loadWith reads the crew file in two passes: the file alone first, which is the gate (a file that does not load alone does not
+// load); then, when the temporary roles' store holds entries, again with them merged in. A temporary role never breaks the load:
+// an entry that clashes or does not read is left out with a warning, and a merge that does not load gives the file alone back,
+// with a warning.
+func loadWith(path string, o loadOpts) (*Crew, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, &NoFileError{Path: path}
@@ -638,9 +679,45 @@ func load(path string, strict bool, node func() (name, why string)) (*Crew, erro
 		path = abs
 	}
 
+	node := onceNode(o.node)
+
+	c, err := build(path, raw, o.strict, node, nil)
+	if err != nil || o.fileOnly {
+		return c, err
+	}
+
+	return c.mergeTemp(raw, o, node)
+}
+
+// onceNode asks node once, however often its answer is read: both passes of a load read one node.
+func onceNode(node func() (string, string)) func() (string, string) {
+	asked, name, why := false, "", ""
+
+	return func() (string, string) {
+		if !asked {
+			asked = true
+			name, why = node()
+		}
+
+		return name, why
+	}
+}
+
+// build reads, completes and checks the crew file's bytes; temp is the temporary roles merged into it (nil for none), each read
+// from the store as one more role of the file and marked temporary.
+func build(path string, raw []byte, strict bool, node func() (name, why string), temp map[string]*Role) (*Crew, error) {
 	c, warnings, err := decode(raw)
 	if err != nil {
 		return nil, fmt.Errorf("crew: %s: %w", path, err)
+	}
+
+	for name, r := range temp {
+		if c.Roles == nil {
+			c.Roles = map[string]*Role{}
+		}
+
+		r.temp = true
+		c.Roles[name] = r
 	}
 
 	here, why := "", ""

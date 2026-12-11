@@ -178,7 +178,10 @@ func (s *Shift) callOff(name, why string) (did, note string) {
 // putDown ends a released role (BeginDown: the caller finishes the down outside the lock) and names the later items
 // its tasks became. With reconcile: assign the role is not Held afterwards: a release is the ticker's own act, and a task given to
 // the role later may start it (StartBlock).
-func (s *Shift) putDown(name string) (did, note string) {
+func (s *Shift) putDown(name string) (did, note string) { return s.putDownFor(name, "") }
+
+// putDownFor is putDown; why says why the role was released, in place of how long it sat idle ("its temporary seat expired").
+func (s *Shift) putDownFor(name, why string) (did, note string) {
 	rs := s.State.Role(name)
 
 	var items []string
@@ -207,6 +210,9 @@ func (s *Shift) putDown(name string) (did, note string) {
 	rs.Pending = &PendingDown{Kind: pendingRelease, Claim: rs.Downing}
 
 	note = "released " + name + " after " + idleFor(idle) + " idle"
+	if why != "" {
+		note = "released " + name + ": " + why
+	}
 	if len(items) > 0 {
 		note += " → " + strings.Join(items, ", ")
 	}

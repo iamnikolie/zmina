@@ -359,7 +359,9 @@ type View struct {
 	Attention int       `json:"attention,omitempty"`
 	NextRun   time.Time `json:"next_run,omitzero"`
 	Expires   time.Time `json:"expires,omitzero"`
-	Broken    bool      `json:"broken,omitempty"`
+	// Temp is a temporary role: this node's alone, never in the crew file, removed past Expires (crew.d/temp-roles.yaml).
+	Temp   bool `json:"temp,omitempty"`
+	Broken bool `json:"broken,omitempty"`
 	// Ended is how a role that is down ended its last session, when zmina did not end it (RoleState.LastEnd): its exit
 	// status, last line and kept screen. Nil while it is up, and once a start or nothing of the kind came after.
 	Ended *RoleEnd `json:"ended,omitempty"`
@@ -542,7 +544,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 	rs := s.State.Role(name)
 	v := View{Runtime: r.Runtime, Profile: r.Profile, Role: name, Session: r.Session, Keep: r.Keep, About: r.About, Dir: r.Dir, State: PresenceDown,
 		Tasks: held[name], Inbox: len(rs.Inbox), Failed: len(rs.Failed), Attention: rs.attention(), NextRun: rs.NextRun,
-		Expires: r.ExpiresAt(), Broken: rs.Broken, ContextMax: r.ContextLimit(), Asleep: s.Asleep(name), Lead: r.Lead,
+		Expires: r.ExpiresAt(), Temp: r.Temp(), Broken: rs.Broken, ContextMax: r.ContextLimit(), Asleep: s.Asleep(name), Lead: r.Lead,
 		Sleeps: name == s.Crew.Dispatcher && r.SleepAfter() > 0}
 	if rs.Dir != "" {
 		v.Dir = rs.Dir
@@ -1199,6 +1201,11 @@ func (s *Shift) start(name string, o UpOptions) error {
 
 	// A role the crew file places on another node is never started here: every start of every kind passes this line.
 	if err := s.errPlacedAway(name); err != nil {
+		return err
+	}
+
+	// A temporary role past its expires is never started again: the beat releases and removes it.
+	if err := s.errExpiredTemp(name, r); err != nil {
 		return err
 	}
 

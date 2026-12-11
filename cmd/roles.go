@@ -201,6 +201,11 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 			state += " (placed: " + v.Place + ")"
 		}
 
+		// A temporary role says so, and until when: it is removed then.
+		if v.Temp {
+			state += " (" + tempMark(v) + ")"
+		}
+
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", role, state, shortSince(v), contextCell(v), txt.Dash(strings.Join(v.Tasks, ",")))
 	}
 
@@ -352,7 +357,9 @@ func downMarks(v shift.View) string {
 		m = append(m, "next "+v.NextRun.Format("01-02 15:04"))
 	}
 
-	if !v.Expires.IsZero() {
+	if v.Temp {
+		m = append(m, tempMark(v))
+	} else if !v.Expires.IsZero() {
 		m = append(m, "expires "+v.Expires.Format("01-02"))
 	}
 
@@ -1971,11 +1978,18 @@ func keep(v shift.View) string {
 		out += " · next " + v.NextRun.Format("01-02 15:04")
 	}
 
-	if !v.Expires.IsZero() {
+	if v.Temp {
+		out += " · " + tempMark(v)
+	} else if !v.Expires.IsZero() {
 		out += " · expires " + v.Expires.Format("01-02")
 	}
 
 	return out
+}
+
+// tempMark is how a temporary role is marked: temp, and until when.
+func tempMark(v shift.View) string {
+	return "temp, until " + v.Expires.Local().Format("01-02 15:04")
 }
 
 // tildeHome writes a path under the home directory with ~.

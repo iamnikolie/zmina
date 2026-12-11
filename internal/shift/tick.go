@@ -74,6 +74,8 @@ type tickBeat struct {
 	prev string
 	// typed is the roles a line was typed or posted into this beat.
 	typed map[string]bool
+	// tempDown is the temporary roles past their expires this beat saw down, for tickTemps to remove.
+	tempDown []string
 }
 
 // roleBeat is the roles pass's look at one role while the steps for it run: the role, its state and its pane, and whether
@@ -123,6 +125,7 @@ func (s *Shift) Tick() []string {
 	s.tickAlarms(b)
 	s.tickSweeps(b)
 	s.tickRoles(b)
+	s.tickTemps(b)
 	s.tickGapNote(b)
 	s.tickTwice(b)
 	s.tickSource(b)
@@ -447,6 +450,22 @@ func (s *Shift) tickRoleHealth(b *tickBeat, st *roleBeat) {
 func (s *Shift) tickRoleDowns(b *tickBeat, st *roleBeat) {
 	name, r, rs := st.name, st.r, st.rs
 
+	// A temporary role past its expires is released and nothing else: no restart, doze or idle release of it.
+	if r.TempExpired(b.now) {
+		line, note := s.expireTemp(name, r, b.now)
+		if line != "" {
+			b.did = append(b.did, line)
+		}
+
+		if note != "" {
+			b.notes = append(b.notes, note)
+		}
+
+		st.up = st.up && rs.Up
+
+		return
+	}
+
 	if line := s.downSpent(name, r, b.spent[name], b.now); line != "" {
 		b.did = append(b.did, line)
 		st.up = st.up && rs.Up
@@ -479,6 +498,10 @@ func (s *Shift) tickRoleWatch(b *tickBeat, st *roleBeat) {
 
 	if note := s.expired(name, r, b.now, up); note != "" {
 		b.notes = append(b.notes, note)
+	}
+
+	if !up && rs.Downing.IsZero() && r.TempExpired(b.now) {
+		b.tempDown = append(b.tempDown, name)
 	}
 
 	b.notes = append(b.notes, s.unstarted(name, b.now, up || b.stopped || !rs.Downing.IsZero(), b.held[name])...)
@@ -1108,7 +1131,8 @@ func (s *Shift) schedule(name string, r *crew.Role, now time.Time, tasks []strin
 		return "", "", false
 	}
 
-	if now.Before(rs.NextRun) {
+	// A temporary role past its expires runs no more: it is being released and removed (tickTemps).
+	if now.Before(rs.NextRun) || r.TempExpired(now) {
 		return "", "", false
 	}
 
@@ -1258,8 +1282,9 @@ func (s *Shift) idle(name string, r *crew.Role, now time.Time, tasks []string) s
 func (s *Shift) expired(name string, r *crew.Role, now time.Time, up bool) string {
 	rs := s.State.Role(name)
 
+	// A temporary role is not told of: the beat removes it (tickTemps).
 	at := r.ExpiresAt()
-	if at.IsZero() || up || now.Before(at) || rs.Expired == r.Expires {
+	if r.Temp() || at.IsZero() || up || now.Before(at) || rs.Expired == r.Expires {
 		return ""
 	}
 

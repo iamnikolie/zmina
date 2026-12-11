@@ -145,9 +145,15 @@ func (p Places) MarshalYAML() (any, error) {
 // PlacesOf are the nodes that run a copy of the role, in the file's order: its place, else the crew's home. None for a
 // crew that is not spread, and for the dispatcher, which runs on every node that holds a role and on home
 // (DispatcherNodes).
+//
+// A temporary role is this node's alone (temp.go): it is placed here, and the load merges none on a machine that is no node.
 func (c *Crew) PlacesOf(r *Role) []string {
 	if !c.Spread() || r == nil || r.Name == c.Dispatcher {
 		return nil
+	}
+
+	if r.Temp() {
+		return []string{c.Here}
 	}
 
 	if len(r.Place) == 0 {
@@ -179,10 +185,11 @@ func (c *Crew) PlacementOf(r *Role) string {
 	return places[0]
 }
 
-// Holds reports whether the node runs at least one role of the crew other than the dispatcher.
+// Holds reports whether the node runs at least one role of the crew other than the dispatcher. A temporary role does not count:
+// the other nodes do not know of it, so the nodes that run a dispatcher are the ones the crew file alone says.
 func (c *Crew) Holds(node string) bool {
 	for _, name := range c.Names() {
-		if name != c.Dispatcher && c.PlacedOn(c.Roles[name], node) {
+		if r := c.Roles[name]; name != c.Dispatcher && !r.Temp() && c.PlacedOn(r, node) {
 			return true
 		}
 	}

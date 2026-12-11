@@ -42,7 +42,8 @@ func crewHealth() []mesh.CrewHealth {
 }
 
 func healthOf(c uiCrew) (mesh.CrewHealth, bool) {
-	cr, err := crew.Load(c.Path)
+	// The crew file alone: what a peer is told is of the file every node holds, never of this node's temporary roles.
+	cr, err := crew.LoadFile(c.Path)
 	if err != nil {
 		return mesh.CrewHealth{}, false
 	}

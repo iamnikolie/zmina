@@ -69,6 +69,8 @@ func mergeCheck(s *shift.Shift, pair, into string) ([]string, error) {
 		return nil, errors.New("a merge takes roles, not copies (dev#2)")
 	case pair == into:
 		return nil, fmt.Errorf("%s is the role itself", pair)
+	case p.Temp() || r.Temp():
+		return nil, errors.New("a temporary role is not merged: zmina seat promote makes it permanent first")
 	case p == nil:
 		return nil, fmt.Errorf("no role %q in the crew (roles: %s)", pair, strings.Join(cr.Names(), ", "))
 	case r == nil:
@@ -188,6 +190,8 @@ func placeEditCheck(cr *crew.Crew, role, node string) ([]string, error) {
 		return nil, errors.New("this crew's file declares no nodes:, so a role runs on this machine only")
 	case strings.Contains(role, "#"):
 		return nil, fmt.Errorf("%s is a copy: a place is its role's", role)
+	case r.Temp():
+		return nil, fmt.Errorf("%s is a temporary role: it runs only on the node it was made on (zmina seat promote makes it permanent)", role)
 	case r == nil:
 		return nil, fmt.Errorf("no role %q in the crew (roles: %s)", role, strings.Join(cr.Names(), ", "))
 	case role == cr.Dispatcher:

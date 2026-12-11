@@ -212,7 +212,7 @@ func loadPushed(dir string, raw []byte, node string) (*Crew, error) {
 		return nil, fmt.Errorf("crew: %w", err)
 	}
 
-	c, err := LoadFor(name, node)
+	c, err := LoadFileFor(name, node)
 	if err != nil {
 		return nil, fmt.Errorf("the file does not load on %s, so it is not taken: %s", or(node, "this node"),
 			strings.ReplaceAll(err.Error(), "crew: "+name+": ", ""))
@@ -226,7 +226,7 @@ func loadPushed(dir string, raw []byte, node string) (*Crew, error) {
 			continue
 		}
 
-		if _, err := LoadFor(name, n); err != nil {
+		if _, err := LoadFileFor(name, n); err != nil {
 			return nil, fmt.Errorf("the file would not load on %s, so it is not taken: %s", n,
 				strings.ReplaceAll(err.Error(), "crew: "+name+": ", ""))
 		}

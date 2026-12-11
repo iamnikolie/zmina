@@ -271,9 +271,16 @@ func dispatcherSession(c *crew.Crew) string {
 }
 
 // CrewSessions maps the crew's session names to the role or instance each runs and the row it is counted under:
-// zm-dev to dev, zm-dev-2 to dev#2 under dev.
+// zm-dev to dev, zm-dev-2 to dev#2 under dev. A temporary role removed past its expires is still the crew's, by its tombstone
+// (crew.GoneTemp), unless a role of the crew runs under its session now.
 func CrewSessions(c *crew.Crew) map[string][2]string {
 	out := map[string][2]string{}
+
+	for _, g := range c.GoneTemp() {
+		if g.Session != "" {
+			out[g.Session] = [2]string{g.Role, g.Role}
+		}
+	}
 
 	for _, name := range c.Names() {
 		r := c.Roles[name]

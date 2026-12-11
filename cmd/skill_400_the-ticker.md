@@ -102,7 +102,7 @@ until it can go.
    idle past `idle_minutes` with no active task and nothing queued → `<role>: idle for N min, no
    active task`, past `idle_task_minutes` holding an open task → `<role>: idle for N min, holds T-14 open,
    waiting on nothing` (each once an idle stretch; never for the dispatcher or a released role,
-   below); a temporary seat past `expires` and down → `<role>: seat expired …` (once); a seat told to go on that
+   below); a seat of the crew file past `expires` and down → `<role>: seat expired …` (once); a temporary role (`zmina seat add --temp`) past `expires` is released, then removed once down → `<role>: temporary seat expired …; released and removed` (Temporary roles); a seat told to go on that
    did not (Restart, Go on) → `<role>: holds T-5 open and sat idle 10m after zmina told it to go on …` (once).
    **Release**: a `keep: manual` role (not the dispatcher, a scheduled one too) with
    `release_idle_minutes` (its own, else the crew's; `off` or unset: never) that has sat idle that

@@ -50,6 +50,11 @@ func (s *Shift) wantedUp(name string, r *crew.Role, now time.Time) string {
 		return ""
 	}
 
+	// A temporary role past its expires is wanted down, keep: always or not: the beat removes it.
+	if r.TempExpired(now) {
+		return ""
+	}
+
 	if r.Keep == crew.KeepAlways {
 		// A sleeping dispatcher is wanted up only when something waits for it (doze).
 		if name == s.Crew.Dispatcher && r.SleepAfter() > 0 && s.dispatcherWanted(now) == "" {

@@ -34,6 +34,11 @@ func (s *Shift) StartBlock(name string, now time.Time) string {
 		rs = &RoleState{}
 	}
 
+	// A temporary role past its expires starts for nobody, with or without reconcile: assign.
+	if r, err := s.Role(name); err == nil && r.TempExpired(now) {
+		return "its temporary seat expired " + r.Expires
+	}
+
 	if !s.Crew.Reconcile.Assign {
 		switch {
 		case !s.State.Stopped.IsZero():
