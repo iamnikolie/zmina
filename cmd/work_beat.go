@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cost"
@@ -34,6 +35,7 @@ func (a *app) workBeat(now time.Time) {
 	works, _, _ := workStore(c).Scan()
 	if work.HasOpenWork(works) {
 		_ = a.withState(func(s *shift.Shift) error {
+			a.settleParked(s)
 			a.moveWorks(s, now)
 
 			return nil
@@ -42,6 +44,25 @@ func (a *app) workBeat(now time.Time) {
 
 	// A work closed as done, by this pass or since the last, takes its branches with it; outside the lock.
 	a.printTick(a.workTrees(now, ""))
+}
+
+// settleParked lets the works go on whose step waits on a parked item that is closed (workops.SettleParked), under the state lock.
+func (a *app) settleParked(s *shift.Shift) {
+	b, err := a.workBook(s)
+	if err != nil {
+		return
+	}
+
+	items, _, err := laterStore(s.Crew).Scan()
+	if err != nil {
+		return
+	}
+
+	b.Owner = workops.OwnerQuestions(s.Crew)
+
+	workops.SettleParked(s, b, items, func(id, note string) (task.Task, error) {
+		return a.ledger(s).Set(id, ledger.Change{State: task.Dropped, Note: note, By: "zmina", Force: true})
+	})
 }
 
 // moveWorks is one pass of the work beat, under the state lock.
@@ -65,6 +86,10 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 
 		if w.Wait != nil && w.Wait.On == work.OnDate && !w.Wait.Until.IsZero() && !now.Before(w.Wait.Until) {
 			s.Log("", "work", w.ID, "the date it waited on came: "+at(s, w.Wait.Until))
+			w.Wait, changed = nil, true
+		}
+
+		if w.Wait != nil && w.Wait.On == work.OnWork && a.awaitedClosed(s, b, w) {
 			w.Wait, changed = nil, true
 		}
 
@@ -92,6 +117,10 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 			workops.LimitAskFor(s, w, "stuck", fmt.Sprintf("%q has not moved for %s: go on, or drop it?", w.Title, txt.Age(now.Sub(work.LastMove(w, st)))),
 				"Now: "+st.Now+"\n\nGo on: say what comes next (zmina work set "+w.ID+" --now). Drop it: zmina work drop "+w.ID+".")
 			w.Tell(key)
+			changed = true
+		}
+
+		if a.tellIdle(s, b, &w, st, now) {
 			changed = true
 		}
 
@@ -180,4 +209,71 @@ func (a *app) workLimitAsk(s *shift.Shift, t task.Task, kind, title, text string
 
 		workops.LimitAskFor(s, w, kind, title, text)
 	}
+}
+
+// awaitedClosed reports whether the work w waits on (work wait W-n) is closed here, and has told the dispatcher so: w then
+// waits on it no more. A work of another crew or node is not read here, and one that does not read is waited on still.
+func (a *app) awaitedClosed(s *shift.Shift, b *work.Book, w work.Work) bool {
+	r, err := work.ParseRef(w.Wait.What)
+	if err != nil || !r.Local(b.Node, b.Crew) {
+		return false
+	}
+
+	on, ok := b.Get(r.ID)
+	if !ok || on.State.Open() {
+		return false
+	}
+
+	line := fmt.Sprintf("%s waited on %s, which is %s: it waits no more and goes on by its steps (zmina work show %s).", w.ID, on.ID,
+		on.State, w.ID)
+	if !workops.NoteSaved(s, w.ID, line) {
+		return false
+	}
+
+	s.Log("", "work", w.ID, fmt.Sprintf("waits on %s no more: it is %s", on.ID, on.State))
+
+	return true
+}
+
+// tellIdle tells the dispatcher of a work idle for longer than the crew file's work_idle_after (Status.Idle: no step yet, or its
+// parts done and its own last step not made), or held open that long by its own wait with every step done (Status.Held: a wait
+// on a work of another crew, or one that stays open). Once for each stretch (IdleKey), kept in the work's Told after the line is
+// saved; it reports whether it marked one.
+func (a *app) tellIdle(s *shift.Shift, b *work.Book, w *work.Work, st work.Status, now time.Time) bool {
+	after := s.Crew.WorkIdleSpan()
+	key := work.IdleKey(st, b.Steps(w.ID), b.Parts(w.ID))
+
+	// st was derived before this beat cleared a wait (a date come, a work closed): held by a wait that is gone, it is not told.
+	since := work.LastMove(*w, st)
+	if after <= 0 || key == "" || w.WasTold(key) || now.Sub(since) <= after || st.Held && w.Wait == nil {
+		return false
+	}
+
+	when := since.In(s.Crew.Location()).Format("Mon 2 Jan 15:04")
+	name := fmt.Sprintf("%s %q", w.ID, txt.ClipRunes(w.Title, 80))
+
+	line := fmt.Sprintf("%s has had no step at work since %s: give it one (zmina task new <role> --work %s \"…\"), or close it "+
+		"(zmina work done %s, or work drop).", name, when, w.ID, w.ID)
+	switch {
+	case st.Held:
+		line = fmt.Sprintf("%s has every step done and stays open only because it waits on %s, since %s: if that wait is over, "+
+			"clear it (zmina work wait %s -) and the beat closes it as done, or close it (zmina work done %s).", name,
+			strings.TrimSpace(w.Wait.On+" "+w.Wait.What), when, w.ID, w.ID)
+	case st.Parts > 0 && st.PartsDone == st.Parts:
+		line = fmt.Sprintf("%s has every part done and no step of its own since %s: its last step is to come (release, install, "+
+			"send: zmina task new <role> --work %s \"…\"), or close it (zmina work done %s).", name, when, w.ID, w.ID)
+	}
+
+	if !workops.NoteSaved(s, w.ID, line) {
+		return false
+	}
+
+	what := "idle"
+	if st.Held {
+		what = "held open by its wait"
+	}
+
+	s.Log("", "work", w.ID, what+" since "+when+": the dispatcher is told")
+
+	return w.Tell(key)
 }

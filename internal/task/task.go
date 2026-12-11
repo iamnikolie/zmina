@@ -1093,6 +1093,9 @@ func Normalize(id string) string {
 	return id
 }
 
+// Num is the number of a task id: 12 for T-12, 0 for what is no task id.
+func Num(id string) int { return num(id) }
+
 func num(id string) int {
 	v, _ := strconv.Atoi(strings.TrimPrefix(id, "T-"))
 

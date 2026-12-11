@@ -519,6 +519,10 @@ type Crew struct {
 	// where it is before the ticker's daily pass moves it to the archive directory: a span of 30 days at least
 	// (45d), or off. Empty: 30d.
 	Retention string `yaml:"retention"`
+	// WorkIdleAfter is how long an open work may sit idle (no step at work or waiting, no part open, nothing waited on)
+	// before the dispatcher hears of it, and how long its own wait may hold one with every step done, once for each stretch: a
+	// span (2h, 1d), or off. Empty: 2h.
+	WorkIdleAfter string `yaml:"work_idle_after"`
 	// Limits states how the crew spends its Claude and Codex plans (see Limits); empty: the defaults.
 	Limits *Limits `yaml:"limits"`
 	// Routes are the dispatcher's routing rules in order, as the file wrote them (see checkRoutes); Busy says what a
@@ -1279,6 +1283,10 @@ func (c *Crew) check() error {
 	}
 
 	if err := checkRetention(c.Retention); err != nil {
+		return err
+	}
+
+	if err := checkWorkIdle(c.WorkIdleAfter); err != nil {
 		return err
 	}
 
