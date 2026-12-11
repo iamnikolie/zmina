@@ -493,6 +493,11 @@ func TestCrewLineRefusalIsToldOnceTheWritersQueueHasRoom(t *testing.T) {
 // gets its answer without a hand starting the old one. A line from another role wakes nobody, as before.
 func TestCrewLineFromTheRolesOwnCopyWakesIt(t *testing.T) {
 	body := linesCrew("%s", linesNodes, "  dev: {place: alpha}\n  analyst: {place: [alpha, beta]}\n")
+	// A copy wake starts a seat. Keep the machine's installed runtime and
+	// its asynchronous home-directory writes out of this fixture.
+	fake := filepath.Join(t.TempDir(), "claude")
+	require.NoError(t, os.WriteFile(fake, []byte(fakeClaude), 0700))
+	body += "claude: " + fake + "\n"
 	w := newLinesWorld(t, body, body)
 
 	_, err := w.on("alpha", "dev", "send", "analyst@beta", "q")
