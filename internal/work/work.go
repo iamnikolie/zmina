@@ -87,6 +87,8 @@ type Outward struct {
 
 // Closure is how a work was closed: by whom (a role, "hand" for the owner, "zmina" for the sweep), when, as what, and why.
 type Closure struct {
+	// Acceptance pins the independent observations approved at automatic delivery.
+	Acceptance string `json:"acceptance,omitempty"`
 	// Proof is the record of an automatic completion. Receipt identifies one
 	// top-level close across retries. Notice is set after its ask is durable.
 	Proof   []StepProof `json:"proof,omitempty"`
@@ -114,6 +116,10 @@ type Retraction struct {
 // Work is one outcome the owner receives.
 type Work struct {
 	ID string `json:"id"`
+	// Acceptance points to an immutable local plan and its observations. Reopening
+	// keeps the intent and baseline, but invalidates every earlier review.
+	Acceptance     string `json:"acceptance,omitempty"`
+	AcceptanceTurn int    `json:"acceptance_turn,omitempty"`
 	// Title says what changes for the owner, not what is being done; Why is why it is wanted, and by whom; DoneWhen is a
 	// check anyone can run that says it is done.
 	Title    string `json:"title"`
@@ -195,6 +201,9 @@ func (w Work) Stays() bool {
 // Reopen opens a closed work again, as every reopen does (here or from another node): going, no closure, its branches not
 // looked at since a close, so the next close as done looks at them again, and no idle stretch told (IdleKey).
 func (w *Work) Reopen(now time.Time) {
+	if w.Acceptance != "" {
+		w.AcceptanceTurn++
+	}
 	w.State, w.Closed, w.Updated = Going, nil, now
 	w.Trees, w.TreesAt = nil, time.Time{}
 	if len(w.Out) > 0 {
