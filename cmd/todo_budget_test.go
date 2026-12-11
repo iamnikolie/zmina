@@ -49,7 +49,7 @@ func TestAskBudgetRefusesALookPastIt(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "dev")
 
-	out, stderr, err := zm(t, file, "todo", "add", "--rec", "keep it", "Rename the flag?")
+	out, stderr, err := zm(t, file, "todo", "add", "--option", "keep it", "--option", "rename it", "--rec", "keep it", "Rename the flag?")
 	require.NoError(t, err)
 	assert.Equal(t, "A-1\n", out)
 	assert.NotContains(t, stderr, "ask_budget")
@@ -62,7 +62,7 @@ func TestAskBudgetRefusesALookPastIt(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "decided", "kept the flag", "--reason", "nobody uses the other")
 	require.NoError(t, err, "a decided item waits on nobody and spends nothing")
 
-	_, _, err = zm(t, file, "todo", "add", "--rec", "the usual", "Which region?")
+	_, _, err = zm(t, file, "todo", "add", "--option", "the usual", "--option", "other", "--rec", "the usual", "Which region?")
 	require.ErrorContains(t, err, "dev has put 2 questions to the owner in 7 days, its ask_budget is 2: decide it yourself")
 	require.ErrorContains(t, err, "zmina todo decided")
 	require.ErrorContains(t, err, "zmina send dispatcher --when-idle")
@@ -89,12 +89,12 @@ func TestAskBudgetRefusesALookPastIt(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "add", "--from", "research-lead", "Which region, then?")
 	require.ErrorContains(t, err, "dev has put 2 questions to the owner in 7 days", "a role's session spends its own budget whatever role --from names")
 
-	out, stderr, err = zm(t, file, "todo", "add", "--decide", "--rec", "rotate it", "Rotate the leaked key?")
+	out, stderr, err = zm(t, file, "todo", "add", "--decide", "--option", "rotate it", "--option", "leave it", "--rec", "rotate it", "Rotate the leaked key?")
 	require.NoError(t, err)
 	assert.Equal(t, "A-4\n", out)
 	assert.Contains(t, stderr, "zmina: dev is past its ask_budget (2 in 7 days): a question only the owner may settle goes all the same")
 
-	_, _, err = zm(t, file, "todo", "add", "--security", "Is the token in the log?")
+	_, _, err = zm(t, file, "todo", "add", "--security", "--option", "yes", "--option", "no", "Is the token in the log?")
 	require.NoError(t, err, "a question about security decides")
 
 	t.Setenv("ZMINA_ROLE", "")
@@ -106,7 +106,7 @@ func TestAskBudgetRefusesALookPastIt(t *testing.T) {
 	t.Setenv("ZMINA_ROLE", "dispatcher")
 
 	for _, q := range []string{"one?", "two?", "three?"} {
-		_, _, err = zm(t, file, "todo", "add", q)
+		_, _, err = zm(t, file, "todo", "add", "--option", "yes", "--option", "no", q)
 		require.NoError(t, err, "the crew's ask_budget never limits the dispatcher")
 	}
 
@@ -137,10 +137,10 @@ func TestAskBudgetCountsLapsedForAWeek(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "dev")
 
-	asked, _, err := zm(t, file, "todo", "add", "Which region?")
+	asked, _, err := zm(t, file, "todo", "add", "--option", "eu", "--option", "us", "Which region?")
 	require.NoError(t, err, "asked over a week ago, it spends no more")
 
-	_, _, err = zm(t, file, "todo", "add", "Which zone?")
+	_, _, err = zm(t, file, "todo", "add", "--option", "eu", "--option", "us", "Which zone?")
 	require.ErrorContains(t, err, "dev has put 1 question to the owner in 7 days (1 of its questions lapsed unanswered), its ask_budget is 1")
 
 	out, _, err := zm(t, file, "usage")
@@ -149,11 +149,11 @@ func TestAskBudgetCountsLapsedForAWeek(t *testing.T) {
 
 	putAsk(t, file, old.ID, func(a *asks.Ask) { a.Updated = a.Updated.Add(-asks.BudgetWeek) })
 
-	_, _, err = zm(t, file, "todo", "add", "Which zone?")
+	_, _, err = zm(t, file, "todo", "add", "--option", "eu", "--option", "us", "Which zone?")
 	require.ErrorContains(t, err, "dev has put 1 question to the owner in 7 days, its ask_budget is 1", "a lapse a week old is named no more")
 
 	putAsk(t, file, strings.TrimSpace(asked), func(a *asks.Ask) { a.Budgeted = false })
 
-	_, _, err = zm(t, file, "todo", "add", "Which zone?")
+	_, _, err = zm(t, file, "todo", "add", "--option", "eu", "--option", "us", "Which zone?")
 	require.NoError(t, err, "an ask from before the budget counts against nothing")
 }

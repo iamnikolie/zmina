@@ -926,7 +926,7 @@ func TestARoleCannotPageTheOwnerOrHoldHisPushes(t *testing.T) {
 	require.ErrorContains(t, err, "a role (dev) does not run it")
 	assert.Empty(t, told(t, log))
 
-	out, _, err := zm(t, file, "todo", "add", "Which name?", "--from", "hand")
+	out, _, err := zm(t, file, "todo", "add", "Which name?", "--option", "acme", "--option", "other", "--from", "hand")
 	require.NoError(t, err)
 
 	_, _, err = zm(t, file, "todo", "answer", strings.TrimSpace(out), "--from", "hand", "acme")

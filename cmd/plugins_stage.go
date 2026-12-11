@@ -71,8 +71,8 @@ func (a *app) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 		w.gaps = readGaps(c, now)
 
 		for _, it := range items {
-			// A decided item waits on nobody: no plugin is told of it.
-			if it.Decided() {
+			// A decided item waits on nobody, and a quiet notice waits for the owner's list: no plugin is told of either.
+			if it.Decided() || it.Quiet {
 				continue
 			}
 

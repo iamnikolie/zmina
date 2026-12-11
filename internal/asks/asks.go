@@ -155,6 +155,10 @@ type Ask struct {
 	// typed ask, not one to its lead): it counts against the ask_budget of By's role for 7 days from Created, whatever
 	// becomes of it. Absent on every other ask, and on one made before it was kept, which counts against nothing.
 	Budgeted bool `json:"budgeted,omitempty"`
+	// Quiet marks a notice for the owner's list that no plugin is told of: a work zmina reports done waits there for his
+	// look, and his phone is kept for what needs an answer. Absent on every other ask, and on an older one, which read and
+	// behave as before.
+	Quiet bool `json:"quiet,omitempty"`
 }
 
 // BudgetWeek is how far back a role's questions count against its ask_budget.

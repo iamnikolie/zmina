@@ -45,6 +45,11 @@ type Action struct {
 	Project string `json:"project"`
 	Kind    string `json:"kind"`
 	Why     string `json:"why"`
+	// Options, Rec and Decide are an owner question's: the answers he can pick, the one recommended (one of them), and
+	// whether it is a decide (cannot be taken back: it reaches him at once and is never taken by default).
+	Options []string `json:"options"`
+	Rec     string   `json:"rec"`
+	Decide  bool     `json:"decide"`
 }
 
 // Answer is a run's whole answer.
@@ -59,7 +64,8 @@ const Schema = `{"type":"object","additionalProperties":false,"required":["summa
 	`"actions":{"type":"array","maxItems":12,"items":{"type":"object","additionalProperties":false,"required":["op","why"],"properties":{` +
 	`"op":{"type":"string","enum":["tell","restart","reassign","task","owner","none"]},` +
 	`"role":{"type":"string"},"subject":{"type":"string"},"task":{"type":"string"},"text":{"type":"string"},` +
-	`"title":{"type":"string"},"project":{"type":"string"},"kind":{"type":"string"},"why":{"type":"string"}}}}}}`
+	`"title":{"type":"string"},"project":{"type":"string"},"kind":{"type":"string"},"why":{"type":"string"},` +
+	`"options":{"type":"array","maxItems":4,"items":{"type":"string"}},"rec":{"type":"string"},"decide":{"type":"boolean"}}}}}}`
 
 // Result is what one batch came to.
 type Result struct {
@@ -405,6 +411,12 @@ func apply(ctx context.Context, o Options, rungs *Rungs, snap Snap, a Action, no
 			return "", fmt.Sprintf("owner: %d questions today already; %q held", OwnerMax, clip(a.Title, 60)), false
 		}
 
+		// A question goes with the answers the owner can pick: one he could only answer in words is refused here, before a
+		// question of the day is spent on it (todo add refuses it too).
+		if len(a.Options) < 2 || (a.Rec != "" && !slices.Contains(a.Options, a.Rec)) {
+			return "", fmt.Sprintf("owner: %q needs 2 to 4 options, and rec one of them word for word", clip(a.Title, 60)), false
+		}
+
 		args := []string{"todo", "add", "--from", o.Role}
 		if a.Title != "" {
 			args = append(args, "--title", a.Title)
@@ -412,6 +424,18 @@ func apply(ctx context.Context, o Options, rungs *Rungs, snap Snap, a Action, no
 
 		if a.Why != "" {
 			args = append(args, "--reason", a.Why)
+		}
+
+		for _, opt := range a.Options {
+			args = append(args, "--option", opt)
+		}
+
+		if a.Rec != "" {
+			args = append(args, "--rec", a.Rec)
+		}
+
+		if a.Decide {
+			args = append(args, "--decide")
 		}
 
 		if a.Task != "" {

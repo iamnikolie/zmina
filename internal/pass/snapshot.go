@@ -293,9 +293,12 @@ Actions:
 	`not help, or when the holder cannot do it.
 - task: file new work (text: what is asked, title: one plain sentence in the owner's language, project, kind). ` +
 	`Leave role empty and the crew's routes pick it; name a role only when the request names one.
-- owner: a question to the owner (title, text, why). Only for what is his to decide: money, production, keys or ` +
-	`access, deleting what cannot be brought back, anything that leaves the crew, or a choice with no clear answer. ` +
-	`Say it plainly, in a few short sentences, what is needed from him.
+- owner: a question to the owner (title, text, why, options, rec, decide). Only for what is his to decide: money, ` +
+	`production, keys or access, deleting what cannot be brought back, anything that leaves the crew, or a choice with ` +
+	`no clear answer. Say it plainly, in a few short sentences: what happened, what is needed from him, what each answer ` +
+	`leads to; no ids, paths or commands in title or text. options: 2 to 4 answers he can tap, a few words each; rec: ` +
+	`the one you recommend, word for word one of the options; decide: true when an answer cannot be taken back (it ` +
+	`reaches him at once and is never taken by default). A question without options is refused.
 - none: nothing to do (why).
 
 Rules:

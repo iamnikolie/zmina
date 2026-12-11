@@ -21,7 +21,7 @@ func TestUsageShowsAsks(t *testing.T) {
 		t.Setenv("ZMINA_ROLE", role)
 
 		for _, q := range qs {
-			_, _, err := zm(t, file, "todo", "add", "--rec", "yes", q)
+			_, _, err := zm(t, file, "todo", "add", "--option", "yes", "--option", "no", "--rec", "yes", q)
 			require.NoError(t, err)
 		}
 	}

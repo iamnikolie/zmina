@@ -76,7 +76,7 @@ func TestOwnersAnswerInATerminalGoesToTheRoleThatAsked(t *testing.T) {
 	var ids []string
 
 	for _, q := range []string{"Which region?", "Keep the old name?", "Move the board?"} {
-		out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--rec", "the usual", "--reason", "it works", q)
+		out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--option", "the usual", "--option", "other", "--rec", "the usual", "--reason", "it works", q)
 		require.NoError(t, err)
 
 		ids = append(ids, strings.TrimSpace(out))
@@ -131,7 +131,7 @@ func TestOwnersAnswerOnThePageGoesToTheRoleThatAsked(t *testing.T) {
 	file := crewPathOf(t, "ops")
 
 	t.Setenv("ZMINA_ROLE", "dev")
-	_, _, err := zm(t, file, "todo", "add", "--rec", "B", "pick A or B")
+	_, _, err := zm(t, file, "todo", "add", "--option", "A", "--option", "B", "--rec", "B", "pick A or B")
 	require.NoError(t, err)
 	t.Setenv("ZMINA_ROLE", "")
 
@@ -160,7 +160,7 @@ func TestOwnersAnswerThroughAPluginGoesToTheRoleThatAsked(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Setenv("ZMINA_ROLE", "dev")
-	out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--option", "acme", "Which name?")
+	out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--option", "acme", "--option", "other", "Which name?")
 	require.NoError(t, err)
 	id := askID(t, out)
 	t.Setenv("ZMINA_ROLE", "")
@@ -192,7 +192,7 @@ func TestOwnersAnswerWithNoOtherAskerIsAsBefore(t *testing.T) {
 		return strings.TrimSpace(out)
 	}
 
-	byDispatcher := add("dispatcher", "From the dispatcher?")
+	byDispatcher := add("dispatcher", "--option", "yes", "--option", "no", "From the dispatcher?")
 	gone := add("", "--from", "ghost", "From a role that is gone?")
 	byHand := add("", "From the owner himself?")
 
@@ -232,7 +232,7 @@ func TestOwnersAnswerWithNoOtherAskerIsAsBefore(t *testing.T) {
 	assert.Empty(t, st.Role("ghost").Inbox)
 
 	// The asker recording the owner's answer in chat has it: no line to itself.
-	own := add("dev", "Its own question?")
+	own := add("dev", "--option", "yes", "--option", "no", "Its own question?")
 	t.Setenv("ZMINA_ROLE", "dev")
 	_, _, err = zm(t, file, "todo", "answer", own, "yes")
 	require.NoError(t, err)
@@ -242,7 +242,7 @@ func TestOwnersAnswerWithNoOtherAskerIsAsBefore(t *testing.T) {
 	assert.Empty(t, st.Role("dev").Inbox)
 
 	// The dispatcher recording it tells the asker: nobody retypes it.
-	other := add("dev", "Another question?")
+	other := add("dev", "--option", "yes", "--option", "no", "Another question?")
 	t.Setenv("ZMINA_ROLE", "dispatcher")
 	out, err = zmUp(t, file, "todo", "answer", other, "no")
 	require.NoError(t, err)
@@ -277,7 +277,7 @@ func TestOwnersAnswerToADownAskerIsTheDispatchersToSend(t *testing.T) {
 			require.NoError(t, os.WriteFile(file, append(body, "reconcile: {restart: true, assign: true}\n"...), 0o600))
 
 			as(t, "dev")
-			out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--blocks", "dev", "Which region?")
+			out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--blocks", "dev", "--option", "eu", "--option", "us", "Which region?")
 			require.NoError(t, err)
 			id := strings.TrimSpace(out)
 			as(t, "")
@@ -358,7 +358,7 @@ func TestOwnersAnswerWhenTheDispatchersQueueIsFull(t *testing.T) {
 		require.NoError(t, err)
 
 		as(t, "dev")
-		out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "Which region?")
+		out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--option", "eu", "--option", "us", "Which region?")
 		require.NoError(t, err)
 		id := strings.TrimSpace(out)
 		as(t, "")
@@ -378,7 +378,7 @@ func TestOwnersAnswerWhenTheDispatchersQueueIsFull(t *testing.T) {
 		require.NoError(t, err)
 
 		as(t, "dev")
-		out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "Which region?")
+		out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--option", "eu", "--option", "us", "Which region?")
 		require.NoError(t, err)
 		id := strings.TrimSpace(out)
 		as(t, "")
