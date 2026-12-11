@@ -20,7 +20,7 @@ import (
 func Complete(s *shift.Shift, b *work.Book, w work.Work, now time.Time) error {
 	w.State, w.Wait, w.Updated = work.Done, nil, now
 	w.Closed = &work.Closure{By: "zmina", At: now, State: work.Done, Note: "every step and part is done",
-		Proof: work.Proof(b.Steps(w.ID)), OutYes: w.OutReceipt()}
+		Proof: work.Proof(b.Steps(w.ID)), OutYes: w.OutReceipt(), Acceptance: w.Acceptance}
 	if b.Top(w) {
 		w.Closed.Receipt = rand.Text()
 	}
