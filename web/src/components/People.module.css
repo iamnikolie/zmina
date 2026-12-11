@@ -174,5 +174,13 @@ span[role="link"].chip:hover { color: var(--ink); border-color: var(--muted); }
   .step { grid-template-columns: auto auto 1fr; grid-template-areas: "time who ." "text text text"; }
   .stepWho { flex-direction: row; align-items: baseline; gap: .5rem; }
 }
+.split { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; padding-top: .55rem; }
+.split i { display: block; width: 120px; height: 6px; border-radius: 3px; background: var(--muted); overflow: hidden; }
+.split i b { display: block; height: 100%; background: var(--ink); }
+.split span { font-size: 12px; color: var(--faint); white-space: nowrap; }
+.moreRoutes { align-self: flex-start; padding: .3rem 0 0; border: 0; background: none; color: var(--muted); font: 13px var(--sans); cursor: pointer; }
+.moreRoutes:hover { color: var(--ink); }
+.moreRoutes::after { content: " ›"; color: var(--faint); }
+.moreRoutes[aria-expanded="true"]::after { content: " ⌄"; }
 /* q6: on the phone the last row clears the floating «Session» pill (about 44px, and 24px more). */
 @media (max-width: 720px) { .dispPage { padding-bottom: 72px; } }

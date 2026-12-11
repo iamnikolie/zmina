@@ -548,6 +548,7 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
   const role = p.place.seat;
   const [flash, setFlash] = useState("");
   const [open, setOpen] = useState(-1);
+  const [allRoutes, setAllRoutes] = useState(false);
   const seatOf = (r: string) => (p.board!.seats || []).find((x) => x.at === at && x.role === r);
   const show = (id: string) => {
     document.getElementById("order-" + id)?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -579,9 +580,7 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
           >
             {x.by}
           </span>
-        ) : (
-          <span className={css.model}>model</span>
-        );
+        ) : null;
         return (
           <button key={i} type="button" className={`${css.step} ${open === i ? css.stepOpen : ""}`} onClick={() => setOpen(open === i ? -1 : i)} aria-expanded={open === i}>
             <span className={css.stepTime}>{clock(x.at)}</span>
@@ -601,7 +600,15 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
     </section>
   );
 
-  const groups = ROUTE_GROUPS.map((g) => [g, d.routes.filter((r) => r.group === g)] as const).filter(([, rs]) => rs.length);
+  // q8: the routes that sent work today come first in each group; the rest fold into one line at the end.
+  const quiet = d.routes.filter((r) => !r.today).length;
+  const groups = ROUTE_GROUPS.map(
+    (g) =>
+      [
+        g,
+        d.routes.filter((r) => r.group === g && (allRoutes || r.today)).sort((a, b) => (b.today || 0) - (a.today || 0)),
+      ] as const,
+  ).filter(([, rs]) => rs.length);
 
   const rules = (
     <section className={css.section}>
@@ -632,6 +639,11 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
               ))}
             </div>
           ))}
+          {quiet > 0 && (
+            <button type="button" className={css.moreRoutes} onClick={() => setAllRoutes(!allRoutes)} aria-expanded={allRoutes}>
+              {allRoutes ? "Fold the routes with no hits today" : (groups.length ? quiet + " more routes" : quiet + " routes") + ", no hits today"}
+            </button>
+          )}
         </div>
       )}
       <h4 className={css.sub}>Standing orders</h4>
@@ -681,7 +693,14 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
           <>
             <Readout value={money(d.cost)} label="today" zero={!d.cost} />
             <Readout value={day.length} label="steps today" zero={!day.length} />
-            <Readout value={d.by_order + " · " + d.by_model} label="by order · by model" zero={!day.length} />
+            <div className={css.split}>
+              <i aria-hidden="true">
+                <b style={{ width: (day.length ? (d.by_order / day.length) * 100 : 0) + "%" }} />
+              </i>
+              <span>
+                {d.by_order} by order · {d.by_model} by model
+              </span>
+            </div>
           </>
         }
       />
