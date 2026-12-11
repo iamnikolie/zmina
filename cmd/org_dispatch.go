@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -28,7 +29,7 @@ import (
 // holds no declaration of are a dispatcher of its own; anything else that cannot be read now is a stand not known
 // (pass.ModeUnknown), on which nothing changes.
 func dispatchStandOf(c *crew.Crew, key string, now time.Time) pass.Stand {
-	if c == nil || c.Org == "" || !c.Spread() || !c.Runs() {
+	if c == nil || c.Org == "" || len(c.Nodes) < 2 || !c.Runs() {
 		return pass.Stand{}
 	}
 
@@ -215,8 +216,8 @@ func (p passOrg) Refusals(keys []string) []pass.Refusal {
 	}
 
 	out := make([]pass.Refusal, 0, len(all))
-	for env, why := range all {
-		out = append(out, pass.Refusal{Env: env, Key: of[env], Why: why})
+	for env, r := range all {
+		out = append(out, pass.Refusal{Env: env, Key: of[env], Why: r.Why, At: r.At})
 	}
 
 	slices.SortFunc(out, func(a, b pass.Refusal) int { return strings.Compare(a.Env, b.Env) })
@@ -312,6 +313,8 @@ func (a *app) dispatchBeat(now time.Time) {
 		return
 	}
 
+	a.carryBeat(c)
+
 	st := dispatchStandOf(c, a.crewKey(), now)
 	if st.Mode == pass.ModeUnknown {
 		return
@@ -337,6 +340,40 @@ func (a *app) dispatchBeat(now time.Time) {
 		}
 
 		s.Settle(dispatchOlderKey, func(k string) bool { return older && k == key }, "home takes the dispatcher's batches again")
+
+		return nil
+	})
+
+	if told != "" {
+		a.printTick([]string{told + ": on the owner's todo"})
+	}
+}
+
+// dispatchCarryKey is the housekeeping condition of a dispatcher whose carry.json does not read: "dispatch/carry/<crew>".
+const dispatchCarryKey = "dispatch/carry/"
+
+// carryBeat puts on the owner's todo a dispatcher's carry.json that does not read: no batch can be held for home, and its
+// lines come again only as often as the shift says them again. Closed once it reads.
+func (a *app) carryBeat(c *crew.Crew) {
+	path := filepath.Join(c.StateDir(), "pass", "carry.json")
+	bad := pass.CarryErr(filepath.Dir(path))
+	key := dispatchCarryKey + a.crewKey()
+
+	var told string
+
+	_ = a.withState(func(s *shift.Shift) error {
+		if bad != nil {
+			cond := shift.Condition{Key: key, Title: "the dispatcher's carry.json does not read",
+				Text: fmt.Sprintf("Crew %s's dispatcher on %s cannot keep its lines for home: %v. Until it reads, each line "+
+					"waits in the shift and is said again.", a.crewKey(), c.Here, bad),
+				Fix: "mv " + path + " " + path + ".bad"}
+			if made, _ := s.Raise(cond); made {
+				s.Log("", "pass-carry", "", bad.Error())
+				told = cond.Title
+			}
+		}
+
+		s.Settle(dispatchCarryKey, func(k string) bool { return bad != nil && k == key }, "carry.json reads again")
 
 		return nil
 	})

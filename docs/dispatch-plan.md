@@ -220,3 +220,7 @@ The owner left these to the session (11 Dec), and each was taken as proposed:
   queued for home is never set aside. Left as is, bounded: a batch home took whose leaving this node never heard of may be
   taken back and acted on here too (one nudge or task twice at worst); a note of the taking back would come after home
   acted, and undo nothing.
+- 11 Dec: items 11–16, third review. A refusal older than the record of those taken (96 hours) is never a stray. A stand
+  not known past 5 minutes is said in the log once while it lasts. A carry.json that does not read is said in the log once
+  and is one item on the owner's todo until it reads (`dispatch/carry/<crew>`). A stand-in is closed, its counts kept here,
+  whenever the crew dispatches on its own for any reason but an older home. A crew on fewer than two nodes is its own.

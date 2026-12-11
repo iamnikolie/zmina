@@ -168,6 +168,10 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 	// The organization's beat (Carry) runs right after a batch was held for home, and every carryEvery besides.
 	var carryAt time.Time
 
+	// holdBroke: a batch could not be held (carry.json does not read): said in the crew's log once while it lasts; zmina's
+	// beat puts it on the owner's todo.
+	holdBroke := false
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -190,6 +194,14 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 					if m := st.Mode; m == ModeMember || m == ModeStandby || m == ModeUnknown {
 						if err := Hold(ctx, o, text); err != nil {
 							fmt.Fprintln(out, "[zmina pass] "+err.Error())
+
+							if !holdBroke && o.Log != nil {
+								o.Log("pass-hold", err.Error())
+							}
+
+							holdBroke = true
+						} else {
+							holdBroke = false
 						}
 
 						text, carryAt = "", time.Time{}

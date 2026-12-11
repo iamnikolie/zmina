@@ -334,6 +334,42 @@ func TestACrewFileMidRewriteKeepsAnOwnDispatcherOwn(t *testing.T) {
 	assert.Equal(t, pass.ModeUnknown, p.Stand().Mode, "one that runs the organization's dispatch is not known")
 }
 
+// Review 3-3: a dispatcher's carry.json that does not read is one item on the owner's todo, closed once it reads.
+func TestUnreadableCarryIsOnTheOwnersTodo(t *testing.T) {
+	w := newOrgDispatchWorld(t)
+
+	c, err := crew.LoadFor(w.fileB, "beta")
+	require.NoError(t, err)
+
+	path := filepath.Join(c.StateDir(), "pass", "carry.json")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, os.WriteFile(path, []byte("{not json"), 0o600))
+
+	beat := func() {
+		w.as("beta", func(file string) { (&app{crew: file, out: io.Discard, err: io.Discard}).dispatchBeat(time.Now()) })
+	}
+
+	titles := func() []string {
+		var out []string
+
+		w.as("beta", func(file string) {
+			for _, it := range zminaItems(t, file) {
+				out = append(out, it.Title)
+			}
+		})
+
+		return out
+	}
+
+	beat()
+	beat()
+	assert.Equal(t, []string{"the dispatcher's carry.json does not read"}, titles())
+
+	require.NoError(t, os.WriteFile(path, []byte("{}"), 0o600))
+	beat()
+	assert.Empty(t, titles())
+}
+
 // Item 15: a crew in no organization says nothing of who dispatches it, on zmina ls and its page; its dispatcher is its own.
 func TestNoOrganizationNoDispatchLine(t *testing.T) {
 	body := strings.Replace(orgDispatchCrew, "org: corp\n", "", 1)

@@ -103,6 +103,10 @@ func TestStandOf(t *testing.T) {
 	}
 
 	assert.Equal(t, "not known now (no node)", Unknown(errors.New("no node")).Line(time.UTC))
+
+	// Review 3-5: a crew whose nodes are only home is on one node: its own.
+	one := acmeOn(t, strings.Replace(acmeFile, "  beta: {}\n", "", 1), "alpha")
+	assert.Equal(t, ModeOwn, StandOf(one, "acme", corp("alpha"), fresh, now).Mode)
 }
 
 // fakeOrg is home as a test has it: the stand it gives (then, once given, then), what was sent under each key and whether
@@ -113,6 +117,7 @@ type fakeOrg struct {
 	sent      map[string]mesh.Dispatch
 	waits     map[string]bool
 	refused   map[string]string
+	refusedAt time.Time
 	reclaimed []string
 	syncing   bool
 	sendErr   func(key string) error
@@ -165,7 +170,7 @@ func (f *fakeOrg) Refusals(keys []string) []Refusal {
 	var out []Refusal
 
 	for k, why := range f.refused {
-		r := Refusal{Env: "env-" + k, Why: why}
+		r := Refusal{Env: "env-" + k, Why: why, At: f.refusedAt}
 		if slices.Contains(keys, k) {
 			r.Key = k
 		}
@@ -945,4 +950,101 @@ func TestStandbyRetriesAHeldBatchLater(t *testing.T) {
 	Carry(ctx, o)
 	assert.Equal(t, 2, *runs)
 	assert.Empty(t, live(t, o.Dir))
+}
+
+// Review 3-1: a refusal taken long ago is never told as a stray once the record of it is let go.
+func TestOldHandledRefusalIsNoStray(t *testing.T) {
+	z := &fakeZmina{}
+	o, f, runs := orgOptions(t, z, Answer{Actions: []Action{{Op: OpTell, Role: "dev", Text: "go on", Why: "x"}}}, "beta", ModeMember)
+	ctx := context.Background()
+
+	require.NoError(t, Hold(ctx, o, "[zmina] S-1 dev: idle (zmina S-1)"))
+	Carry(ctx, o)
+	key := live(t, o.Dir)[0].Key
+	f.refused, f.refusedAt = map[string]string{key: "no crew acme here"}, now0
+	Carry(ctx, o)
+	require.Equal(t, 1, *runs)
+
+	for _, d := range []time.Duration{2*goneKeep + time.Hour, 4*goneKeep + time.Hour} {
+		at(&o, d)
+		require.NoError(t, Hold(ctx, o, fmt.Sprintf("[zmina] S-%d dev: busy (zmina S-%d)", int(d.Hours()), int(d.Hours()))))
+		Carry(ctx, o)
+	}
+
+	assert.Empty(t, z.called("todo", "add"), "no false late refusal")
+}
+
+// Review 3-2: a stand that stays unknown past Takeover is said in the crew's log once while it lasts, and again when it
+// comes back after it cleared.
+func TestUnknownStandIsSaidOnce(t *testing.T) {
+	z := &fakeZmina{}
+	o, f, _ := orgOptions(t, z, Answer{Actions: []Action{{Op: OpTell, Role: "dev", Text: "go on", Why: "x"}}}, "beta", ModeStandby)
+	ctx := context.Background()
+
+	var logged []string
+	o.Log = func(_, detail string) { logged = append(logged, detail) }
+
+	said := func() int {
+		n := 0
+		for _, l := range logged {
+			if strings.Contains(l, "has not been known") {
+				n++
+			}
+		}
+
+		return n
+	}
+
+	f.st = Unknown(errors.New("busy"))
+	require.NoError(t, Hold(ctx, o, "[zmina] S-1 dev: idle (zmina S-1)"))
+	Carry(ctx, o)
+
+	for i := range 10 {
+		at(&o, Takeover+time.Duration(i)*15*time.Second)
+		require.NoError(t, Hold(ctx, o, fmt.Sprintf("[zmina] S-%d dev: idle (zmina S-%d)", i+2, i+2)))
+		Carry(ctx, o)
+	}
+
+	assert.Equal(t, 1, said())
+
+	f.st = Stand{Mode: ModeStandby, Node: "beta", Home: "alpha"}
+	at(&o, time.Hour)
+	Carry(ctx, o)
+
+	f.st = Unknown(errors.New("busy"))
+	require.NoError(t, Hold(ctx, o, "[zmina] S-50 dev: idle (zmina S-50)"))
+	Carry(ctx, o)
+	at(&o, time.Hour+Takeover+time.Second)
+	Carry(ctx, o)
+	Carry(ctx, o)
+	assert.Equal(t, 2, said())
+}
+
+// Review 3-4: a stand-in whose crew now dispatches on its own for another reason than an older home is closed once.
+func TestStandInClosedWhenTheCrewIsItsOwn(t *testing.T) {
+	z := &fakeZmina{}
+	o, f, _ := orgOptions(t, z, Answer{Actions: []Action{{Op: OpTell, Role: "dev", Text: "go on", Why: "x"}}}, "beta", ModeStandby)
+	ctx := context.Background()
+
+	var logged []string
+	o.Log = func(_, detail string) { logged = append(logged, detail) }
+
+	require.NoError(t, Hold(ctx, o, "[zmina] S-1 dev: idle (zmina S-1)"))
+	Carry(ctx, o)
+	require.NotNil(t, carry0(t, o.Dir).Open)
+
+	f.st = Stand{}
+	Carry(ctx, o)
+	Carry(ctx, o)
+
+	assert.Nil(t, carry0(t, o.Dir).Open)
+	assert.False(t, carry0(t, o.Dir).busy(), "nothing left to beat for")
+	closed := 0
+	for _, l := range logged {
+		if strings.Contains(l, "is closed") {
+			closed++
+		}
+	}
+
+	assert.Equal(t, 1, closed, "said once")
 }

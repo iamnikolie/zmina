@@ -30,8 +30,10 @@ type carry struct {
 	Seen map[string]time.Time `json:"seen,omitempty"`
 	// After is when a batch held here that could not be answered (Result.Retry) is tried again.
 	After time.Time `json:"after,omitzero"`
-	// Unknown is since when the stand could not be read; zero while it can.
-	Unknown time.Time `json:"unknown,omitzero"`
+	// Unknown is since when the stand could not be read; zero while it can. UnknownTold: that this node stands in for it
+	// was said, once for the while.
+	Unknown     time.Time `json:"unknown,omitzero"`
+	UnknownTold bool      `json:"unknown_told,omitempty"`
 	// Told are the envelopes whose refusal by home this pass took, by when.
 	Told map[string]time.Time `json:"told,omitempty"`
 	// Aside is the owner's item of the lines set aside, and what of them it does not say yet.
@@ -127,6 +129,13 @@ func loadCarry(dir string) (*carry, error) {
 	}
 
 	return c, nil
+}
+
+// CarryErr says why carry.json in dir does not read, nil when it does (or there is none).
+func CarryErr(dir string) error {
+	_, err := loadCarry(dir)
+
+	return err
 }
 
 func (c *carry) save(dir string) error {
@@ -319,9 +328,13 @@ func Carry(ctx context.Context, o Options) []Result {
 		}
 
 		st = Stand{Mode: ModeStandby, Node: rules.Here, Home: "(not known)", Since: c.Unknown.Add(Takeover), Why: st.Why}
-		r.loud(fmt.Sprintf("who dispatches has not been known for %s (%s): this node acts on its own seats", Takeover, st.Why))
+		if !c.UnknownTold {
+			r.loud(fmt.Sprintf("who dispatches has not been known for %s (%s): this node acts on its own seats", Takeover, st.Why))
+			c.UnknownTold = true
+			r.save()
+		}
 	} else if !c.Unknown.IsZero() {
-		c.Unknown = time.Time{}
+		c.Unknown, c.UnknownTold = time.Time{}, false
 		r.save()
 	}
 
@@ -341,10 +354,12 @@ func Carry(ctx context.Context, o Options) []Result {
 		}
 	default:
 		// This node is home now, or its crew dispatches on its own: all it holds is its own to act on, the steps left for a
-		// home among them. A stand-in on the node that is home now has no other home to hand back to: what it counted is
-		// this node's own already. One beside a home that takes no batch now is kept until it is handed back.
-		if c.Open != nil && st.Mode == ModeHome {
-			r.note(Result{At: r.now, Summary: "this node is home now: the stand-in's counts stay here"})
+		// home among them. A stand-in with no home to hand back to (this node is home, or the crew left the organization's
+		// dispatch) is closed: what it counted is this node's own already. One beside a home that takes no batch now is
+		// kept until it is handed back.
+		if c.Open != nil && st.Why != WhyOlder {
+			r.loud(fmt.Sprintf("the stand-in since %s is closed: this node dispatches for the crew itself now, and its counts "+
+				"stay here", c.Open.Since.Local().Format("15:04")))
 			c.Open = nil
 			r.save()
 		}
@@ -394,7 +409,8 @@ func (r *carrier) refusals() {
 	var stray []string
 
 	for _, f := range r.o.Org.Refusals(keys) {
-		if _, ok := r.c.Told[f.Env]; ok {
+		// One older than what Told keeps was taken already, or is past telling: never a stray.
+		if _, ok := r.c.Told[f.Env]; ok || (!f.At.IsZero() && r.now.Sub(f.At) > 2*goneKeep) {
 			continue
 		}
 

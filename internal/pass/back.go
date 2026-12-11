@@ -229,16 +229,22 @@ func MarkRefused(dir, env, why string, now time.Time) error {
 	return writeJSON(dir, refusedPath(dir), m)
 }
 
-// RefusedIn are the refusals dir keeps (MarkRefused): why, by envelope.
-func RefusedIn(dir string) map[string]string {
+// Refused is a refusal dir keeps: why, and when this node heard it.
+type Refused struct {
+	Why string
+	At  time.Time
+}
+
+// RefusedIn are the refusals dir keeps (MarkRefused), by envelope.
+func RefusedIn(dir string) map[string]Refused {
 	m := map[string]refusal{}
 	if raw, err := os.ReadFile(refusedPath(dir)); err == nil {
 		_ = json.Unmarshal(raw, &m)
 	}
 
-	out := make(map[string]string, len(m))
+	out := make(map[string]Refused, len(m))
 	for env, r := range m {
-		out[env] = r.Why
+		out[env] = Refused(r)
 	}
 
 	return out

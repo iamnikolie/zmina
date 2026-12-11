@@ -76,7 +76,8 @@ type Seen struct {
 // StandOf is how a crew stands on this node: key is the crew's name as the declaration lists it, d its organization's
 // declaration (nil: none held), seen what this node's mesh says of d's home.
 func StandOf(c *crew.Crew, key string, d *org.Declaration, seen Seen, now time.Time) Stand {
-	if c == nil || d == nil || c.Org == "" || d.Name != c.Org || !c.Spread() || !c.Runs() {
+	// A crew on fewer than two nodes has no other node to dispatch for: its own, whatever node it lists.
+	if c == nil || d == nil || c.Org == "" || d.Name != c.Org || len(c.Nodes) < 2 || !c.Runs() {
 		return Stand{}
 	}
 
@@ -158,6 +159,8 @@ type Org interface {
 // for), and why.
 type Refusal struct {
 	Env, Key, Why string
+	// At is when this node heard it, on its own clock.
+	At time.Time
 }
 
 func (o *Options) stand() Stand {
