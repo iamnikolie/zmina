@@ -222,7 +222,6 @@ func TestHopRefusals(t *testing.T) {
 	assert.Contains(t, out, "asked to hop to beta already")
 }
 
-
 // A role that holds a task takes it along: it is parked on alpha, closed there as taken by the task it became on beta, and beta holds it
 // open, with its origin, in the hands of the role that went on there.
 func TestHopCarriesTheTasksTheRoleHolds(t *testing.T) {
