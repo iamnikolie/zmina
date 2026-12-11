@@ -68,6 +68,19 @@ func opening(lines []line) *Opening {
 
 // openingWords is the task a line names and its first words without zmina's tags and wrappers.
 func openingWords(text string) (task, head string) {
+	task, text = openingText(text)
+
+	if utf8.RuneCountInString(text) > openingHeadMax {
+		r := []rune(text)
+		text = strings.TrimSpace(string(r[:openingHeadMax-1])) + "…"
+	}
+
+	return task, text
+}
+
+// openingText is the task a line names and its whole text without zmina's tags and wrappers, its spaces folded: never the channel
+// tag, which is the start's secret.
+func openingText(text string) (task, body string) {
 	if body, ok := strings.CutPrefix(text, peerWrapHead); ok {
 		text = body
 		if i := strings.LastIndex(text, peerWrapTail); i >= 0 {
@@ -89,11 +102,6 @@ func openingWords(text string) (task, head string) {
 	text = crossingMark.ReplaceAllString(strings.TrimSpace(text), "")
 	text = lineLabel.ReplaceAllString(text, "")
 	text = strings.TrimSpace(spaces.ReplaceAllString(text, " "))
-
-	if utf8.RuneCountInString(text) > openingHeadMax {
-		r := []rune(text)
-		text = strings.TrimSpace(string(r[:openingHeadMax-1])) + "…"
-	}
 
 	return task, text
 }
