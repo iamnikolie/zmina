@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -15,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // What became of a task another node of the crew asked for goes back to the role that asked, as a typed outcome
@@ -128,6 +130,57 @@ func outcomeGist(stateDir string, t task.Task, event string) string {
 	return mesh.ShortGist(t.Headline())
 }
 
+// outcomeAnswer is the answer the closure of a request that waits on it carries (task new --wait, mesh.TaskRequest.Wait): the
+// result of the task, or the note it was closed with, cut to what the outcome's body holds with where the rest is said. out is the
+// outcome as it goes but for its answer, so that its own gist counts. "" for the result track and for a request that does not
+// wait: they carry the gist alone.
+func outcomeAnswer(s *shift.Shift, r remotereq.Record, t task.Task, track string, out mesh.TaskOutcome) string {
+	var p mesh.TaskRequest
+	if track != mesh.OutcomeClosure || json.Unmarshal(r.Payload, &p) != nil || !p.Wait {
+		return ""
+	}
+
+	full, _ := taskAnswer(s.Crew.StateDir(), t)
+
+	here := txt.IfEmpty(s.Crew.Here, s.Node)
+
+	return clipAnswer(mesh.PlainText(full), out, func(left int) string {
+		return fmt.Sprintf("\n[cut: %d more bytes; the whole one: zmina task show %s/%s --full]", left, here, t.ID)
+	})
+}
+
+// clipAnswer is full as the outcome out carries it: whole when it fits mesh.AnswerMax and the body with out's own gist, else its
+// head, cut between characters, with the line cut says after it (how much is left out and where the whole is). Whatever the
+// gist, the closure goes: when not even that line fits there is no answer, and the gist says what the task was closed with.
+func clipAnswer(full string, out mesh.TaskOutcome, cut func(left int) string) string {
+	fits := func(answer string) bool {
+		out.Answer = answer
+
+		return len(answer) <= mesh.AnswerMax && mesh.AnswerFits(out)
+	}
+
+	if fits(full) {
+		return full
+	}
+
+	for n := mesh.AnswerMax - 300; n > 0; n = n * 9 / 10 {
+		head := full[:min(n, len(full))]
+		for !utf8.ValidString(head) && head != "" {
+			head = head[:len(head)-1]
+		}
+
+		if answer := head + cut(len(full)-len(head)); fits(answer) {
+			return answer
+		}
+	}
+
+	if answer := cut(len(full)); fits(answer) {
+		return answer
+	}
+
+	return ""
+}
+
 // reportOutcomes queues what became of each task requests from other nodes made, under the state lock: on each track, a
 // revision written and not queued yet is queued again; a track that says something new is written as the next revision, then
 // queued. One request's failure is a line of its own, the others go on.
@@ -181,9 +234,12 @@ func reportOutcome(s *shift.Shift, store *remotereq.Store, me *mesh.Node, r remo
 				rev = last.Revision + 1
 			}
 
+			gist := outcomeGist(s.Crew.StateDir(), t, event)
+			answer := outcomeAnswer(s, r, t, track, mesh.TaskOutcome{TaskID: r.Task, Event: event, Revision: rev, Gist: gist})
+
 			var err error
-			if r, err = store.Report(r, track, remotereq.Outcome{Event: event, Revision: rev, Of: of,
-				Gist: outcomeGist(s.Crew.StateDir(), t, event), At: now}, now); err != nil {
+			if r, err = store.Report(r, track, remotereq.Outcome{Event: event, Revision: rev, Of: of, Gist: gist, Answer: answer, At: now},
+				now); err != nil {
 				return err
 			}
 		}
@@ -191,7 +247,7 @@ func reportOutcome(s *shift.Shift, store *remotereq.Store, me *mesh.Node, r remo
 		o := *r.Track(track)
 
 		if _, err := me.QueueOutcome(r.From.Crew, origin, r.ID, r.To, r.From.Role, mesh.TaskOutcome{TaskID: r.Task, Event: o.Event,
-			Revision: o.Revision, Gist: o.Gist}, now); err != nil {
+			Revision: o.Revision, Gist: o.Gist, Answer: o.Answer}, now); err != nil {
 			return err
 		}
 

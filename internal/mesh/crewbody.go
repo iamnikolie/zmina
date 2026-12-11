@@ -82,6 +82,10 @@ func OutcomeTrack(event string) string {
 // GistMax is the longest gist an outcome carries, in bytes: the head of the report, never the report.
 const GistMax = 500
 
+// AnswerMax is the most bytes of an answer (a waited task's result, or the note it was closed with) one outcome carries, as the
+// answer is written, before the JSON around it: a body is at most BodyMax, and what is left of it holds the outcome's own words.
+const AnswerMax = 12000
+
 // ReasonMax is the longest refusal reason a receipt carries, in bytes.
 const ReasonMax = 500
 
@@ -122,15 +126,20 @@ type TaskRequest struct {
 	Worktree bool     `json:"worktree,omitempty"`
 	Criteria []string `json:"criteria,omitempty"`
 	Note     string   `json:"note,omitempty"`
+	// Wait says the role that asked waits on its command line for the answer (task new --wait): the closure's outcome carries
+	// it (TaskOutcome.Answer). A node that does not know the field refuses the request, with why.
+	Wait bool `json:"wait,omitempty"`
 }
 
 // TaskOutcome is the payload of what became of a requested task, keyed by the request (Correlation) and Revision:
-// ordered by revision, never by clock.
+// ordered by revision, never by clock. Answer is, on the closure of a task asked with Wait, the task's result or the note it was
+// closed with, at most AnswerMax bytes.
 type TaskOutcome struct {
 	TaskID   string `json:"task_id"`
 	Event    string `json:"event"`
 	Revision int    `json:"revision"`
 	Gist     string `json:"gist,omitempty"`
+	Answer   string `json:"answer,omitempty"`
 }
 
 // Receipt is the payload of a receipt: the envelope it answers, its track and stage, when, and for an outcome the
@@ -344,6 +353,14 @@ func (b CrewBody) Validate() error {
 		if len(p.Gist) > GistMax {
 			return fmt.Errorf("task-outcome: a gist of %d bytes, at most %d", len(p.Gist), GistMax)
 		}
+
+		if len(p.Answer) > AnswerMax {
+			return fmt.Errorf("task-outcome: an answer of %d bytes, at most %d", len(p.Answer), AnswerMax)
+		}
+
+		if p.Answer != "" && OutcomeTrack(p.Event) != OutcomeClosure {
+			return fmt.Errorf("task-outcome: %s carries no answer: only a closure does", p.Event)
+		}
 	case KindTaskClose:
 		var p TaskClose
 		if b.FromRole == "" {
@@ -516,6 +533,21 @@ func (n *Node) NewCrewEnvelope(crew string, to Address, b CrewBody, now time.Tim
 // shortReason is a refusal reason as a receipt carries it: one plain line of at most ReasonMax bytes, cut between
 // characters.
 func shortReason(s string) string { return clipPlain(s, ReasonMax) }
+
+// AnswerFits reports whether the outcome p, with its answer, is a typed body that fits BodyMax at its longest ids and roles: the
+// text of an answer grows when it is written as JSON (a quote, a line break, a control character), so its length alone says
+// nothing.
+func AnswerFits(p TaskOutcome) bool {
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return false
+	}
+
+	body, err := json.Marshal(CrewBody{V: CrewBodyVersion, Kind: KindTaskOutcome, RequestID: strings.Repeat("r", 128),
+		FromRole: strings.Repeat("a", 34), ToRole: strings.Repeat("b", 34), Correlation: strings.Repeat("c", 128), Payload: raw})
+
+	return err == nil && len(CrewBodyPrefix)+len(body) <= BodyMax
+}
 
 // ShortGist is a gist as an outcome carries it: one plain line of at most GistMax bytes, cut between characters.
 func ShortGist(s string) string { return clipPlain(strings.Join(strings.Fields(s), " "), GistMax) }
