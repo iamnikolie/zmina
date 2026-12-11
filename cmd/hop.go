@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -828,12 +829,8 @@ func (a *app) refuseHop(call mesh.MoveCall) error {
 		return nil
 	}
 
-	cr, err := crew.Load(a.crewPath())
-	if err != nil {
-		return nil //nolint:nilerr // the step itself says what is wrong with the crew
-	}
-
-	layout := cr.Layout()
+	// Only the journals beside the crew file are read: every step of every move passes here, and a load of the file is not free.
+	layout := crew.Layout{Dir: filepath.Dir(a.crewPath())}
 
 	if j, open, _ := move.Open(layout, call.Role); open && j.IsHop() {
 		return fmt.Errorf("%s is hopping to %s (hop %s): a move does not step into it; zmina seat hop %s %s --abort %s calls it off", call.Role,
