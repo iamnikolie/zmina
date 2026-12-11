@@ -47,7 +47,7 @@ func (a *app) shareCrewEdit() {
 		return
 	}
 
-	res := crew.ShareSourceWith(src, sameCloneCrews(src))
+	res := crew.ShareSource(src)
 	_ = fsx.WriteFile(sourceShareMark(path), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o600)
 
 	switch {
@@ -78,12 +78,10 @@ func (a *app) sourceShareBeat(now time.Time) []string {
 
 	var lines []string
 
-	if src.Pending() && markOlder(sourceShareMark(path), now, sourceShareEvery) {
+	if markOlder(sourceShareMark(path), now, sourceShareEvery) {
 		_ = fsx.WriteFile(sourceShareMark(path), []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o600)
 
-		if res := crew.ShareSourceWith(src, sameCloneCrews(src)); res.Line() != "" {
-			lines = append(lines, "crew file: "+res.Line())
-		}
+		lines = append(lines, a.shareRepos(path, src, now)...)
 	}
 
 	if a.peerHoldsOther(path, src, now) {
@@ -98,18 +96,50 @@ func (a *app) sourceShareBeat(now time.Time) []string {
 	return append(lines, a.upRequestBeat(path, now)...)
 }
 
-// sameCloneCrews are the paths, in src's clone, of the crew files of this machine's other crews that lie in that clone.
-func sameCloneCrews(src crew.Source) []string {
-	var out []string
+// shareRepos commits the work left uncommitted in each clone the crew's settings come from (the crew file's, its agents and kit
+// folders'), once it has lain untouched for crew.LeftoverIdle, and pushes what each has committed that its remote has not. A line
+// for each that did something or was refused.
+func (a *app) shareRepos(path string, src crew.Source, now time.Time) []string {
+	node := ""
 
-	for _, c := range uiCrews("") {
-		o := crew.ReadSource(c.Path)
-		if o.Repo == src.Repo && o.Rel != "" && o.Rel != src.Rel {
-			out = append(out, o.Rel)
+	repos := []string{src.Repo}
+
+	if cr, err := crew.LoadFile(path); err == nil {
+		node = cr.Here
+
+		for _, f := range crew.ReadCrewSource(cr).Folders {
+			if f.Repo != "" && !slices.Contains(repos, f.Repo) {
+				repos = append(repos, f.Repo)
+			}
 		}
 	}
 
-	return out
+	if node == "" {
+		node, _ = os.Hostname()
+	}
+
+	var lines []string
+
+	for _, repo := range repos {
+		lock := ""
+		if repo == src.Repo {
+			lock = path
+		}
+
+		if l := crew.CommitLeftovers(repo, lock, node, crew.LeftoverIdle, now); l.Line() != "" {
+			lines = append(lines, crew.Tilde(repo)+": "+l.Line())
+		}
+
+		if !crew.RepoPending(repo) {
+			continue
+		}
+
+		if res := crew.ShareRepo(repo, lock); res.Line() != "" {
+			lines = append(lines, crew.Tilde(repo)+": "+res.Line())
+		}
+	}
+
+	return lines
 }
 
 // markOlder reports a mark file older than every, or missing.

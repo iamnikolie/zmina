@@ -452,6 +452,16 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 
 		s.DeliverTo(b.ToRole)
 
+		// A line from the role's own copy on another node (a new copy asking this one for a handover) wakes this copy when it is
+		// down: the copy that holds the work is the only one that can answer it, and it would wait for a hand otherwise.
+		if from.Crew == key && b.FromRole == b.ToRole && !s.IsUp(b.ToRole) {
+			if why := s.StartForLine(b.ToRole); why != "" {
+				s.Log(b.ToRole, "copy-wake-failed", "", "its copy on "+from.Node+" wrote to it, and it did not start: "+why)
+			} else {
+				s.Log(b.ToRole, "copy-woke", "", "started: its copy on "+from.Node+" wrote to it")
+			}
+		}
+
 		queuedNow = true
 
 		return nil

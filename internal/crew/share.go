@@ -1,18 +1,15 @@
 package crew
 
 import (
-	"bufio"
-	"bytes"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 )
 
 // The crew file is one file for every node of a crew, and git carries it: a change committed on one node reaches the others
-// when it is pushed and they fast-forward (FastForward). ShareSource is the push: zmina sends the commits of the crew file it
-// made, and nothing else. A clone holding a commit of anything but the crew file, a merge, a change in its tree or a branch that
-// follows no remote is left to a hand, as before.
+// when it is pushed and they fast-forward (FastForward). ShareSource is the push: zmina sends what the clone has committed that its
+// remote branch has not, the crew's settings and the work beside them. A branch that follows no remote, a rebase that stops and a
+// merge to put on top are left to a hand.
 
 // ShareTimeout bounds one call of ShareSource that goes to the network: the fetch before it, and the push.
 const ShareTimeout = 60 * time.Second
@@ -52,59 +49,77 @@ func (s Shared) Line() string {
 // Pending reports a clone with commits of its own that ShareSource would push: the cheap look, from the source read.
 func (s Source) Pending() bool { return s.Repo != "" && s.Upstream != "" && s.Ahead > 0 }
 
-// ShareSource pushes the commits of the crew file that the remote branch its clone follows does not have, when every one of
-// them changes the crew file and nothing else. A clone that is also behind has them put on top of the remote's first (git
-// rebase), only when its tracked files hold no change and git is in the middle of nothing; a rebase that stops is undone
-// whole. It never pushes another branch, never forces, never touches a commit that is not the crew file's.
-func ShareSource(s Source) Shared { return ShareSourceWith(s, nil) }
-
-// ShareSourceWith is ShareSource for a clone that holds the crew files of other crews of this machine too: a commit of one of those
-// (also, their paths in the clone) is pushed with the crew's own, as each crew's beat would push it anyway.
-func ShareSourceWith(s Source, also []string) Shared {
+// ShareSource pushes what the clone of the crew file holds that the remote branch it follows does not: every commit of the branch,
+// of the crew file or of anything else, as the owner would push it. A clone that is also behind has them put on top of the remote's
+// first (git rebase), only when its tracked files hold no change, git is in the middle of nothing and no commit of its own is a
+// merge; a rebase that stops is undone whole. It never pushes another branch and never forces.
+func ShareSource(s Source) Shared {
 	switch {
 	case s.Repo == "" || s.State == SourceNoRepo || s.State == SourceUnread:
 		return Shared{}
-	case s.Branch == "":
-		return Shared{Refused: "the clone is on no branch"}
-	case s.Upstream == "":
-		return Shared{Refused: "its branch follows no remote branch"}
 	case s.State != SourceClean:
 		return Shared{Refused: "the crew file has a change not committed"}
 	}
 
-	if err := FetchSource(s, ShareTimeout); err != nil {
+	return ShareRepo(s.Repo, s.Path)
+}
+
+// ShareRepo is ShareSource for any clone the crew's settings come from: repo its top; lockPath a crew file whose history lock the
+// rebase holds ("" for none: a clone that holds no crew file).
+func ShareRepo(repo, lockPath string) Shared {
+	st, err := treeState(repo)
+
+	switch {
+	case err != nil:
+		return Shared{Unsure: oneLineErr(err)}
+	case st.branch == "":
+		return Shared{Refused: "the clone is on no branch"}
+	case !st.upstream:
+		return Shared{Refused: "its branch follows no remote branch"}
+	}
+
+	remote, ref, err := pushTarget(repo, st.branch)
+	if err != nil {
+		return Shared{Refused: oneLineErr(err)}
+	}
+
+	to := remote + "/" + strings.TrimPrefix(ref, "refs/heads/")
+
+	if _, err := gitRunEnv(ShareTimeout, repo, []string{"GIT_SSH_COMMAND=" + sshBatch(repo)},
+		"fetch", "--quiet", "--no-tags", "--no-recurse-submodules"); err != nil {
 		return Shared{Unsure: oneLineErr(err)}
 	}
 
-	st, err := treeState(s.Repo)
-	if err != nil {
+	branch := st.branch
+
+	if st, err = treeState(repo); err != nil {
 		return Shared{Unsure: oneLineErr(err)}
 	}
 
 	switch {
-	case st.branch != s.Branch || !st.upstream:
+	case st.branch != branch || !st.upstream:
 		return Shared{Unsure: "its branch changed since it was read"}
 	case st.ahead == 0:
 		return Shared{}
 	}
 
-	if why, err := onlyFile(s.Repo, append([]string{s.Rel}, also...)); err != nil {
-		return Shared{Unsure: oneLineErr(err)}
-	} else if why != "" {
-		return Shared{Refused: why}
-	}
-
-	out := Shared{To: s.Upstream}
+	out := Shared{To: to}
 
 	if st.behind > 0 {
-		moved, why := rebaseOnto(s)
+		if merge, err := ownMerge(repo); err != nil {
+			return Shared{Unsure: oneLineErr(err)}
+		} else if merge != "" {
+			return Shared{Refused: fmt.Sprintf("the clone is behind its remote and commit %s of its own is a merge: a hand puts it on top", merge)}
+		}
+
+		moved, why := rebaseOnto(repo, lockPath)
 		if why.Refused != "" || why.Unsure != "" {
 			return why
 		}
 
 		out.Rebased = moved
 
-		if st, err = treeState(s.Repo); err != nil {
+		if st, err = treeState(repo); err != nil {
 			return Shared{Unsure: oneLineErr(err)}
 		}
 
@@ -113,12 +128,7 @@ func ShareSourceWith(s Source, also []string) Shared {
 		}
 	}
 
-	remote, ref, err := pushTarget(s.Repo, s.Branch)
-	if err != nil {
-		return Shared{Refused: oneLineErr(err)}
-	}
-
-	res, perr := gitRunEnv(ShareTimeout, s.Repo, []string{"GIT_SSH_COMMAND=" + sshBatch(s.Repo)},
+	res, perr := gitRunEnv(ShareTimeout, repo, []string{"GIT_SSH_COMMAND=" + sshBatch(repo)},
 		"push", "--porcelain", remote, "HEAD:"+ref)
 	if perr != nil {
 		text := string(res) + " " + perr.Error()
@@ -135,6 +145,13 @@ func ShareSourceWith(s Source, also []string) Shared {
 	out.Pushed, out.N = true, st.ahead
 
 	return out
+}
+
+// RepoPending reports a clone with commits its remote branch does not have, as of its last fetch: the cheap look before ShareRepo.
+func RepoPending(repo string) bool {
+	st, err := treeState(repo)
+
+	return err == nil && st.upstream && st.ahead > 0
 }
 
 // tree is how a clone stands as a whole: its branch, against its remote, and how many tracked files hold a change.
@@ -183,32 +200,15 @@ func treeState(repo string) (tree, error) {
 	return t, nil
 }
 
-// onlyFile says why the commits the remote branch does not have are not crew files' alone ("" when they are): a merge, or a
-// commit that changes a file not in rels.
-func onlyFile(repo string, rels []string) (string, error) {
-	out, err := gitRun(SourceTimeout, repo, "log", "--format=%x00%H %P", "--name-only", "--no-renames", "@{upstream}..HEAD")
+// ownMerge is the first commit of the clone's own (not on its remote branch) that is a merge, "" for none: a rebase would flatten it.
+func ownMerge(repo string) (string, error) {
+	out, err := gitRun(SourceTimeout, repo, "rev-list", "--merges", "@{upstream}..HEAD")
 	if err != nil {
 		return "", err
 	}
 
-	for _, rec := range strings.Split(string(out), "\x00") {
-		if strings.TrimSpace(rec) == "" {
-			continue
-		}
-
-		sc := bufio.NewScanner(bytes.NewReader([]byte(rec)))
-		sc.Scan()
-
-		head := strings.Fields(sc.Text())
-		if len(head) > 2 {
-			return fmt.Sprintf("commit %s is a merge: a hand pushes it", short(head[0])), nil
-		}
-
-		for sc.Scan() {
-			if name := strings.TrimSpace(sc.Text()); name != "" && !slices.Contains(rels, name) {
-				return fmt.Sprintf("commit %s changes %s, not only the crew file: a hand pushes it", short(head[0]), name), nil
-			}
-		}
+	if line := strings.TrimSpace(firstLine(string(out))); line != "" {
+		return short(line), nil
 	}
 
 	return "", nil
@@ -216,14 +216,16 @@ func onlyFile(repo string, rels []string) (string, error) {
 
 // rebaseOnto puts the clone's commits on top of the remote branch, with the crew file's history lock held so that no zmina
 // command commits in the middle of it. moved is that it ran; a refusal or an unsure answer comes back as a Shared.
-func rebaseOnto(s Source) (moved bool, why Shared) {
-	unlock, err := HistoryOf(s.Path).lock()
-	if err != nil {
-		return false, Shared{Unsure: oneLineErr(err)}
+func rebaseOnto(repo, lockPath string) (moved bool, why Shared) {
+	if lockPath != "" {
+		unlock, err := HistoryOf(lockPath).lock()
+		if err != nil {
+			return false, Shared{Unsure: oneLineErr(err)}
+		}
+		defer unlock()
 	}
-	defer unlock()
 
-	st, err := treeState(s.Repo)
+	st, err := treeState(repo)
 
 	switch {
 	case err != nil:
@@ -233,15 +235,15 @@ func rebaseOnto(s Source) (moved bool, why Shared) {
 			"on top of the remote's: a hand does it", st.changedTracked, plural(st.changedTracked))}
 	}
 
-	if what := gitBusy(s.Repo); what != "" {
+	if what := gitBusy(repo); what != "" {
 		return false, Shared{Refused: "git is in the middle of " + what + " there"}
 	}
 
 	env := []string{"GIT_EDITOR=true", "GIT_SEQUENCE_EDITOR=true"}
-	if _, err := gitRunEnv(FastForwardTimeout, s.Repo, env, "-c", "rebase.autoStash=false", "rebase", "--quiet", "@{upstream}"); err != nil {
-		_, _ = gitRunEnv(FastForwardTimeout, s.Repo, env, "rebase", "--abort")
+	if _, err := gitRunEnv(FastForwardTimeout, repo, env, "-c", "rebase.autoStash=false", "rebase", "--quiet", "@{upstream}"); err != nil {
+		_, _ = gitRunEnv(FastForwardTimeout, repo, env, "rebase", "--abort")
 
-		return false, Shared{Refused: "its commits and the remote's change the crew file in the same place: a hand merges them " +
+		return false, Shared{Refused: "its commits and the remote's change one place of a file: a hand merges them " +
 			"(" + oneLineErr(err) + ")"}
 	}
 
