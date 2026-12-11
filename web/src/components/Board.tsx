@@ -166,7 +166,7 @@ function Asks({ c }: { c: Card }) {
   return (
     <p className={css.qLine}>
       <b>{who}{q.kind === "permission" ? "Permission" : "Question"}</b>
-      {q.question && q.question !== c.title ? " · " + q.question : ""}
+      {c.kind !== "talk" && q.question && q.question !== c.title ? " · " + q.question : ""}
     </p>
   );
 }

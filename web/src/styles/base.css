@@ -38,6 +38,7 @@ body {
 summary { cursor: pointer; }
 @media (max-width: 900px) {
   :root { --head-h: 56px; }
+  #root { container-type: inline-size; }
   #root :is(button, select, summary, a, [role=button]):not(.xterm *) { min-height: 44px; min-width: 44px; }
   #root :is(input:not([type=checkbox],[type=radio]), textarea):not(.xterm *) { min-height: 44px; font-size: 16px; }
   #root summary { padding-block: 10px; }

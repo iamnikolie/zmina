@@ -319,7 +319,7 @@ export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; relo
       )}
       <MoreContext key={n.id} at={crew} id={n.id} />
       {recommended && matching < 0 && <p className={w.needR}>Recommended: {recommended}</p>}
-      {n.reason && !n.plain?.rec && <p className={w.needX}>{n.reason}</p>}
+      {n.reason && n.reason !== recommended && <p className={w.needX}>{n.reason}</p>}
       <div className={w.needA}>
         {check && (
           <button type="button" className={w.primary} disabled={busy} onClick={() => send("done")}>Mark as seen</button>

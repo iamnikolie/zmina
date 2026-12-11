@@ -93,7 +93,9 @@ export function Bar({ busy, cards, work, seats, now, allOrgs, openKey, onOpen, r
         onClick={() => card ? onOpen(card.key) : person?.(x.at, x.role)}>
         <Face seat={x} size={x.state === "you" ? 36 : 24} state={x.state} still />
         <span>{x.role}<small>{x.at}{x.since && x.state === "you" ? " · " + ago(x.since, now) : ""}</small>
-          {card && <span className={css.question}>{card.asks?.question || "Open question"}</span>}
+          {x.state === "you" && <span className={css.question}>
+            {card ? card.asks?.question || "Open question" : "View profile"}
+          </span>}
         </span>
       </button>
     );
