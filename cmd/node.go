@@ -763,6 +763,7 @@ func (a *app) syncRound(ctx context.Context, me *mesh.Node, only string) ([]mesh
 	me.MarkSync()
 	me.CrewLines = a.crewLinesFrom()
 	me.OrgLines = true
+	me.Answer = a.answerServices()
 
 	return me.Sync(ctx, a.transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only,
 		peerTimeout, 0, time.Now), nil
@@ -1490,6 +1491,8 @@ func (a *app) meshTick() {
 
 	me.CrewLines = a.crewLinesFrom()
 	me.OrgLines = true
+	// A peer that has no address of this node keeps its live calls (a hop of a role to here) for this call-in.
+	me.Answer = a.answerServices()
 
 	for _, s := range me.Sync(ctx, a.transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), "",
 		peerTimeout, syncHold, time.Now) {

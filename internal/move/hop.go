@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/transcript"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // A hop is a roaming role (roam: true) going from the node that holds it to another node of its place, with its tasks and its
@@ -30,6 +31,24 @@ type Hop struct {
 	// the hop is called off only once the target says no take of it ran or runs (cancel).
 	Placed   bool `json:"placed,omitempty"`
 	TakeSent bool `json:"take_sent,omitempty"`
+	// Waits is since when the hop waits for its target to call in: a node with no address (a laptop that reaches this node by ssh on
+	// its own sync rounds) is reached only then (mesh/callback.go). Zero for a target this node reaches by itself; set when the hop
+	// first finds it cannot, and again at each call-in, so it is the time since the target was last heard.
+	Waits time.Time `json:"waits,omitzero"`
+}
+
+// Waiting says what an open hop waits for, "" when it does not wait for its target to call in. Once the take was sent, it waits for the
+// target's word on it, with no time limit.
+func (j Journal) Waiting(now time.Time) string {
+	switch {
+	case j.Hop == nil || j.Hop.Waits.IsZero():
+		return ""
+	case j.Hop.TakeSent:
+		return fmt.Sprintf("waits for %s to call in and say whether it took the role (last heard %s ago; no time limit)", j.To,
+			txt.Age(now.Sub(j.Hop.Waits)))
+	}
+
+	return fmt.Sprintf("waits for %s to call in (for %s)", j.To, txt.Age(now.Sub(j.Hop.Waits)))
 }
 
 // BundleHop is what a bundle of a hop carries beside a move's: the conversation the target resumes the role on (placed by the

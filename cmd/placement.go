@@ -56,7 +56,7 @@ func placementNotes(c *crew.Crew, local mesh.CrewHealth, peers []mesh.Peer, up [
 	}
 
 	out = append(out, roamNotes(c, local.Crew, peers)...)
-	out = append(out, twinNotes(c, time.Now())...)
+	out = append(out, twinNotes(c, peers, time.Now())...)
 
 	for _, name := range up {
 		if r, ok := c.Roles[name]; ok && !c.PlacedHere(r) {
@@ -199,8 +199,9 @@ func roamNotes(c *crew.Crew, key string, peers []mesh.Peer) []placementNote {
 const twinWaitWarn = 10 * time.Minute
 
 // twinNotes say, for each twin role, the nodes its copies run on, and for each other node of its place what of this node's stream
-// waits for it past twinWaitWarn: a node that is away, or whose zmina takes no twin's stream.
-func twinNotes(c *crew.Crew, now time.Time) []placementNote {
+// waits for it past twinWaitWarn: a node that is away, or whose zmina takes no twin's stream, or one with no address (in peers, the
+// address book) that has not called in.
+func twinNotes(c *crew.Crew, peers []mesh.Peer, now time.Time) []placementNote {
 	var out []placementNote
 
 	for _, name := range c.Twinned() {
@@ -219,6 +220,10 @@ func twinNotes(c *crew.Crew, now time.Time) []placementNote {
 			switch {
 			case err != nil:
 				out = append(out, placementNote{Level: "warn", Text: fmt.Sprintf("%s's stream for %s does not read: %v", name, node, err)})
+			case n > 0 && now.Sub(oldest) > twinWaitWarn && mesh.CallsIn(peers, node):
+				out = append(out, placementNote{Level: "warn", Text: fmt.Sprintf("%s of %s's stream wait for %s to call in since %s: it has "+
+					"no address, and takes them at its next sync with this node (it is off or asleep)",
+					txt.Plural(n, "1 entry", fmt.Sprintf("%d entries", n)), name, node, oldest.In(c.Location()).Format("Jan 2 15:04"))})
 			case n > 0 && now.Sub(oldest) > twinWaitWarn:
 				out = append(out, placementNote{Level: "warn", Text: fmt.Sprintf("%s of %s's stream wait for %s since %s: it is away, "+
 					"or its zmina takes no twin's stream (update it); the ticker sends them when it answers",
@@ -311,6 +316,14 @@ func (a *app) checkPlacement(c *crew.Crew, st *shift.State, add func(name, level
 	for _, name := range c.Names() {
 		if j, ok, err := move.Open(c.Layout(), name); err != nil {
 			add("placement", "fail", "the move journal of %s does not read, so the role is not started: %v", name, err)
+		} else if ok && j.IsHop() {
+			wait := ""
+			if w := j.Waiting(time.Now()); w != "" {
+				wait = fmt.Sprintf("; it %s: %s has no address, and the hop goes on at its next sync with this node", w, j.To)
+			}
+
+			add("placement", "warn", "%s is hopping to %s (%s, %s)%s: zmina seat hop %s %s --resume %s takes it on, --abort %s calls it off",
+				name, j.To, j.ID, j.Phase, wait, name, j.To, j.ID, j.ID)
 		} else if ok {
 			add("placement", "warn", "%s has a move to %s open (%s, %s): zmina seat move %s %s --resume %s finishes it, --abort %s calls it off",
 				name, j.To, j.ID, j.Phase, name, j.To, j.ID, j.ID)

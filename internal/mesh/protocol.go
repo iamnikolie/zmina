@@ -48,7 +48,8 @@ type wire struct {
 	Envs            []Envelope `json:"envs,omitempty"`
 	IDs             []string   `json:"ids,omitempty"`
 	Err             string     `json:"err,omitempty"`
-	// Wait, on a pull, is how many seconds the peer may hold it for something to arrive.
+	// Wait, on a pull, is how many seconds the peer may hold it for something to arrive; on a call/back, how many seconds
+	// the caller gives the live calls (callBackGrant).
 	Wait int `json:"wait,omitempty"`
 	// BodyMax, in a hello, is the longest body the node takes (BodyMax); an older node sends none.
 	BodyMax  int              `json:"body_max,omitempty"`
@@ -101,6 +102,13 @@ type wire struct {
 	// side's nonce, is OrgDispatchSig (in the server's hello, in the client's auth).
 	OrgDispatch    bool   `json:"org_dispatch,omitempty"`
 	OrgDispatchSig []byte `json:"org_dispatch_sig,omitempty"`
+	// CallBack, in a hello, says the node's zmina speaks call/back (callback.go): as the server it takes one and runs the live calls
+	// it keeps for the caller over the stream, as the caller it answers them. It tells of the build, as OrgDispatch does. Its
+	// signature, over the other side's nonce, is CallBackSig (in the server's hello, in the client's auth).
+	CallBack    bool   `json:"call_back,omitempty"`
+	CallBackSig []byte `json:"call_back_sig,omitempty"`
+	// Call is the session of a call-back a call/open, call/data or call/close is of.
+	Call int `json:"call,omitempty"`
 	// Space is a request of the shared space (space/...), signed by the node that asks.
 	Space *SpaceRequest `json:"space,omitempty"`
 	// Transcript is a chunk of a conversation one node of a crew sends another (transcript/stage), signed by the node that sends it.
@@ -163,6 +171,24 @@ func (c *conn) expect(op string) (wire, error) {
 	return w, nil
 }
 
+// expectOneOf is expect for a line that may be any of ops.
+func (c *conn) expectOneOf(ops ...string) (wire, error) {
+	var w wire
+	if err := c.dec.Decode(&w); err != nil {
+		return w, fmt.Errorf("waiting for %s: %w", strings.Join(ops, " or "), err)
+	}
+
+	if w.Op == "err" {
+		return w, fmt.Errorf("peer: %s", Plain(w.Err))
+	}
+
+	if !slices.Contains(ops, w.Op) {
+		return w, fmt.Errorf("peer sent %q, want %s", w.Op, strings.Join(ops, " or "))
+	}
+
+	return w, nil
+}
+
 func helloMessage(role string, nonce []byte) []byte {
 	return []byte("zmina-hello\x00" + role + "\x00" + string(nonce))
 }
@@ -194,6 +220,13 @@ func (n *Node) Serve(rw io.ReadWriter, deliver Deliver, now func() time.Time) er
 // proof of the owner key in addition to the usual node authentication.
 func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Deliver, now func() time.Time,
 	services *TerminalServices, transport Transport,
+) error {
+	return n.serve(ctx, rw, deliver, now, services, transport, "")
+}
+
+// serve is ServeTerminals; want, when set, is the only node it serves (a session opened on a call-back comes from the node called).
+func (n *Node) serve(ctx context.Context, rw io.ReadWriter, deliver Deliver, now func() time.Time,
+	services *TerminalServices, transport Transport, want string,
 ) error {
 	c := newConn(rw)
 	c.now = now
@@ -259,7 +292,8 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 		OrgLines: n.saysOrgLines(), OrgLinesSig: n.orgLinesSig("server", hi.Nonce),
 		OrgV1: true, Orgs: orgs, OrgV1Sig: n.orgV1Sig("server", hi.Nonce, orgs),
 		OrgSpace: true, OrgSpaceSig: n.orgSpaceSig("server", hi.Nonce),
-		OrgDispatch: true, OrgDispatchSig: n.orgDispatchSig("server", hi.Nonce)})
+		OrgDispatch: true, OrgDispatchSig: n.orgDispatchSig("server", hi.Nonce),
+		CallBack: true, CallBackSig: n.callBackSig("server", hi.Nonce)})
 	if err != nil {
 		return err
 	}
@@ -276,6 +310,10 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 	caller := hi.Cert.Name
 	if caller == n.Name {
 		return fail(errors.New("a node does not call itself"))
+	}
+
+	if want != "" && caller != want {
+		return fail(fmt.Errorf("a session on the call-back of %s comes from it, not from %s", want, caller))
 	}
 
 	if hi.ReportsV1 && !ed25519.Verify(hi.Cert.Key, capabilityMessage("client", mine, hi.BodyMax, true), auth.CapsSig) {
@@ -314,10 +352,13 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 	if hi.OrgDispatch && !ed25519.Verify(hi.Cert.Key, orgDispatchCapabilityMessage("client", mine), auth.OrgDispatchSig) {
 		return fail(errors.New("unauthenticated org_dispatch capability"))
 	}
+	if hi.CallBack && !ed25519.Verify(hi.Cert.Key, callBackCapabilityMessage("client", mine), auth.CallBackSig) {
+		return fail(errors.New("unauthenticated call_back capability"))
+	}
 	c.callerKey = hi.Cert.Key
 	c.peer = Peer{Name: caller, BodyMax: hi.BodyMax, ReportsV1: hi.ReportsV1, ReportsV2: hi.ReportsV2, TellReceipts: hi.TellReceipts,
 		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, OrgLines: hi.OrgLines, Crews: readCrewHealth(hi.Crews),
-		OrgV1: hi.OrgV1, OrgSpace: hi.OrgSpace, WorkAct: hi.WorkAct, OrgDispatch: hi.OrgDispatch}
+		OrgV1: hi.OrgV1, OrgSpace: hi.OrgSpace, WorkAct: hi.WorkAct, OrgDispatch: hi.OrgDispatch, CallBack: hi.CallBack}
 	if hi.OrgV1 {
 		c.peer.Orgs = readOrgRevs(hi.Orgs)
 	}
@@ -359,6 +400,11 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 		case opRoleHop:
 			// A session may carry several steps of a hop: it goes on after each answer.
 			if err := n.serveHop(c, w, services); err != nil {
+				return err
+			}
+		case opCallBack:
+			// The node that calls in asks for the live calls that wait for it: the session goes on after them.
+			if err := n.serveCallBack(ctx, c, services, transport, w.Wait); err != nil {
 				return err
 			}
 		case opTwinEntries:
@@ -475,6 +521,9 @@ const pullWait = 10 * time.Second
 // Hold is Call kept open until the time given: it hands over and takes in rounds, each pull waiting up to pullWait
 // at the peer for something for this node, so a line on either side moves within seconds while nothing moves when
 // there is nothing. A zero until is one round.
+// A node that answers live calls (Answer) asks the peer, after a first round that does not wait, for the ones it keeps
+// for it (call/back), and answers them on this stream for callBackBudget at most; the held rounds go on after them. So
+// what goes between the two nodes moves in every session, however long the live calls take over several of them.
 func (n *Node) Hold(rw io.ReadWriter, want string, deliver Deliver, now func() time.Time, until time.Time) (out, in int,
 	problems []string, err error,
 ) {
@@ -485,9 +534,11 @@ func (n *Node) Hold(rw io.ReadWriter, want string, deliver Deliver, now func() t
 		return 0, 0, nil, err
 	}
 
-	for {
+	callBack := n.Answer != nil && c.peer.CallBack
+
+	for first := true; ; first = false {
 		wait := time.Duration(0)
-		if left := until.Sub(now()); left > time.Second {
+		if left := until.Sub(now()); left > time.Second && (!first || !callBack) {
 			wait = min(pullWait, left)
 		}
 
@@ -496,6 +547,18 @@ func (n *Node) Hold(rw io.ReadWriter, want string, deliver Deliver, now func() t
 
 		if err != nil {
 			return out, in, problems, err
+		}
+
+		if first && callBack {
+			if err := n.callBackIn(c, deliver, now, callBackBudget(now(), until)); err != nil {
+				return out, in, problems, err
+			}
+
+			if until.Sub(now()) > time.Second {
+				continue
+			}
+
+			break
 		}
 
 		if wait == 0 {
@@ -540,7 +603,7 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	if err := c.send(wire{Op: "hello", V: protocolVersion, Cert: &n.Cert, Nonce: mine, Peers: told, Crews: crews, Revoked: revocationsIfAny(held),
 		BodyMax: BodyMax, ReportsV1: true, ReportsV2: true, TellReceipts: true, TerminalV2: true, CrewSync: true, WorkAct: true,
 		CrewLines: n.CrewLines != nil, OrgLines: n.saysOrgLines(), OrgV1: true, Orgs: orgs, OrgSpace: true,
-		OrgDispatch: true}); err != nil {
+		OrgDispatch: true, CallBack: true}); err != nil {
 		return "", err
 	}
 
@@ -602,6 +665,9 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 	if hi.OrgDispatch && !ed25519.Verify(hi.Cert.Key, orgDispatchCapabilityMessage("server", mine), hi.OrgDispatchSig) {
 		return "", errors.New("unauthenticated org_dispatch capability")
 	}
+	if hi.CallBack && !ed25519.Verify(hi.Cert.Key, callBackCapabilityMessage("server", mine), hi.CallBackSig) {
+		return "", errors.New("unauthenticated call_back capability")
+	}
 	if want != "" && hi.Cert.Name != want {
 		return "", fmt.Errorf("this address reaches %s, not %s", hi.Cert.Name, want)
 	}
@@ -616,7 +682,8 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 		CrewsSig:        ed25519.Sign(n.Key, crewsMessage("client", hi.Nonce, crews)),
 		OrgV1Sig:        n.orgV1Sig("client", hi.Nonce, orgs),
 		OrgSpaceSig:     n.orgSpaceSig("client", hi.Nonce),
-		OrgDispatchSig:  n.orgDispatchSig("client", hi.Nonce)}); err != nil {
+		OrgDispatchSig:  n.orgDispatchSig("client", hi.Nonce),
+		CallBackSig:     n.callBackSig("client", hi.Nonce)}); err != nil {
 		return "", err
 	}
 
@@ -629,7 +696,7 @@ func (n *Node) open(c *conn, want string, now func() time.Time) (string, error) 
 
 	c.peer = Peer{Name: hi.Cert.Name, BodyMax: hi.BodyMax, ReportsV1: hi.ReportsV1, ReportsV2: hi.ReportsV2, TellReceipts: hi.TellReceipts,
 		TerminalV2: hi.TerminalV2, CrewSync: hi.CrewSync, CrewLines: hi.CrewLines, OrgLines: hi.OrgLines, Crews: readCrewHealth(hi.Crews),
-		OrgV1: hi.OrgV1, OrgSpace: hi.OrgSpace, WorkAct: hi.WorkAct, OrgDispatch: hi.OrgDispatch}
+		OrgV1: hi.OrgV1, OrgSpace: hi.OrgSpace, WorkAct: hi.WorkAct, OrgDispatch: hi.OrgDispatch, CallBack: hi.CallBack}
 	if hi.OrgV1 {
 		c.peer.Orgs = readOrgRevs(hi.Orgs)
 	}
@@ -817,6 +884,7 @@ func (n *Node) metPeer(cert Cert, told []Peer, caps Peer, now time.Time) error {
 			p.OrgV1, p.Orgs = caps.OrgV1, caps.Orgs
 			p.OrgSpace = caps.OrgSpace
 			p.OrgDispatch = caps.OrgDispatch
+			p.CallBack = caps.CallBack
 			p.WorkAct = caps.WorkAct
 		})
 		// Only a relay the owner named may carry: a peer's own claim that it reaches a node is not enough.

@@ -46,6 +46,11 @@ type Node struct {
 	// It is asked on every hand, before the body goes to any peer or to a crew on this node (DeliverLocal): the command
 	// layer holds a line this node wrote unless the organization and rev on the line itself can be read on here.
 	OrgHold func(e Envelope) string
+	// Answer, when set, are the services this node answers the live calls a peer it calls in to keeps for it (call/back): a node with
+	// no address, which no peer can dial, sets it on its sync rounds so that a hop to it goes while it calls in. nil asks for none.
+	Answer *TerminalServices
+	// callEndWait, when set, replaces callEndWait (a test's).
+	callEndWait time.Duration
 }
 
 // ErrNoNode is returned while this ~/.zmina has no node yet (`zmina node init`).
@@ -376,6 +381,9 @@ type Peer struct {
 	// WorkAct: the peer authenticated work_act in its last session with this node — it takes the owner's write to a work of one
 	// of its crews (zmina work done|drop|reopen <node>/<crew>/W-n).
 	WorkAct bool `json:"work_act,omitempty"`
+	// CallBack: the peer authenticated call_back in its last session with this node — its zmina asks, when it calls in, for the live
+	// calls this node keeps for it, and answers them (callback.go).
+	CallBack bool `json:"call_back,omitempty"`
 }
 
 // Takes is the longest body the peer takes: what it told, else what an older zmina takes.

@@ -44,7 +44,10 @@ zmina's channel tag, and every `[zmina` in a twin's words written `(zmina`, so n
   away gets them when it answers and costs the beat no wait. The op is
   `twin/entries`, node to node, signed with the sending node's key for the session (as a conversation's chunks are), at most
   1 MiB a request (an entry is at most 512 KiB as JSON: past it its memory files are left out from the last, and stay this node's); it goes only to a node that said `crew_sync`, and an older zmina that does not know the op is sent it again
-  later (`zmina doctor` warns when entries wait past 10 minutes). The node that takes them checks that the sender and itself are
+  later (`zmina doctor` warns when entries wait past 10 minutes). A node with no address (a laptop that reaches the
+  others by ssh on its own sync rounds) is never pushed at: what waits for it goes at its next call-in, over its own stream,
+  after the hops that wait for it and within the call-back's time (Mesh terminals: Call-back), from its cursor, each entry
+  once; doctor's warning then says the entries `wait for beta to call in`. The node that takes them checks that the sender and itself are
   both places of the role and that the role is a twin in its own file, refuses a request with an entry that is not the sender's
   own copy's, and keeps each entry once by id in `twin/<role>.from-<node>.jsonl`. Each stream file keeps its newest 300 entries
   once it holds 600.
@@ -97,4 +100,4 @@ starts empty: what the role remembered in its project's memory folder before it 
 
 - **`zmina ls`** marks it `analyst (twin: alpha, beta)`; `zmina ls --json` gives `"twin": true` beside `"place"`.
 - **`zmina doctor`** says, under placement, `analyst is a twin: a copy on each of alpha, beta, sharing their turns`, and warns
-  when entries of this node's stream wait for a node past 10 minutes (`3 entries of analyst's stream wait for beta since …`).
+  when entries of this node's stream wait for a node past 10 minutes (`3 entries of analyst's stream wait for beta since …`, or `… wait for beta to call in since …` for a node with no address).

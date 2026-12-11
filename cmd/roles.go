@@ -2124,7 +2124,7 @@ func placeMark(v shift.View) string {
 func placeWords(v shift.View) string {
 	switch {
 	case v.Holder != "":
-		return "roams: " + v.Place + "; held by " + txt.IfEmpty(strings.TrimPrefix(v.Holder, "-"), "no node")
+		return "roams: " + v.Place + "; held by " + txt.IfEmpty(strings.TrimPrefix(v.Holder, "-"), "no node") + txt.IfSet("; ", v.Hop)
 	case v.Twin:
 		return "twin: " + v.Place
 	case v.Away:

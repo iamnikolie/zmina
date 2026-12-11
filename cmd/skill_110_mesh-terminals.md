@@ -61,7 +61,22 @@ has no direct address, a learned `Through` route opens authenticated live tunnel
 the owner named relays on this node (`zmina node peer add <n> --relay`);
 the original caller still authenticates the destination and signs its terminal request. Every hop must be
 online. Streams are never stored in the message outbox; they have no offline delivery. Route loops/hops are
-bounded. Update zmina on the gateway, destination and any relay before using this protocol extension; older
+bounded.
+
+**Call-back: a node with no address.** A node no peer can dial (a laptop that reaches a server by ssh on its own sync
+rounds) gets live calls only while it calls in. A node that has live work for such a node (no address, no relay) does
+not fail it: the work waits (a hop says `waits for <node> to call in`). The node with no address, in its sync round
+with that peer (the ticker's, every minute, and `zmina node sync`), asks whether a live call waits for it
+(`call/back`, only to a peer that said `call_back` in its hello); when one does, its own stream carries it, the
+called node as the caller: each call a whole session of its own, which the node answers as `zmina node serve` would
+and authenticates end to end (only the node it called may open one; at most 64 a call-back, each holding at most
+32 MiB it has not read), then the sync goes on. It comes after the session's first round, so lines move in every
+session, and it gets the time the caller asks for: a few seconds less than its held session (the ticker's: 35 s),
+at least 20 s, at most 60 s. What it does not finish, the next call-in goes on with (a conversation's transfer goes
+on where it stopped). A caller that breaks off ends the call-back's work at once; one that does not end it is not
+waited for past 10 s. A node whose zmina did
+not say `call_back` is never waited for: what needs it is refused, naming the update. Today the work kept for a
+call-back is a hop (Roaming). Update zmina on the gateway, destination and any relay before using this protocol extension; older
 nodes continue exchanging ordinary notes but do not support terminal operations. The browser assets are
 embedded locally (xterm.js, MIT); no CDN is required.
 
