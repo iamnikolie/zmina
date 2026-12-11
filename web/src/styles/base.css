@@ -3,19 +3,20 @@
    Each component's own styles sit beside it (*.module.css). */
 :root {
   --bg: #121110; --panel: #181614; --panel2: #1f1c19; --line: #2a2622; --line2: #3a352f;
-  --ink: #ece6dc; --muted: #a39b8f; --faint: #6f685f;
+  --ink: #ece6dc; --muted: #b6afa4; --faint: #999186;
   --work: #7cc49a; --you: #e0a948; --warn: #e3875a; --bad: #ec6b62;
   --face-bg: var(--ink); --face-ink: var(--bg); --face-edge: transparent;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   --ease: cubic-bezier(.2, .7, .2, 1);
   --head-h: 62px;
+  --nav-height: calc(56px + env(safe-area-inset-bottom));
 }
 @media (prefers-color-scheme: light) {
   :root {
     --bg: #f5f2ed; --panel: #fbf9f6; --panel2: #efebe4; --line: #e2ddd4; --line2: #d2ccc1;
-    --ink: #1d1a16; --muted: #5f584e; --faint: #8f877b;
-    --work: #2e8653; --you: #9a6410; --warn: #b4521f; --bad: #c0362c;
+    --ink: #1d1a16; --muted: #504a42; --faint: #645d53;
+    --work: #20673d; --you: #734806; --warn: #8e3c14; --bad: #a82d26;
     --face-bg: #ffffff; --face-ink: var(--ink); --face-edge: var(--line2);
   }
 }
@@ -31,4 +32,14 @@ body {
 @keyframes slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; transition: none !important; }
+}
+
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+summary { cursor: pointer; }
+@media (max-width: 900px) {
+  :root { --head-h: 56px; }
+  #root { container-type: inline-size; }
+  #root :is(button, select, summary, a, [role=button]):not(.xterm *) { min-height: 44px; min-width: 44px; }
+  #root :is(input:not([type=checkbox],[type=radio]), textarea):not(.xterm *) { min-height: 44px; font-size: 16px; }
+  #root summary { padding-block: 10px; }
 }

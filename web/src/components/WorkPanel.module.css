@@ -3,10 +3,10 @@
 .going { color: var(--work); }
 .waiting { color: var(--you); }
 
-.need { margin: .4rem 0; padding: .7rem .8rem; border: 1px solid color-mix(in srgb, var(--you) 45%, transparent); border-radius: 8px; }
+.need { margin: .4rem 0; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 8px; }
 .needT { margin: 0; font-size: 17px; line-height: 1.45; color: var(--ink); font-weight: 500; white-space: pre-wrap; }
 .needX { margin: .35rem 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
-.needR { margin: .35rem 0 0; font-size: 15px; color: var(--you); }
+.needR { margin: .35rem 0 0; font-size: 15px; color: var(--ink); }
 .needA { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .6rem; }
 .needA button {
   padding: .35rem .8rem; border-radius: 6px; border: 1px solid var(--line2); background: none; color: var(--ink);
@@ -139,3 +139,8 @@
 .legDid { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .legAll { -webkit-line-clamp: unset; display: block; }
 .said { margin: 0; font-size: 16px; line-height: 1.45; color: var(--ink); }
+
+.inlineNeed { min-width: 0; overflow-wrap: anywhere; }
+.needA .primary { color: var(--bg); background: var(--ink); }
+.needA button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.needA .ans { min-width: 0; max-width: 100%; }

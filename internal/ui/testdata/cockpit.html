@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cockpit regression checks</title>
+<link rel="stylesheet" href="../static/app/index.css">
+<div id="root"></div>
+<script type="module">
+// Exercise the production bundle without any connection to a real crew.
+const sent = [], base = { at: "office", org: "acme", crew: "office" };
+const since = new Date(Date.now() - 13 * 60000).toISOString();
+const seats = ["reviewer", "dev#2", "designer", "lead", "analyst"].map((role, i) => ({
+  ...base, role, face: i + 1, since, state: ["you","you","work","idle","off"][i]
+}));
+const titles = ["Which release should use the new navigation?", "Can we publish the changes today?", "Keep both exports?", "Read the design notes"];
+const requests = Array.from({ length: 101 }, (_, i) => {
+  const id = "A-" + (i + 1);
+  return { ...base, key: "office/" + id, id, kind: "ask", column: "you", role: "lead", since,
+    title: titles[i] || "Review item " + (i + 1), need_kind: i === 3 ? "check" : "decision", need_at: base.at, need_id: id };
+});
+const work = ["Review the mobile reading layout", "Prepare release notes", "Move the archive", "Update the style guide"].map((title,i) =>
+  ({...base, kind:"task", since, key:"office/T-"+(i+1), id:"T-"+(i+1), project:"reader", title,
+    role:"designer",column:["work","queue","queue","done"][i],waits:i===2?"later":"turn"}));
+const talk = {...base, kind:"talk", key:"office/@reviewer", id:"@reviewer", role:"reviewer", column:"work",
+  title:"Release notes", since, asks:{role:"reviewer", crew:"office", id:"q1", kind:"question",
+    question:"Publish the notes?", options:["Publish", "Wait"], since}};
+const snapshot = { version: "fixture", now: new Date().toISOString(), orgs:["acme"], seats,
+  cards:[...requests,...work,talk], busy:[{...seats[2],card:work[0].key,title:work[0].title}] };
+let stream, fail = false, release;
+const publish = (data=snapshot) => stream.dispatchEvent(new MessageEvent("state",{data:JSON.stringify(data)}));
+const refs = [], choices = [];
+window.WebSocket = class {
+  static OPEN = 1;
+  readyState = 0;
+  constructor() {
+    setTimeout(() => {
+      if (this.readyState !== 0) return;
+      this.readyState=1;
+      this.onmessage?.({data:JSON.stringify({status:"connected"})});
+    },50);
+  }
+  send(data) { if (typeof data !== "string") refs.push(new TextDecoder().decode(data)); }
+  close() { this.readyState=3; }
+};
+window.EventSource = class extends EventTarget {
+  constructor() { super(); stream=this; queueMicrotask(() => publish()); }
+  close() {}
+};
+window.fetch = async (url, opts={}) => {
+  if (url.startsWith("api/board/card?")) {
+    if (fail) return new Response("Try again", { status: 503 });
+    const id = new URL(url,location.href).searchParams.get("id");
+    if (id === talk.id) return Response.json({kind:"talk",title:talk.title});
+    const c = requests.find(x => x.id === id);
+    if (!c) return new Response("Missing",{status:404});
+    const options = id === "A-1" ? ["April", "May"] : [];
+    if (id === "A-2" && release === null) await new Promise(resolve => { release = resolve; });
+    return Response.json({kind:"ask", needs:{id,kind:c.need_kind, text:c.title, rec:options[0], reason:options.length ? "April keeps the release on schedule." : "", options}});
+  }
+  if (url === "api/chat/action") choices.push(JSON.parse(opts.body));
+  if (url === "api/todo") sent.push(JSON.parse(opts.body));
+  if (url === "api/seats") return Response.json({ open:[{n:1}] });
+  if (url.startsWith("api/dispatch")) return Response.json([]);
+  if (url === "api/people") return Response.json({ready:true,seats:{},done:[]});
+  if (url === "api/cost") return Response.json({ready:true,crews:{}});
+  if (url === "api/docs") return Response.json([{...base, name:"guide",title:"Reading guide",n:1,at:since,unread:true}]);
+  return Response.json({});
+};
+const all = selector => [...document.querySelectorAll(selector)];
+const button = name => all("button").find(b => b.getClientRects().length && (b.innerText.trim() === name || b.getAttribute("aria-label") === name));
+const tab = name => all('[aria-label="View"] button').find(b => b.textContent.startsWith(name));
+const assert = (ok, message) => { if (!ok) throw Error(message); };
+const wait = async predicate => {
+  for (let i=0;i<180;i++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve,25));
+  }
+  throw Error("Timeout " + predicate + " " + document.body.innerText.slice(0,320));
+};
+const shown = text => document.body.innerText.includes(text);
+window.fixture = {publish, snapshot, requests, sent, offline:()=>stream.onerror()};
+try {
+  await import("../static/app/board.js");
+  await wait(()=>shown("Waiting for you"));
+  if (!location.search) {
+    assert(document.querySelector('[aria-label="Waiting for you"]').querySelectorAll('button').length===2, "Waiting seats");
+    assert(button("Open Done today") || document.querySelector('[title="Open Done today"]'),"Done starts folded");
+    assert(!shown("analyst"), "Off roster collapsed");
+    assert(!shown("More at work") && !shown("Active groups"), "Repeated active agent");
+    const copies = ["editor#2", "editor#3"].map(role=>({...seats[2],role}));
+    publish({...snapshot,seats:[...seats,...copies],busy:[...snapshot.busy,...copies]});
+    await wait(()=>shown("Active groups"));
+    assert(!shown("Busy now"), "Partial roster presented as total");
+    publish();
+    await wait(()=>!shown("Active groups"));
+    const waiting = () => all('[aria-label="Waiting for you"] button');
+    waiting()[0].click();
+    await wait(()=>button("Publish"));
+    button("Publish").click();
+    await wait(()=>shown("Answered · Publish"));
+    assert(choices.length===1 && choices[0].action==="choose:1:q1" && choices[0].role==="reviewer" && choices[0].crew==="office","Wrong question");
+    button("Close").click();
+    await wait(()=>!button("Publish") && !shown("Answered · Publish"));
+    waiting()[1].click();
+    await wait(()=>location.hash.includes("seat=dev%232") && location.hash.includes("crew=office"));
+    history.back();
+    await wait(()=>shown("Waiting for you"));
+    tab("People").click();
+    await wait(()=>shown("2 waiting") && shown("1 at work"));
+    tab("Workspace").click();
+    await wait(()=>all('[aria-label="Find a role"]').length === 1);
+    tab("Todo").click();
+    await wait(()=>shown("April · recommended"));
+    assert(!button("Yes") && shown("April keeps the release on schedule."), "Recommendation missing or repeated");
+    button("Ask in the session").click();
+    await wait(()=>refs.some(s=>s.includes("[A-1 · office]")));
+    const grip=document.querySelector('[aria-label="Resize session"]');
+    const before=Number(grip.getAttribute("aria-valuenow"));
+    grip.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}));
+    await wait(()=>Number(localStorage.getItem("zmina.session.width"))===before+24);
+    button("Session").click();
+    await wait(()=>!document.querySelector('[aria-label="Resize session"]'));
+    button("Session").click();
+    await wait(()=>document.querySelector('[aria-label="Resize session"]')?.getAttribute("aria-valuenow")===String(before+24));
+    assert(refs.filter(s=>s.includes("[A-1 · office]")).length===1,"Replayed reference");
+    button("Session").click();
+    release = null;
+    button("Next").click();
+    await wait(()=>typeof release === "function");
+    button("Next").click();
+    await wait(()=>shown(titles[2]));
+    release();
+    tab("People").click();
+    await wait(()=>shown("2 waiting"));
+    history.back();
+    await wait(()=>shown(titles[2]) && shown("3 of 100"));
+    const extra = {...requests[0],key:"office/A-199",id:"A-199",need_id:"A-199"};
+    publish({...snapshot,cards:[extra,...snapshot.cards]});
+    await wait(()=>shown(titles[2]) && shown("4 of 101"));
+    publish({...snapshot,cards:snapshot.cards.filter(c=>c.id!=="A-3")});
+    await wait(()=>shown("The previous item left this list.") && shown("Review item 6"));
+    publish({...snapshot,cards:[extra,...snapshot.cards]});
+    await wait(()=>shown("Review item 6") && shown("6 of 101"));
+    button("All requests").click();
+    await wait(()=>document.querySelector("dialog[open]"));
+    const last = all("dialog[open] button").find(b => b.innerText.includes("Review item 101"));
+    assert(last,"Cannot select last request");
+    fail = true;
+    last.click();
+    await wait(()=>button("Retry"));
+    assert(!shown("answered already"), "Network failure treated as answer");
+    fail = false;
+    button("Retry").click();
+    await wait(()=>shown("Answer yes"));
+    button("Checks 1").click();
+    await wait(()=>button("Mark as seen"));
+    assert(!button("Yes") && !button("Answer yes") && !button("Answer no"), "Check asks for a decision");
+    button("Mark as seen").click();
+    await wait(()=>shown("No checks."));
+    assert(sent.length===1 && sent[0].action==="done" && sent[0].id==="A-4", "Wrong answer");
+    stream.onerror();
+    await wait(()=>shown("connection lost"));
+    publish({...snapshot,cards:[],busy:[],seats:[]});
+    await wait(()=>!shown("connection lost"));
+    button("Requests 0").click();
+    await wait(()=>shown("Nothing waits on you."));
+    window.cockpitResults={passed:true};
+  }
+} catch (error) {
+  window.cockpitResults={passed:false,error:String(error)};
+}
+</script>
+</html>

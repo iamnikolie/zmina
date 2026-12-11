@@ -13,6 +13,8 @@ export interface Place {
   crew: string;
   seat: string;
   doc: string;
+  list: "requests" | "checks" | "results";
+  item: string;
 }
 
 // The organization last chosen is kept between visits: an address that names none opens on it ("" is all of them).
@@ -32,9 +34,12 @@ function read(): Place {
   const org = h.has("org") ? h.get("org") || "" : stored();
   const view = v === "todo" || v === "people" || v === "docs" || v === "workspace" ? v : "board";
   const people = view === "people";
+  const list = h.get("list");
   return {
     view,
     org,
+    list: list === "results" || list === "checks" ? list : "requests",
+    item: h.get("item") || "",
     card: view === "docs" ? "" : h.get("card") || "",
     crew: people ? h.get("crew") || "" : "",
     seat: people ? h.get("seat") || "" : "",
@@ -47,7 +52,11 @@ function read(): Place {
 function write(p: Place, was: Place) {
   const h = new URLSearchParams();
   if (p.view !== "board") h.set("view", p.view);
-  if (p.org) h.set("org", p.org);
+  h.set("org", p.org);
+  if (p.view === "todo") {
+    if (p.list !== "requests") h.set("list", p.list);
+    if (p.item) h.set("item", p.item);
+  }
   if (p.card) h.set("card", p.card);
   if (p.view === "people" && p.crew) h.set("crew", p.crew);
   if (p.view === "people" && p.seat) h.set("seat", p.seat);
@@ -76,6 +85,7 @@ export function useHashState(): [Place, (change: Partial<Place>) => void] {
   const change = useCallback((c: Partial<Place>) => {
     setPlace((p) => {
       const next = { ...p, ...c };
+      if (next.org !== p.org) next.item = "";
       if (next.view !== "people") {
         next.crew = "";
         next.seat = "";

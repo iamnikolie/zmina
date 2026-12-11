@@ -1,15 +1,8 @@
-/* The bar over the board: Busy now as people, the roles that are idle or down, then the filters. Quiet: the one colour is
-   the ring of a role at work. Under the tiles the rows line up with them (8.25rem is the label and its gap). */
-.bar { grid-column: 1 / 3; grid-row: 1; min-width: 0; flex: none; display: flex; flex-direction: column; gap: .55rem; padding: .8rem 1.25rem .75rem; border-bottom: 1px solid var(--line); }
+.bar { position: relative; grid-column: 1 / 3; grid-row: 1; min-width: 0; max-height: 36dvh; overflow-y: auto; flex: none; display: flex; flex-direction: column; gap: .55rem; padding: .8rem 1.25rem .75rem; border-bottom: 1px solid var(--line); }
 
-/* «Busy now N» heads the tiles, as each column's name heads its cards; the tiles take the bar's whole width. */
 .busy { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
 .busy h2 { flex: none; margin: 0; font-size: 15px; font-weight: 600; color: var(--work); }
-.busy h2 b { margin-left: .5rem; font: 600 15px var(--mono); font-variant-numeric: tabular-nums; }
-.busy h2 b.zero, .busy h2:has(b.zero) { color: var(--faint); }
-.none { font-size: 13px; color: var(--faint); }
-/* Tiles keep one size whatever the bar's width (folded columns or not): 250px each, as many as fit in a row. */
-.tiles { flex: 1; min-width: 0; margin-left: -8px; display: grid; grid-template-columns: repeat(auto-fill, 250px); gap: 12px 10px; padding-top: 10px; }
+.tiles { min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%,184px),1fr)); gap: 8px; padding-top: 6px; }
 .tiles:empty { display: none; }
 .tile {
   --gap: var(--bg);
@@ -49,63 +42,31 @@
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
 
-/* Idle and down: faces in a pile that closes up, each with a gap of the page's colour. */
-.rest { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.5rem; min-width: 0; }
-.group { display: flex; align-items: center; gap: .6rem; min-width: 0; }
-.pile { display: inline-flex; padding-left: 6px; }
-.seat {
-  flex: none; margin-left: -6px; padding: 0; border: 0; border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 2px var(--bg);
-  display: inline-flex; cursor: pointer; transition: transform .15s var(--ease);
+/* Inactive agents stay accessible without taking space from current work. */
+.rest, .members { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.rest:empty { display: none; }
+.rest button, .member { display: inline-flex; gap: 8px; align-items: center; padding: 6px; cursor: pointer; text-align: left; background: none; color: var(--muted); font: 500 13px var(--sans); border-radius: 6px; border: 0; }
+.rest b, .waiting b, .waits b { font: 600 13px var(--mono); }
+.member { max-width: 100%; color: var(--ink); overflow-wrap: anywhere; }
+.member > span:last-child { min-width: 0; }
+.question { display: block; max-width: min(320px, 72vw); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.member small { display: block; font-size: 12px; color: var(--muted); }
+.rest button:hover, .member:hover, .rest button[aria-expanded=true] { background: var(--panel2); color: var(--ink); }
+.waiting h2 { font-size: 15px; color: var(--you); margin: 0 0 4px; }
+.waiting b { margin-left: 8px; }
+.filters { display: grid; gap: 12px; }
+.project select { width: 100%; border: 1px solid var(--line2); }
+.waits { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px; }
+.waits button { display: flex; align-items: center; justify-content: space-between; }
+.waits button[aria-pressed=true] { color: var(--ink); background: var(--line2); }
+@media (min-width: 901px) {
+  .bar:has(.waiting) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .waiting { grid-column: 1; }
+  .waiting ~ .rest { grid-row: 1; grid-column: 2; }
+  .waiting ~ :is(.busy, .members) { grid-column: 1 / -1; }
 }
-.seat[aria-disabled="true"] { cursor: default; }
-.seat:not([aria-disabled="true"]):hover { transform: translateY(-1px); }
-.seat.sel { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--muted); }
-.names { min-width: 0; font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.offN { padding: 0; border: 0; background: none; font: 12px var(--sans); color: var(--faint); cursor: pointer; }
-.offN:hover { color: var(--muted); }
-.offN b { font: 500 12px var(--mono); font-variant-numeric: tabular-nums; }
-.offList { flex-basis: 100%; margin: 0; font-size: 12px; line-height: 1.5; color: var(--faint); overflow-wrap: anywhere; }
-
-/* The filters sit in the header, between the views and the organizations. */
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; min-width: 0; }
-.project { display: inline-flex; align-items: center; }
-.project select {
-  max-width: 220px; height: 28px; padding: 0 1.8rem 0 .6rem; border: 1px solid var(--line); border-radius: 7px; background: var(--panel);
-  color: var(--ink); font: 13px var(--sans); cursor: pointer;
-}
-.project select:hover { border-color: var(--line2); }
-/* Queued waits on: one segmented control, its label inside at the left. */
-.waits { display: flex; flex-wrap: wrap; align-items: center; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-.waits button {
-  display: inline-flex; align-items: center; gap: .35rem; height: 24px; padding: 0 .6rem; border: 0; border-radius: 6px;
-  background: none; color: var(--muted); font: 500 12px var(--sans); cursor: pointer;
-  transition: background .15s var(--ease), color .15s var(--ease);
-}
-.waits button:hover { color: var(--ink); }
-.waits button[aria-pressed="true"] { color: var(--ink); background: var(--panel2); box-shadow: inset 0 0 0 1px var(--line2); }
-.waits b { font: 500 11px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
-
-@media (min-width: 901px) and (max-width: 1560px) {
-  .waits button { padding: 0 .5rem; }
-  .project select { max-width: 170px; }
-}
-
-/* The line a narrow screen moves out of the header: organizations and filters, scrolling sideways. */
-.narrowTop { display: none; }
-
-/* A narrow screen: the tiles run in one row that scrolls sideways; the rows under them and the filters wrap. */
 @media (max-width: 900px) {
-  .bar { padding: .7rem 1rem; }
-  .narrowTop { display: flex; gap: .5rem; overflow-x: auto; scrollbar-width: none; }
-  .narrowTop > * { flex: none; }
-  .tiles { padding-top: 0; margin-left: 0; }
-  .busy { flex-direction: column; gap: .3rem; }
-  .busy h2 { width: auto; padding-top: 0; }
-  .none { padding-top: 0; }
-  .tiles { display: flex; max-width: none; width: 100%; gap: 6px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
-  .tile { --gap: var(--panel); flex: none; width: 250px; background: var(--panel); scroll-snap-align: start; }
-  .tile:hover, .tile.sel { --gap: var(--panel2); background: var(--panel2); }
-  .rest { padding-left: 0; }
-  .waits { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .waits button { flex: none; white-space: nowrap; }
+  .bar { max-height: none; overflow: visible; padding: 12px 16px; }
+  .tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%,158px),1fr)); }
+  .tile { column-gap: 8px; padding: 6px; }
 }
