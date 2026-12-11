@@ -115,14 +115,17 @@ func (a *app) seatPlaceCommand() *cobra.Command {
 }
 
 func (a *app) seatPlaceAddCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "add <role> <node>",
-		Short: "Place a role on one more node: that node runs a copy of it too",
+	var up bool
+
+	c := &cobra.Command{
+		Use:   "add <role> <node> [--up]",
+		Short: "Place a role on one more node: that node runs a copy of it too (--up: started there once it has the change)",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			role, node := args[0], args[1]
+			here := false
 
-			return a.editSeat(role, "place+="+node, func(s *shift.Shift, e *crew.Edit) (string, error) {
+			err := a.editSeat(role, "place+="+node, func(s *shift.Shift, e *crew.Edit) (string, error) {
 				places, err := placeEditCheck(s.Crew, role, node)
 				if err != nil {
 					return "", err
@@ -132,10 +135,68 @@ func (a *app) seatPlaceAddCommand() *cobra.Command {
 					return "", fmt.Errorf("%s is placed on %s already", role, node)
 				}
 
+				// The ask to start the copy goes with the commit: the node it names starts it once it has the commit, by its
+				// own fast-forward or a hand's pull, and reads it nowhere else.
+				here = node == s.Crew.Here
+				if up && !here {
+					e.Trailer(crew.UpLine(s.Crew.Canonical(role), node))
+				}
+
 				return "placed on " + node + " too", e.SetPlaces(role, append(places, node))
 			})
+			if err != nil || !up {
+				return err
+			}
+
+			if here {
+				return a.startPlacedHere(role)
+			}
+
+			if crew.ReadSource(a.crewPath()).Repo == "" {
+				fmt.Fprintf(a.out, "the crew file is in no git clone, so no ask travels with it: once %s has the file, start the copy "+
+					"there by hand (zmina up %s on %s)\n", node, role, node)
+
+				return nil
+			}
+
+			fmt.Fprintf(a.out, "%s starts on %s as soon as %s has this commit (a minute or two while it is on), with a first "+
+				"line on how to get the work from its copy here; zmina attach %s@%s then\n", role, node, node, role, node)
+
+			return nil
 		},
 	}
+
+	c.Flags().BoolVar(&up, "up", false, "start the copy on that node once it has the change, told how to get the work from the copies elsewhere")
+
+	return c
+}
+
+// startPlacedHere starts this node's new copy of a role, with the first line of a new copy.
+func (a *app) startPlacedHere(role string) error {
+	return a.withState(func(s *shift.Shift) error {
+		r, err := s.Role(role)
+		if err != nil {
+			return err
+		}
+
+		if s.IsUp(r.Name) {
+			fmt.Fprintf(a.out, "%s is up here already\n", r.Name)
+
+			return nil
+		}
+
+		if err := s.QueueFrom(r.Name, newCopyLine(s.Crew, r), shift.Facts{From: "zmina"}); err != nil {
+			return err
+		}
+
+		if why := s.StartForLine(r.Name); why != "" {
+			return fmt.Errorf("%s is placed here; not started: %s", r.Name, why)
+		}
+
+		fmt.Fprintln(a.out, s.StartedLine(r.Name, ""))
+
+		return nil
+	})
 }
 
 func (a *app) seatPlaceRmCommand() *cobra.Command {

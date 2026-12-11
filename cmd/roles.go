@@ -1782,6 +1782,10 @@ func (a *app) tickCommand() *cobra.Command {
 			// The clone the crew file is in is fetched now and then, so that the next beat sees it behind its remote.
 			a.sourceFetchBeat(time.Now())
 
+			// The crew file goes on from here by itself: its commits pushed, a peer's other file fetched at once, a start the
+			// commits taken ask of this node made.
+			a.printTick(a.sourceShareBeat(time.Now()))
+
 			// The shared space of the crew's organization: what waits goes to home, the copy comes from it.
 			a.spaceTick()
 

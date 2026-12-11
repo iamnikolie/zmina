@@ -84,7 +84,7 @@ func TestSeatTempNeverReachesGitUntilPromoted(t *testing.T) {
 
 	_, errOut, err := zm(t, crewFile, "seat", "promote", "watcher")
 	require.NoError(t, err)
-	assert.Contains(t, errOut, "committed in the crew file's clone, not pushed")
+	assert.Contains(t, errOut, "pushed 2 commits to origin/main", "the promote is pushed at once, with the crew file's first commit")
 
 	body := string(mustRead(t, crewFile))
 	assert.Contains(t, body, "watcher:")

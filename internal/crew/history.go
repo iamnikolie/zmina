@@ -251,6 +251,12 @@ func (s *Saved) add(r Recorded) {
 // edit by hand. The file as it is now is kept first (and a failure to keep it stops the change: nothing would be left
 // to go back to), then raw is written and kept as the newest version.
 func (h *History) Commit(path string, raw []byte, by, how string) (Saved, error) {
+	return h.CommitWith(path, raw, by, how, "")
+}
+
+// CommitWith is Commit whose git commit carries trailer as its last paragraph ("" for none): a request to the other nodes that
+// travels with the change (UpTrailer).
+func (h *History) CommitWith(path string, raw []byte, by, how, trailer string) (Saved, error) {
 	var saved Saved
 
 	unlock, err := h.lock()
@@ -259,7 +265,7 @@ func (h *History) Commit(path string, raw []byte, by, how string) (Saved, error)
 	}
 	defer unlock()
 
-	return h.commitLocked(path, raw, by, how)
+	return h.commitLocked(path, raw, by, how, trailer)
 }
 
 // BaseError is the refusal of CommitIf: the crew file is not the one the change was based on. Have is the hash of the
@@ -275,6 +281,11 @@ func (e *BaseError) Error() string { return "the crew file is not the one this c
 // reads the crew file, and writes raw only when its hash is base ("" for a file that is not there). A file that is already
 // raw is left alone: wrote is false. Any other file is a *BaseError, and nothing is written.
 func (h *History) CommitIf(path string, raw []byte, base, by, how string) (saved Saved, wrote bool, err error) {
+	return h.CommitIfWith(path, raw, base, by, how, "")
+}
+
+// CommitIfWith is CommitIf with a trailer, as CommitWith.
+func (h *History) CommitIfWith(path string, raw []byte, base, by, how, trailer string) (saved Saved, wrote bool, err error) {
 	unlock, err := h.lock()
 	if err != nil {
 		return saved, false, fmt.Errorf("not saved, its previous version could not be kept: %w", err)
@@ -302,13 +313,13 @@ func (h *History) CommitIf(path string, raw []byte, base, by, how string) (saved
 		return saved, false, &BaseError{Have: have, Current: cur}
 	}
 
-	saved, err = h.commitLocked(path, raw, by, how)
+	saved, err = h.commitLocked(path, raw, by, how, trailer)
 
 	return saved, err == nil, err
 }
 
 // commitLocked is Commit with the history's lock held.
-func (h *History) commitLocked(path string, raw []byte, by, how string) (Saved, error) {
+func (h *History) commitLocked(path string, raw []byte, by, how, trailer string) (Saved, error) {
 	var saved Saved
 
 	if old, err := os.ReadFile(path); err == nil {
@@ -332,7 +343,7 @@ func (h *History) commitLocked(path string, raw []byte, by, how string) (Saved, 
 	}
 
 	if SourceCommits {
-		saved.Committed, saved.SourceErr = CommitSource(path, sourceMessage(r, by, how))
+		saved.Committed, saved.SourceErr = CommitSource(path, sourceMessage(r, by, how, trailer))
 	}
 
 	if saved.SourceErr != nil {
@@ -343,7 +354,7 @@ func (h *History) commitLocked(path string, raw []byte, by, how string) (Saved, 
 }
 
 // sourceMessage is the commit message of a change a zmina command made to the crew file.
-func sourceMessage(r Recorded, by, how string) string {
+func sourceMessage(r Recorded, by, how, trailer string) string {
 	what := r.What
 	if what == "" {
 		what = "the crew file changed"
@@ -356,6 +367,10 @@ func sourceMessage(r Recorded, by, how string) string {
 	msg := "crew: " + what + "\n\nby " + how
 	if by != "" {
 		msg += " (" + by + ")"
+	}
+
+	if trailer != "" {
+		msg += "\n\n" + trailer
 	}
 
 	return msg
