@@ -250,3 +250,31 @@ func TestPromoteCutShortIsRepaired(t *testing.T) {
 	assert.False(t, c.Roles["watcher"].Temp())
 	assert.False(t, hasWarning(c, "temp-roles"))
 }
+
+// The limit holds at load, whoever wrote the store: an expires more than 30 days after the store's last write is left out, so a
+// session that writes the file itself buys no more than a write through zmina would.
+func TestTempExpiresPastTheLimitIsLeftOut(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+
+	path := write(t, tempCrew)
+	store := tempStore(t, path, "roles:\n  watcher: {expires: \"2099-01-01\", budget: 5}\n")
+
+	c, err := Load(path)
+	require.NoError(t, err)
+	assert.Nil(t, c.Roles["watcher"])
+	assert.True(t, hasWarning(c, "more than 30 days after the store was written"))
+	require.Len(t, c.TempLeftOut(), 1)
+	assert.WithinDuration(t, time.Now().Add(TempMaxLife), c.TempLeftOut()[0].Deadline, time.Minute)
+
+	// Within the limit of a fresh write, past it of an old one.
+	tempStore(t, path, "roles:\n  watcher: {expires: \""+soon()+"\", budget: 5}\n")
+	c, err = Load(path)
+	require.NoError(t, err)
+	assert.True(t, c.Roles["watcher"].Temp())
+
+	old := time.Now().Add(-40 * 24 * time.Hour)
+	require.NoError(t, os.Chtimes(store, old, old))
+	c, err = Load(path)
+	require.NoError(t, err)
+	assert.Nil(t, c.Roles["watcher"])
+}

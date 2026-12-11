@@ -145,3 +145,20 @@ func TestSeatTempOnlyOnHome(t *testing.T) {
 	require.ErrorContains(t, err, "temporary role")
 	assert.NotContains(t, string(mustRead(t, crewFile)), "watcher")
 }
+
+// A role of the crew file that a temporary role works under is not removed: the temporary one would run as no role.
+func TestSeatRmRefusesALeadOfATempRole(t *testing.T) {
+	crewFile := testCrew(t, "  dev: {}\n")
+
+	_, _, err := zm(t, crewFile, "seat", "add", "watcher", "--temp", "--expires", "3d", "--budget", "5", "--lead", "dev")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, crewFile, "seat", "rm", "dev")
+	require.ErrorContains(t, err, "leads the temporary role watcher")
+	assert.Contains(t, string(mustRead(t, crewFile)), "dev:")
+
+	_, _, err = zm(t, crewFile, "seat", "set", "watcher", "lead=")
+	require.NoError(t, err)
+	_, _, err = zm(t, crewFile, "seat", "rm", "dev")
+	require.NoError(t, err)
+}

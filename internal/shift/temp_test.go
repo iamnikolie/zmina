@@ -162,3 +162,60 @@ func TestExpiredTempRoleRunsNoSchedule(t *testing.T) {
 	assert.False(t, f.tm.Has("watcher"))
 	assert.Empty(t, f.tk.list, "no run's task")
 }
+
+// An expires moved since the beat read the crew keeps what the role holds too: nothing is parked before the store, read again under
+// the lock, says the role is still expired.
+func TestExtendedTempRoleKeepsItsTasks(t *testing.T) {
+	f := tempFix(t, strings.Replace(watcherStore, "keep: always", "keep: manual", 1))
+	f.tk.list = []task.Task{{ID: "T-1", Role: "watcher", State: task.Open, Title: "watch"}}
+
+	*f.now = time.Date(2026, 10, 25, 12, 30, 0, 0, time.UTC)
+	writeStore(t, f, strings.Replace(watcherStore, "2026-10-25T12:00:00Z", "2026-10-28T12:00:00Z", 1))
+
+	f.s.Tick()
+	assert.Contains(t, storeText(t, f), "2026-10-28T12:00:00Z")
+	tk, _ := f.tk.Get("T-1")
+	assert.Equal(t, task.Open, tk.State)
+}
+
+// An up role whose expires moved since the beat read the crew is not released.
+func TestExtendedTempRoleIsNotReleased(t *testing.T) {
+	f := tempFix(t, watcherStore)
+
+	f.s.Tick()
+	require.True(t, f.tm.Has("watcher"))
+
+	*f.now = time.Date(2026, 10, 25, 12, 30, 0, 0, time.UTC)
+	f.status("watcher", "idle", f.now.Add(-10*time.Minute))
+	writeStore(t, f, strings.Replace(watcherStore, "2026-10-25T12:00:00Z", "2026-10-28T12:00:00Z", 1))
+
+	f.s.Tick()
+	assert.True(t, f.tm.Has("watcher"))
+	assert.True(t, f.s.State.Role("watcher").Releasing.IsZero())
+	assert.False(t, f.ev.has("watcher", "releasing"))
+}
+
+// An entry the load leaves out (its lead is no role) runs as no role; past its expires it is still removed, with its tombstone.
+func TestLeftOutTempEntryIsRemovedAtItsEnd(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	writeStore(t, f, "roles:\n  watcher: {lead: gone, expires: \"2026-10-25T12:00:00Z\", budget: 5}\n")
+
+	c, err := crew.Load(f.s.Crew.Path)
+	require.NoError(t, err)
+	require.Nil(t, c.Roles["watcher"])
+	require.Len(t, c.TempLeftOut(), 1)
+	f.s.Crew = c
+
+	f.s.Tick()
+	assert.Contains(t, storeText(t, f), "watcher", "kept until its expires")
+
+	*f.now = time.Date(2026, 10, 25, 12, 30, 0, 0, time.UTC)
+	f.s.Tick()
+	assert.NotContains(t, storeText(t, f), "watcher")
+	assert.True(t, f.ev.has("watcher", "temp-removed"))
+
+	c, err = crew.Load(f.s.Crew.Path)
+	require.NoError(t, err)
+	require.Len(t, c.GoneTemp(), 1)
+	assert.Equal(t, "zm-watcher", c.GoneTemp()[0].Session)
+}

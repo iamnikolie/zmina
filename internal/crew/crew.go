@@ -544,7 +544,9 @@ type Crew struct {
 	loc       *time.Location
 	routes    route.Table
 	// was is every role's old names, old name to role (was.go).
-	was      map[string]string
+	was map[string]string
+	// tempLeft is the store's entries the load left out (temp.go, TempLeftOut).
+	tempLeft []TempLeft
 	kitRoots []kit.Root
 	// Roles are keyed by role name.
 	Roles map[string]*Role `yaml:"roles"`

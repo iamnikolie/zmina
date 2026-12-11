@@ -25,7 +25,10 @@ other. It is never committed, never pushed by `zmina crew push`, never in `zmina
 node's crew health, and the crew file's sum is the file's alone. Every load merges it in; what is wrong with an entry (a name
 the crew file has too, no `expires` or `budget`, `place:`, `was:`, `instances:`, a `lead:` that is no role of the crew file, a
 name of a watch, an old name or the owner) is a warning, said once, and the entry is left out: the crew file is never stopped
-by it. A name the crew file has too is the file's (what a promote cut short leaves): the next beat drops the entry.
+by it. The 30 days hold at load too, whoever wrote the file: an entry whose `expires` is more than 30 days after the store's
+last write is left out. An entry left out for what it is runs as no role, and the beat still removes it, with its tombstone, at
+its `expires` (at the latest 30 days after the store's last write). `zmina seat rm` refuses a role a temporary role names as its
+`lead:`. A name the crew file has too is the file's (what a promote cut short leaves): the next beat drops the entry.
 `zmina seat set`, `seat remote` and `seat rm` work on it as on any role and write the store alone; its `expires` (30 days at
 most) and `budget` are the owner's hand's to change, and neither is removed. `zmina seat rm` keeps a tombstone
 (`crew.d/temp-roles.gone.json`) so its spend is still counted. `seat merge`, `seat place` and `seat move` refuse it.
@@ -33,8 +36,9 @@ most) and `budget` are the owner's hand's to change, and neither is removed. `zm
 Past `expires` the ticker releases it as an idle role is released (asked to park its tasks; after 3 minutes, at its first quiet
 moment, what it did not park is parked and it goes down), with nothing to call it off but a later `expires`; 15 minutes after
 the release began it goes down whatever it is doing. Once down, what it still holds is parked, and it is removed from the
-store (only if its `expires` is still the one the beat read), with its tombstone, its alarms taken off, a `temp-removed`
-event and a note to the dispatcher. No start of any kind starts one past its `expires` (`zmina seat set <role> expires=3d`
+store, with its tombstone, its alarms taken off, a `temp-removed` event and a note to the dispatcher. Each step (the release,
+the parking, the removal) first reads the store and the crew file again under the lock: an `expires` moved since, or a
+promote, stops it. No start of any kind starts one past its `expires` (`zmina seat set <role> expires=3d`
 gives it more time).
 
 ### The crew file's history

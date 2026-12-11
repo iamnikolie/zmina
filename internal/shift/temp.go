@@ -34,6 +34,11 @@ func (s *Shift) expireTemp(name string, r *crew.Role, now time.Time) (did, note 
 		return "", ""
 	}
 
+	// The crew was read before the lock: a seat set that moved its expires, or a promote, may have come between.
+	if _, ok := s.tempStillExpired(name, now); !ok {
+		return "", ""
+	}
+
 	mine := s.heldTasks(name)
 	ids := make([]string, 0, len(mine))
 
@@ -108,8 +113,8 @@ func expiredLine(expires string, ids []string) string {
 
 // tickTemps ends the temporary roles past their expires that this beat saw down: what they still hold is parked, and each is
 // removed from the store (crew.RemoveTempIf, which reads it again under the lock and keeps a role whose expires moved), with its
-// tombstone, its alarms taken off, an event and a note for the dispatcher. It also drops the store's entries the crew file has
-// too, which a promote cut short leaves.
+// tombstone, its alarms taken off, an event and a note for the dispatcher; and the entries the load left out, once their deadline
+// has passed. It also drops the store's entries the crew file has too, which a promote cut short leaves.
 func (s *Shift) tickTemps(b *tickBeat) {
 	if s.Crew.Path == "" {
 		return
@@ -121,8 +126,7 @@ func (s *Shift) tickTemps(b *tickBeat) {
 		s.log("", "temp-pruned", "", strings.Join(dropped, ", ")+": in the crew file now")
 	}
 
-	for _, name := range b.tempDown {
-		line, note := s.removeExpired(name, b.now)
+	add := func(line, note string) {
 		if line != "" {
 			b.did = append(b.did, line)
 		}
@@ -130,6 +134,14 @@ func (s *Shift) tickTemps(b *tickBeat) {
 		if note != "" {
 			b.notes = append(b.notes, note)
 		}
+	}
+
+	for _, name := range b.tempDown {
+		add(s.removeExpired(name, b.now))
+	}
+
+	for _, l := range s.Crew.TempLeftOut() {
+		add(s.removeLeftOut(l, b.now))
 	}
 }
 
@@ -140,40 +152,78 @@ func (s *Shift) fileHas(name string) bool {
 	return r != nil && !r.Temp()
 }
 
+// tempStillExpired reads the store and the crew file again, under the lock the beat holds, and says whether the temporary role is
+// still past its expires there and not promoted, with the expires the store has now.
+func (s *Shift) tempStillExpired(name string, now time.Time) (string, bool) {
+	exp, inFile, err := crew.TempNow(s.Crew.Path, name)
+	if err != nil || inFile || exp == "" {
+		return "", false
+	}
+
+	at, err := crew.ParseTime(exp)
+	if err != nil || now.Before(at) {
+		return "", false
+	}
+
+	return exp, true
+}
+
 // removeExpired removes one temporary role past its expires that is down; see tickTemps. did is a line for the log when it could
-// not, note the dispatcher's note when it did.
+// not, note the dispatcher's note when it did. Nothing is parked or removed before the store, read again under the lock, says
+// the role is still expired.
 func (s *Shift) removeExpired(name string, now time.Time) (did, note string) {
 	r := s.Crew.Roles[name]
 	if !r.TempExpired(now) || s.registryFor(name).LiveByName(r.Session) != nil {
 		return "", ""
 	}
 
+	exp, ok := s.tempStillExpired(name, now)
+	if !ok {
+		return "", ""
+	}
+
+	return s.endTemp(name, r.Session, exp, "expired "+exp, now)
+}
+
+// removeLeftOut removes an entry of the store the load left out (crew.TempLeft) once its deadline has passed and nothing of it runs:
+// it ran as no role, so it would otherwise stay in the store, and its spend would drop out of usage, for ever.
+func (s *Shift) removeLeftOut(l crew.TempLeft, now time.Time) (did, note string) {
+	if now.Before(l.Deadline) || s.Reg == nil || s.Reg.LiveByName(l.Session) != nil || s.State.Role(l.Role).Up {
+		return "", ""
+	}
+
+	return s.endTemp(l.Role, l.Session, l.Expires, "left out of the crew, past "+l.Deadline.Format("2006-01-02 15:04"), now)
+}
+
+// endTemp parks what the temporary role still holds and removes it from the store when its expires there is still exp, with its
+// tombstone, its alarms taken off, a temp-removed event and a note for the dispatcher. The caller holds the state lock.
+func (s *Shift) endTemp(name, session, exp, why string, now time.Time) (did, note string) {
 	rs := s.State.Role(name)
 
 	for _, t := range s.heldTasks(name) {
-		if _, err := s.Park(t, s.parkText(t, rs)+"; its temporary seat expired "+r.Expires); err != nil {
-			return name + ": temporary seat expired, not removed: " + err.Error(), ""
+		if _, err := s.Park(t, s.parkText(t, rs)+"; its temporary seat ended ("+why+")"); err != nil {
+			return name + ": temporary seat ended, not removed: " + err.Error(), ""
 		}
 	}
 
-	removed, err := crew.RemoveTempIf(s.Crew.Path, name, r.Expires, crew.Gone{Role: name, Session: r.Session, Expires: r.Expires, Removed: now})
+	removed, err := crew.RemoveTempIf(s.Crew.Path, name, exp, crew.Gone{Role: name, Session: session, Expires: exp, Removed: now})
 
 	switch {
 	case err != nil:
-		return name + ": temporary seat expired, not removed: " + err.Error(), ""
+		return name + ": temporary seat ended, not removed: " + err.Error(), ""
 	case !removed:
 		return "", ""
 	}
 
 	off := s.alarmsOff(name, now)
-	detail := "expired " + r.Expires
+	detail := why
 	if len(off) > 0 {
 		detail += "; alarms taken off: " + strings.Join(off, ", ")
 	}
 
 	s.log(name, "temp-removed", "", detail)
 
-	line := fmt.Sprintf("%s: temporary seat expired %s; released and removed", name, r.Expires)
+	line := fmt.Sprintf("%s: temporary seat %s; released and removed", name, why)
 	if len(off) > 0 {
 		line += ", its alarms " + strings.Join(off, ", ") + " taken off"
 	}

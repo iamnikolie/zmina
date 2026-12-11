@@ -296,6 +296,12 @@ func (a *app) seatRmCommand() *cobra.Command {
 					return "", errors.New("the dispatcher stays; point dispatcher: at another role first")
 				}
 
+				// A temporary role that works under it would be left out of every load, and run as no role, until its end.
+				if under := crew.TempUnder(s.Crew.Path, name); !e.Temp() && len(under) > 0 {
+					return "", fmt.Errorf("%s leads the temporary role %s: zmina seat set %s lead= first",
+						name, strings.Join(under, ", "), under[0])
+				}
+
 				for _, v := range s.Views() {
 					if base, _, _ := shift.SplitInstance(v.Role); base != name {
 						continue

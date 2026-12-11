@@ -51,9 +51,13 @@ func (r *Role) TempExpired(now time.Time) bool {
 // mergeTemp is the second pass of a load: the crew file again, with the store's temporary roles merged in. c is the first
 // pass, the file alone; it is what comes back, with a warning, when the store does not read or the merge does not load.
 func (c *Crew) mergeTemp(raw []byte, o loadOpts, node func() (string, string)) (*Crew, error) {
-	tempRaw := o.temp
+	// written is when the store was last written: no expires is further than TempMaxLife past it, whoever wrote the file. A store about
+	// to be written (the check of a temp edit) is written now.
+	tempRaw, written := o.temp, time.Now()
 	if tempRaw == nil {
-		b, err := os.ReadFile(c.Layout().TempRoles())
+		path := c.Layout().TempRoles()
+
+		b, err := os.ReadFile(path)
 		if errors.Is(err, os.ErrNotExist) {
 			return c, nil
 		}
@@ -62,10 +66,14 @@ func (c *Crew) mergeTemp(raw []byte, o loadOpts, node func() (string, string)) (
 			return c.tempTrouble(o, err.Error())
 		}
 
+		if fi, err := os.Stat(path); err == nil {
+			written = fi.ModTime()
+		}
+
 		tempRaw = b
 	}
 
-	entries, problems, err := c.tempEntries(tempRaw, o.tempStrict)
+	entries, problems, err := c.tempEntries(tempRaw, o.tempStrict, written)
 	if err != nil {
 		return c.tempTrouble(o, err.Error())
 	}
@@ -82,12 +90,18 @@ func (c *Crew) mergeTemp(raw []byte, o loadOpts, node func() (string, string)) (
 		return c, nil
 	}
 
+	// Should the merge not load, every entry is left out: each is still ended at its deadline (TempLeftOut).
+	left := c.tempLeft
+	for name, r := range entries {
+		c.tempLeft = append(c.tempLeft, c.leftOut(name, r, written))
+	}
+
 	merged, err := build(c.Path, raw, o.strict, node, entries)
 	if err != nil {
 		return c.tempTrouble(o, "the crew does not load with them: "+strings.TrimPrefix(err.Error(), "crew: "+c.Path+": "))
 	}
 
-	merged.Warnings = c.Warnings
+	merged.Warnings, merged.tempLeft = c.Warnings, left
 
 	return merged, nil
 }
@@ -106,7 +120,9 @@ func (c *Crew) tempTrouble(o loadOpts, why string) (*Crew, error) {
 // tempEntries reads the store against the crew file alone (c): the entries that may be merged, and what is wrong with the rest,
 // one line an entry. A store that does not read is an error. A role the crew file has too is the file's: the entry is left
 // out, said only outside a strict check (it is what a promote cut short leaves, and the next beat drops it).
-func (c *Crew) tempEntries(raw []byte, strict bool) (map[string]*Role, []string, error) {
+// An entry left out for what it is (not for a name the file has, nor on a machine that is no node) is kept in c.tempLeft, so that
+// the beat still ends it at its deadline.
+func (c *Crew) tempEntries(raw []byte, strict bool, written time.Time) (map[string]*Role, []string, error) {
 	tc, warnings, err := decode(raw)
 	if err != nil {
 		return nil, nil, err
@@ -138,8 +154,9 @@ func (c *Crew) tempEntries(raw []byte, strict bool) (map[string]*Role, []string,
 			continue
 		}
 
-		if why := c.tempProblem(name, r); why != "" {
+		if why := c.tempProblem(name, r, written); why != "" {
 			problems = append(problems, fmt.Sprintf("role %s: %s, left out", name, why))
+			c.tempLeft = append(c.tempLeft, c.leftOut(name, r, written))
 
 			continue
 		}
@@ -150,8 +167,83 @@ func (c *Crew) tempEntries(raw []byte, strict bool) (map[string]*Role, []string,
 	return out, problems, nil
 }
 
+// TempLeft is an entry of the store that the load left out for what it is (no expires or budget, a lead that is gone, an expires
+// past the limit, a merge that does not load): it runs as no role, and the beat removes it once its Deadline passes, with a
+// tombstone of its Session.
+type TempLeft struct {
+	Role, Session, Expires string
+	// Deadline is its expires, never later than TempMaxLife past the store's last write (and that, for an expires that does not read).
+	Deadline time.Time
+}
+
+// TempLeftOut is the store's entries the load left out for what they are (TempLeft).
+func (c *Crew) TempLeftOut() []TempLeft { return c.tempLeft }
+
+func (c *Crew) leftOut(name string, r *Role, written time.Time) TempLeft {
+	l := TempLeft{Role: name, Session: c.Prefix + name, Deadline: written.Add(TempMaxLife)}
+
+	if r != nil {
+		l.Expires = r.Expires
+		if r.Session != "" {
+			l.Session = r.Session
+		}
+
+		if at, err := ParseTime(r.Expires); err == nil && at.Before(l.Deadline) {
+			l.Deadline = at
+		}
+	}
+
+	return l
+}
+
+// TempNow reads what the store and the crew file say of a temporary role now, for a step that acts on it under the state lock
+// (the crew the caller holds was read before it): its expires as the store has it ("" when the store has it no more), and whether
+// the crew file has the role (a promote, perhaps one cut short).
+func TempNow(crewPath, name string) (expires string, inFile bool, err error) {
+	te, err := OpenTemp(crewPath)
+	if err != nil {
+		return "", false, err
+	}
+
+	if !te.Has(name) {
+		return "", false, nil
+	}
+
+	fe, err := Open(crewPath)
+	if err != nil {
+		return "", false, err
+	}
+
+	return te.TempExpires(name), fe.Has(name), nil
+}
+
+// TempUnder names the store's entries whose lead: is the role: a role of the crew file one of them works under.
+func TempUnder(crewPath, lead string) []string {
+	raw, err := os.ReadFile(Layout{Dir: filepath.Dir(crewPath)}.TempRoles())
+	if err != nil {
+		return nil
+	}
+
+	tc, _, err := decode(raw)
+	if err != nil {
+		return nil
+	}
+
+	var out []string
+
+	for name, r := range tc.Roles {
+		if r != nil && r.Lead == lead {
+			out = append(out, name)
+		}
+	}
+
+	sort.Strings(out)
+
+	return out
+}
+
 // tempProblem says why an entry of the store cannot be a temporary role of this crew, "" when it can.
-func (c *Crew) tempProblem(name string, r *Role) string {
+func (c *Crew) tempProblem(name string, r *Role, written time.Time) string {
 	switch {
 	case !roleRe.MatchString(name):
 		return "names are lowercase words joined by dashes"
@@ -169,8 +261,14 @@ func (c *Crew) tempProblem(name string, r *Role) string {
 		return "lead: " + r.Lead + " is no role of the crew file"
 	}
 
-	if _, err := ParseTime(r.Expires); err != nil {
+	at, err := ParseTime(r.Expires)
+	if err != nil {
 		return "expires: " + err.Error()
+	}
+
+	// The limit holds whoever wrote the file, a role's session included: a rewrite buys at most TempMaxLife from its own write.
+	if at.Sub(written) > TempMaxLife+time.Minute {
+		return fmt.Sprintf("expires %s is more than 30 days after the store was written (%s)", r.Expires, written.Format("2006-01-02 15:04"))
 	}
 
 	for _, o := range c.Owner {
