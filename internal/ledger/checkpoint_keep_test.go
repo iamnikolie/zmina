@@ -53,6 +53,7 @@ func TestCheckpointStaysCurrentThroughItsRolesOwnNoteOrState(t *testing.T) {
 		"open with a note":    {State: task.Open, Note: "checkpoint saved", By: "dev"},
 		"waiting":             {State: task.Waiting, Note: "the owner's call on colours", By: "dev"},
 		"waiting on a person": {State: task.Waiting, On: "alex", By: "dev"},
+		"a ref added":         {Refs: []string{"acme/shop!3"}, Note: "MR opened", By: "dev"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l, saved := checkpointed(t, nil)

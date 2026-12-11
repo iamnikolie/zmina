@@ -151,6 +151,8 @@ type NewTask struct {
 	Role, Asked, Note, By string
 	// Title, Project and URL say what the work is, what it is for and where to see it.
 	Title, Project, URL string
+	// Refs are the keys of the things the work is about (task.Task.Refs).
+	Refs []string
 	// Repo is a directory under the crew's dir or a path; Worktree gives the task its own worktree of it, from Base
 	// (default: the repo's current branch).
 	Repo     string
@@ -213,7 +215,12 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 		return task.Task{}, err
 	}
 
-	t := task.Task{Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL,
+	refs, err := task.CleanRefs(n.Refs)
+	if err != nil {
+		return task.Task{}, err
+	}
+
+	t := task.Task{Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL, Refs: refs,
 		Budget: n.Budget, Class: n.Class, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout, Works: n.Works,
 		Review: n.Review, Verify: n.Verify, AfterMergeOf: n.AfterMergeOf}
 
@@ -439,6 +446,9 @@ type Change struct {
 	Role string
 	// Title, Project and URL replace the task's; "-" clears one.
 	Title, Project, URL string
+	// Refs are added to the task's refs, Unrefs taken from them (task.Task.Refs); a ref it holds already, or one it does not
+	// hold, changes nothing.
+	Refs, Unrefs []string
 	// Budget replaces the task's budget, in dollars; "-" or 0 clears it.
 	Budget string
 	// Class replaces the task's class (urgent, normal, background); "-" gives it back its default.
@@ -579,6 +589,10 @@ const ReopenedEvent = "task-reopened"
 // ErrAlreadyDone is closing a done task as done with nothing else to say: nothing is written, logged or told.
 var ErrAlreadyDone = errors.New("already done")
 
+// ErrRefsAsAsked is a change of only the refs that finds them as asked already (every ref added held, every one taken away
+// not held): nothing is written or logged, and the caller says so without failing, so a script may add a ref again.
+var ErrRefsAsAsked = errors.New("refs as asked already")
+
 // apply is what Set does to t before it writes it: t as it becomes, and what changed. A preflight does all of it but
 // ask for the run of the check a close needs (PlanCheck uses one to refuse, before a check runs, what Set would refuse
 // after it); it writes nothing either way. It is a run of steps, one for each group of fields a Change carries, in the
@@ -604,6 +618,10 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 
 	a.applyNote()
 	a.applyLabels()
+
+	if err := a.applyRefs(); err != nil {
+		return a.t, nil, err
+	}
 
 	if err := a.applyBudget(); err != nil {
 		return a.t, nil, err
@@ -890,6 +908,45 @@ func (a *applying) applyLabels() {
 	}
 }
 
+// applyRefs is the change of the refs: Refs added, then Unrefs taken away, each said; one already as asked changes nothing.
+func (a *applying) applyRefs() error {
+	c := a.c
+
+	add, err := task.CleanRefs(c.Refs)
+	if err != nil {
+		return err
+	}
+
+	drop, err := task.CleanRefs(c.Unrefs)
+	if err != nil {
+		return err
+	}
+
+	for _, r := range add {
+		if !slices.Contains(drop, r) && !slices.Contains(a.t.Refs, r) {
+			a.t.Refs = append(slices.Clip(a.t.Refs), r)
+			a.changes = append(a.changes, "ref: "+r)
+		}
+	}
+
+	for _, r := range drop {
+		if slices.Contains(add, r) {
+			return fmt.Errorf("ref %q both added and taken away", r)
+		}
+
+		if i := slices.Index(a.t.Refs, r); i >= 0 {
+			a.t.Refs = slices.Delete(slices.Clone(a.t.Refs), i, i+1)
+			a.changes = append(a.changes, "ref removed: "+r)
+		}
+	}
+
+	if len(a.t.Refs) == 0 {
+		a.t.Refs = nil
+	}
+
+	return nil
+}
+
 // applyBudget is the change of the budget, in dollars; "-" or 0 clears it.
 func (a *applying) applyBudget() error {
 	c := a.c
@@ -982,9 +1039,13 @@ func (a *applying) refuseNoChange() error {
 		return ErrAlreadyDone
 	}
 
+	if len(a.changes) == 0 && (len(a.c.Refs) > 0 || len(a.c.Unrefs) > 0) {
+		return ErrRefsAsAsked
+	}
+
 	if len(a.changes) == 0 {
-		return errors.New("nothing to change: give a state, --note, --role, --title, --project, --url, --budget, " +
-			"--criteria or --check")
+		return errors.New("nothing to change: give a state, --note, --role, --title, --project, --url, --ref, --unref, " +
+			"--budget, --criteria or --check")
 	}
 
 	return nil
@@ -1095,6 +1156,8 @@ func keepsCheckpoint(was, now task.Task, c Change) bool {
 	// Change later included, voids the checkpoint.
 	rest := c
 	rest.State, rest.On, rest.Note, rest.By, rest.Caller, rest.unbound = "", "", "", "", nil, false
+	// The refs say what the work is about, not where it stands: a change of them keeps the checkpoint as a note does.
+	rest.Refs, rest.Unrefs = nil, nil
 
 	if !reflect.DeepEqual(rest, Change{}) {
 		return false

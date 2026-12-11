@@ -759,3 +759,35 @@ func TestDoneWithoutCriteriaNeedsNoResult(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, task.Done, got.State)
 }
+
+func TestRefsAddedTakenAndRepeatedChangeNothing(t *testing.T) {
+	l, _ := fixture(t, "")
+
+	tk, err := l.New(NewTask{Role: "dev", Asked: "x", Refs: []string{"ISS-7", " ISS-7 "}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ISS-7"}, tk.Refs)
+
+	got, err := l.Set(tk.ID, Change{Refs: []string{"acme/shop!12", "ISS-7"}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ISS-7", "acme/shop!12"}, got.Refs)
+
+	_, err = l.Set(tk.ID, Change{Refs: []string{"ISS-7"}, Unrefs: []string{"Q-1"}})
+	require.ErrorIs(t, err, ErrRefsAsAsked, "every ref already as asked: nothing written, not a failure")
+
+	_, err = l.Set(tk.ID, Change{Refs: []string{"Q-1"}, Unrefs: []string{"Q-1"}})
+	require.ErrorContains(t, err, "both added and taken away")
+
+	_, err = l.Set(tk.ID, Change{Refs: []string{"has space"}})
+	require.ErrorContains(t, err, "one word")
+
+	got, err = l.Set(tk.ID, Change{Unrefs: []string{"ISS-7", "acme/shop!12"}})
+	require.NoError(t, err)
+	assert.Nil(t, got.Refs, "the last ref taken leaves none")
+
+	read, err := l.Store.Get(tk.ID)
+	require.NoError(t, err)
+	assert.Nil(t, read.Refs)
+
+	_, err = l.Set(tk.ID, Change{})
+	require.ErrorContains(t, err, "--ref")
+}

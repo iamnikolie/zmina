@@ -110,9 +110,13 @@ type Task struct {
 	On string `json:"on,omitempty"`
 	// Title is the work in one short plain sentence, in the owner's language; Project the project or product it is
 	// for (default: the repo's directory name); URL the live thing to look at.
-	Title   string    `json:"title,omitempty"`
-	Project string    `json:"project,omitempty"`
-	URL     string    `json:"url,omitempty"`
+	Title   string `json:"title,omitempty"`
+	Project string `json:"project,omitempty"`
+	URL     string `json:"url,omitempty"`
+	// Refs are the keys of the things the work is about (an MR, an issue, a question, a chat thread), so that what comes
+	// later of one finds the task that holds it (Holder, zmina task for). See CleanRefs. An older zmina drops them from a
+	// file it rewrites.
+	Refs    []string  `json:"refs,omitempty"`
 	By      string    `json:"by,omitempty"`
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
