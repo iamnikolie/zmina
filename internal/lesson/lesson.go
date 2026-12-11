@@ -70,7 +70,8 @@ const (
 
 // Lesson is one lasting rule a role learned.
 type Lesson struct {
-	ID string `json:"id"`
+	ID     string  `json:"id"`
+	Origin *Origin `json:"origin,omitempty"`
 	// Rule is the rule in one line, Why the reason for it.
 	Rule string `json:"rule"`
 	Why  string `json:"why"`
@@ -247,7 +248,9 @@ func read(path string) (Lesson, error) {
 
 // All reads every lesson that can be read, in the order of their numbers. A file that cannot be read is left out,
 // so one damaged lesson does not hide the rest; Get names the damage when asked for that one.
-func (s *Store) All() ([]Lesson, error) {
+func (s *Store) All() ([]Lesson, error) { return s.all(false) }
+
+func (s *Store) all(strict bool) ([]Lesson, error) {
 	entries, err := os.ReadDir(s.Dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -266,6 +269,9 @@ func (s *Store) All() ([]Lesson, error) {
 
 		l, err := read(filepath.Join(s.Dir, e.Name()))
 		if err != nil {
+			if strict {
+				return nil, err
+			}
 			continue
 		}
 

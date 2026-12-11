@@ -185,6 +185,14 @@ type Filter struct {
 // Read returns the events matching f, oldest first, from the rotated files and the current one. Lines that do not
 // parse are skipped.
 func (l *Log) Read(f Filter) ([]Event, error) {
+	out, _, err := l.Scan(f)
+	return out, err
+}
+
+// Scan returns the same rows as Read and the number of unparseable
+// records in the retained logs. The date of a damaged record is unknown.
+func (l *Log) Scan(f Filter) ([]Event, int, error) {
+	var bad int
 	var out []Event
 
 	var paths []string
@@ -194,9 +202,9 @@ func (l *Log) Read(f Filter) ([]Event, error) {
 	}
 
 	for _, path := range append(paths, l.Path) {
-		evs, err := readFile(path, f)
+		evs, err := readFile(path, f, &bad)
 		if err != nil {
-			return nil, err
+			return nil, bad, err
 		}
 
 		out = append(out, evs...)
@@ -206,10 +214,10 @@ func (l *Log) Read(f Filter) ([]Event, error) {
 		out = out[len(out)-f.Last:]
 	}
 
-	return out, nil
+	return out, bad, nil
 }
 
-func readFile(path string, f Filter) ([]Event, error) {
+func readFile(path string, f Filter, bad *int) ([]Event, error) {
 	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -228,6 +236,7 @@ func readFile(path string, f Filter) ([]Event, error) {
 	for sc.Scan() {
 		var e Event
 		if json.Unmarshal(sc.Bytes(), &e) != nil {
+			*bad++
 			continue
 		}
 

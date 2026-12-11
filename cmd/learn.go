@@ -93,6 +93,11 @@ func (a *app) learnBeat(now time.Time) {
 		if err != nil {
 			a.logCrew(c, "learn-failed", err.Error())
 		} else {
+			if c.Learn.Retro != "" {
+				if err := a.weeklyRetro(c, now); err != nil {
+					a.logCrew(c, "learn-failed", "retrospective: "+err.Error())
+				}
+			}
 			st.Counted = yesterday
 
 			if added > 0 {
@@ -314,7 +319,7 @@ func (a *app) learnCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 	}
 
-	c.AddCommand(a.learnCountsCommand(), a.learnPassCommand())
+	c.AddCommand(a.learnCountsCommand(), a.learnPassCommand(), a.learnRetroCommand(), a.learnShareCommand(), a.learnExportCommand())
 
 	return c
 }
