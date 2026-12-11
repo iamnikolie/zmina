@@ -86,7 +86,8 @@ func (a *app) closeAcross(ref farRef, st task.State, o taskChange) error {
 			ref.node, ref.id, ref.node)
 	}
 
-	if o.role != "" || o.on != "" || o.title != "" || o.project != "" || o.url != "" || o.budget != "" || o.force ||
+	if o.role != "" || o.on != "" || o.title != "" || o.project != "" || o.url != "" ||
+		len(o.refs) > 0 || len(o.unrefs) > 0 || o.budget != "" || o.force ||
 		o.verdict != "" || o.noReview || o.findings != nil || o.setCriteria != nil || o.check != nil || o.clearCheck ||
 		o.handoff != "" {
 		return fmt.Errorf("%s/%s is kept on %s: a close of it from here carries only --note", ref.node, ref.id, ref.node)
