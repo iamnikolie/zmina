@@ -20,7 +20,9 @@ claiming independent confirmation.
    in `areas` are allowed. A new, changed or removed file outside them or a changed brief requires review.
    Files outside this tree are outside the comparison. `zmina acceptance run W-1` repeats the approved checks
    and saves failures as well as successes. `zmina acceptance show W-1` pairs observations and lists changes.
-   A failed check blocks automatic delivery. Another run needs a fresh review.
+   A failed check blocks automatic delivery. Starting a new run first retires the previous verdict.
+   A failed probe or interruption leaves an `incomplete_trial` and keeps the prior observations in history.
+   Retry the run and request a fresh review.
 
 ```json
 {
@@ -63,8 +65,12 @@ by the packet. It does not sandbox a reviewer or inspect staged content for priv
 The designated reviewer checks the **original intent** and records one observation and explicit pass
 or failure per criterion. Submit `zmina acceptance review W-1 --file review.json`, using the actual
 run ID from the packet. For example, `{"run":"RUN_ID","criteria":{"buy":{"pass":true,"observation":"Fresh guest sees Buy now and reaches checkout."}}}`.
-A later revision, changed staged bytes or a reopened work invalidates this approval. The work beat
-rechecks local bytes before automatic closure. The original delivery record stays pinned.
+The reviewer must be independent of both the current assignment and the original role and writer
+of each pinned author result. This includes copies, renamed roles and the owner's hand. Reassigning
+a completed task cannot make its author eligible. A later revision, changed staged bytes or a reopened
+work invalidates the approval. The beat rechecks the bounded local stage immediately before saving
+the automatic closure. A parent waits for a planned child's recorded closure. The original delivery
+record stays pinned.
 
 `zmina acceptance report` shows each work's request time, its source, closure and independent confirmation.
 It uses creation when no earlier request was supplied. The duration ends at confirmed delivery. Missing

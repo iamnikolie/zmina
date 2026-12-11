@@ -130,6 +130,9 @@ func TestAcceptanceIndependentReviewAndBinding(t *testing.T) {
 	require.ErrorContains(t, r.Judge(w, steps, "dev", v, w.Created), "reserved")
 	r.Plan.Reviewer = "dev"
 	require.ErrorContains(t, r.Judge(w, steps, "dev", v, w.Created), "own work")
+	steps[0].Role = "dev#2"
+	require.ErrorContains(t, r.Judge(w, steps, "dev", v, w.Created), "own work")
+	steps[0].Role = "dev"
 	r.Plan.Reviewer = "audit"
 	require.ErrorContains(t, r.Judge(w, steps, "audit", Judgment{Run: trial.ID}, w.Created), "every criterion")
 	v.Criteria["purchase"] = Verdict{Pass: yes(false), Observation: "checkout is broken"}

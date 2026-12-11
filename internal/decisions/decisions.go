@@ -103,15 +103,15 @@ type Group struct {
 func Groups(c *crew.Crew, all []asks.Ask, works []work.Work, now time.Time) []Group {
 	open := map[string]work.Work{}
 	for _, w := range works {
-		if w.State.Open() {
+		if (w.State == work.Going || w.State == work.Waiting) && w.Closed == nil {
 			open[w.ID] = w
 		}
 	}
 	sets := map[string][]asks.Ask{}
 	for _, a := range all {
-		if !a.Open() || a.Kind != asks.Decision || !a.ForOwner() || !a.Looks() || a.Quiet ||
+		if a.State != asks.Open || a.Kind != asks.Decision || !a.ForOwner() || !a.Looks() || a.Quiet ||
 			a.Action != nil || a.Rule != nil || a.Blocks != "" || a.Task != "" || a.Entered != "" ||
-			a.Cond != "" || len(a.Stuck) != 0 || a.Lapse != nil || !a.Until.IsZero() || a.Receipt != "" ||
+			a.Cond != "" || a.Instead != "" || !a.Passed.IsZero() || len(a.Stuck) != 0 || a.Lapse != nil || !a.Until.IsZero() || a.Receipt != "" ||
 			strings.TrimSpace(a.About) == "" || open[a.Work].ID == "" || len(a.Options) < 2 || strings.TrimSpace(a.Text) == "" {
 			continue
 		}
@@ -129,7 +129,9 @@ func Groups(c *crew.Crew, all []asks.Ask, works []work.Work, now time.Time) []Gr
 		sort.Slice(group, func(i, j int) bool { return group[i].ID < group[j].ID })
 		a := group[0]
 		w := open[a.Work]
-		g := Group{Token: hash([]any{c.Path, group, w.Title, w.Why, w.DoneWhen, w.AcceptanceTurn}), Work: a.Work, Project: a.Project, Title: a.Title, Question: a.Text, Options: a.Options, Rec: a.Rec, Reason: a.Reason, About: a.About}
+		// Open work can be reopened or have its delivery constraints
+		// replaced without changing its title or acceptance turn.
+		g := Group{Token: hash([]any{c.Path, group, w}), Work: a.Work, Project: a.Project, Title: a.Title, Question: a.Text, Options: a.Options, Rec: a.Rec, Reason: a.Reason, About: a.About}
 		for _, q := range group {
 			g.IDs = append(g.IDs, q.ID)
 			g.Askers = append(g.Askers, q.Role)

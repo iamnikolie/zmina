@@ -34,8 +34,9 @@ Security decisions, explicit decides, task-specific requests, approvals with act
 blocking and role-addressed questions are excluded. Review every member before answering.
 
 `zmina decisions answer <token> --option April` is for the owner's hand only. Use the complete token from
-the preview and one exact shared option. Membership, edits and eligibility are checked again under the
-crew lock. Answers use the ordinary individual path with its notifications. A failure can leave earlier
+the preview and one exact shared option. Membership, eligibility and the complete local work revision are checked
+again under the crew lock. After any work change, including a reopen, get a new preview. Unknown
+ask or work states are excluded. Answers use the ordinary individual path with its notifications. A failure can leave earlier
 members answered. Inspect the remaining requests individually. An old token cannot replay a closed group.
 
 ### Promises

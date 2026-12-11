@@ -54,7 +54,7 @@ func TestDecisionImpactAndFocus(t *testing.T) {
 
 func TestDecisionGroupRejectsDifferentMeaningOrSensitiveActions(t *testing.T) {
 	now := time.Now()
-	a := asks.Ask{ID: "A-1", Kind: asks.Decision, Text: "Pick a month", Work: "W-1", About: "calendar", Class: asks.Look, Options: []string{"April", "May"}, Created: now}
+	a := asks.Ask{ID: "A-1", State: asks.Open, Kind: asks.Decision, Text: "Pick a month", Work: "W-1", About: "calendar", Class: asks.Look, Options: []string{"April", "May"}, Created: now}
 	b := a
 	b.ID = "A-2"
 	c := &crew.Crew{}
@@ -70,6 +70,7 @@ func TestDecisionGroupRejectsDifferentMeaningOrSensitiveActions(t *testing.T) {
 		func(q *asks.Ask) { q.Options = []string{"May", "April"} }, func(q *asks.Ask) { q.Work = "W-2" }, func(q *asks.Ask) { q.Text += " for another person" },
 		func(q *asks.Ask) { q.Reason = "Different intent" }, func(q *asks.Ask) { q.Task = "T-1" }, func(q *asks.Ask) { q.Until = now },
 		func(q *asks.Ask) { q.Cond = "condition" }, func(q *asks.Ask) { q.Stuck = []string{"W-1"} }, func(q *asks.Ask) { q.State = asks.Yes },
+		func(q *asks.Ask) { q.State = "newer-state" }, func(q *asks.Ask) { q.Passed = now }, func(q *asks.Ask) { q.Instead = "do not publish" },
 	} {
 		q := b
 		mutate(&q)
@@ -78,6 +79,21 @@ func TestDecisionGroupRejectsDifferentMeaningOrSensitiveActions(t *testing.T) {
 	b.Updated = now.Add(time.Hour)
 	_, err = Select(groups(b), g[0].Token, "April")
 	require.Error(t, err)
+	for _, mutate := range []func(*work.Work){
+		func(w *work.Work) { w.Delivery = work.Artifact },
+		func(w *work.Work) { w.Acceptance = "new plan" },
+		func(w *work.Work) { w.Wait = &work.Wait{On: work.OnOwner} },
+		func(w *work.Work) { w.Reopen(now.Add(time.Hour)) },
+	} {
+		before := works[0]
+		token := groups(b)[0].Token
+		mutate(&works[0])
+		_, err := Select(groups(b), token, "April")
+		require.Error(t, err)
+		works[0] = before
+	}
+	works[0].State = "newer-state"
+	require.Empty(t, groups(b))
 	works[0].State = work.Dropped
 	require.Empty(t, groups(b))
 }
