@@ -131,9 +131,10 @@ func outcomeGist(stateDir string, t task.Task, event string) string {
 }
 
 // outcomeAnswer is the answer the closure of a request that waits on it carries (task new --wait, mesh.TaskRequest.Wait): the
-// result of the task, or the note it was closed with, cut to what one body holds with where the rest is said. "" for the result
-// track and for a request that does not wait: they carry the gist alone.
-func outcomeAnswer(s *shift.Shift, r remotereq.Record, t task.Task, track string) string {
+// result of the task, or the note it was closed with, cut to what the outcome's body holds with where the rest is said. out is the
+// outcome as it goes but for its answer, so that its own gist counts. "" for the result track and for a request that does not
+// wait: they carry the gist alone.
+func outcomeAnswer(s *shift.Shift, r remotereq.Record, t task.Task, track string, out mesh.TaskOutcome) string {
 	var p mesh.TaskRequest
 	if track != mesh.OutcomeClosure || json.Unmarshal(r.Payload, &p) != nil || !p.Wait {
 		return ""
@@ -143,17 +144,19 @@ func outcomeAnswer(s *shift.Shift, r remotereq.Record, t task.Task, track string
 
 	here := txt.IfEmpty(s.Crew.Here, s.Node)
 
-	return clipAnswer(mesh.PlainText(full), func(left int) string {
+	return clipAnswer(mesh.PlainText(full), out, func(left int) string {
 		return fmt.Sprintf("\n[cut: %d more bytes; the whole one: zmina task show %s/%s --full]", left, here, t.ID)
 	})
 }
 
-// clipAnswer is full as one outcome carries it: whole when it fits mesh.AnswerMax and a body, else its head, cut between
-// characters, with the line cut says after it (how much is left out and where the whole is).
-func clipAnswer(full string, cut func(left int) string) string {
+// clipAnswer is full as the outcome out carries it: whole when it fits mesh.AnswerMax and the body with out's own gist, else its
+// head, cut between characters, with the line cut says after it (how much is left out and where the whole is). Whatever the
+// gist, the closure goes: when not even that line fits there is no answer, and the gist says what the task was closed with.
+func clipAnswer(full string, out mesh.TaskOutcome, cut func(left int) string) string {
 	fits := func(answer string) bool {
-		return len(answer) <= mesh.AnswerMax && mesh.AnswerFits(mesh.TaskOutcome{TaskID: "T-999999999", Event: "dropped", Revision: 999,
-			Gist: strings.Repeat("g", mesh.GistMax), Answer: answer})
+		out.Answer = answer
+
+		return len(answer) <= mesh.AnswerMax && mesh.AnswerFits(out)
 	}
 
 	if fits(full) {
@@ -171,7 +174,11 @@ func clipAnswer(full string, cut func(left int) string) string {
 		}
 	}
 
-	return cut(len(full))
+	if answer := cut(len(full)); fits(answer) {
+		return answer
+	}
+
+	return ""
 }
 
 // reportOutcomes queues what became of each task requests from other nodes made, under the state lock: on each track, a
@@ -227,9 +234,12 @@ func reportOutcome(s *shift.Shift, store *remotereq.Store, me *mesh.Node, r remo
 				rev = last.Revision + 1
 			}
 
+			gist := outcomeGist(s.Crew.StateDir(), t, event)
+			answer := outcomeAnswer(s, r, t, track, mesh.TaskOutcome{TaskID: r.Task, Event: event, Revision: rev, Gist: gist})
+
 			var err error
-			if r, err = store.Report(r, track, remotereq.Outcome{Event: event, Revision: rev, Of: of,
-				Gist: outcomeGist(s.Crew.StateDir(), t, event), Answer: outcomeAnswer(s, r, t, track), At: now}, now); err != nil {
+			if r, err = store.Report(r, track, remotereq.Outcome{Event: event, Revision: rev, Of: of, Gist: gist, Answer: answer, At: now},
+				now); err != nil {
 				return err
 			}
 		}

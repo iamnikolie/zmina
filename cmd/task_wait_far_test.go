@@ -3,8 +3,17 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,6 +26,13 @@ import (
 // waitOn runs a command line on node as role over clk, as a command that waits is run: the real clock would sleep. A pause may
 // run commands on either node (they put $ZMINA_ROLE back to the owner's hand when they end): the role is set again after.
 func (w *linesWorld) waitOn(node, role string, clk *waitClock, args ...string) (string, string, error) {
+	w.t.Helper()
+
+	return w.waitOnApp(node, role, &app{}, clk, args...)
+}
+
+// waitOnApp is waitOn over an app a test has set seams of (its transport).
+func (w *linesWorld) waitOnApp(node, role string, a *app, clk *waitClock, args ...string) (string, string, error) {
 	w.t.Helper()
 
 	home, file := w.homeA, w.fileA
@@ -40,7 +56,9 @@ func (w *linesWorld) waitOn(node, role string, clk *waitClock, args ...string) (
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb, clock: clk.clock()})
+	a.out, a.err, a.clock = &out, &errb, clk.clock()
+
+	root := newRoot(a)
 	root.SetArgs(append([]string{"--crew", file}, args...))
 	err := root.ExecuteContext(context.Background())
 
@@ -121,7 +139,7 @@ func TestTaskNewWaitAcrossNodesPrintsTheAnswerOfATaskClosedOnTheOtherNode(t *tes
 			shown, err := w.on("alpha", "", "lines", "receipts", "show", recs[0].ID)
 			require.NoError(t, err)
 			assert.Contains(t, shown, "done reported by destination: beta T-1, revision 1")
-			assert.Contains(t, shown, "answer:\nsummary:\nThe table has 12 rows.\n")
+			assert.Contains(t, shown, "answer of that closure:\nsummary:\nThe table has 12 rows.\n")
 		})
 	}
 }
@@ -172,7 +190,7 @@ func TestTaskNewWaitAcrossNodesTimesOutWithTheTaskThere(t *testing.T) {
 
 	id := taskRequestOf(t, errOut)
 	assert.Contains(t, errOut, "no answer in 20s: analyst on beta: T-1 is still open; request "+id+" stays as it is; the answer is kept "+
-		"here when the task closes: zmina lines receipts show "+id+" (zmina task show beta/T-1 --full reads it there)")
+		"here for a year after the task closes: zmina lines receipts show "+id+" (zmina task show beta/T-1 --full reads it there)")
 
 	got := w.tasks("beta")
 	require.Len(t, got, 1)
@@ -255,5 +273,179 @@ func TestTaskAcrossWithoutWaitCarriesNoAnswer(t *testing.T) {
 	shown, err := w.on("alpha", "", "lines", "receipts", "show", recs[0].ID)
 	require.NoError(t, err)
 	assert.Contains(t, shown, "done reported by destination: beta T-1, revision 1")
-	assert.NotContains(t, shown, "answer:")
+	assert.NotContains(t, shown, "answer of that closure")
+}
+
+// TestTaskNewWaitAcrossNodesLeavesTheTickersRoundItsOwn: the rounds a wait runs with the far node do not stamp the node's last
+// sync, which paces the ticker's own round (every 50s, for every peer and crew of the node): the ticker's last round was ten
+// minutes ago before the wait and is still that long ago after it, so the ticker's next beat syncs.
+func TestTaskNewWaitAcrossNodesLeavesTheTickersRoundItsOwn(t *testing.T) {
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+
+	everyLookSyncs(t)
+
+	me, err := mesh.Open(meshDir())
+	require.NoError(t, err)
+
+	me.MarkSync()
+
+	old := time.Now().Add(-10 * time.Minute)
+	require.NoError(t, os.Chtimes(filepath.Join(meshDir(), "synced"), old, old))
+
+	clk := newWaitClock()
+	clk.onPause = func(n int) {
+		if n == 2 {
+			w.answered("The table has 12 rows.", "")
+		}
+	}
+
+	out, errOut, err := w.waitOn("alpha", "dev", clk, "task", "new", "analyst", "How", "many", "rows?", "--wait", "10m")
+	require.NoError(t, err, errOut)
+	assert.Contains(t, out, "The table has 12 rows.")
+	assert.Len(t, clk.pauses, 2, "it did sync: the answer came with the wait's own round")
+
+	assert.WithinDuration(t, old, me.LastSync(), time.Second, "the node's last sync is the ticker's, as it was")
+	assert.Greater(t, time.Since(me.LastSync()), syncEvery, "the ticker's round is still due")
+}
+
+// spyTransport is a mesh that reaches nobody and says which addresses were dialled.
+type spyTransport struct {
+	mu      sync.Mutex
+	dialled []string
+}
+
+func (s *spyTransport) Dial(_ context.Context, a mesh.Addr) (io.ReadWriteCloser, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.dialled = append(s.dialled, a.String())
+
+	return nil, errors.New("no route")
+}
+
+func (s *spyTransport) addrs() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	seen := map[string]bool{}
+
+	for _, a := range s.dialled {
+		seen[a] = true
+	}
+
+	return slices.Sorted(maps.Keys(seen))
+}
+
+// peers sets what alpha's address book says of the nodes: beta with the addresses given and the relays that reach it, gamma, a relay
+// beta is reached through, with its own address.
+func (w *linesWorld) peers(betaAddrs []mesh.Addr, through []string) {
+	w.t.Helper()
+
+	me, err := mesh.Open(meshDir())
+	require.NoError(w.t, err)
+
+	require.NoError(w.t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+		var out []mesh.Peer
+
+		for _, p := range ps {
+			if p.Name != "beta" {
+				out = append(out, p)
+			}
+		}
+
+		return append(out, mesh.Peer{Name: "beta", Addrs: betaAddrs, Through: through},
+			mesh.Peer{Name: "gamma", Addrs: []mesh.Addr{{Cmd: "gamma-cmd"}}, Relay: true})
+	}))
+}
+
+// TestTaskNewWaitAcrossNodesReachesAFarNodeOnlyThroughARelay: beta has no address of its own here, only gamma, a relay that carries
+// for it: the wait's rounds are rounds with the peers that have one, never none (a round limited to beta would skip it and move
+// nothing), the first at once, since the hand-over reached nobody. When they keep failing the wait says so once, with why, and it
+// ends as a wait that ran out.
+func TestTaskNewWaitAcrossNodesReachesAFarNodeOnlyThroughARelay(t *testing.T) {
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+
+	everyLookSyncs(t)
+	w.peers(nil, []string{"gamma"})
+
+	spy := &spyTransport{}
+	clk := newWaitClock()
+
+	_, errOut, err := w.waitOnApp("alpha", "dev", &app{pushTransport: spy}, clk, "task", "new", "analyst", "How", "many?", "--wait", "1m")
+	require.Error(t, err)
+	assert.Equal(t, 124, exitCode(err))
+
+	assert.Equal(t, []string{"gamma-cmd"}, spy.addrs(), "the relay was asked, by a round the wait made")
+	assert.Equal(t, 1, strings.Count(errOut, "the rounds with beta keep failing (gamma: no route)"), errOut)
+}
+
+// TestTaskNewWaitAcrossNodesAsksOnlyTheFarNodeItHasAnAddressFor: with an address for beta the wait's round is a session with beta
+// and with no other peer.
+func TestTaskNewWaitAcrossNodesAsksOnlyTheFarNodeItHasAnAddressFor(t *testing.T) {
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+
+	everyLookSyncs(t)
+	w.peers([]mesh.Addr{{Cmd: "beta-cmd"}}, nil)
+
+	spy := &spyTransport{}
+	clk := newWaitClock()
+
+	_, errOut, err := w.waitOnApp("alpha", "dev", &app{pushTransport: spy}, clk, "task", "new", "analyst", "How", "many?", "--wait", "1m")
+	require.Error(t, err)
+	assert.Equal(t, 124, exitCode(err))
+	assert.Equal(t, []string{"beta-cmd"}, spy.addrs())
+	assert.Equal(t, 1, strings.Count(errOut, "the rounds with beta keep failing (beta: no route)"), errOut)
+}
+
+// TestTaskNewWaitAcrossNodesSendsTheClosureWhateverItsGistIs: a gist full of what JSON writes longer (a quote is two bytes, a < six)
+// and an answer that has to be cut: the body is sized with the gist it carries, so the closure is queued and comes, with the
+// answer cut to fit.
+func TestTaskNewWaitAcrossNodesSendsTheClosureWhateverItsGistIs(t *testing.T) {
+	body := linesCrew("%s", linesNodes, linesRoles)
+	w := newLinesWorld(t, body, body)
+
+	everyLookSyncs(t)
+
+	heavy := strings.Repeat(`<"`, 6000)
+
+	clk := newWaitClock()
+	clk.onPause = func(n int) {
+		if n == 1 {
+			w.answered("", heavy)
+		}
+	}
+
+	out, errOut, err := w.waitOn("alpha", "dev", clk, "task", "new", "analyst", "Tell", "me", "all", "--wait", "10m")
+	require.NoError(t, err, errOut)
+	assert.True(t, strings.HasPrefix(out, `<"<"<"`), "its head")
+	assert.Regexp(t, `\n\[cut: \d+ more bytes; the whole one: zmina task show beta/T-1 --full\]\n$`, out)
+
+	recs := w.records("beta")
+	require.Len(t, recs, 1)
+	require.NotNil(t, recs[0].Closure)
+	assert.True(t, recs[0].Closure.Queued)
+	assert.True(t, mesh.AnswerFits(mesh.TaskOutcome{TaskID: "T-1", Event: "done", Revision: 1, Gist: recs[0].Closure.Gist,
+		Answer: recs[0].Closure.Answer}), "with the gist it carries")
+}
+
+// TestClipAnswerSizesTheBodyWithTheGistItCarries: an answer that fits beside a plain gist is cut when the gist is what JSON writes
+// six times as long; when not even the line that says where the rest is fits, the closure goes with no answer.
+func TestClipAnswerSizesTheBodyWithTheGistItCarries(t *testing.T) {
+	cut := func(left int) string { return "\n[cut: " + strconv.Itoa(left) + "]" }
+	full := strings.Repeat("a", mesh.AnswerMax-100)
+
+	plain := mesh.TaskOutcome{TaskID: "T-1", Event: "done", Revision: 1, Gist: strings.Repeat("g", mesh.GistMax)}
+	assert.Equal(t, full, clipAnswer(full, plain, cut), "whole beside a plain gist")
+
+	heavy := mesh.TaskOutcome{TaskID: "T-1", Event: "done", Revision: 1, Gist: strings.Repeat("<", mesh.GistMax)}
+	got := clipAnswer(strings.Repeat(`"`, mesh.AnswerMax), heavy, cut)
+	assert.Contains(t, got, "\n[cut: ")
+	heavy.Answer = got
+	assert.True(t, mesh.AnswerFits(heavy))
+
+	huge := mesh.TaskOutcome{TaskID: "T-1", Event: "done", Revision: 1, Gist: strings.Repeat("<", 4000)}
+	assert.Empty(t, clipAnswer(full, huge, cut), "no answer rather than a closure that does not go")
 }

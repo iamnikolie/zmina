@@ -23,8 +23,9 @@ import (
 // command until the task is closed (done, dropped or parked) or the wait runs out, and prints the task's answer, its result or
 // the note it was closed with. The wait holds no lock: each look reads the task's file (a task of this node), or the record of
 // the request this node keeps (a task on another node: the request's receipt and outcomes fill it, and the command brings them
-// by a round with that node of its own, as zmina node sync does), and then sleeps. A task on another node answers in its closure's
-// outcome (mesh.TaskOutcome.Answer), which only the node that asked is sent: the filer reads nothing it did not file.
+// by a short round with that node of its own, as task new does to hand the request over), and then sleeps. A task on another node
+// answers in its closure's outcome (mesh.TaskOutcome.Answer), which only the node that asked is sent: the filer reads nothing it
+// did not file.
 
 // taskWaitMax is the longest --wait: the wait is a command held open, not a queue.
 const taskWaitMax = 30 * time.Minute
@@ -37,11 +38,13 @@ const (
 )
 
 // The pace of a wait: the first look after taskWaitFirst, each next one after twice as long, never past taskWaitLast; a task on
-// another node is also asked of that node (a sync round) every taskWaitSync. Variables so a test makes them short.
+// another node is also asked of that node, by a round of at most taskWaitRound, taskWaitSync after the last one ended. Variables
+// so a test makes them short.
 var (
 	taskWaitFirst = 2 * time.Second
 	taskWaitLast  = 15 * time.Second
 	taskWaitSync  = 15 * time.Second
+	taskWaitRound = 10 * time.Second
 )
 
 // Wait waits d on the clock, or until ctx is done: the fake clock of a test spends no time, and answers ctx.Err() after.
@@ -232,10 +235,16 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 		id     = x.rec.RequestID
 		rec    message.CrewLineOut
 		synced = a.clock.Now()
+		fails  int
 		quiet  = *a
 	)
 
 	quiet.out, quiet.err = io.Discard, io.Discard
+
+	// handAcross has just run a round with a node it has an address for; a node reached only through others had none.
+	if len(peerOf(x.me, x.node).Addrs) == 0 {
+		synced = time.Time{}
+	}
 
 	read := func() (bool, error) {
 		var err error
@@ -244,6 +253,18 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 		}
 
 		return rec.Rejected != nil || rec.Closure != nil, nil
+	}
+
+	// A round that fails is the ticker's to make good, a minute on; one that keeps failing is said once, with why.
+	failed := func(err error) {
+		if ctx.Err() != nil {
+			return
+		}
+
+		if fails++; fails == 2 {
+			fmt.Fprintf(a.err, "zmina: the rounds with %s keep failing (%v): the answer comes only with the ticker's sync, if that reaches it\n",
+				x.node, err)
+		}
 	}
 
 	fmt.Fprintf(a.err, "zmina: waiting up to %s for %s on %s to close the task (request %s; Ctrl-C stops the wait, the task stays as it is)\n",
@@ -258,12 +279,15 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 			return false, nil
 		}
 
-		synced = a.clock.Now()
-
-		if me, err := openNode(); err == nil {
-			// What this round cannot do (another zmina syncs, the node does not answer) is the ticker's, a minute on.
-			_, _ = quiet.syncRound(ctx, me, x.node)
+		if me, err := openNode(); err != nil {
+			failed(err)
+		} else if err := quiet.waitRound(ctx, me, x.node); err != nil {
+			failed(err)
+		} else {
+			fails = 0
 		}
+
+		synced = a.clock.Now()
 
 		return read()
 	})
@@ -273,7 +297,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 		far = rec.Created.TaskID
 	}
 
-	later := fmt.Sprintf("request %s stays as it is; the answer is kept here when the task closes: zmina lines receipts show %s", id, id)
+	later := fmt.Sprintf("request %s stays as it is; the answer is kept here for a year after the task closes: zmina lines receipts show %s", id, id)
 	if far != "" {
 		later += fmt.Sprintf(" (zmina task show %s/%s --full reads it there)", x.node, far)
 	}
@@ -295,4 +319,37 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 	o := rec.Closure
 
 	return a.saidClosed(txt.IfEmpty(o.TaskID, far)+" on "+x.node, x.rec.ToRole, o.Event, mesh.PlainText(strings.TrimSpace(o.Answer)), nil, nil)
+}
+
+// waitRound is one round of a wait on a task of node: a session with node (or, when this node knows no address of its own for it,
+// with each peer that has one, a relay among them carrying for it), at most taskWaitRound long, that takes what node reported and
+// hands what is for it, as task new's hand-over does. It takes no sync lock and does not stamp the node's last sync: the ticker's
+// own round, paced by that stamp, is neither skipped nor late for the wait. It fails when no session went through, with why.
+func (a *app) waitRound(ctx context.Context, me *mesh.Node, node string) error {
+	only := node
+	if len(peerOf(me, node).Addrs) == 0 {
+		only = ""
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, taskWaitRound)
+	defer cancel()
+
+	me.CrewLines = a.crewLinesFrom()
+	me.OrgLines = true
+
+	var why []string
+
+	for _, s := range me.Sync(ctx, a.transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only, taskWaitRound, 0, time.Now) {
+		if s.Err == nil {
+			return nil
+		}
+
+		why = append(why, strings.TrimSpace(s.Peer+": "+s.Err.Error()))
+	}
+
+	if len(why) == 0 {
+		return fmt.Errorf("no peer with an address to reach %s through", node)
+	}
+
+	return errors.New(strings.Join(why, "; "))
 }

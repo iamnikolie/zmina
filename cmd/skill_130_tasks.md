@@ -64,11 +64,17 @@ command through a tool that has one.
   the request goes as any task for a role on another node (Placement), with `wait` in it, and the command waits on the record of it
   that this node keeps: beta's receipt names the task (`T-1`), and the closure that beta's ticker reports back (a beat after
   the task closes) carries the answer, the result or the note as above, cut to 12000 bytes: a longer one ends in `[cut: N more
-  bytes; the whole one: zmina task show beta/T-1 --full]`. Between looks the command runs a round with that node (`zmina node sync
-  --peer`, as the ticker does every minute), so it does not wait for the ticker's next. The answer travels only back to the role
-  that filed the task, in the closure's outcome it already gets (Placement), and is kept with the request: a wait that ran out
-  reads it later with `zmina lines receipts show <request id>` (an `answer:` block under `done reported by destination`), or the
-  owner's read `zmina task show beta/T-1 --full`. A request without `--wait` carries no answer, and a beta older than this build
+  bytes; the whole one: zmina task show beta/T-1 --full]`, and a closure whose own gist leaves no room for even that carries none.
+  Between looks the command runs a short round with that node (at most 10 s, 15 s after the last one ended), as `task new` does to
+  hand the request over, so it does not wait for the ticker's next. That round takes no sync lock and does not stamp the node's last
+  sync, so the ticker's own round (every 50 s, for every peer and crew of the node) is neither skipped nor late for a wait. A node
+  this one has no address for (reached only through a relay) gets a round with each peer that has one, the first at once; a round
+  that keeps failing is said once on stderr (`the rounds with beta keep failing (…)`), and the answer then comes only with the
+  ticker's sync, if that reaches it. The answer travels only back to the role that filed the task, in the closure's outcome it
+  already gets (Placement), and is kept with the request for a year after the task closes: a wait that ran out reads it later with
+  `zmina lines receipts show <request id>` (an `answer of that closure:` block under `done reported by destination`; a task
+  reopened on beta is not reported until it closes again, and the block is still the earlier closure's), or the owner's read
+  `zmina task show beta/T-1 --full`. A request without `--wait` carries no answer, and a beta older than this build
   refuses a request with `wait` in it, with its reason: nothing is waited on. The task's ordinary outcome lines
   (`beta T-1 result ready: …`, `beta T-1 done: …`) still come to the role's queue as ever.
 - Use: a main agent asks its helper on another machine, and the answer is in the command's output, in the same turn:
