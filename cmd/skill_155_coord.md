@@ -48,3 +48,5 @@ and receipt each write one immutable record under `agreements/` at the invoking 
 send a message, run a criterion, or close either item. A signature is the owner's explicit agreement at the provider.
 The deadline is an RFC3339 instant. The report flags outstanding overdue items and receipts recorded after the deadline.
 An unreadable or excluded counterpart leaves the current agreement status unknown.
+
+When both the branch and its checkout have gone, a closed task without a landing receipt is counted separately under `retired_without_receipt`. This is no proof of a merge. Missing branches on active work still require review.

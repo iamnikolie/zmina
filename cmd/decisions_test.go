@@ -116,3 +116,16 @@ func TestDecisionCommitmentDeadlineFromRecovery(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, out, "resolved late")
 }
+
+func TestDecisionCommitmentsKeepUndatedSeparate(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	_, _, err := zm(t, file, "context", "followup", "add", "check draft")
+	require.NoError(t, err)
+	out, warning, err := zm(t, file, "decisions", "commitments")
+	require.NoError(t, err)
+	require.JSONEq(t, "[]", out)
+	require.Contains(t, warning, "1 undated")
+	out, _, err = zm(t, file, "decisions", "commitments", "--all")
+	require.NoError(t, err)
+	require.Contains(t, out, "undated")
+}

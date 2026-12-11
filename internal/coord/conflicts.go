@@ -33,6 +33,9 @@ type Pair struct {
 }
 
 type Comparison struct {
+	// Retired counts completed tasks whose branch and checkout are both gone,
+	// with no landing receipt. They have no live pair to compare.
+	Retired  int      `json:"retired_without_receipt,omitempty"`
 	Problems []string `json:"problems"`
 	Pairs    []Pair   `json:"pairs"`
 }
@@ -69,6 +72,12 @@ func Parallel(ctx context.Context, tasks map[string]task.Task, limit int) Compar
 		head, merged, err := worktree.MergedHead(ctx, repo, t.Branch, t.Base, t.Fork)
 		if err == nil && (merged || head == t.Fork && head != "" || head == "" && t.State == task.Done && t.Reached != nil) {
 			continue
+		}
+		if err == nil && head == "" && t.State == task.Done {
+			if _, statErr := os.Stat(t.Worktree); os.IsNotExist(statErr) {
+				report.Retired++
+				continue
+			}
 		}
 		if err != nil || !worktree.IsSHA(head) || worktree.Check(repo, t.Worktree, t.Branch) != nil {
 			report.Problems = append(report.Problems, ref+": cannot confirm branch and worktree")

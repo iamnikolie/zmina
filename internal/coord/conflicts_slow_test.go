@@ -36,10 +36,18 @@ func TestCoordParallelBranches(t *testing.T) {
 		"b": makeTask("right", "file name"),
 		"c": makeTask("separate", "other"),
 	}
+	retired := makeTask("retired", "gone")
+	git("worktree", "remove", retired.Worktree)
+	git("branch", "-D", "retired")
+	live := Parallel(t.Context(), map[string]task.Task{"live": retired}, 10)
+	require.NotEmpty(t, live.Problems)
+	retired.State = task.Done
+	tasks["closed"] = retired
 	before := git("show-ref")
 	objects := git("count-objects", "-v")
 	r := Parallel(context.Background(), tasks, 10)
 	require.Empty(t, r.Problems)
+	require.Equal(t, 1, r.Retired)
 	require.Len(t, r.Pairs, 3)
 	require.Equal(t, "conflict", r.Pairs[0].Status)
 	require.Equal(t, []string{"file name"}, r.Pairs[0].Files)

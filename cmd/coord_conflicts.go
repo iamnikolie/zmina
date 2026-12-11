@@ -56,6 +56,9 @@ func (a *app) coordConflicts() *cobra.Command {
 		if asJSON {
 			return a.printJSON(report)
 		}
+		if report.Retired > 0 {
+			fmt.Fprintf(a.out, "%d closed tasks have neither branch nor checkout and no landing receipt · excluded from live pairs\n", report.Retired)
+		}
 		for _, problem := range report.Problems {
 			fmt.Fprintln(a.out, "unknown ·", problem)
 		}

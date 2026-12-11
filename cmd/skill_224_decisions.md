@@ -42,7 +42,8 @@ members answered. Inspect the remaining requests individually. An old token cann
 
 `zmina context followup add "publish notes" --task T-1 --due 2031-02-01T10:00:00Z --source "release review"`
 records the caller and an optional RFC 3339 deadline. Use `zmina context followup resolve F-1` when kept.
-`zmina decisions commitments` distinguishes overdue, pending, undated and resolved-late commitments.
+`zmina decisions commitments` lists overdue, pending and resolved-late commitments. Undated follow-ups
+and unreadable handoffs appear as counts on stderr. Add `--all` to see these records too.
 A related task being done does not prove a promise was kept. It also checks task notes and the latest
 handoff's `next_step` for explicit promises such as “I will publish notes by 2031-02-01T10:00:00Z”.
 After the deadline, a phrase without a matching recorded task or follow-up appears as an untracked

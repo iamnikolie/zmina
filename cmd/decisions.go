@@ -20,7 +20,7 @@ func init() { register(groupOwner, (*app).decisionsCommand) }
 
 func (a *app) decisionsCommand() *cobra.Command {
 	root := &cobra.Command{Use: "decisions", Short: "Review impact, changes, equivalent questions and owner decisions for this crew"}
-	var five, mark bool
+	var five, mark, allRecords bool
 	for _, spec := range []struct{ name, desc string }{
 		{"queue", "Rank open requests by the observable impact of delay"},
 		{"changes", "Changes in asks, tasks and work since the last saved visit"},
@@ -41,10 +41,12 @@ func (a *app) decisionsCommand() *cobra.Command {
 						return err
 					}
 				}
-				return a.readDecisions(s, spec.name, args, five, mark)
+				return a.readDecisions(s, spec.name, args, five, mark, allRecords)
 			})
 		}}
 		switch spec.name {
+		case "commitments":
+			c.Flags().BoolVar(&allRecords, "all", false, "include undated follow-ups and unavailable handoffs")
 		case "queue":
 			c.Flags().BoolVar(&five, "five", false, "up to five highest-impact decisions and waiting tasks")
 		case "changes":
@@ -65,7 +67,7 @@ func (a *app) decisionsCommand() *cobra.Command {
 	return root
 }
 
-func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark bool) error {
+func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark, allRecords bool) error {
 	now := s.Now()
 	if op == "why" {
 		q, err := askStore(s.Crew).Get(args[0])
@@ -90,6 +92,24 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 		rows, err := decisions.Commitments(s.Crew.StateDir(), st, tasks, now)
 		if err != nil {
 			return err
+		}
+		if !allRecords {
+			undated, unreadable := 0, 0
+			dated := rows[:0]
+			for _, r := range rows {
+				switch r.Status {
+				case "undated":
+					undated++
+				case "handoff unavailable":
+					unreadable++
+				default:
+					dated = append(dated, r)
+				}
+			}
+			if undated+unreadable > 0 {
+				fmt.Fprintf(a.err, "%d undated follow-ups and %d unreadable handoffs omitted, inspect with --all\n", undated, unreadable)
+			}
+			rows = dated
 		}
 		return a.printJSON(rows)
 	}
