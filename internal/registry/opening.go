@@ -78,6 +78,13 @@ func openingWords(text string) (task, head string) {
 	return task, text
 }
 
+// PromptText is a prompt's text as a twin is told it: without zmina's tags and wrappers, never the channel tag, its spaces folded.
+func PromptText(text string) string {
+	_, body := openingText(strings.TrimSpace(text))
+
+	return body
+}
+
 // openingText is the task a line names and its whole text without zmina's tags and wrappers, its spaces folded: never the channel
 // tag, which is the start's secret.
 func openingText(text string) (task, body string) {
