@@ -43,6 +43,7 @@ type message struct {
 }
 
 type runner struct {
+	failures                             registry.FailureRun
 	o                                    Options
 	out                                  io.Writer
 	enc                                  *json.Encoder
@@ -353,6 +354,7 @@ func (r *runner) drainInbox() error {
 }
 
 func (r *runner) startTurn(text string) error {
+	r.failures, r.rec.Turn.Loop = registry.FailureRun{}, nil
 	r.rec.Turn.Ended, r.rec.Turn.At, r.rec.Turn.Error, r.rec.Turn.ErrorID = false, time.Time{}, "", ""
 	r.trigger, r.from = registry.TextTrigger(text)
 	r.deliveryBody = ""
@@ -507,10 +509,12 @@ func (r *runner) handle(m message) error {
 	case "item/started":
 		fmt.Fprintf(r.out, "\n[%s]\n", p.Item.Type)
 	case "turn/started":
+		r.failures, r.rec.Turn.Loop = registry.FailureRun{}, nil
 		r.turn = p.Turn.ID
 		r.noteTurn(p.Turn.ID)
 		return r.status("busy")
 	case "turn/completed":
+		r.failures, r.rec.Turn.Loop = registry.FailureRun{}, nil
 		r.turn = ""
 		r.request = nil
 		r.requests = nil
@@ -547,6 +551,15 @@ func (r *runner) handle(m message) error {
 		}
 		return r.o.Registry.Save(r.rec)
 	case "item/completed":
+		if r.turn != "" && p.TurnID == r.turn && p.Item.Type != "reasoning" && p.Item.Type != "agentMessage" {
+			was := r.rec.Turn.Loop
+			r.commandFailure(p.Item.Type, m.Params)
+			if was != nil || r.rec.Turn.Loop != nil {
+				if err := r.o.Registry.Save(r.rec); err != nil {
+					return err
+				}
+			}
+		}
 		if p.Item.Type == "contextCompaction" {
 			r.rec.Turn.Compacted = time.Now()
 		}
@@ -589,4 +602,29 @@ func (r *runner) noteTurn(id string) {
 		model = r.provider + "/" + model
 	}
 	r.accountingTurns[id] = registry.Message{Model: model, Speed: speed, Cwd: r.o.Dir, Trigger: r.trigger, From: r.from, DeliveryBody: r.deliveryBody}
+}
+
+// commandFailure never lets a new protocol item's shape break the bridge.
+// Missing or ambiguous evidence clears the sequence.
+func (r *runner) commandFailure(kind string, raw json.RawMessage) {
+	var p struct {
+		Item struct {
+			ID      string `json:"id"`
+			Command string `json:"command"`
+			Cwd     string `json:"cwd"`
+			Output  string `json:"aggregatedOutput"`
+			Status  string `json:"status"`
+			Exit    *int   `json:"exitCode"`
+		} `json:"item"`
+	}
+	if kind == "commandExecution" && json.Unmarshal(raw, &p) == nil {
+		item := p.Item
+		if item.Command != "" && item.Status == "failed" && item.Exit != nil && *item.Exit != 0 && item.Output != "" &&
+			!registry.WaitCall(item.Command) {
+			r.rec.Turn.Loop = r.failures.Failed(item.ID, item.Cwd+"\x00"+item.Command,
+				fmt.Sprintf("%d:%s", *item.Exit, item.Output), time.Now())
+			return
+		}
+	}
+	r.failures, r.rec.Turn.Loop = registry.FailureRun{}, nil
 }

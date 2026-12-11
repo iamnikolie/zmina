@@ -20,6 +20,7 @@ const tailSize = 1 << 20
 
 // Turn is what the end of a session's transcript says about its last turn.
 type Turn struct {
+	Loop *ToolLoop `json:",omitempty"`
 	// Context is how many tokens the conversation fills: the input and output of its last turn. It is 0 when that
 	// is not known: no transcript yet, no turn in its last stretch, or a compaction after the last turn.
 	Context int
@@ -287,6 +288,9 @@ func lastTurn(path string) (Turn, error) {
 	t := readTurn(lines[:end])
 	t.Cut = off > 0
 	t.Opened = opening(lines)
+	if !t.Ended && !compacted {
+		t.Loop = repeatedFailures(lines)
+	}
 
 	for i := len(lines) - 1; i >= 0; i-- {
 		if lines[i].Type != "system" || lines[i].Subtype != "compact_boundary" {
