@@ -1,11 +1,15 @@
 package crew
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Dispatch is the crew's dispatch rules (the dispatch: block): what the dispatcher does by itself, in code, when a line
@@ -321,4 +325,30 @@ func fieldFor(w OrderWhen, field string, aboutRole bool) error {
 	}
 
 	return fmt.Errorf("{%s}: these lines have none", field)
+}
+
+// ProposedDispatch validates a replacement dispatch block in the same crew.
+// It never loads another crew's stores or applies the proposal.
+func (c *Crew) ProposedDispatch(raw []byte) (*Dispatch, error) {
+	var proposal struct {
+		Dispatch *Dispatch `yaml:"dispatch"`
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&proposal); err != nil {
+		return nil, err
+	}
+	if proposal.Dispatch == nil {
+		return nil, fmt.Errorf("candidate needs a dispatch block")
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return nil, fmt.Errorf("candidate must have one YAML document")
+	}
+	check := *c
+	check.Warnings = nil
+	check.Dispatch = proposal.Dispatch
+	if err := check.checkDispatch(); err != nil {
+		return nil, err
+	}
+	return proposal.Dispatch, nil
 }

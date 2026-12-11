@@ -110,8 +110,12 @@ func (s *Shift) checkStall(b *tickBeat, st *roleBeat) {
 		}
 		// Never start another conversation or send a checkpoint into a
 		// live turn. Leave an unresolved busy loop to the dispatcher.
-		if isLoop || !s.checkpointCurrent(t) || t.Checkpoint.Gen != d.Gen {
-			s.stallEscalate(b, t, key, "still busy or no current readable checkpoint")
+		if isLoop {
+			s.stallEscalate(b, t, key, "still busy with repeated tool failures")
+			return
+		}
+		if !s.checkpointCurrent(t) || t.Checkpoint.Gen != d.Gen {
+			s.stallEscalate(b, t, key, "no current readable checkpoint")
 			return
 		}
 		path, _, _, err := s.packetFile(name, t)

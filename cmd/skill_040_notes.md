@@ -102,3 +102,25 @@ dispatch:
   limits: {nudges: 2, owner_questions: 4, window: 4h}
 ```
 
+**Progress and incident reports.** `zmina recovery [--since 7d] [--until <RFC3339>] [--within 1h] [--json]`
+reads local events. It counts task exposures to nudges, checkpoint resumes, restarts and reassignments.
+A restart that clears a completed task is excluded. A new checkpoint or result revision, or a close on the
+same task and seat within the window, counts as recorded progress. An acceptance, heartbeat or duplicate
+revision does not. A later intervention can supersede an earlier one. A window still open at the cutoff is
+pending. A dispatcher tell without a single accepted task at that seat is unbound. The JSON report names each
+intervention and its evidence. These associations include ordinary rotations and handovers. They cannot
+establish that an intervention caused progress.
+
+The report groups repeated events by failure mechanism and case. A case needs a tracked line id or a task
+episode on the same seat. A fresh work revision, reopen or change of seat separates episodes. A recent
+repeated tool error can link a later busy timeout, idle stall or recovery hold in the same episode. These
+are hypotheses for investigation. Events without case keys stay separate.
+
+**Standing-order replay.** `zmina recovery replay [--since 7d] [--until <RFC3339>] [--candidate <file>] [--json]`
+runs the current orders and optionally a replacement YAML document containing only a `dispatch:` block.
+It reads the same local `told` batches for both, with up to 30 days of earlier events for the ladder and
+`once_per`. It counts proposed steps, refusals, suppressions, changed batches and batches still needing a
+model. It never runs a model or command, writes live dispatcher state, or acknowledges a line. The simulation
+assumes local seats and successful commands. It cannot reconstruct placement, missing log history or model
+steps. Recorded `pass-step` totals cover the same interval. Older logs lack a reliable join between a step
+and a particular batch. Use `--until` for an exclusive end time, with `--since` measured back from it.
