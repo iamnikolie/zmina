@@ -78,7 +78,7 @@ func TestWorksEndToEnd(t *testing.T) {
 
 	run("designer", "work", "new", "--title", "The home page has the new look", "--why", "the plan", "--done-when", "it is live", "--parent", "W-4")
 	run("designer", "work", "new", "--title", "The blog has the new look", "--why", "the plan", "--done-when", "it is live", "--parent", "W-4")
-	list := strings.TrimSpace(run("designer", "todo", "add", "--decide", "--work", "W-4", "--rec", "go with the list", "Two parts: the home page, the blog"))
+	list := strings.TrimSpace(run("designer", "todo", "add", "--decide", "--work", "W-4", "--option", "go with the list", "--option", "two pages", "--rec", "go with the list", "Two parts: the home page, the blog"))
 	run("designer", "task", "done", "T-4", "--result", res)
 	beat(time.Now())
 	assert.Equal(t, work.Waiting, state("W-4"), "the owner's answer holds it")
@@ -94,7 +94,7 @@ func TestWorksEndToEnd(t *testing.T) {
 	// 3. An office letter: drafted, sent on the owner's yes, then waited on; no answer by the date brings a reminder step.
 	run("", "work", "new", "--title", "The client has our answer on the dates", "--why", "the client asked", "--done-when", "he replied",
 		"--step", "office", "--asked", "draft the answer")
-	send := strings.TrimSpace(run("office", "todo", "add", "--decide", "--work", "W-7", "--rec", "send it", "Send the answer on the dates?"))
+	send := strings.TrimSpace(run("office", "todo", "add", "--decide", "--work", "W-7", "--option", "send it", "--option", "hold it", "--rec", "send it", "Send the answer on the dates?"))
 	run("office", "task", "done", "T-6", "--result", res)
 	run("", "todo", "yes", send)
 	run("office", "work", "out", "W-7", "--what", "the answer on the dates", "--to", "the client", "--yes", send)

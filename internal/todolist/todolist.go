@@ -71,6 +71,8 @@ type Item struct {
 	Named string `json:"-"`
 	// Action is an ask's crew push (todo add --action): a plugin allowed it is told its diff and the sum of its yes.
 	Action *asks.Action `json:"-"`
+	// Quiet: a notice no plugin is told of (asks.Ask.Quiet).
+	Quiet bool `json:"quiet,omitempty"`
 }
 
 // Decided reports whether the item is a decided one: a role took the decision itself, and nothing waits on the owner.
@@ -137,7 +139,7 @@ func TodoFor(c *crew.Crew, now time.Time, views []shift.View, to string, withHid
 			it := Item{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
 				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Work: a.Work, Project: a.Project, Created: a.Created,
 				Security: a.Security, Decide: a.Decides(), ByAlarm: a.By == "alarm", Named: a.Title, Class: classOf(a), Action: a.Action,
-				Entered: a.Entered, Until: a.Until}
+				Entered: a.Entered, Until: a.Until, Quiet: a.Quiet}
 			if todoflow.Lapses(a, c) {
 				it.Lapses = a.ShelfStart().Add(c.AskShelfD())
 			}

@@ -126,7 +126,7 @@ func TestEnteredFromASharedCodexSeatOfAnotherCrew(t *testing.T) {
 	assert.Equal(t, "owner", opsAsk(t, ops, "A-3").ClosedBy)
 
 	// The seat working its own crew enters nothing.
-	_, errOut, err = seats.zm(t, "", "thread-1", "todo", "add", "Ship it?")
+	_, errOut, err = seats.zm(t, "", "thread-1", "todo", "add", "--option", "yes", "--option", "no", "Ship it?")
 	require.NoError(t, err, errOut)
 
 	c, err := crew.Load(def)
@@ -222,7 +222,7 @@ func enteredAcross(t *testing.T, target string, pidsOf func(path string) map[str
 		return out.String(), errb.String(), err
 	}
 
-	_, errOut, err := run(thread, "todo", "add", "Is it ready?")
+	_, errOut, err := run(thread, "todo", "add", "--option", "yes", "--option", "no", "Is it ready?")
 	require.NoError(t, err, errOut)
 
 	all, _, err := askStore(mustCrew(t, target)).Scan()

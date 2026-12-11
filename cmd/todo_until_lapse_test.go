@@ -90,7 +90,7 @@ func TestAnAskPastItsUntilTakesItsRecommendationOnce(t *testing.T) {
 	tk, err := taskStore(c).Add(task.Task{Role: "dev", Asked: "pick a region", State: task.Waiting}, untilT0)
 	require.NoError(t, err)
 
-	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Decide, Text: "Choose a region", Rec: "blue",
+	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "Choose a region", Rec: "blue",
 		Reason: "it is near", Role: "dev", By: "dev", Task: tk.ID, Until: until}, untilT0)
 	require.NoError(t, err)
 
@@ -169,7 +169,7 @@ func TestAnAskPastItsUntilFromTheDispatcherTellsItOnce(t *testing.T) {
 	a := untilApp(file, &now)
 	until := untilT0.Add(3 * time.Hour)
 
-	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Decide, Text: "Choose a region", Rec: "blue",
+	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "Choose a region", Rec: "blue",
 		Role: c.Dispatcher, By: c.Dispatcher, Until: until}, untilT0)
 	require.NoError(t, err)
 
@@ -225,6 +225,38 @@ func TestAnAskPastItsUntilWithoutARecommendationStaysOpen(t *testing.T) {
 	got, err = store.Get(it.ID)
 	require.NoError(t, err)
 	assert.Equal(t, asks.Answered, got.State)
+}
+
+// A decide past its until is never taken by default, whatever it recommends: what it settles cannot be taken back, so it
+// stays open for the owner, and the dispatcher and the role that asked are told once that it waits.
+func TestADecidePastItsUntilKeepsItsRecommendationForTheOwner(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	c := mustCrew(t, file)
+	store := askStore(c)
+	now := untilT0
+	a := untilApp(file, &now)
+	until := untilT0.Add(3 * time.Hour)
+
+	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Decide, Text: "Delete the old copies", Rec: "delete",
+		Options: []string{"delete", "keep"}, Role: "dev", By: "dev", Until: until}, untilT0)
+	require.NoError(t, err)
+
+	untilBeat(a, &now, until.Add(time.Minute))
+
+	got, err := store.Get(it.ID)
+	require.NoError(t, err)
+	assert.Equal(t, asks.Open, got.State, "a decide is not answered for the owner")
+	assert.Empty(t, got.Answer)
+	assert.False(t, got.Passed.IsZero())
+	assert.Empty(t, decidedOf(t, store), "no decision taken for him")
+
+	for range 2 {
+		notes, lines := untilLines(t, c, "dev", "never taken by default")
+		assert.Equal(t, 1, notes, "the dispatcher is told once")
+		assert.Equal(t, 1, lines, "the role that asked is told once")
+
+		untilBeat(a, &now, now.Add(time.Hour))
+	}
 }
 
 // An ask with no until, and a check with one, are left as they were by the beat; so is an older ask file without the new
@@ -341,7 +373,7 @@ func TestAnUntilLapseWhoseStateDidNotSaveTellsOnTheNextBeat(t *testing.T) {
 	now := untilT0.Add(4 * time.Hour)
 	a := untilApp(file, &now)
 
-	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Decide, Text: "Choose a region", Rec: "blue",
+	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "Choose a region", Rec: "blue",
 		Role: "dev", By: "dev", Until: untilT0.Add(3 * time.Hour)}, untilT0)
 	require.NoError(t, err)
 
@@ -394,7 +426,7 @@ func TestAnUntilLapseAfterACrashRecordsOneDecisionAcrossMidnight(t *testing.T) {
 	now := untilT0.Add(4 * time.Hour)
 	a := untilApp(file, &now)
 
-	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Decide, Text: "Choose a region", Rec: "blue",
+	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "Choose a region", Rec: "blue",
 		Role: "dev", By: "dev", Until: untilT0.Add(3 * time.Hour)}, untilT0)
 	require.NoError(t, err)
 
