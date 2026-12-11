@@ -340,3 +340,25 @@ func TestSessionsSurviveARestartOfTheCockpit(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, authCall(second, http.MethodGet, "/api/state", func(r *http.Request) { r.AddCookie(cookie) }).Code)
 }
+
+// Only Chat and Terminals may be framed, and only by the cockpit itself: the talk panel frames Chat, the Workspace frames
+// both. Every other page, the board's and the sign-in's included, may be framed by nobody.
+func TestUIPagesFramedByTheCockpitAreChatAndTerminalsOnly(t *testing.T) {
+	handler := testGuard(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }), "127.0.0.1:7518", true, "")
+
+	for path, ancestors := range map[string]string{
+		"/chat.html":       "frame-ancestors 'self'",
+		"/terminals.html":  "frame-ancestors 'self'",
+		"/":                "frame-ancestors 'none'",
+		"/index.html":      "frame-ancestors 'none'",
+		"/settings.html":   "frame-ancestors 'none'",
+		"/terminals.js":    "frame-ancestors 'none'",
+		"/chat.html.extra": "frame-ancestors 'none'",
+	} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7518"+path+"?embed=1", nil))
+		require.Equal(t, http.StatusOK, w.Code, path)
+		assert.Contains(t, w.Header().Get("Content-Security-Policy"), "default-src 'self'", path)
+		assert.True(t, strings.HasSuffix(w.Header().Get("Content-Security-Policy"), ancestors), "%s: %s", path, w.Header().Get("Content-Security-Policy"))
+	}
+}

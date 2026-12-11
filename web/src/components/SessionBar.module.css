@@ -1,0 +1,26 @@
+/* A role's session buttons (D-24 s1', s2): one row under a head's state line, left with the name. The text buttons are the
+   chip's shape (.ref of the session column) in the page's sans: outline only, no colour but on hover. */
+.row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: 10px; }
+.btn {
+  flex: none; padding: .25rem .6rem; border-radius: 6px; border: 1px solid var(--line2); background: none; color: var(--muted);
+  font: 500 12px var(--sans); cursor: pointer; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { color: var(--ink); border-color: var(--muted); }
+.btn.stop:hover:not(:disabled) { color: var(--bad); border-color: var(--bad); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.undo { color: var(--ink); }
+.more { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; font-size: 16px; line-height: 1; }
+.menu {
+  position: absolute; z-index: 8; left: 0; top: calc(100% + 4px); min-width: 160px; display: flex; flex-direction: column; padding: .3rem;
+  border: 1px solid var(--line2); border-radius: 10px; background: var(--panel2); box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+.menu button {
+  padding: .5rem .7rem; border: 0; border-radius: 6px; background: none; color: var(--muted); font: 500 13px var(--sans); text-align: left; cursor: pointer;
+}
+.menu button:hover:not(:disabled) { color: var(--ink); background: var(--line); }
+.menu button.stop:hover:not(:disabled) { color: var(--bad); }
+.menu button:disabled { opacity: .45; cursor: default; }
+/* What the state line says while a session is being stopped, restarted or started, and what the server answered. */
+.wait { color: var(--warn); }
+.on { color: var(--work); }
+.bad { color: var(--bad); }

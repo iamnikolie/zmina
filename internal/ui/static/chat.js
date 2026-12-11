@@ -15,6 +15,8 @@
   });
   // Inside the cockpit's talk panel: the panel is the page's way back, not the header's link.
   document.body.classList.toggle("embed", params.get("embed") === "1");
+  // surface=bg: the frame sits on the cockpit's page colour (its Workspace pane), not on a panel's.
+  document.body.classList.toggle("flat", params.get("embed") === "1" && params.get("surface") === "bg");
   // Embedded in the cockpit's panel, Esc closes the panel (the parent page), unless a picker or dictation has it.
   if (params.get("embed") === "1" && window.parent !== window) {
     document.addEventListener("keydown", (e) => {

@@ -20,6 +20,49 @@ func (s *Shift) instanced(name string) bool {
 	return ok && r.Instances > 0
 }
 
+// IsUp reports whether the seat's claude runs now; a probe that fails counts as not running.
+func (s *Shift) IsUp(name string) bool { return s.has(s.Crew.Canonical(name)) }
+
+// InstancesOf is how many seats the crew file gives a role, the role itself counted: 1 for a role without instances: and for the
+// dispatcher, which has no copies. name is the role or one of its copies.
+func (s *Shift) InstancesOf(name string) int {
+	base, _, _ := SplitInstance(s.Crew.Canonical(name))
+
+	r, ok := s.Crew.Roles[base]
+	if !ok || r.Instances < 1 || base == s.Crew.Dispatcher {
+		return 1
+	}
+
+	return min(r.Instances, crew.MaxInstance)
+}
+
+// CopyName is the seat of copy n of a role: the role itself for 1, role#n above it.
+func CopyName(role string, n int) string {
+	if n <= 1 {
+		return role
+	}
+
+	return role + "#" + strconv.Itoa(n)
+}
+
+// NextCopy is the seat one more session of a role starts: the lowest copy number from 1 to instances whose seat is not up (copy 1 is
+// the role itself). With none free, seat is empty and why says so in plain words.
+func NextCopy(role string, instances int, up func(seat string) bool) (seat, why string) {
+	instances = max(1, min(instances, crew.MaxInstance))
+
+	for n := 1; n <= instances; n++ {
+		if name := CopyName(role, n); !up(name) {
+			return name, ""
+		}
+	}
+
+	if instances == 1 {
+		return "", role + " is already up"
+	}
+
+	return "", fmt.Sprintf("all %d copies of %s are up", instances, role)
+}
+
 // Spent is every seat of a role with instances: that is up and holds no active task handed to this session, but has closed
 // one since it started, or holds one queued at it (a task reopened while it ran another conversation), by name, with that
 // task: the newest closed, else the one queued. Its conversation is no place for that task or the next, so the beat puts

@@ -10,6 +10,7 @@ import bar from "./Bar.module.css";
 import { CardView } from "./Board";
 import { Face, useSeat } from "./Face";
 import css from "./People.module.css";
+import { SessionRow, useSession } from "./SessionBar";
 
 interface Props {
   board: BoardState | null;
@@ -201,12 +202,12 @@ function Lane({ spans, from, to, height, ticks, onTask, label }: { spans: Span[]
   );
 }
 
-// spanOf is the day the lanes share: from the earliest reply to now.
+// spanOf is the day the lanes share: from the earliest reply to now, and never less than six hours, so that one short run
+// is a block on a day and not the whole bar.
 function spanOf(persons: (Person | undefined)[], now: number): [number, number] {
   let from = now;
   for (const p of persons) for (const s of p?.lane || []) from = Math.min(from, new Date(s.from).getTime());
-  if (from === now) from = now - 3600_000;
-  return [from, now];
+  return [Math.min(from, now - 6 * 3600_000), now];
 }
 
 // openTask opens a task's panel: the board's own card, else one made from what People knows (a finished task the board no
@@ -482,7 +483,7 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
 
 // ---- level 3: one agent, or a role's family ----
 
-function Head({ face, name, line, sub, readouts }: { face: ReactNode; name: ReactNode; line: ReactNode; sub: ReactNode; readouts: ReactNode }) {
+function Head({ face, name, line, sub, readouts, actions }: { face: ReactNode; name: ReactNode; line: ReactNode; sub: ReactNode; readouts: ReactNode; actions?: ReactNode }) {
   return (
     <header className={css.head}>
       <div className={css.headFace}>{face}</div>
@@ -490,14 +491,23 @@ function Head({ face, name, line, sub, readouts }: { face: ReactNode; name: Reac
         <h2>{name}</h2>
         <p className={css.state}>{line}</p>
         <p className={css.faint}>{sub}</p>
+        {actions}
       </div>
       <div className={css.readouts}>{readouts}</div>
     </header>
   );
 }
 
+// remote is a seat on another node: this page cannot start or stop it yet.
+const remote = (board: BoardState, at: string) => at.includes("/") && at.split("/")[0] !== board.self;
+
+// said is a head's state line: what a session button has to say (the countdown, the answer) over the line itself.
+const said = (s: { status: { text: string; tone: string } | null }, line: ReactNode): ReactNode =>
+  s.status ? <span className={s.status.tone}>{s.status.text}</span> : line;
+
 function AgentLevel(p: Props & { seat: Seat | undefined }) {
   const board = p.board!;
+  const session = useSession();
   const at = p.place.crew;
   const role = p.place.seat;
   const s = p.seat;
@@ -515,8 +525,9 @@ function AgentLevel(p: Props & { seat: Seat | undefined }) {
       <Head
         face={<Face seat={s || { role }} size={72} state={s?.state} breath still />}
         name={role}
-        line={stateLine(s, b, p.now)}
+        line={said(session, stateLine(s, b, p.now))}
         sub={[s?.crew || at, nodeOf(board, at), me?.model].filter(Boolean).join(" · ")}
+        actions={s && <SessionRow seat={s} session={session} remote={remote(board, s.at)} />}
         readouts={
           <>
             <Readout value={dayIn(p) || p.cost?.ready ? money(usd) : "–"} label="spent today" zero={!usd} />
@@ -543,7 +554,7 @@ function AgentLevel(p: Props & { seat: Seat | undefined }) {
       <section className={css.section}>
         <h3>Today</h3>
         {me?.lane.length ? (
-          <Lane spans={me.lane} from={from} to={to} height={28} ticks onTask={(t) => openTask(p, at, t)} />
+          <Lane spans={me.lane} from={from} to={to} height={10} ticks onTask={(t) => openTask(p, at, t)} />
         ) : (
           <p className={css.empty}>{!dayIn(p) ? "Reading the day…" : me ? "No replies today." : "This crew's machine does not send its day yet."}</p>
         )}
@@ -556,6 +567,7 @@ function AgentLevel(p: Props & { seat: Seat | undefined }) {
 
 function FamilyLevel(p: Props & { seats: Seat[] }) {
   const board = p.board!;
+  const session = useSession();
   const at = p.place.crew;
   const fam = p.place.seat.slice(0, -1);
   const seats = [...p.seats].sort((a, b) => copyOf(a.role) - copyOf(b.role));
@@ -580,11 +592,13 @@ function FamilyLevel(p: Props & { seats: Seat[] }) {
         }
         name={
           <>
-            {fam} <em className={css.times}>×{seats.length}</em>
+            {fam}
+            {seats.length > 1 && <em className={css.times}> ×{seats.length}</em>}
           </>
         }
-        line={<span className={work ? css.work : css.faint}>{work ? work + " at work" : "none at work"}</span>}
+        line={said(session, <span className={work ? css.work : css.faint}>{work ? work + " at work" : "none at work"}</span>)}
         sub={[seats[0].crew, nodeOf(board, at)].join(" · ")}
+        actions={seats[0] && copyOf(seats[0].role) === 0 && <SessionRow seat={seats[0]} session={session} family remote={remote(board, seats[0].at)} />}
         readouts={
           <>
             <Readout value={dayIn(p) || p.cost?.ready ? money(usd) : "–"} label="spent today" zero={!usd} />

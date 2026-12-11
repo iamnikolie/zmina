@@ -53,3 +53,9 @@
 #history-view { position: absolute; inset: 0; z-index: 1; background: var(--bg); }
 #history-text { height: 100%; margin: 0; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y pinch-zoom; white-space: pre-wrap; overflow-wrap: anywhere; font: 16px/1.4 var(--mono); padding: 8px 8px 64px; user-select: text; }
 #history-return { position: absolute; bottom: 8px; right: 8px; font-size: 14px; }
+
+/* Embedded in the cockpit's Workspace: the pane has its own tab, so no header; the page is the pane's colour. */
+.term-embed .term-head { display: none; }
+.term-embed, .term-embed #terminal { background: var(--bg); }
+.term-embed #terminal { padding-top: 6px; }
+.term-embed .term-footer { background: var(--bg); }

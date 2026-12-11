@@ -12,6 +12,7 @@ import { Header, Orgs } from "./components/Header";
 import { People } from "./components/People";
 import { Seat, type SeatHandle } from "./components/Seat";
 import { Todo } from "./components/Todo";
+import { Workspace } from "./components/Workspace";
 import { cardRef } from "./components/Seat";
 import { useBoard } from "./hooks/useBoard";
 import { docKey, useDocs } from "./hooks/useDocs";
@@ -21,10 +22,11 @@ import { useStoredFilter } from "./hooks/useStoredFilter";
 import { useStoredSet } from "./hooks/useStoredSet";
 import { useWidth } from "./hooks/useWidth";
 import { NARROW, split } from "./layout";
+import { PHONE, open as openTab, useWorkspace, WorkspaceContext, type Kind } from "./workspace";
 import { screenCard, startScreen, step, tell, type ScreenColumn } from "./screen";
 import type { Card } from "./types";
 
-const VIEW_NAMES = { board: "Board", todo: "Todo", people: "People", docs: "Docs" } as const;
+const VIEW_NAMES = { board: "Board", todo: "Todo", people: "People", docs: "Docs", workspace: "Workspace" } as const;
 
 export function App() {
   const live = useBoard();
@@ -34,6 +36,16 @@ export function App() {
   const [filter, setFilter] = useStoredFilter();
   const width = useWidth();
   const narrow = width <= NARROW;
+  // The Workspace: its panes and tabs, kept in the browser. A phone has its own one pane.
+  const ws = useWorkspace(width <= PHONE);
+  const inWorkspace = place.view === "workspace";
+  const toWorkspace = useCallback(
+    (seat: string, kind: Kind) => {
+      ws.update((l) => openTab(l, { seat, kind }));
+      go({ view: "workspace", card: "" });
+    },
+    [ws.update, go],
+  );
   // The session is open from the start; only a narrow screen folds it behind its button.
   const [seatOpen, setSeatOpen] = useState(!narrow);
   useEffect(() => setSeatOpen(!narrow), [narrow]);
@@ -146,11 +158,12 @@ export function App() {
     };
   }, [place.view, openId, boardKey, foldKey, folded]);
   const openCols = COLUMNS.filter((c) => !folded.has(c.key)).length;
-  const s = split(width, place.view, seatOpen, openCols, COLUMNS.length - openCols);
+  const s = split(width, place.view === "workspace" ? "todo" : place.view, seatOpen, openCols, COLUMNS.length - openCols);
 
   return (
     <SeatsContext value={allSeats}>
       <PersonContext value={openPerson}>
+      <WorkspaceContext value={toWorkspace}>
       <div className={css.app}>
         <FaceSprite />
         <Header
@@ -164,7 +177,8 @@ export function App() {
         >
           {place.view === "board" && live.board && <Filters cards={shown} filter={filter} setFilter={setFilter} />}
         </Header>
-        <div className={css.stage} style={s.narrow ? undefined : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }}>
+        {inWorkspace && <Workspace layout={ws.layout} update={ws.update} phone={width <= PHONE} seats={allSeats} pickable={seats} ready={!!live.board} />}
+        <div className={`${css.stage} ${s.narrow && !seatOpen ? css.clear : ""}`} style={{ ...(s.narrow ? {} : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }), ...(inWorkspace ? { display: "none" } : {}) }}>
           {place.view === "board" && (
             <Bar
               busy={busy}
@@ -229,14 +243,15 @@ export function App() {
           </div>
           {open && <Drawer key={open.key} card={open} self={live.board?.self || ""} onClose={close} />}
           {!s.narrow && <div className={css.gap} />}
-          <Seat ref={seat} open={seatOpen} narrow={s.narrow} onOpen={setSeatOpen} named={open} namedDoc={openDoc} />
+          <Seat ref={seat} open={seatOpen && !inWorkspace} narrow={s.narrow} onOpen={setSeatOpen} named={open} namedDoc={openDoc} />
         </div>
-        {s.narrow && !seatOpen && (
+        {s.narrow && !seatOpen && !inWorkspace && (
           <button type="button" className={css.seatOpen} onClick={() => setSeatOpen(true)}>
             Session
           </button>
         )}
       </div>
+      </WorkspaceContext>
       </PersonContext>
     </SeatsContext>
   );

@@ -25,6 +25,13 @@ type Role struct {
 	Icon      string     `json:"icon"`
 	// Booting is set while the turn the role is in began with its own boot line: it is starting up, not on a talk.
 	Booting bool `json:"booting,omitempty"`
+	// Instances is how many seats the crew file gives the role, the role itself counted: 1 for a role without instances:.
+	// Only the role's own row carries it (and the two after it), not its copies' (dev#2): zero, left out, there.
+	Instances int `json:"instances,omitempty"`
+	// NextCopy is the seat one more session of the role starts (the lowest copy that is down; the role itself is copy 1),
+	// empty when none can start; CanUp then says why, in a sentence.
+	NextCopy string `json:"next_copy,omitempty"`
+	CanUp    string `json:"can_up,omitempty"`
 }
 
 // Milestone is the latest note on a task, with when it was written.
