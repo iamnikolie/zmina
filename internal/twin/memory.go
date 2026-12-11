@@ -16,9 +16,10 @@ import (
 )
 
 // A twin role's auto memory folder (autoMemoryDirectory) is one per node, shared file by file: a turn that wrote a file of it
-// carries the file in its entry, and the node that takes the entry writes it into its own folder. Each node keeps, for each file,
-// the sum of the version it and its twins last agreed on: a file here that changed since then, and differs from what comes, is a
-// write of this node's own the twin did not see, so both are kept, the twin's beside it as name.conflict-<node>-<time>.md.
+// carries the file in its entry, with the sum of the version the write was based on (Base: the version this node and its twins last
+// agreed on, "" for a file they never shared), and the node that takes the entry writes it into its own folder only when its own file
+// is that base. Any other file here, this node's own write its twin has not seen included, is kept, and the twin's is written beside
+// it as name.conflict-<node>-<time>.md: two copies that change one file at once both keep both versions, neither is lost.
 
 // memorySums is the role's record of its memory files: for each path in the folder, the sum of the version last agreed on.
 type memorySums struct {
@@ -108,8 +109,17 @@ func MemoryWrites(dir string, wrote []string) []MemoryFile {
 	return out
 }
 
-// agreeMemory records the files this node's copy wrote as the versions its twins will hold: a twin's later write of one of them
-// is then based on it, not a conflict. The caller holds the lock.
+// baseMemory sets each file's Base to the version this node last agreed on: what this copy's write of it was based on. The caller
+// holds the lock.
+func baseMemory(l crew.Layout, role string, files []MemoryFile) {
+	s := readSums(l, role)
+	for i := range files {
+		files[i].Base = s.Files[files[i].Path]
+	}
+}
+
+// agreeMemory records the files this node's copy wrote as the versions its twins will hold: its own next write of one of them is
+// based on it. The caller holds the lock.
 func agreeMemory(l crew.Layout, role string, files []MemoryFile) error {
 	if len(files) == 0 {
 		return nil
@@ -123,78 +133,114 @@ func agreeMemory(l crew.Layout, role string, files []MemoryFile) error {
 	return writeSums(l, role, s)
 }
 
-// takeMemory writes the memory files the role's copy on node sent into this node's folder. A file that changed here since the
-// version last agreed on, and differs from what came, is kept, and what came is written beside it (name.conflict-<node>-<time>.md).
-// Nothing is written through a link or out of the folder. The caller holds the lock.
-func takeMemory(l crew.Layout, role, node string, files []MemoryFile, now time.Time) error {
+// takeMemory writes the memory files the role's copy on node sent into this node's folder, and says, for each, where what came is
+// now. A file here that is neither the version the twin's write was based on nor what came (changed here meanwhile, by this node's
+// own write too) is kept, and what came is written beside it (name.conflict-<node>-<time>.md, its path in Conflict). Nothing is
+// written through a link or out of the folder. The caller holds the lock.
+func takeMemory(l crew.Layout, role, node string, files []MemoryFile, now time.Time) ([]MemoryFile, error) {
 	dir := l.TwinMemory(role)
 	if err := fsx.MkdirAll(dir, 0o700); err != nil {
-		return err
+		return nil, err
 	}
 
 	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	s := readSums(l, role)
+	kept := make([]MemoryFile, 0, len(files))
 
 	for _, f := range files {
 		if !PlainMemoryPath(f.Path) || len(f.Content) > MemoryFileMax {
-			return fmt.Errorf("memory file %q is not a plain path of at most %d bytes", f.Path, MemoryFileMax)
+			return nil, fmt.Errorf("memory file %q is not a plain path of at most %d bytes", f.Path, MemoryFileMax)
 		}
 
 		path := filepath.Join(root, filepath.FromSlash(f.Path))
 		if err := fsx.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return err
+			return nil, err
 		}
 
 		// A folder of the path that is a link out of the memory folder is refused: the write would land elsewhere.
 		if parent, err := filepath.EvalSymlinks(filepath.Dir(path)); err != nil || !within(root, parent) {
-			return fmt.Errorf("memory file %s: its folder leads out of the memory folder", f.Path)
+			return nil, fmt.Errorf("memory file %s: its folder leads out of the memory folder", f.Path)
 		}
 
 		came := sum([]byte(f.Content))
+		got := MemoryFile{Path: f.Path}
 
 		fi, err := os.Lstat(path)
 
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 		case err != nil:
-			return err
+			return nil, err
 		case !fi.Mode().IsRegular():
-			return fmt.Errorf("memory file %s is not a plain file here", f.Path)
+			return nil, fmt.Errorf("memory file %s is not a plain file here", f.Path)
 		default:
 			raw, err := os.ReadFile(path)
 			if err != nil {
-				return err
+				return nil, err
 			}
 
-			if here := sum(raw); here != came && here != s.Files[f.Path] {
-				// Changed here since the version agreed on: both are kept, and neither is the agreed one until a write settles it.
-				if err := fsx.WriteFile(conflictPath(path, node, now), []byte(f.Content), 0o600); err != nil {
-					return err
+			here := sum(raw)
+
+			if here == came {
+				s.Files[f.Path] = came
+				kept = append(kept, got)
+
+				continue
+			}
+
+			if here != f.Base {
+				// Not the version the twin's write was based on: a write here it has not seen. Both are kept, and neither is the
+				// agreed one until a later write settles it.
+				conflict, err := conflictPath(root, path, node, now)
+				if err != nil {
+					return nil, err
 				}
+
+				if err := fsx.WriteFile(conflict, []byte(f.Content), 0o600); err != nil {
+					return nil, err
+				}
+
+				rel, _ := filepath.Rel(root, conflict)
+				got.Conflict = filepath.ToSlash(rel)
+				kept = append(kept, got)
 
 				continue
 			}
 		}
 
 		if err := fsx.WriteFile(path, []byte(f.Content), 0o600); err != nil {
-			return err
+			return nil, err
 		}
 
 		s.Files[f.Path] = came
+		kept = append(kept, got)
 	}
 
-	return writeSums(l, role, s)
+	return kept, writeSums(l, role, s)
 }
 
-// conflictPath is where a twin's version of a memory file that changed here too is kept: beside it, name.conflict-<node>-<time>.ext.
-func conflictPath(path, node string, now time.Time) string {
+// conflictPath is where a twin's version of a memory file that changed here too is kept: beside it, name.conflict-<node>-<time>.ext,
+// with -2, -3, … when that name is taken (two versions of one file in one batch, or within a second).
+func conflictPath(root, path, node string, now time.Time) (string, error) {
 	ext := filepath.Ext(path)
+	stem := strings.TrimSuffix(path, ext) + ".conflict-" + node + "-" + now.UTC().Format("20060102-150405")
 
-	return strings.TrimSuffix(path, ext) + ".conflict-" + node + "-" + now.UTC().Format("20060102-150405") + ext
+	for n := 1; n < 1000; n++ {
+		p := stem + ext
+		if n > 1 {
+			p = fmt.Sprintf("%s-%d%s", stem, n, ext)
+		}
+
+		if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
+			return p, nil
+		}
+	}
+
+	return "", fmt.Errorf("no free name for a conflict copy of %s", path)
 }
 
 // within reports whether path is root or below it.

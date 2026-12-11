@@ -73,7 +73,10 @@ func (a *app) twinFeedCommand() *cobra.Command {
 
 			switch in.Event {
 			case "Stop":
-				a.twinTurnEnded(role, in)
+				a.twinTurnEnded(role, in, false)
+			case "StopFailure":
+				// A turn that ends on an API error runs no Stop hook: it ends here, with nothing to tell but its memory files.
+				a.twinTurnEnded(role, in, true)
 			case "UserPromptSubmit":
 				a.twinTurnBegun(role, in)
 				a.twinTell(role, in)
@@ -117,17 +120,20 @@ func (a *app) twinHere(role string) (*crew.Crew, *crew.Role, bool) {
 	return cr, r, true
 }
 
-// twinTurnEnded writes the entry of the turn the copy just ended, from its transcript, and has it sent. A turn that ended on a few
-// words is no news to a twin, and writes nothing.
-func (a *app) twinTurnEnded(role string, in twinHookInput) {
+// twinTurnEnded writes the entry of the turn the copy just ended, from its transcript, and has it sent. A turn with nothing to tell
+// (a few words; an API error, failed) still ends: an idle entry says the copy is idle again, and carries the memory files the turn
+// wrote, so its twin never waits on a turn that is over, nor misses a memory file.
+func (a *app) twinTurnEnded(role string, in twinHookInput, failed bool) {
 	cr, r, ok := a.twinHere(role)
-	if !ok || in.Transcript == "" {
+	if !ok {
 		return
 	}
 
-	rec, err := registry.LastTurnRecord(in.Transcript)
-	if err != nil {
-		return
+	var rec registry.TurnRecord
+
+	if in.Transcript != "" {
+		// A transcript that does not read leaves a record of nothing: the turn still ends.
+		rec, _ = registry.LastTurnRecord(in.Transcript)
 	}
 
 	var reply string
@@ -146,12 +152,23 @@ func (a *app) twinTurnEnded(role string, in twinHookInput) {
 	memory := twin.MemoryWrites(mem, rec.Wrote)
 	rec.Wrote = others
 
-	e, err := twin.TurnEntry(rec, reply, cr.Here, role, in.SessionID, r.Dir, time.Now())
-	if err != nil {
-		return
+	now := time.Now()
+
+	e, err := twin.TurnEntry(rec, reply, cr.Here, role, in.SessionID, r.Dir, now)
+	if err == nil && !failed {
+		e.Memory = memory
+	} else {
+		id := rec.ID
+		if failed {
+			// The record's id may be a turn that ended before; the failed one is told apart.
+			id = ""
+		}
+
+		if e, err = twin.IdleEntry(id, cr.Here, role, in.SessionID, memory, now); err != nil {
+			return
+		}
 	}
 
-	e.Memory = memory
 	if twin.Check(e) != nil {
 		e.Memory = nil
 	}
@@ -218,23 +235,22 @@ func (a *app) twinSpawnPush(role string) {
 	_ = spawn([]string{"--crew", a.crewPath(), "_twin-feed", "--role", role, "--push"})
 }
 
-// twinBeat is the ticker's part of twins: what waits of each twin role's stream goes to each other node of its place, from that
-// node's cursor. A node that is away gets it at a later beat.
+// twinBeat is the ticker's part of twins: for each twin role whose stream has entries waiting for another node of its place, a
+// detached zmina sends them from that node's cursor, so a node that is away costs the beat nothing; it gets them at a later beat.
 func (a *app) twinBeat() {
 	cr, err := crew.Load(a.crewPath())
 	if err != nil || !cr.Spread() || !cr.Runs() || len(cr.Twinned()) == 0 {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), twinPushWait)
-	defer cancel()
-
 	for _, role := range cr.Twinned() {
-		if ctx.Err() != nil {
-			return
-		}
+		for _, node := range cr.TwinPeers(cr.Roles[role]) {
+			if n, _, err := twin.Waiting(cr.Layout(), role, node); err == nil && n > 0 {
+				a.twinSpawnPush(role)
 
-		_ = a.twinPush(ctx, cr, role)
+				break
+			}
+		}
 	}
 }
 

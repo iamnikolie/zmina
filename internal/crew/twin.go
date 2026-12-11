@@ -139,3 +139,7 @@ func (l Layout) TwinMemory(role string) string { return filepath.Join(l.Twin(), 
 func (l Layout) TwinMemorySums(role string) string {
 	return filepath.Join(l.Twin(), role+".memory.json")
 }
+
+// TwinSpool holds the role's own entries a hook could not append while another step held the lock: a file each, taken into the
+// stream by the next step that holds it.
+func (l Layout) TwinSpool(role string) string { return filepath.Join(l.Twin(), role+".spool") }

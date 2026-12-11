@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -155,8 +157,9 @@ func twinInput(event, session string, more map[string]any) string {
 }
 
 // A turn a twin's copy ends is one entry of its stream, read from the transcript: what it was asked and answered, the files it
-// wrote, the memory files with what they hold, never a tool's output. A turn that ended on a few words is none, and a turn told
-// twice is one entry. A turn begun is a busy entry. Each entry has its stream sent at once.
+// wrote, the memory files with what they hold, never a tool's output. A turn told twice is one entry. A turn that ended on a few
+// words, or on an API error, is an idle entry that still carries its memory files. A turn begun is a busy entry. Each entry has its
+// stream sent at once.
 func TestTwinHookWritesTheTurnsOfTheCopy(t *testing.T) {
 	w := twinWorld(t)
 
@@ -190,17 +193,32 @@ func TestTwinHookWritesTheTurnsOfTheCopy(t *testing.T) {
 	assert.Empty(t, spawned)
 	assert.Len(t, w.twinStream("alpha", ""), 1, "the same turn told again is one entry")
 
-	_, spawned = w.twinHook("alpha", twinInput("Stop", "s-a", map[string]any{"transcript_path": twinTranscript(t, "/w/x", "ok")}))
-	assert.Empty(t, spawned)
-	assert.Len(t, w.twinStream("alpha", ""), 1, "a turn that ended on a few words is no news")
+	require.NoError(t, os.WriteFile(filepath.Join(memDir, "MEMORY.md"), []byte("saved"), 0o600))
+	_, spawned = w.twinHook("alpha", twinInput("Stop", "s-c", map[string]any{"transcript_path": twinTranscript(t,
+		filepath.Join(memDir, "MEMORY.md"), "Saved.")}))
+	assert.Len(t, spawned, 1)
+
+	got = w.twinStream("alpha", "")
+	require.Len(t, got, 2)
+	assert.Equal(t, twin.KindIdle, got[1].Kind, "a turn that ended on a few words still ends")
+	assert.Equal(t, []twin.MemoryFile{{Path: "MEMORY.md", Content: "saved", Base: sumOf("remember this")}}, got[1].Memory,
+		"and its memory file goes, based on the version agreed before")
+
+	_, spawned = w.twinHook("alpha", twinInput("StopFailure", "s-c", map[string]any{"transcript_path": twinTranscript(t, "/w/x",
+		"The weekly report is written to office/x.md.")}))
+	assert.Len(t, spawned, 1)
+
+	got = w.twinStream("alpha", "")
+	require.Len(t, got, 3)
+	assert.Equal(t, twin.KindIdle, got[2].Kind, "a turn that ended on an API error ends too")
 
 	_, spawned = w.twinHook("alpha", twinInput("UserPromptSubmit", "s-a", map[string]any{"prompt": "now the totals"}))
 	assert.Len(t, spawned, 1)
 
 	got = w.twinStream("alpha", "")
-	require.Len(t, got, 2)
-	assert.Equal(t, twin.KindBusy, got[1].Kind)
-	assert.Equal(t, "now the totals", got[1].Asked)
+	require.Len(t, got, 4)
+	assert.Equal(t, twin.KindBusy, got[3].Kind)
+	assert.Equal(t, "now the totals", got[3].Asked)
 
 	// A subagent's call, and a hook run under another role's environment, write nothing.
 	_, spawned = w.twinHook("alpha", twinInput("UserPromptSubmit", "s-a", map[string]any{"prompt": "x y z", "agent_id": "ag-1"}))
@@ -209,7 +227,13 @@ func TestTwinHookWritesTheTurnsOfTheCopy(t *testing.T) {
 	t.Setenv("ZMINA_ROLE", "dev")
 	_, spawned = w.twinHook("alpha", twinInput("UserPromptSubmit", "s-a", map[string]any{"prompt": "x y z"}))
 	assert.Empty(t, spawned)
-	assert.Len(t, w.twinStream("alpha", ""), 2)
+	assert.Len(t, w.twinStream("alpha", ""), 4)
+}
+
+func sumOf(s string) string {
+	h := sha256.Sum256([]byte(s))
+
+	return hex.EncodeToString(h[:])
 }
 
 // The stream goes from alpha to beta over the mesh, once: a send again sends nothing, a cursor lost sends it again and beta keeps it
@@ -248,6 +272,15 @@ func TestTwinStreamGoesToTheOtherNodeAndIsToldOnce(t *testing.T) {
 	w.as("alpha", func() {
 		a := w.ownerApp(io.Discard, io.Discard)
 		a.crew = w.file("alpha")
+		// The beat starts a detached push for a role with entries waiting: run here, in turn.
+		a.spawn = func(args []string) error {
+			require.Equal(t, []string{"--crew", w.file("alpha"), "_twin-feed", "--role", "analyst", "--push"}, args)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+
+			return a.twinPushRole(ctx, "analyst")
+		}
 		a.twinBeat()
 	})
 	require.Len(t, w.twinStream("beta", "alpha"), 2)
@@ -382,7 +415,7 @@ func TestTwinStartsWithItsHooksMemoryAndRule(t *testing.T) {
 
 			base := "'" + s.Self + "' --crew '" + s.Crew.Path + "' "
 			lines := twinHookLines(t, settings, base)
-			assert.Equal(t, []string{"PostToolUse", "Stop", "UserPromptSubmit"}, lines.events)
+			assert.Equal(t, []string{"PostToolUse", "Stop", "StopFailure", "UserPromptSubmit"}, lines.events)
 
 			frozen := frozenHookLines(t)
 			for _, args := range lines.lines {
@@ -439,7 +472,7 @@ func twinHookLines(t *testing.T, settings map[string]any, base string) (out stru
 	}
 	require.NoError(t, json.Unmarshal(raw, &hooks))
 
-	for _, event := range []string{"PostToolUse", "Stop", "UserPromptSubmit"} {
+	for _, event := range []string{"PostToolUse", "Stop", "StopFailure", "UserPromptSubmit"} {
 		for _, g := range hooks[event] {
 			for _, h := range g.Hooks {
 				if !strings.Contains(h.Command, "_twin-feed") {

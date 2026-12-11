@@ -864,15 +864,19 @@ func (s *Shift) inboundSettings(name, dir string) map[string]any {
 		// A twin's copy (twin: true) shares its turns with its other copies (zmina _twin-feed): the hook writes an entry when a
 		// turn begins and when it ends, and tells the copy, at the start of a turn and after each tool call, what its twins did
 		// since it last looked. Exit 0 always; it prints only the additionalContext of what it tells.
+		var twinStopFailure map[string]any
+
 		if r, ok := s.Crew.Roles[role]; ok && s.Crew.Twins(r) {
 			feed := base + " _twin-feed --role " + shellWord(name)
 			tell := []any{map[string]any{"type": "command", "timeout": recordTimeout, "command": feed}}
 			hooks["UserPromptSubmit"] = []any{map[string]any{"hooks": tell}}
 			post, _ := hooks["PostToolUse"].([]any)
 			hooks["PostToolUse"] = append(post, map[string]any{"hooks": tell})
+			end := map[string]any{"hooks": []any{map[string]any{"type": "command", "timeout": twinStopTimeout,
+				"command": feed + " >/dev/null 2>&1 || true"}}}
 			stop, _ := hooks["Stop"].([]any)
-			hooks["Stop"] = append(stop, map[string]any{"hooks": []any{map[string]any{"type": "command", "timeout": twinStopTimeout,
-				"command": feed + " >/dev/null 2>&1 || true"}}})
+			hooks["Stop"] = append(stop, end)
+			twinStopFailure = end
 		}
 
 		// The question a role puts to the owner (AskUserQuestion) is recorded as it is shown, so zmina need not read it
@@ -885,6 +889,11 @@ func (s *Shift) inboundSettings(name, dir string) map[string]any {
 		// exit 0 always.
 		hooks["StopFailure"] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command",
 			"timeout": recordTimeout, "command": base + " _stop-failure --role " + shellWord(name) + " >/dev/null 2>&1 || true"}}}}
+
+		// A twin's turn that ends on an API error ends its busy entry too: the same hook, run on StopFailure.
+		if twinStopFailure != nil {
+			hooks["StopFailure"] = append(hooks["StopFailure"].([]any), twinStopFailure)
+		}
 
 		settings["hooks"] = hooks
 		settings["statusLine"] = s.tapStatusLine(name, base, dir)

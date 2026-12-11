@@ -23,6 +23,9 @@ const (
 	KindTurn = "turn"
 	// KindBusy is a turn a copy began: what it is working on now.
 	KindBusy = "busy"
+	// KindIdle is a turn a copy ended with nothing to tell (a few words, an API error): the copy is idle again, and the memory
+	// files the turn wrote still go to its twins.
+	KindIdle = "idle"
 )
 
 // The caps of an entry. A twin is told what the other did, not given its conversation: the words are clipped, and a tool's result
@@ -40,12 +43,19 @@ const (
 	MemoryFileMax = 64 << 10
 	// MemoryFilesMax is how many memory files one entry carries.
 	MemoryFilesMax = 8
+	// EntryMax is the most one entry may be as JSON: past it, its memory files are left out from the last, so that a request of
+	// one entry always fits what the mesh carries (a file of < and > is six times its size as JSON).
+	EntryMax = 512 << 10
 )
 
-// MemoryFile is a file of the role's auto memory folder a turn wrote: its path in the folder and what it holds now.
+// MemoryFile is a file of the role's auto memory folder a turn wrote: its path in the folder, what it holds now, and the sum of the
+// version the write was based on ("" for a file the copies never shared). The node that takes it keeps only the path, and where
+// what came was kept as a conflict copy beside its own (Conflict, a path in the folder) when its own file was not that base.
 type MemoryFile struct {
-	Path    string `json:"path"`
-	Content string `json:"content,omitempty"`
+	Path     string `json:"path"`
+	Content  string `json:"content,omitempty"`
+	Base     string `json:"base,omitempty"`
+	Conflict string `json:"conflict,omitempty"`
 }
 
 // Entry is one entry of a twin role's stream. ID names it wherever it is kept, so a copy sent twice is taken once. Seq is its place in
@@ -73,6 +83,9 @@ var (
 	nodeRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
 	roleRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 	taskRe = regexp.MustCompile(`^T-[0-9]{1,9}$`)
+	sumRe  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	// channelTag is zmina's tag of a session's start, wherever it stands: it is never told on.
+	channelTag = regexp.MustCompile(`\[zmina:[a-z2-7]{12}\](?:\s+\[again [0-9]+\])?`)
 	// memPathRe is what a memory file's path in the folder may be: plain names, no dot first, no way out of the folder.
 	memPathRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}){0,3}$`)
 )
@@ -87,8 +100,8 @@ func Check(e Entry) error {
 		return fmt.Errorf("entry %s: node %q is no node's name", e.ID, txt.Clip(e.Node, 40))
 	case !roleRe.MatchString(e.Role):
 		return fmt.Errorf("entry %s: role %q is no role's name", e.ID, txt.Clip(e.Role, 40))
-	case e.Kind != KindTurn && e.Kind != KindBusy:
-		return fmt.Errorf("entry %s: kind %q is neither turn nor busy", e.ID, txt.Clip(e.Kind, 20))
+	case e.Kind != KindTurn && e.Kind != KindBusy && e.Kind != KindIdle:
+		return fmt.Errorf("entry %s: kind %q is none of turn, busy and idle", e.ID, txt.Clip(e.Kind, 20))
 	case e.Session != "" && !idRe.MatchString(e.Session):
 		return fmt.Errorf("entry %s: session %q is not a plain id", e.ID, txt.Clip(e.Session, 40))
 	case e.At.IsZero():
@@ -120,6 +133,10 @@ func Check(e Entry) error {
 
 		if len(m.Content) > MemoryFileMax {
 			return fmt.Errorf("entry %s: memory file %s is over %d bytes", e.ID, m.Path, MemoryFileMax)
+		}
+
+		if m.Base != "" && !sumRe.MatchString(m.Base) || m.Conflict != "" && !PlainMemoryPath(m.Conflict) {
+			return fmt.Errorf("entry %s: memory file %s: a base that is no sum, or a conflict copy that is no plain path", e.ID, m.Path)
 		}
 	}
 
@@ -211,3 +228,71 @@ func BusyEntry(prompt, node, role, session string, now time.Time) (Entry, error)
 
 	return e, Check(e)
 }
+
+// IdleEntry is the entry of a turn a copy of role on node ended in session with nothing to tell: it is idle again, and memory are the
+// memory files the turn wrote, which still go to its twins. id is the turn's own id when it has one.
+func IdleEntry(id, node, role, session string, memory []MemoryFile, now time.Time) (Entry, error) {
+	if id == "" {
+		id = fmt.Sprintf("i%d", now.UnixNano())
+	}
+
+	e := Entry{ID: session + "-" + id, Kind: KindIdle, Node: node, Role: role, Session: session, At: now, Memory: memory}
+
+	return e, Check(e)
+}
+
+// Clean is an entry as it may be kept and told: the words with no control character (a line break kept in an answer, a prompt and
+// a busy line on one line), never zmina's channel tag, and no line that starts as zmina's own ([zmina …] becomes (zmina …]), so
+// nothing a twin wrote reads as a line of zmina's. Applied on every entry a node takes, its own and a twin's, and again on print.
+func Clean(e Entry) Entry {
+	e.Asked = oneLine(e.Asked)
+	e.Answered = lines(e.Answered)
+
+	files := make([]string, 0, len(e.Files))
+	for _, f := range e.Files {
+		if f = oneLine(f); f != "" {
+			files = append(files, f)
+		}
+	}
+
+	e.Files = files
+
+	return e
+}
+
+// oneLine is s on one line: control characters and runs of spaces folded to one space, the channel tag out, a leading [zmina
+// neutralised.
+func oneLine(s string) string {
+	return neutral(strings.Join(strings.Fields(controlFree(channelTag.ReplaceAllString(s, ""), false)), " "))
+}
+
+// lines is s with its line breaks kept and every other control character a space, the channel tag out, and no line that starts as
+// zmina's own.
+func lines(s string) string {
+	parts := strings.Split(controlFree(channelTag.ReplaceAllString(s, ""), true), "\n")
+	for i, p := range parts {
+		parts[i] = neutral(strings.TrimRight(p, " "))
+	}
+
+	return strings.TrimSpace(strings.Join(parts, "\n"))
+}
+
+// controlFree is s with each control character a space; a line break stays when keepBreaks says so.
+func controlFree(s string, keepBreaks bool) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' && keepBreaks:
+			return r
+		case r < 0x20 || r == 0x7f || r >= 0x80 && r < 0xa0 || r == '\u2028' || r == '\u2029':
+			return ' '
+		}
+
+		return r
+	}, s)
+}
+
+// zminaMark is how a line of zmina's own begins, wherever it stands in a twin's words.
+var zminaMark = regexp.MustCompile(`(?i)\[(zmina)`)
+
+// neutral is text in which nothing reads as a line of zmina's: every [zmina becomes (zmina, at a line's start or inside it.
+func neutral(text string) string { return zminaMark.ReplaceAllString(text, "($1") }

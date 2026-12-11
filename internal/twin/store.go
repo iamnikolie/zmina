@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -20,8 +21,9 @@ import (
 // Seq and N, which a cut keeps, so a cut moves none of them.
 const Keep = 300
 
-// lockWait is how long a step waits for the role's stream lock: a hook's whole time is a few seconds.
-const lockWait = 2 * time.Second
+// lockWait is how long a step waits for the role's stream lock: a hook's whole time is a few seconds. A var so that a test of a lock
+// held need not wait it out.
+var lockWait = 2 * time.Second
 
 // ErrBusy is the refusal of the lock another step holds past lockWait.
 var ErrBusy = errors.New("another step of this twin's stream is running on this node")
@@ -148,19 +150,35 @@ func appendStream(path string, had []Entry, add []Entry) error {
 	return f.Close()
 }
 
-// Append adds an entry of this node's copy to the role's own stream, under the lock: its Seq one past the stream's last. An entry
-// whose id the stream holds already (a Stop hook run twice for one turn) is not added again; ok says whether it was.
+// Append adds an entry of this node's copy to the role's own stream, under the lock: its Seq one past the stream's last, its memory
+// files' Base the versions last agreed on. An entry whose id the stream holds already (a Stop hook run twice for one turn) is not
+// added again; ok says whether it was. When another step holds the lock past lockWait (a twin's backlog being taken), the entry is
+// spooled instead, and the next step that holds the lock takes it into the stream: a turn is never lost to a busy lock.
 func Append(l crew.Layout, role string, e Entry) (Entry, bool, error) {
+	e = Clean(e)
 	if err := Check(e); err != nil {
 		return Entry{}, false, err
 	}
 
 	release, err := Lock(l, role)
+	if errors.Is(err, ErrBusy) {
+		return e, true, spool(l, role, e)
+	}
+
 	if err != nil {
 		return Entry{}, false, err
 	}
 	defer release()
 
+	if err := drainSpool(l, role); err != nil {
+		return Entry{}, false, err
+	}
+
+	return appendLocked(l, role, e)
+}
+
+// appendLocked is Append under the lock.
+func appendLocked(l crew.Layout, role string, e Entry) (Entry, bool, error) {
 	had, err := readStream(l.TwinLog(role))
 	if err != nil {
 		return Entry{}, false, err
@@ -177,15 +195,104 @@ func Append(l crew.Layout, role string, e Entry) (Entry, bool, error) {
 	}
 
 	e.Seq, e.N = last+1, 0
+	e.Memory = slices.Clone(e.Memory)
+	baseMemory(l, role, e.Memory)
+
+	// A request of one entry must fit what the mesh carries: past EntryMax its memory files are left out from the last, and those are
+	// not agreed on (they stay this node's until a later turn writes them again).
+	for len(e.Memory) > 0 {
+		raw, err := json.Marshal(e)
+		if err != nil {
+			return Entry{}, false, err
+		}
+
+		if len(raw) <= EntryMax {
+			break
+		}
+
+		e.Memory = e.Memory[:len(e.Memory)-1]
+	}
 
 	if err := appendStream(l.TwinLog(role), had, []Entry{e}); err != nil {
 		return Entry{}, false, err
 	}
 
-	// What this copy wrote is what its twins will hold: a later write of theirs is based on it. Recorded after the entry: a death
-	// between the two makes the twin's next write of the file a conflict here, both kept; the other order could overwrite this
-	// copy's write with a twin's that never saw it.
+	// What this copy wrote is what its twins will hold, and what its next write is based on. Recorded after the entry: a death
+	// between the two leaves the next write based on the version before, which a twin that took this one keeps as a conflict, both
+	// kept; the other order could tell a base this node's twins never had.
 	return e, true, agreeMemory(l, role, e.Memory)
+}
+
+// spool keeps an entry the lock could not be had for: a file of its own, made whole or not at all, named so that the spooled entries
+// sort in the order they were made.
+func spool(l crew.Layout, role string, e Entry) error {
+	if err := fsx.MkdirAll(l.TwinSpool(role), 0o700); err != nil {
+		return err
+	}
+
+	raw, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+
+	name := fmt.Sprintf("%020d-%s.json", time.Now().UnixNano(), e.ID)
+
+	return fsx.WriteFile(filepath.Join(l.TwinSpool(role), name), raw, 0o600)
+}
+
+// drainSpool takes the spooled entries into the stream, oldest first, each file removed once its entry is in: a death between the
+// two leaves the file, and its entry is taken once by id. The caller holds the lock.
+func drainSpool(l crew.Layout, role string) error {
+	names, err := spooled(l, role)
+	if err != nil {
+		return err
+	}
+
+	for _, name := range names {
+		path := filepath.Join(l.TwinSpool(role), name)
+
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+
+		var e Entry
+		if json.Unmarshal(raw, &e) == nil && Check(e) == nil {
+			if _, _, err := appendLocked(l, role, Clean(e)); err != nil {
+				return err
+			}
+		}
+
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// spooled are the names of the role's spooled entries, oldest first.
+func spooled(l crew.Layout, role string) ([]string, error) {
+	des, err := os.ReadDir(l.TwinSpool(role))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	var out []string
+
+	for _, de := range des {
+		if de.Type().IsRegular() && strings.HasSuffix(de.Name(), ".json") {
+			out = append(out, de.Name())
+		}
+	}
+
+	slices.Sort(out)
+
+	return out, nil
 }
 
 // sentFile is the role's cursors of its own stream: for each other node, the last Seq it took.
@@ -222,6 +329,10 @@ func Unsent(l crew.Layout, role, node string, budget int) ([]Entry, int, error) 
 		return nil, 0, err
 	}
 	defer release()
+
+	if err := drainSpool(l, role); err != nil {
+		return nil, 0, err
+	}
 
 	all, err := readStream(l.TwinLog(role))
 	if err != nil {
@@ -315,7 +426,19 @@ func Waiting(l crew.Layout, role, node string) (int, time.Time, error) {
 		}
 	}
 
-	return n, oldest, nil
+	// A spooled entry waits too: it goes into the stream at the next step that holds the lock.
+	names, err := spooled(l, role)
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+
+	if n == 0 && len(names) > 0 {
+		if info, err := os.Stat(filepath.Join(l.TwinSpool(role), names[0])); err == nil {
+			oldest = info.ModTime()
+		}
+	}
+
+	return n + len(names), oldest, nil
 }
 
 // Take keeps the entries the role's copy on node sent, under the lock: each it does not hold yet by id appended to the role's
@@ -367,15 +490,12 @@ func Take(l crew.Layout, role, node string, entries []Entry, now time.Time) (int
 		}
 
 		seen[e.ID] = true
+		e = Clean(e)
 
 		if len(e.Memory) > 0 {
-			if err := takeMemory(l, role, node, e.Memory, now); err != nil {
+			kept, err := takeMemory(l, role, node, e.Memory, now)
+			if err != nil {
 				return 0, 0, err
-			}
-
-			kept := make([]MemoryFile, 0, len(e.Memory))
-			for _, m := range e.Memory {
-				kept = append(kept, MemoryFile{Path: m.Path})
 			}
 
 			e.Memory = kept
