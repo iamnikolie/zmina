@@ -213,3 +213,43 @@ table.dt tr.hl td.dw { color: var(--accent); }
 .tag { display: inline-block; font-size: 1em; font-weight: 650; padding: .2em .75em; border-radius: 999px; border: 1px solid currentColor; }
 .tag.do { color: var(--green); } .tag.later { color: var(--amber); } .tag.skip { color: var(--grey); }
 table.dt.do th { border-bottom-color: var(--green); } table.dt.later th { border-bottom-color: var(--amber); } table.dt.skip th { border-bottom-color: var(--grey); }
+
+/* A document framed in the board's Docs view (body.embed): the board's own colours under it, light or dark as the
+   board is, to the bottom of the column; its bar one line as high as the board's pane heads (62px); links and the change marks quiet, never the accent. */
+body.screen.embed {
+  --c-bg: #121110; --c-panel: #181614; --c-line: #2a2622; --c-line2: #3a352f; --c-ink: #ece6dc; --c-muted: #a39b8f; --c-faint: #6f685f;
+  --paper: var(--c-bg); --ink: var(--c-ink); --ink2: var(--c-muted); --ink3: var(--c-faint); --hair: var(--c-line); --strong: var(--c-ink);
+  --tint: var(--c-panel); --dark: var(--c-ink); --on-dark: var(--c-bg); --on-dark2: var(--c-faint);
+  background: var(--c-bg); min-height: 100vh;
+}
+@media (prefers-color-scheme: light) {
+  body.screen.embed { --c-bg: #f5f2ed; --c-panel: #fbf9f6; --c-line: #e2ddd4; --c-line2: #d2ccc1; --c-ink: #1d1a16; --c-muted: #5f584e; --c-faint: #8f877b; }
+}
+html:has(body.embed) { background: var(--c-bg, #121110); }
+body.screen.embed .sheet { background: none; box-shadow: none; border-radius: 0; margin-top: 0; padding: 32px 44px 64px; }
+body.screen.embed main { margin-bottom: 0; }
+body.screen.embed a { color: var(--c-muted); text-decoration-color: var(--c-line2); }
+body.screen.embed a:hover { color: var(--c-ink); }
+body.screen.embed .chg::before { background: var(--c-muted); }
+body.screen.embed .chg::after { background: var(--c-muted); opacity: .06; }
+body.screen.embed details.gone summary { color: var(--c-muted); }
+body.screen.embed details.gone .gone-body { text-decoration-color: var(--c-faint); }
+.docnav.e {
+  height: 62px; display: flex; align-items: center; gap: 12px; padding: 0 18px 0 var(--nav-left, 18px); background: var(--c-bg);
+  backdrop-filter: none; border-bottom: 1px solid var(--c-line); font: 12px 'Inter', system-ui, sans-serif; color: var(--c-faint);
+}
+.docnav.e .revs { flex: none; display: flex; gap: 4px; flex-wrap: nowrap; }
+.docnav.e .revs a, .docnav.e .revs b {
+  min-width: 22px; height: 22px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 4px;
+  border: 1px solid var(--c-line2); background: none; color: var(--c-muted); font: 12px 'JetBrains Mono', ui-monospace, monospace;
+  font-weight: 400; text-decoration: none;
+}
+.docnav.e .revs a:hover { color: var(--c-ink); border-color: var(--c-muted); }
+.docnav.e .revs a.new { color: var(--c-ink); }
+.docnav.e .revs b { color: var(--c-ink); border-color: var(--c-ink); }
+.docnav.e .meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docnav.e .pdf { flex: none; color: var(--c-muted); text-decoration: none; }
+.docnav.e .pdf:hover { color: var(--c-ink); }
+body.screen.fold .docnav.e { --nav-left: 88px; }
+/* On a phone the last line clears the board's floating «Session» button (about 44px, and 24px more). */
+@media (max-width: 720px) { body.screen.embed .sheet { padding: 20px 18px 72px; } }

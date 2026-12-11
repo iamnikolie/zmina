@@ -45,3 +45,60 @@ func TestTheSeatStartsWithItsScreenHook(t *testing.T) {
 	require.Len(t, set.Hooks["UserPromptSubmit"], 1)
 	assert.True(t, strings.HasSuffix(set.Hooks["UserPromptSubmit"][0].Hooks[0].Command, " _seat-screen"))
 }
+
+func TestTheCockpitOpensAndClosesSessions(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	assert.Equal(t, []int{1}, openSeats(), "never written: session 1")
+
+	n, err := newSeat(nil)
+	require.NoError(t, err)
+	assert.Equal(t, 2, n)
+	assert.Equal(t, "ui-2", seatName(n))
+	assert.NotEqual(t, seatDirOf(1), seatDirOf(2), "a folder of its own: its own conversation")
+
+	n, err = newSeat(nil)
+	require.NoError(t, err)
+	assert.Equal(t, 3, n)
+	assert.Equal(t, []int{1, 2, 3}, openSeats())
+
+	require.NoError(t, closeSeat(nil, 2))
+	assert.Equal(t, []int{1, 3}, openSeats())
+
+	n, err = newSeat(nil)
+	require.NoError(t, err)
+	assert.Equal(t, 2, n, "the lowest number free")
+
+	require.NoError(t, closeSeat(nil, 1))
+	require.NoError(t, closeSeat(nil, 2))
+	assert.Error(t, closeSeat(nil, 3), "the last session stays open")
+	assert.Error(t, closeSeat(nil, 5), "not open")
+	assert.Equal(t, []int{3}, openSeats())
+
+	for range seatMax - 1 {
+		_, err = newSeat(nil)
+		require.NoError(t, err)
+	}
+
+	_, err = newSeat(nil)
+	assert.Error(t, err, "at most seatMax")
+}
+
+func TestASessionRequestNamesAnOpenSession(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	n, err := seatOf(httptest.NewRequest(http.MethodGet, "/api/seat/connect", nil))
+	require.NoError(t, err)
+	assert.Equal(t, 1, n, "no n: the first")
+
+	_, err = seatOf(httptest.NewRequest(http.MethodGet, "/api/seat/connect?n=2", nil))
+	assert.Error(t, err, "not open")
+
+	_, err = seatOf(httptest.NewRequest(http.MethodGet, "/api/seat/connect?n=x", nil))
+	assert.Error(t, err)
+
+	_, _ = newSeat(nil)
+	n, err = seatOf(httptest.NewRequest(http.MethodGet, "/api/seat/connect?n=2", nil))
+	require.NoError(t, err)
+	assert.Equal(t, 2, n)
+}

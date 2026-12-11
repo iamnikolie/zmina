@@ -30,6 +30,7 @@ interface Said {
   narrow?: boolean;
   open?: ScreenCard;
   todo?: { at: number; of: number; card: ScreenCard };
+  doc?: { crew: string; name: string; title?: string; rev?: number; of?: number };
   columns?: ScreenColumn[];
   selection?: string;
   trail?: { t: number; what: string }[];
