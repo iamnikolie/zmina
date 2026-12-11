@@ -115,7 +115,7 @@ func (a *app) shareRepos(path string, src crew.Source, now time.Time) []string {
 	}
 
 	if node == "" {
-		node, _ = os.Hostname()
+		node = thisNodeName()
 	}
 
 	var lines []string
@@ -140,6 +140,16 @@ func (a *app) shareRepos(path string, src crew.Source, now time.Time) []string {
 	}
 
 	return lines
+}
+
+// thisNodeName is how a commit names this machine: its node name in the mesh, else "this machine". Never the host's own name,
+// which may carry its owner's name into a repository others read.
+func thisNodeName() string {
+	if me, err := openNode(); err == nil && me.Name != "" {
+		return me.Name
+	}
+
+	return "this machine"
 }
 
 // markOlder reports a mark file older than every, or missing.

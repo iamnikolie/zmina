@@ -137,3 +137,32 @@ func TestPeerWithAnotherFileIsFetchedForAgainWhileItLasts(t *testing.T) {
 	tell(mustCrew(t, file).Sum())
 	assert.False(t, a.peerHoldsOther(file, src, t0.Add(40*time.Minute)), "the same file: nothing to fetch")
 }
+
+// Work left uncommitted is committed under the node's name in the mesh, never the host's own name, which may carry its owner's.
+func TestLeftoverCommitNamesTheNodeNotTheHost(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	withSource(t)
+
+	clone := officeClone(t)
+	_, _, err := zm(t, file, "crew", "source", filepath.Join(clone, "crew", "crew.yaml"))
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "node", "init", "--name", "alpha", "--owner")
+	require.NoError(t, err)
+
+	old := time.Now().Add(-2 * time.Hour)
+	note := filepath.Join(clone, "notes.md")
+	require.NoError(t, os.WriteFile(note, []byte("left here\n"), 0o644))
+	require.NoError(t, os.Chtimes(note, old, old))
+
+	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	lines := a.shareRepos(file, crew.ReadSource(file), time.Now())
+	require.NotEmpty(t, lines)
+
+	msg := testgit.Run(t, clone, "log", "-1", "--format=%B")
+	assert.Contains(t, msg, "work left uncommitted on alpha, committed by zmina")
+
+	if host, err := os.Hostname(); err == nil && host != "" {
+		assert.NotContains(t, msg, host)
+	}
+}
