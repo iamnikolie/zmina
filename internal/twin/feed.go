@@ -265,4 +265,3 @@ func clock(t, now time.Time, loc *time.Location) string {
 
 // indent keeps a text of several lines inside its item.
 func indent(s string) string { return strings.ReplaceAll(strings.TrimSpace(s), "\n", "\n    ") }
-
