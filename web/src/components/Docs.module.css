@@ -1,0 +1,54 @@
+/* Docs (D-25): the list at the left (280px), the document the widest pane, framed to the column's full height; below
+   1600px the list folds into a button over the document's bar and opens as a sheet; on a phone one at a time. */
+.docs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.split { display: grid; grid-template-columns: 280px minmax(0, 1fr); }
+
+.list { min-height: 0; overflow-y: auto; padding: 0 .5rem 2rem; border-right: 1px solid var(--line); }
+/* The list's head, the document's bar and the session's head are one line across the panes (--head-h, one rule). */
+.head {
+  position: sticky; top: 0; z-index: 1; height: var(--head-h); margin: 0 -.5rem .5rem; padding: 0 1.25rem; display: flex; align-items: center;
+  border-bottom: 1px solid var(--line); background: var(--bg); font: 600 13px var(--sans); color: var(--ink);
+}
+.head span { margin-left: .3rem; font: 400 12px var(--mono); color: var(--faint); }
+.list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.row {
+  width: 100%; display: flex; flex-direction: column; gap: .25rem; padding: .55rem .75rem; border: 0; border-radius: 8px;
+  background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background .15s var(--ease);
+}
+.row:hover { background: var(--panel2); }
+.row[aria-current="page"] { background: var(--line2); }
+.title {
+  font: 500 14px/1.35 var(--sans); color: var(--ink); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.meta { display: flex; gap: .5rem; align-items: baseline; font: 12px var(--sans); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Not read since its last revision: a word, not a colour (--you means «waits on you»). */
+.new { font: 600 11px var(--sans); color: var(--ink); }
+.empty, .pick { margin: 1rem .75rem; color: var(--faint); font-size: 13px; }
+.pick { margin: 2rem 2.5rem; }
+
+.frame { width: 100%; height: 100%; min-height: 0; border: 0; background: var(--bg); display: block; }
+.stack { position: relative; flex: 1; min-height: 0; display: flex; }
+.stack .frame { flex: 1; }
+/* The folded list's button sits in the left of the document's bar (the frame leaves it the room). */
+.burger {
+  position: absolute; top: calc((var(--head-h) - 28px) / 2); left: 12px; z-index: 3; height: 28px; padding: 0 .55rem; display: inline-flex; align-items: center; gap: .35rem;
+  border: 1px solid var(--line2); border-radius: 6px; background: var(--bg); color: var(--muted); font: 500 13px var(--sans); cursor: pointer;
+}
+.burger:hover, .burger[aria-expanded="true"] { color: var(--ink); border-color: var(--muted); }
+.burger span { font: 12px var(--sans); color: var(--faint); }
+.scrim { position: absolute; inset: 0; z-index: 2; background: color-mix(in srgb, var(--bg) 40%, transparent); }
+.sheet {
+  position: absolute; top: 0; bottom: 0; left: 0; z-index: 4; width: 340px; display: flex; flex-direction: column;
+  background: var(--panel); border-right: 1px solid var(--line2); box-shadow: 8px 0 24px rgba(0, 0, 0, .25);
+  animation: come .15s var(--ease);
+}
+.sheet .list { flex: 1; border-right: 0; }
+.sheet .head { background: var(--panel); padding-left: 5.5rem; }
+.back {
+  align-self: flex-start; margin: .5rem .75rem; padding: .35rem .2rem; border: 0; background: none; color: var(--muted);
+  font: 500 14px var(--sans); cursor: pointer;
+}
+.back:hover { color: var(--ink); }
+.docs:has(.back) .frame { flex: 1; height: auto; min-height: 80vh; }
+@media (max-width: 900px) { .list { border-right: 0; } }

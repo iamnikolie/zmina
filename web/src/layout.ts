@@ -1,7 +1,8 @@
 // How the width is shared under the header: the board (its open columns at most COL_MAX each, a folded one a STRIP),
 // and the session at the right edge, which takes the room the board does not need up to SEAT_MAX. A screen wider than
 // both has no empty gap between them: once the session has SEAT_MAX the open columns grow, up to COL_WIDE each, and the
-// session takes whatever is left. On the todo the session keeps its usual width. A narrow screen shows one thing at a
+// session takes whatever is left. On the todo the session keeps its usual width; on Docs it is narrower, the document
+// the widest pane. A narrow screen shows one thing at a
 // time: the session covers the board when it is open.
 
 export const COL_MAX = 520;
@@ -17,9 +18,14 @@ export interface Split {
   col: number; // how wide an open column of the board may be
 }
 
-export function split(width: number, view: "board" | "todo" | "people", seatOpen: boolean, open: number, folded: number): Split {
+export function split(width: number, view: "board" | "todo" | "people" | "docs", seatOpen: boolean, open: number, folded: number): Split {
   if (width <= NARROW) return { narrow: true, left: width, seat: seatOpen ? width : 0, col: COL_MAX };
   const base = Math.min(720, width * 0.44);
+  // On Docs the document is the widest pane: the session takes clamp(420px, 32vw, 640px) (D-25).
+  if (view === "docs") {
+    const seat = seatOpen ? Math.max(420, Math.min(640, width * 0.32)) : 0;
+    return { narrow: false, left: width - seat, seat, col: COL_MAX };
+  }
   if (view !== "board") {
     const seat = seatOpen ? base : 0;
     return { narrow: false, left: width - seat, seat, col: COL_MAX };

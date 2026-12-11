@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 
-// Place is what the address keeps: the view, the organization shown, the open card, and on People the crew and the
-// seat looked at (#view=people&org=imn&crew=default&seat=dev%233). A seat ending in * is a role's family (dev*).
+// Place is what the address keeps: the view, the organization shown, the open card, on People the crew and the seat
+// looked at (#view=people&org=imn&crew=default&seat=dev%233; a seat ending in * is a role's family, dev*), and on Docs
+// the document open as <crew>/<name> (#view=docs&doc=default/plan).
+export type View = "board" | "todo" | "people" | "docs";
+
 export interface Place {
-  view: "board" | "todo" | "people";
+  view: View;
   org: string;
   card: string;
   crew: string;
   seat: string;
+  doc: string;
 }
 
 // The organization last chosen is kept between visits: an address that names none opens on it ("" is all of them).
@@ -25,9 +29,16 @@ function read(): Place {
   const h = new URLSearchParams(location.hash.slice(1));
   const v = h.get("view");
   const org = h.has("org") ? h.get("org") || "" : stored();
-  const view = v === "todo" || v === "people" ? v : "board";
+  const view = v === "todo" || v === "people" || v === "docs" ? v : "board";
   const people = view === "people";
-  return { view, org, card: h.get("card") || "", crew: people ? h.get("crew") || "" : "", seat: people ? h.get("seat") || "" : "" };
+  return {
+    view,
+    org,
+    card: view === "docs" ? "" : h.get("card") || "",
+    crew: people ? h.get("crew") || "" : "",
+    seat: people ? h.get("seat") || "" : "",
+    doc: view === "docs" ? h.get("doc") || "" : "",
+  };
 }
 
 // write keeps the place in the address. A step between views or People's levels is a step of the browser's history, so
@@ -39,7 +50,8 @@ function write(p: Place, was: Place) {
   if (p.card) h.set("card", p.card);
   if (p.view === "people" && p.crew) h.set("crew", p.crew);
   if (p.view === "people" && p.seat) h.set("seat", p.seat);
-  const step = p.view !== was.view || p.crew !== was.crew || p.seat !== was.seat;
+  if (p.view === "docs" && p.doc) h.set("doc", p.doc);
+  const step = p.view !== was.view || p.crew !== was.crew || p.seat !== was.seat || p.doc !== was.doc;
   if (step) history.pushState(null, "", "#" + h.toString());
   else history.replaceState(null, "", "#" + h.toString());
   try {
@@ -67,6 +79,8 @@ export function useHashState(): [Place, (change: Partial<Place>) => void] {
         next.crew = "";
         next.seat = "";
       }
+      if (next.view !== "docs") next.doc = "";
+      else next.card = "";
       write(next, p);
       return next;
     });
