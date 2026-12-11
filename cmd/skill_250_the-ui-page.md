@@ -23,10 +23,10 @@ Use the organization selector to narrow the view. The browser remembers the orga
   no question is linked. A question on a role's screen marks its task or the work containing it. The marked
   card leads At work. A standalone conversation has its own card. The panel offers the original choices,
   recommended first. One press answers a single question. For multiple parts select each answer and send together.
-- Each work groups its steps and parts. Filters narrows cards by project and queue reason. Delivery marks work
+- Each work groups its steps and parts. Filters narrow cards by project and queue reason. Delivery marks work
   missing agreed evidence. Open the work for its checks, handoffs and elapsed time. Done today starts folded.
   The browser remembers folds, filters and the desktop Session width. Drag the divider or use its arrow keys.
-  Home resets its width. Hiding Session leaves it running. Phone navigation stays below the content.
+  Home resets its width. Session starts open at 1440 px and above until you choose otherwise. Hiding Session leaves it running. Phone navigation stays below the content.
 - **Todo** (`#view=todo`) groups requests, checks and unread results. Its badge counts requests, or checks if
   there are no requests. The list button searches all cards in that group. The reader keeps the selected item
   in the address, so Back returns to it. Arrow keys move between items in the reader. A recommendation and

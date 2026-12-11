@@ -3,7 +3,6 @@ package board
 import (
 	"cmp"
 	"regexp"
-
 	"sort"
 	"strings"
 	"time"
@@ -28,7 +27,7 @@ func handedTask(s Snapshot, crewKey, head string) *Work {
 	return nil
 }
 
-// BoardOf lays the snapshot out as the  A task is at work when a role at work now is on it (the map's reading of
+// BoardOf lays the snapshot out as cards. A task is at work when a role at work now is on it (the map's reading of
 // the role, MapOf), else queued, unless it waits on the owner; a role at work on no task is a talk.
 func BoardOf(s Snapshot, orgs []MapOrg) Board {
 	b := Board{Version: s.Version, Now: s.Now, Self: s.Self, Orgs: []string{}, Cards: []Card{}, Busy: []Busy{}, Seats: []Seat{}}
@@ -138,6 +137,7 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 		}
 	}
 
+	represented := map[string]bool{}
 	holder := map[string]string{} // crew key/task id → the key of the work card that holds it
 
 	for _, w := range s.Works {
@@ -175,6 +175,9 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 			}
 		case asked != "":
 			c.Column, c.Asked = BoardYou, asked
+			if c.NeedID != "" {
+				represented[c.NeedAt+"/"+c.NeedID] = true
+			}
 		case WorkAt(s.Works, w, at, map[string]bool{}):
 			c.Column = BoardWork
 		default:
@@ -232,7 +235,7 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 		b.Cards = append(b.Cards, c)
 	}
 
-	// An ask no task carries is a card of its own; one about a task is that task's card, already on the
+	// An ask not already on a task or work is a card of its own.
 	for _, t := range s.Todo {
 		if t.Result() {
 			if _, ok := crews[t.Crew]; ok {
@@ -242,7 +245,7 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 			}
 			continue
 		}
-		if t.Task != "" || (t.Kind != "decision" && t.Kind != "check") || t.Work != "" && folded[t.Crew+"/"+t.Work] {
+		if represented[t.Crew+"/"+t.ID] || t.Task != "" || (t.Kind != "decision" && t.Kind != "check") || t.Work != "" && folded[t.Crew+"/"+t.Work] {
 			continue
 		}
 

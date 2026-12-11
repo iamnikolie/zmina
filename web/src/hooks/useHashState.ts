@@ -52,7 +52,7 @@ function read(): Place {
 function write(p: Place, was: Place) {
   const h = new URLSearchParams();
   if (p.view !== "board") h.set("view", p.view);
-  if (p.org) h.set("org", p.org);
+  h.set("org", p.org);
   if (p.view === "todo") {
     if (p.list !== "requests") h.set("list", p.list);
     if (p.item) h.set("item", p.item);

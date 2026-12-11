@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -22,6 +23,30 @@ func waitID(w work.Work) string {
 		}
 	}
 	return ""
+}
+
+// A parent can inherit its wait from a part. Follow only the same open
+// owner waits as the book. An independent request or a cycle stays visible.
+func ownerWaitAnswered(b *work.Book, w work.Work, now time.Time, store *asks.Store, seen map[string]bool) bool {
+	if seen[w.ID] || b.Incomplete || b.Owner[w.ID] != "" || len(b.Far[w.ID]) > 0 {
+		return false
+	}
+	seen[w.ID] = true
+	defer delete(seen, w.ID)
+	steps := b.Steps(w.ID)
+	if w.Wait != nil || slices.ContainsFunc(steps, func(t task.Task) bool { return t.State == task.Waiting && t.On == "" }) {
+		return answeredWait(w, steps, store)
+	}
+	found := false
+	for _, part := range b.Parts(w.ID) {
+		if st := b.Status(part.ID, now); st.State.Open() && st.WaitsOn == work.OnOwner {
+			if !ownerWaitAnswered(b, part, now, store, seen) {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
 }
 
 // Only positive evidence can move a wait out of the owner's inbox. An old

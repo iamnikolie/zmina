@@ -16,7 +16,7 @@ export function useSessionPane(width: number) {
   const [desktop, setDesktop] = useState(() => stored("zmina.session.open"));
   const [size, setSize] = useState(() => Number(stored("zmina.session.width")) || 0);
   useEffect(() => { setPhone(false); }, [narrow]);
-  const open = narrow ? phone : desktop === null ? width >= 1200 : desktop === "true";
+  const open = narrow ? phone : desktop === null ? width >= 1440 : desktop === "true";
   const setOpen = (value: boolean) => {
     if (narrow) return setPhone(value);
     setDesktop(String(value));

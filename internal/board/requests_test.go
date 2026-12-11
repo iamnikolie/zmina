@@ -27,6 +27,12 @@ func TestOwnerWaitNeedsPositiveEvidence(t *testing.T) {
 	}
 	save()
 	require.True(t, answeredWait(w, nil, store))
+	parent := work.Work{ID: "W-2", State: work.Waiting}
+	w.State, w.Parents = work.Waiting, []string{parent.ID}
+	book := &work.Book{Works: []work.Work{parent, w}}
+	require.True(t, ownerWaitAnswered(book, parent, now, store, map[string]bool{}))
+	book.Owner = map[string]string{parent.ID: "Another decision"}
+	require.False(t, ownerWaitAnswered(book, parent, now, store, map[string]bool{}))
 	w.Wait.What = "Review notes about A-7"
 	require.False(t, answeredWait(w, nil, store))
 	w.Wait.What = "A-7"

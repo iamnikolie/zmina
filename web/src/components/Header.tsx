@@ -39,7 +39,8 @@ export function Header({ place, go, board, waiting, checks, session, toggleSessi
   const names = Object.keys(NAMES) as (keyof typeof NAMES)[];
   const navigate = (view: Place["view"]) => {
     if (view === place.view) return;
-    go({ view, card: "", crew: "", seat: "", doc: "" });
+    const firstCheck = view === "todo" && place.list === "requests" && !waiting && checks > 0;
+    go({ view, card: "", crew: "", seat: "", doc: "", ...(firstCheck ? { list: "checks", item: "" } : {}) });
   };
   const liveWord = lost ? "connection lost" : board ? "live" : "reading crews";
 
@@ -77,7 +78,7 @@ export function Header({ place, go, board, waiting, checks, session, toggleSessi
         {board && <select aria-label="Organization" value={place.org}
           onChange={e => go({ org: e.target.value, card: "", seat: "", crew: "", doc: "" })}>
           {["", ...orgs].map(o => (
-            <option key={o} value={o}>{o || "All"} · {board.cards.filter(c => (!o || c.org === o) && c.column !== "done" && c.column !== "result").length}</option>
+            <option key={o} value={o}>{o || "All teams"}</option>
           ))}
         </select>}
         <button type="button" className={children && scope ? css.filtered : ""} aria-haspopup="dialog"

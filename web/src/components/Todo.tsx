@@ -41,6 +41,15 @@ export function Todo({ cards, ready, place, go, now, onAsk, onOpen, onDrag, onAn
   const i = index >= 0 ? index : Math.min(pos.current, list.length - 1);
   const c = list[i];
   const key = c?.key || "";
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (ready && place.item && index < 0) setNotice("The previous item left this list.");
+  }, [ready, place.item, index]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 3800);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const reading = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -90,6 +99,7 @@ export function Todo({ cards, ready, place, go, now, onAsk, onOpen, onDrag, onAn
           </button>
         ))}
       </div>
+      {notice && <span className={t.meta} role="status">{notice}</span>}
       {c ? <>
         <div className={t.bar}>
           <button type="button" onClick={() => { setQuery(""); setBrowse(true); }} aria-haspopup="dialog">All {labels[place.list].toLowerCase()}</button>

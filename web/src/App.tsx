@@ -80,7 +80,7 @@ export function App() {
   const unread = (docs || []).filter((d) => d.unread && (!place.org || d.org === place.org)).length;
   const openPerson = useCallback((at: string, seat: string) => go({ view: "people", card: "", crew: at, seat }), [go]);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]") && close();
     // The talk inside a panel asks to close it.
     const msg = (e: MessageEvent) => e.origin === location.origin && e.data === "zmina:close" && close();
     addEventListener("keydown", key);
@@ -195,6 +195,8 @@ export function App() {
           {place.view === "board" && (
             <Bar
               busy={busy}
+              cards={shown}
+              work={folded.has("work") ? [] : visible.filter(c => colOf(c) === "work")}
               seats={seats}
               now={now}
               allOrgs={!place.org}
@@ -207,6 +209,7 @@ export function App() {
             {place.view === "board" ? (
               <Board
                 cards={visible}
+                queuedTotal={shown.filter(c => c.column === "queue").length}
                 ready={!!live.board}
                 now={now}
                 allOrgs={!place.org}

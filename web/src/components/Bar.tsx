@@ -45,6 +45,8 @@ function families(busy: Busy[]): Busy[][] {
 
 interface Props {
   busy: Busy[];
+  cards: Card[];
+  work: Card[];
   seats: Seat[]; // every role of the organization, idle and off among them
   now: number;
   allOrgs: boolean;
@@ -71,7 +73,7 @@ export function Loading() {
 // family is a role without its copy number: dev#3 is of dev's family.
 const family = (role: string) => role.replace(/#\d+$/, "");
 
-export function Bar({ busy, seats, now, allOrgs, openKey, onOpen, ready }: Props) {
+export function Bar({ busy, cards, work, seats, now, allOrgs, openKey, onOpen, ready }: Props) {
   const [expanded, setExpanded] = useState<"idle" | "off" | null>(null);
   const person = useContext(PersonContext);
   // The families opened out of their deck (`${at}/${role}`), kept between visits like the column folds.
@@ -79,13 +81,23 @@ export function Bar({ busy, seats, now, allOrgs, openKey, onOpen, ready }: Props
   const idle = seats.filter((x) => x.state === "idle");
   const off = seats.filter((x) => x.state === "off");
   const waiting = seats.filter(x => x.state === "you");
-  const member = (x: Seat) => (
-    <button key={x.at + "/" + x.role} type="button" className={css.member}
-      title={x.at + " · " + x.role} onClick={() => person?.(x.at, x.role)}>
-      <Face seat={x} size={x.state === "you" ? 36 : 24} state={x.state} still />
-      <span>{x.role}<small>{x.at}{x.since && x.state === "you" ? " · " + ago(x.since, now) : ""}</small></span>
-    </button>
-  );
+  // Keep the family controls and roles whose cards are out of view.
+  const groups = families(busy).filter(([r, copy]) => copy || !work.some(c =>
+    c.key === r.card && c.at === r.at && (c.role === r.role || c.roles?.includes(r.role))));
+  const member = (x: Seat) => {
+    const card = x.state === "you" && cards.find(({ asks: q }) =>
+      q?.role === x.role && (q.node ? q.node + "/" + q.crew : q.crew) === x.at);
+    return (
+      <button key={x.at + "/" + x.role} type="button" className={css.member}
+        title={(card && card.asks?.question) || x.at + " · " + x.role}
+        onClick={() => card ? onOpen(card.key) : person?.(x.at, x.role)}>
+        <Face seat={x} size={x.state === "you" ? 36 : 24} state={x.state} still />
+        <span>{x.role}<small>{x.at}{x.since && x.state === "you" ? " · " + ago(x.since, now) : ""}</small>
+          {card && <span className={css.question}>{card.asks?.question || "Open question"}</span>}
+        </span>
+      </button>
+    );
+  };
 
   const tile = (r: Busy, delay = 0) => {
     const key = r.card || "";
@@ -114,14 +126,13 @@ export function Bar({ busy, seats, now, allOrgs, openKey, onOpen, ready }: Props
           <div className={css.members}>{waiting.map(member)}</div>
         </section>
       )}
-      <section className={css.busy} aria-label="Busy now">
+      {(!ready || groups.length > 0) && <section className={css.busy} aria-label="Busy now">
         <h2>
-          Busy now {ready && <b className={busy.length ? "" : css.zero}>{busy.length}</b>}
+          Busy now {ready && <b>{groups.flat().length}</b>}
         </h2>
         {!ready && <Loading />}
-        {ready && busy.length === 0 && <span className={css.none}>No role is at work.</span>}
         <div className={css.tiles}>
-          {families(busy).map((f) => {
+          {groups.map((f) => {
             const k = f[0].at + "/" + family(f[0].role);
             if (f.length === 1 || spread.has(k)) {
               // A spread family's tiles arrive one after another, 40ms apart.
@@ -152,7 +163,7 @@ export function Bar({ busy, seats, now, allOrgs, openKey, onOpen, ready }: Props
             );
           })}
         </div>
-      </section>
+      </section>}
       <div className={css.rest}>
         {(["idle", "off"] as const).map(state => {
           const members = state === "idle" ? idle : off;

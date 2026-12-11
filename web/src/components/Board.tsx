@@ -24,6 +24,7 @@ const DONE_SHOWN = 12;
 
 interface Props {
   cards: Card[];
+  queuedTotal: number;
   ready: boolean;
   now: number;
   allOrgs: boolean;
@@ -68,11 +69,13 @@ export function Board(p: Props) {
       {COLUMNS.map((col) => {
         // A card whose role stands at a question on its screen leads its column.
         const mine = p.cards.filter((c) => colOf(c) === col.key).sort((a, b) => Number(!!b.asks) - Number(!!a.asks));
+        const count = col.key === "queue" && mine.length < p.queuedTotal
+          ? mine.length + " of " + p.queuedTotal : mine.length;
         if (p.folded.has(col.key)) {
           return (
             <button key={col.key} type="button" className={`${css.strip} ${css[col.key] || ""}`} aria-expanded="false" title={"Open " + col.name} onClick={() => p.toggleFold(col.key)}>
               <span>{col.name}</span>
-              <b className={mine.length ? "" : css.zero}>{mine.length}</b>
+              <b className={mine.length ? "" : css.zero}>{count}</b>
             </button>
           );
         }
@@ -92,7 +95,7 @@ export function Board(p: Props) {
           <section key={col.key} className={`${css.col} ${css[col.key] || ""}`} aria-label={col.name} data-col={col.key}>
             <header className={css.colH}>
               <h2>{col.name}</h2>
-              <b className={mine.length ? "" : css.zero}>{mine.length}</b>
+              <b className={mine.length ? "" : css.zero}>{count}</b>
               <button type="button" className={css.colFold} aria-label={"Fold " + col.name} title="Fold into a strip" onClick={() => p.toggleFold(col.key)}>
                 ‹›
               </button>
@@ -105,7 +108,7 @@ export function Board(p: Props) {
   );
 }
 
-interface ItemProps extends Props {
+interface ItemProps extends Pick<Props, "now" | "allOrgs" | "openKey" | "onOpen"> {
   c: Card;
   onDragStart: (e: DragEvent) => void;
 }
@@ -137,10 +140,11 @@ function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) 
       {c.kind === "work" && <Roles at={c.at} roles={c.roles || []} />}
       {c.kind === "work" && <Progress c={c} />}
       {c.kind !== "work" && c.role && <Who at={c.at} role={c.role} size={20} />}
-      {c.kind === "talk" && <span>talking with {who(c.from)}</span>}
+      {c.kind === "talk" && c.from && !c.asks && <span>talking with {who(c.from)}</span>}
       {allOrgs && c.org && <span>{c.org}</span>}
       {c.on && <span className={css.on} title={"waits on " + c.on}>→ {words(c)}</span>}
-      {old && <span className={`${css.age} ${css.old}`}>{ago(c.since!, now)}</span>}
+      {c.since && (old || colOf(c) === "work") &&
+        <span className={`${css.age} ${old ? css.old : ""}`}>{ago(c.since, now)}</span>}
     </div>
   );
   return (
@@ -158,13 +162,11 @@ function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) 
 // Asks is the question a card's role stands at on its screen, on the card itself: who asks and the question's words.
 function Asks({ c }: { c: Card }) {
   const q = c.asks!;
-  const what = q.kind === "permission" ? "asks your permission" : "asks you";
+  const who = q.role === c.role ? "" : q.role + " · ";
   return (
     <p className={css.qLine}>
-      <b>
-        {q.role} {what}
-      </b>
-      {q.question ? ": " + q.question : ""}
+      <b>{who}{q.kind === "permission" ? "Permission" : "Question"}</b>
+      {q.question && q.question !== c.title ? " · " + q.question : ""}
     </p>
   );
 }
@@ -240,6 +242,6 @@ function Ghosts({ n }: { n: number }) {
 export function CardView({ c, now, onOpen }: { c: Card; now: number; onOpen: (c: Card) => void }) {
   const none = () => {};
   return (
-    <CardItem c={c} now={now} allOrgs={false} openKey="" onOpen={onOpen} onDragStart={none} cards={[]} ready col={0} folded={new Set()} toggleFold={none} onDrag={none} />
+    <CardItem c={c} now={now} allOrgs={false} openKey="" onOpen={onOpen} onDragStart={none} />
   );
 }

@@ -115,7 +115,16 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
     s.current.term?.focus();
     return true;
   }, []);
-  useImperativeHandle(ref, () => ({ type }), [type]);
+  // Opening a hidden terminal starts an asynchronous attachment. Only the
+  // explicit card reference can wait for it, never keystrokes or a command.
+  const pending = useRef<{ seat: number; text: string } | null>(null);
+  useImperativeHandle(ref, () => ({
+    type(text) {
+      if (open && ready()) return type(text);
+      pending.current = { seat: shown, text };
+      return true;
+    },
+  }), [open, shown, type]);
 
   // The terminal lives as long as the page.
   useEffect(() => {
@@ -146,6 +155,7 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
   // The connection follows the column: open attaches, closed lets go (the session runs on).
   useEffect(() => {
     if (!open) return;
+    if (pending.current?.seat !== shown) pending.current = null;
     const me = s.current;
     let gone = false;
     const connect = () => {
@@ -169,6 +179,7 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
         }
         const m = JSON.parse(e.data) as { error?: string; status?: string };
         if (m.error) {
+          pending.current = null;
           failed = m.error;
           setStatus({ text: m.error, tone: "bad" });
         }
@@ -176,12 +187,16 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
           me.retry = 0;
           setStatus({ text: "connected", tone: "on" });
           size();
-          me.term?.focus();
+          const draft = pending.current;
+          pending.current = null;
+          if (draft?.seat === shown) type(draft.text);
+          else if (document.activeElement === document.body) me.term?.focus();
         }
       };
       ws.onclose = () => {
         if (me.ws !== ws) return;
         me.ws = null;
+        pending.current = null;
         if (gone) return;
         me.retry = Math.min(me.retry + 1, 6);
         setStatus({ text: (failed || "connection lost") + ", again in " + me.retry * 2 + "s", tone: "bad" });
@@ -193,13 +208,14 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
     const frame = requestAnimationFrame(connect);
     return () => {
       gone = true;
+      pending.current = null;
       cancelAnimationFrame(frame);
       clearTimeout(me.timer);
       const w = me.ws;
       me.ws = null;
       w?.close();
     };
-  }, [open, size, shown]);
+  }, [open, size, shown, type]);
 
   const drop = async (e: DragEvent) => {
     e.preventDefault();

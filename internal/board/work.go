@@ -224,7 +224,7 @@ func WorksOf(s *shift.Shift, key string, tasks []task.Task, now time.Time) []Wor
 			PlainNow: PlainNow(ps, steps)}
 
 		if it.Status.WaitsOn == work.OnOwner && b.Owner[w.ID] == "" {
-			it.AnsweredWait = answeredWait(w, steps, store)
+			it.AnsweredWait = ownerWaitAnswered(b, w, now, store, map[string]bool{})
 		}
 		for _, t := range steps {
 			it.Steps = append(it.Steps, t.ID)

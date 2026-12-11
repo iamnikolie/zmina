@@ -20,27 +20,28 @@ export interface Split {
 
 export function split(width: number, view: "board" | "todo" | "people" | "docs", seatOpen: boolean, open: number, folded: number, preferred = 0): Split {
   if (width <= NARROW) return { narrow: true, left: width, seat: seatOpen ? width : 0, col: COL_MAX };
-  if (seatOpen && preferred > 0) {
+  if (!seatOpen) return { narrow: false, left: width, seat: 0, col: COL_WIDE };
+  if (preferred > 0) {
     const seat = Math.max(340, Math.min(preferred, width - 480));
     return { narrow: false, left: width - seat, seat, col: COL_WIDE };
   }
   const base = Math.min(720, width * 0.44);
   // On Docs the document is the widest pane: the session takes clamp(420px, 32vw, 640px) (D-25).
   if (view === "docs") {
-    const seat = seatOpen ? Math.max(420, Math.min(640, width * 0.32)) : 0;
+    const seat = Math.max(420, Math.min(640, width * 0.32));
     return { narrow: false, left: width - seat, seat, col: COL_MAX };
   }
   if (view !== "board") {
-    const seat = seatOpen ? base : 0;
+    const seat = base;
     return { narrow: false, left: width - seat, seat, col: COL_MAX };
   }
   const need = open * COL_MAX + folded * STRIP;
   const spare = width - need - SEAT_MAX; // what is left once the session has its most
-  if (seatOpen && open && spare > 0) {
+  if (open && spare > 0) {
     const col = Math.min(COL_WIDE, COL_MAX + spare / open);
     const left = open * col + folded * STRIP;
     return { narrow: false, left, seat: width - left, col };
   }
-  const seat = seatOpen ? Math.min(SEAT_MAX, Math.max(base, width - need)) : 0;
+  const seat = Math.min(SEAT_MAX, Math.max(base, width - need));
   return { narrow: false, left: Math.min(need, width - seat), seat, col: COL_MAX };
 }

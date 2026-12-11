@@ -214,7 +214,7 @@ function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClo
   return (
     <>
       <Head
-        small={c.kind === "task" ? c.id : c.kind === "talk" ? "talk" : c.decide ? "decide" : "look"}
+        small={c.kind === "task" ? c.id : c.kind === "talk" ? "talk" : c.need_kind || n?.kind || "request"}
         title={title}
         person={role && <Person card={c} role={role} self={self} />}
         meta={
