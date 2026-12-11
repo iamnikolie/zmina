@@ -75,6 +75,14 @@ func healthOf(c uiCrew) (mesh.CrewHealth, bool) {
 				h.Held = append(h.Held, name)
 			}
 		}
+
+		// The holder records of its roaming roles, so a peer that missed a hop takes the later one. A crew with no roaming
+		// role tells none, and its hello is what it was.
+		for _, name := range cr.Roaming() {
+			if hr := cr.HolderOf(cr.Roles[name]); hr.Node != "" {
+				h.Roam = append(h.Roam, mesh.RoamHolder{Role: name, Holder: hr.Node, Epoch: hr.Epoch, Hop: hr.Hop})
+			}
+		}
 	}
 
 	return h, true

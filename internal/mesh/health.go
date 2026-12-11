@@ -24,6 +24,43 @@ type CrewHealth struct {
 	// node, the dispatcher and copies apart. Both are fields a zmina from before them never reads or tells.
 	Sum  string   `json:"sum,omitempty"`
 	Held []string `json:"held,omitempty"`
+	// Roam are the holder records of the crew's roaming roles as this node keeps them (roam: true), told only for a crew
+	// that has one: a peer of the crew adopts a record with a higher epoch than its own.
+	Roam []RoamHolder `json:"roam,omitempty"`
+}
+
+// RoamHolder is one roaming role's holder record as a node tells it: the node that holds the role, the record's epoch
+// (higher is later) and the id of the hop that made it.
+type RoamHolder struct {
+	Role   string `json:"role"`
+	Holder string `json:"holder"`
+	Epoch  int64  `json:"epoch"`
+	Hop    string `json:"hop,omitempty"`
+}
+
+// plainHop is what a hop id told by a peer may be.
+var plainHop = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
+
+// Plain reports a record that holds nothing but plain words: a role's name, a node's, an epoch from 0 and a plain hop id.
+func (h RoamHolder) Plain() bool {
+	return plainRole.MatchString(h.Role) && plainNode.MatchString(h.Holder) && h.Epoch >= 0 && (h.Hop == "" || plainHop.MatchString(h.Hop))
+}
+
+// plainRoam keeps the records of a told list that are plain, one a role, heldMax at most.
+func plainRoam(in []RoamHolder) []RoamHolder {
+	var out []RoamHolder
+
+	for _, h := range in {
+		if len(out) == heldMax {
+			break
+		}
+
+		if h.Plain() && !slices.ContainsFunc(out, func(o RoamHolder) bool { return o.Role == h.Role }) {
+			out = append(out, h)
+		}
+	}
+
+	return out
 }
 
 // tickerGone is how long a ticker may be silent before a crew counts as not running: past a slow beat or two.
@@ -131,6 +168,7 @@ var (
 	plainCrew    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 	plainRole    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 	plainSum     = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	plainNode    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
 	plainAddress = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 )
 
@@ -165,6 +203,7 @@ func readCrewHealth(data []byte) []CrewHealth {
 		}
 
 		h.Held = plainRoles(h.Held)
+		h.Roam = plainRoam(h.Roam)
 
 		out = append(out, h)
 	}

@@ -201,8 +201,8 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 		}
 
 		// A role the crew file places on another node is not this node's: up here, it is a mistake the line shows.
-		if v.Away {
-			state += " (placed: " + v.Place + ")"
+		if mark := placeMark(v); mark != "" {
+			state += " " + mark
 		}
 
 		// A temporary role says so, and until when: it is removed then.
@@ -323,8 +323,8 @@ func downMarks(v shift.View) string {
 		m = append(m, strings.Join(v.Tasks, ","))
 	}
 
-	if v.Away {
-		m = append(m, "placed: "+v.Place)
+	if w := placeWords(v); w != "" {
+		m = append(m, w)
 	}
 
 	if v.Lead != "" {
@@ -415,8 +415,8 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 			role += " *"
 		}
 
-		if v.Away {
-			role += " (placed: " + v.Place + ")"
+		if mark := placeMark(v); mark != "" {
+			role += " " + mark
 		}
 
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", role, v.Session, stateCell(v),
@@ -1779,6 +1779,9 @@ func (a *app) tickCommand() *cobra.Command {
 
 			a.meshTick()
 
+			// A later holder record of a roaming role a peer told in the sync is taken before the beats that start roles.
+			a.roamBeat()
+
 			// The clone the crew file is in is fetched now and then, so that the next beat sees it behind its remote.
 			a.sourceFetchBeat(time.Now())
 
@@ -2101,4 +2104,26 @@ func upAgainHint(s *shift.Shift, name string, fresh bool, resume string, err err
 	}
 
 	return fmt.Errorf("%s is already up: --resume starts a role that is down (zmina down %s first)", name, name)
+}
+
+// placeMark is what zmina ls says of where a role runs, in brackets (placeWords).
+func placeMark(v shift.View) string {
+	if w := placeWords(v); w != "" {
+		return "(" + w + ")"
+	}
+
+	return ""
+}
+
+// placeWords say where a role runs: a roaming role's nodes and the one that holds it now, wherever it is; another node's
+// role, the node it is placed on; nothing for a role of this node.
+func placeWords(v shift.View) string {
+	switch {
+	case v.Holder != "":
+		return "roams: " + v.Place + "; held by " + txt.IfEmpty(strings.TrimPrefix(v.Holder, "-"), "no node")
+	case v.Away:
+		return "placed: " + v.Place
+	}
+
+	return ""
 }

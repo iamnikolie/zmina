@@ -134,6 +134,8 @@ func (a *app) queueAcross(s *shift.Shift, x *acrossFrom, role, kind string, payl
 		return nil, err
 	}
 
+	b.Roam = roamOf(s.Crew, role)
+
 	e, err := me.NewCrewEnvelope(x.key, to, b, now)
 	if err != nil {
 		return nil, err
@@ -478,6 +480,12 @@ func crewLineRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody, what st
 	c := s.Crew
 	here := txt.IfEmpty(c.Here, s.Node)
 
+	// The writer's record of a roaming role's holder, when later than this node's, is taken first: the line was sent here
+	// because the writer's node knows of a hop this one has not heard of yet.
+	if b.Roam != nil {
+		_, _ = s.AdoptHolder(b.ToRole, from.Node, crew.Holder{Node: b.Roam.Holder, Epoch: b.Roam.Epoch, Hop: b.Roam.Hop})
+	}
+
 	tr, err := s.Role(b.ToRole)
 
 	switch {
@@ -486,11 +494,30 @@ func crewLineRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody, what st
 	case tr.Name == c.Dispatcher:
 		return fmt.Sprintf("%s across nodes goes to a role, not the dispatcher: each node runs its own (%s)",
 			what, strings.Join(c.DispatcherNodes(), ", "))
+	case !c.PlacedHere(tr) && c.Roams(tr):
+		return fmt.Sprintf("%s is held by %s, not by %s: %s for it is not carried on; write it again, and it goes to %s",
+			b.ToRole, c.WhereIs(tr), here, what, txt.IfEmpty(c.HolderOf(tr).Node, "the node that holds it"))
 	case !c.PlacedHere(tr):
 		return fmt.Sprintf("%s is placed on %s, not on %s: %s for it is not carried on", b.ToRole, c.WhereIs(tr), here, what)
 	}
 
 	return ""
+}
+
+// roamOf is the holder record of role that goes on a body for it, nil when the role does not roam: the receiver takes it
+// when it is later than its own.
+func roamOf(c *crew.Crew, role string) *mesh.RoamHolder {
+	r := c.Roles[c.Canonical(role)]
+	if !c.Roams(r) {
+		return nil
+	}
+
+	h := c.HolderOf(r)
+	if h.Node == "" {
+		return nil
+	}
+
+	return &mesh.RoamHolder{Role: role, Holder: h.Node, Epoch: h.Epoch, Hop: h.Hop}
 }
 
 // crewWriterRefusal is the writer's half of crewLineRefusal: this crew spread over nodes and run here, the writer's node one of
@@ -516,7 +543,7 @@ func crewWriterRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody, what 
 	case fr.Name == c.Dispatcher && !slices.Contains(c.DispatcherNodes(), from.Node):
 		return fmt.Sprintf("the dispatcher runs on %s, not on %s: %s in its name from %s is refused",
 			strings.Join(c.DispatcherNodes(), ", "), from.Node, what, from.Node)
-	case fr.Name != c.Dispatcher && !c.PlacedOn(fr, from.Node):
+	case fr.Name != c.Dispatcher && !c.PlacedOn(fr, from.Node) && !c.MayHold(fr, from.Node):
 		return fmt.Sprintf("%s is placed on %s, not on %s: %s in its name from %s is refused", b.FromRole, c.WhereIs(fr),
 			from.Node, what, from.Node)
 	}
