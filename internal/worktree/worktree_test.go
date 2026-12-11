@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/testgit"
@@ -331,4 +332,41 @@ func TestMergedOfALiveBaseIsAsItWas(t *testing.T) {
 	merged, err = tree.Merged()
 	require.NoError(t, err)
 	assert.True(t, merged)
+}
+
+// MergedHead of a task whose base is gone judges its heads by the main line, as Merged does, instead of failing on the
+// missing base (git exit 128 every time, and the shipped commit was never found); none to judge by is a *BaseGoneError.
+func TestMergedHeadOfABranchWhoseBaseIsGone(t *testing.T) {
+	repo, tree := stackedRepo(t)
+	git := testgit.In(t, repo)
+	ctx := context.Background()
+
+	head := strings.TrimSpace(git("rev-parse", "zmina/t-2"))
+
+	git("merge", "-q", "--ff-only", "zmina/t-1")
+	git("branch", "-D", "zmina/t-1")
+
+	got, merged, err := MergedHead(ctx, repo, "zmina/t-2", "zmina/t-1", "")
+	require.NoError(t, err, "the base is gone: judged by main, no git failure")
+	assert.False(t, merged)
+	assert.Equal(t, head, got)
+
+	git("merge", "-q", "--ff-only", "zmina/t-2")
+	git("worktree", "remove", "--force", tree.Path)
+	git("branch", "-D", "zmina/t-2")
+
+	got, merged, err = MergedHead(ctx, repo, "zmina/t-2", "zmina/t-1", "", head)
+	require.NoError(t, err)
+	assert.True(t, merged, "the known head is in main")
+	assert.Equal(t, head, got)
+
+	git("branch", "-m", "main", "develop")
+
+	_, merged, err = MergedHead(ctx, repo, "zmina/t-2", "zmina/t-1", "", head)
+
+	var gone *BaseGoneError
+
+	require.ErrorAs(t, err, &gone)
+	assert.False(t, merged)
+	assert.Empty(t, gone.Lines)
 }
