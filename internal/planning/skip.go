@@ -6,9 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
 type Candidate struct {
@@ -23,7 +25,7 @@ type Screening struct {
 	Problems   []string    `json:"problems,omitempty"`
 }
 
-type record struct {
+type screenItem struct {
 	id, text, project, url, from string
 	at                           time.Time
 	active, delivered, parked    bool
@@ -34,37 +36,38 @@ func normal(text string) string { return strings.ToLower(strings.Join(strings.Fi
 // Screen proposes questions, never dispositions. An exact match does not
 // prove that the intent is unchanged. Scheduled and review tasks are
 // excluded, as are parked source tasks already represented on the later list.
-func Screen(tasks []task.Task, works []work.Work, items []later.Item, brief, project, url string, before time.Time) Screening {
-	var entries []record
+func Screen(tasks []task.Task, works []work.Work, items []later.Item, brief, project, url string, before time.Time, readable func(id, rev string) bool) Screening {
+	reviews := coord.ReviewsOf(tasks)
+	var entries []screenItem
 	for _, t := range tasks {
 		if t.State == task.Parked || t.By == "schedule" || t.Review != nil || t.Verify != nil {
 			continue
 		}
-		delivered := t.State == task.Done && (t.Reached != nil || t.Result != nil || (t.Closed != nil && t.Closed.Check != nil && t.Closed.Check.Passed() && !t.Closed.Check.Nothing() && !t.Closed.Check.Environment() && t.Closed.Unchecked == nil))
+		delivered := reviews.Cleared(t) && hasDelivery(t, readable)
 		if !t.State.Active() && !delivered {
 			continue
 		}
-		entries = append(entries, record{id: t.ID, text: normal(t.Asked), project: t.Project, url: t.URL, at: t.Updated, active: t.State.Active(), delivered: delivered})
+		entries = append(entries, screenItem{id: t.ID, text: normal(t.Asked), project: t.Project, url: t.URL, at: t.Updated, active: t.State.Active(), delivered: delivered})
 	}
 	for _, w := range works {
 		if !w.State.Open() && w.State != work.Done {
 			continue
 		}
-		entries = append(entries, record{id: w.ID, text: normal(w.Title), project: w.Project, at: w.Updated, active: w.State.Open(), delivered: w.State == work.Done})
+		entries = append(entries, screenItem{id: w.ID, text: normal(w.Title), project: w.Project, at: w.Updated, active: w.State.Open(), delivered: w.State == work.Done && w.Closed != nil})
 	}
 	for _, it := range items {
 		if it.Open() {
-			entries = append(entries, record{id: it.ID, text: normal(it.Text), from: it.From, at: cmp.Or(it.Reviewed, it.Updated, it.Created), active: true, parked: true})
+			entries = append(entries, screenItem{id: it.ID, text: normal(it.Text), from: it.From, at: cmp.Or(it.Reviewed, it.Updated, it.Created), active: true, parked: true})
 		}
 	}
-	slices.SortFunc(entries, func(a, b record) int {
+	slices.SortFunc(entries, func(a, b screenItem) int {
 		if c := a.at.Compare(b.at); c != 0 {
 			return c
 		}
 		return strings.Compare(a.id, b.id)
 	})
 	r := Screening{Records: len(entries)}
-	index := map[string][]record{}
+	index := map[string][]screenItem{}
 	for _, x := range entries {
 		if len([]rune(x.text)) >= 12 {
 			index["text/"+x.text] = append(index["text/"+x.text], x)
@@ -75,7 +78,7 @@ func Screen(tasks []task.Task, works []work.Work, items []later.Item, brief, pro
 	}
 	query := normal(brief) != "" || url != ""
 	if query {
-		entries = []record{{id: "request", text: normal(brief), project: project, url: url, active: true}}
+		entries = []screenItem{{id: "request", text: normal(brief), project: project, url: url, active: true}}
 	}
 	for _, x := range entries {
 		if !x.active || project != "" && x.project != project {
@@ -119,4 +122,18 @@ func Screen(tasks []task.Task, works []work.Work, items []later.Item, brief, pro
 		}
 	}
 	return r
+}
+
+func hasDelivery(t task.Task, readable func(id, rev string) bool) bool {
+	if t.Closed == nil {
+		return false
+	}
+	if t.Reached != nil && t.Reached.Into != "" && worktree.IsSHA(t.Reached.Commit) && (work.Head(t) == "" || t.Reached.Head == work.Head(t)) {
+		return true
+	}
+	if c := t.Closed.Check; c != nil && strings.TrimSpace(c.Run) != "" && c.Passed() && !c.Nothing() && !c.Environment() && t.Closed.Unchecked == nil {
+		return true
+	}
+	revision := work.ResultRevision(t)
+	return revision != "" && readable != nil && readable(t.ID, revision)
 }

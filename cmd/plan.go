@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/planning"
+	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/spf13/cobra"
 )
 
@@ -87,7 +88,10 @@ func (a *app) planCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		r := planning.Screen(tasks, works, items, strings.Join(args, " "), project, url, time.Now().Add(-age))
+		r := planning.Screen(tasks, works, items, strings.Join(args, " "), project, url, time.Now().Add(-age), func(id, rev string) bool {
+			_, err := record.Load(crew.StateDir(), "result", id, rev)
+			return err == nil
+		})
 		if n := len(bad) + len(wp) + len(lp); n != 0 {
 			r.Problems = []string{fmt.Sprintf("%d unreadable records, results are partial", n)}
 		}

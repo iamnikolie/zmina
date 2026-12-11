@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/later"
+	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/stretchr/testify/require"
@@ -77,17 +78,34 @@ func TestScreenEvidenceOnly(t *testing.T) {
 	brief := "Prepare a draft for visitors"
 	tasks := []task.Task{
 		{ID: "T-1", Asked: brief, State: task.Open, Updated: now},
-		{ID: "T-2", Asked: strings.ToLower(brief), State: task.Done, Updated: now.Add(time.Hour), Reached: &task.Reached{}},
+		{ID: "T-2", Asked: strings.ToLower(brief), State: task.Done, Updated: now.Add(time.Hour), Closed: &task.Closure{State: task.Done}, Reached: &task.Reached{Into: "main", Commit: strings.Repeat("a", 40)}},
 		{ID: "T-3", Asked: brief, State: task.Open, Updated: now, Project: "other"},
 		{ID: "T-4", Asked: brief, State: task.Open, Updated: now, By: "schedule"},
 	}
 	laterItems := []later.Item{{ID: "L-1", Text: "Another item", Created: now.Add(-3 * time.Hour)}, {ID: "L-2", Text: "Also parked", Created: now.Add(-3 * time.Hour), Reviewed: now}}
-	r := Screen(tasks, nil, laterItems, "", "", "", now.Add(-time.Hour))
+	r := Screen(tasks, nil, laterItems, "", "", "", now.Add(-time.Hour), nil)
 	require.Len(t, r.Candidates, 2)
 	require.Equal(t, "L-1", r.Candidates[0].ID)
 	require.Contains(t, r.Candidates[1].Evidence, "T-2")
-	r = Screen(tasks, []work.Work{{ID: "W-1", Title: "different", State: work.Done}}, nil, brief, "other", "", now)
+	r = Screen(tasks, []work.Work{{ID: "W-1", Title: "different", State: work.Done}}, nil, brief, "other", "", now, nil)
 	require.Len(t, r.Candidates, 1)
 	require.Contains(t, r.Candidates[0].Evidence, "T-3")
 	require.Equal(t, task.Open, tasks[0].State)
+}
+
+func TestScreenRejectsUnprovedDelivery(t *testing.T) {
+	item := task.Task{ID: "T-1", Asked: "Publish the field guide", State: task.Done, Closed: &task.Closure{State: task.Done, Gen: 2}, Result: &record.Ref{Revision: "revision", Gen: 1}}
+	inspect := func(readable bool) int {
+		return len(Screen([]task.Task{item}, nil, nil, item.Asked, "", "", time.Now(), func(id, rev string) bool { return readable && id == item.ID && rev == item.Result.Revision }).Candidates)
+	}
+	require.Zero(t, inspect(true))
+	item.Result.Gen = 2
+	require.Zero(t, inspect(false))
+	require.Equal(t, 1, inspect(true))
+	item.Closed.Review = &task.ReviewDue{Task: "T-2"}
+	require.Zero(t, inspect(true))
+	item.Result = nil
+	item.Closed.Review = nil
+	item.Reached = &task.Reached{}
+	require.Zero(t, inspect(false))
 }
