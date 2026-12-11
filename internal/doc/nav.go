@@ -106,6 +106,67 @@ func NavHTML(n Nav) string {
 	return b.String()
 }
 
+// EmbedNavHTML is the bar of a document framed in the board's Docs view: one line, in the board's words (English;
+// the document keeps its own). The revisions as chips at the left, the one shown outlined; what it is — its number,
+// day, author and note, what changed since he read it — in one line after them, its hash in the line's title; the
+// PDF at the right, in a tab of its own. No title and no way back to a list: the document's heading is its title,
+// and the list is the board's.
+func EmbedNavHTML(n Nav) string {
+	var b strings.Builder
+
+	b.WriteString(`<nav class="docnav e"><span class="revs">`)
+
+	for _, r := range n.Revs {
+		label := fmt.Sprintf("%d", r.N)
+		if r.N == n.Current.N {
+			fmt.Fprintf(&b, `<b title="%s">%s</b>`, html.EscapeString(revTitle(r)), label)
+
+			continue
+		}
+
+		cl := ""
+		if r.N > n.Seen.N {
+			cl = ` class="new"`
+		}
+
+		fmt.Fprintf(&b, `<a%s href="%s" title="%s">%s</a>`, cl, html.EscapeString(n.RevURL(r.N)),
+			html.EscapeString(revTitle(r)), label)
+	}
+
+	b.WriteString(`</span>`)
+
+	meta := []string{fmt.Sprintf("rev %d", n.Current.N), n.Current.At.Local().Format("Jan 2")}
+	for _, s := range []string{n.Current.By, n.Current.Task, n.Current.Note} {
+		if s != "" {
+			meta = append(meta, s)
+		}
+	}
+
+	if n.Since > 0 {
+		chg := fmt.Sprintf("changed since you read rev %d: %d blocks", n.Since, n.Changed)
+		if n.Removed > 0 {
+			chg += fmt.Sprintf(", %d removed", n.Removed)
+		}
+
+		if n.Approx {
+			chg += " (roughly)"
+		}
+
+		meta = append(meta, chg)
+	}
+
+	fmt.Fprintf(&b, `<span class="meta" title="%s">%s</span>`, html.EscapeString(n.Current.Short()),
+		html.EscapeString(strings.Join(meta, " · ")))
+
+	if n.PDFURL != "" {
+		fmt.Fprintf(&b, `<a class="pdf" href="%s" target="_blank" rel="noopener">PDF</a>`, html.EscapeString(n.PDFURL))
+	}
+
+	b.WriteString("</nav>\n")
+
+	return b.String()
+}
+
 func revTitle(r Revision) string {
 	t := r.At.Local().Format(time.DateTime)
 	if r.By != "" {

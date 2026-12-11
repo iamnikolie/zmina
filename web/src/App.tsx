@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import css from "./App.module.css";
 import { Bar, Filters, pass } from "./components/Bar";
 import { Board, COLUMNS } from "./components/Board";
+import { Docs } from "./components/Docs";
 import { Drawer } from "./components/Drawer";
 import { FaceSprite, PersonContext, seatKey, SeatsContext } from "./components/Face";
 import { Header, Orgs } from "./components/Header";
@@ -14,6 +15,7 @@ import { Todo } from "./components/Todo";
 import { Workspace } from "./components/Workspace";
 import { cardRef } from "./components/Seat";
 import { useBoard } from "./hooks/useBoard";
+import { docKey, useDocs } from "./hooks/useDocs";
 import { useHashState } from "./hooks/useHashState";
 import { usePeople } from "./hooks/usePeople";
 import { useStoredFilter } from "./hooks/useStoredFilter";
@@ -24,7 +26,7 @@ import { PHONE, open as openTab, useWorkspace, WorkspaceContext, type Kind } fro
 import { screenCard, startScreen, step, tell, type ScreenColumn } from "./screen";
 import type { Card } from "./types";
 
-const VIEW_NAMES = { board: "Board", todo: "Todo", people: "People", workspace: "Workspace" } as const;
+const VIEW_NAMES = { board: "Board", todo: "Todo", people: "People", docs: "Docs", workspace: "Workspace" } as const;
 
 export function App() {
   const live = useBoard();
@@ -56,7 +58,7 @@ export function App() {
   // People opens finished tasks the board no longer shows: their card is made there and kept here while open.
   const [picked, setPicked] = useState<Card | undefined>(undefined);
   const open =
-    place.card && place.view !== "todo"
+    place.card && place.view !== "todo" && place.view !== "docs"
       ? found || (last.current?.key === place.card ? last.current : picked?.key === place.card ? picked : undefined)
       : undefined;
 
@@ -74,6 +76,9 @@ export function App() {
     go({ card: "" });
   }, [go]);
   const { people, cost } = usePeople(place.view === "people");
+  const docs = useDocs(place.view === "docs");
+  const openDoc = place.view === "docs" ? docs?.find((d) => docKey(d) === place.doc) : undefined;
+  const unread = (docs || []).filter((d) => d.unread && (!place.org || d.org === place.org)).length;
   const openPerson = useCallback((at: string, seat: string) => go({ view: "people", card: "", crew: at, seat }), [go]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && close();
@@ -101,7 +106,7 @@ export function App() {
     tell({ view: place.view, org: place.org, narrow, open: openSaid ? JSON.parse(openSaid) : undefined });
   }, [place.view, place.org, narrow, openSaid]);
   // His steps, in the order he took them: a card closed before the view it left for.
-  const openId = open ? open.id || open.key : "";
+  const openId = open ? open.id || open.key : openDoc ? "doc " + docKey(openDoc) : "";
   const was = useRef({ where: "", open: "" });
   useEffect(() => {
     const where = VIEW_NAMES[place.view] + ", " + (place.org || "all");
@@ -166,6 +171,7 @@ export function App() {
           go={go}
           board={live.board}
           waiting={shown.filter((c) => c.column === "you").length}
+          unread={unread}
           lost={live.lost}
           newer={live.newer}
         >
@@ -220,6 +226,8 @@ export function App() {
                   go({ card: c.key });
                 }}
               />
+            ) : place.view === "docs" ? (
+              <Docs docs={docs} place={place} go={go} narrow={s.narrow} width={width} onDrag={() => setSeatOpen(true)} />
             ) : (
               <Todo
                 cards={shown}
@@ -235,7 +243,7 @@ export function App() {
           </div>
           {open && <Drawer key={open.key} card={open} self={live.board?.self || ""} onClose={close} />}
           {!s.narrow && <div className={css.gap} />}
-          <Seat ref={seat} open={seatOpen && !inWorkspace} narrow={s.narrow} onOpen={setSeatOpen} named={open} />
+          <Seat ref={seat} open={seatOpen && !inWorkspace} narrow={s.narrow} onOpen={setSeatOpen} named={open} namedDoc={openDoc} />
         </div>
         {s.narrow && !seatOpen && !inWorkspace && (
           <button type="button" className={css.seatOpen} onClick={() => setSeatOpen(true)}>

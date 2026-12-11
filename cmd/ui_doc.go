@@ -10,11 +10,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doc"
 )
 
@@ -43,6 +45,51 @@ func (a *app) uiDocs(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /doc/{crew}/{name}", func(w http.ResponseWriter, r *http.Request) { a.uiDocPage(w, r) })
 	mux.HandleFunc("GET /doc/{crew}/{name}/pdf", func(w http.ResponseWriter, r *http.Request) { a.uiDocPDF(w, r) })
+	mux.HandleFunc("GET /api/docs", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, a.uiDocIndex()) })
+}
+
+// uiDoc is one document in the board's Docs view: whose it is, its latest revision, and whether the owner has read it.
+type uiDoc struct {
+	Crew   string    `json:"crew"`
+	Say    string    `json:"say"` // the crew as a command line names it: zmina <say> doc show <name>
+	Org    string    `json:"org,omitempty"`
+	Name   string    `json:"name"`
+	Title  string    `json:"title"`
+	N      int       `json:"n"`
+	By     string    `json:"by,omitempty"`
+	At     time.Time `json:"at"`
+	Seen   int       `json:"seen,omitempty"` // the revision he last opened; 0 when never
+	Unread bool      `json:"unread,omitempty"`
+}
+
+// uiDocIndex is every document of this machine's crews, newest first. A crew whose documents do not read is left out:
+// the view shows what reads.
+func (a *app) uiDocIndex() []uiDoc {
+	out := []uiDoc{}
+
+	for _, c := range uiCrews(a.extraCrew()) {
+		org, say := "", c.Key
+		if cr, err := crew.Load(c.Path); err == nil {
+			org, say = cr.Org, crewSay(cr.Org, cr.Name)
+		}
+
+		st := a.forCrew(c.Path).docStore()
+
+		docs, err := st.Docs()
+		if err != nil {
+			continue
+		}
+
+		for _, d := range docs {
+			seen, _ := st.Seen(d.Doc)
+			out = append(out, uiDoc{Crew: c.Key, Say: say, Org: org, Name: d.Doc, Title: d.Title, N: d.N, By: d.By, At: d.At,
+				Seen: seen.N, Unread: seen.N < d.N})
+		}
+	}
+
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At.After(out[j].At) })
+
+	return out
 }
 
 func (a *app) uiDocStore(w http.ResponseWriter, r *http.Request) (doc.Store, string, bool) {
@@ -71,8 +118,9 @@ func docError(w http.ResponseWriter, err error) {
 func writeHTML(w http.ResponseWriter, page string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	// The page is zmina's own markup with no script; nothing on it may load from elsewhere.
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https:; base-uri 'none'; form-action 'none'")
+	// The page is zmina's own markup with no script; nothing on it may load from elsewhere. Only the cockpit frames it
+	// (the board's Docs view).
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 	_, _ = w.Write([]byte(page))
 }
 
@@ -105,6 +153,19 @@ func (a *app) uiDocList(w http.ResponseWriter, r *http.Request) {
 	writeHTML(w, doc.ListHTML(docs, seen, func(slug string) string {
 		return "/doc/" + url.PathEscape(key) + "/" + url.PathEscape(slug)
 	}, lang, docFontURL))
+}
+
+// crewSay is how a command line names crew c of organization o: acme office for acme-office, acme for the
+// organization's own crew, the crew alone outside one (byName).
+func crewSay(o, c string) string {
+	switch {
+	case o == "":
+		return c
+	case c == o:
+		return o
+	}
+
+	return o + " " + shortOf(o, c)
 }
 
 // docLang is the language of the words zmina adds around a document.
@@ -176,11 +237,29 @@ func (a *app) uiDocPage(w http.ResponseWriter, r *http.Request) {
 		lang = "en"
 	}
 
-	nav := doc.Nav{Lang: lang, List: "/doc/" + url.PathEscape(key) + "/", Title: cur.Title, Revs: log, Current: cur,
-		Seen: seen, RevURL: func(n int) string { return base + "?rev=" + strconv.Itoa(n) },
-		PDFURL: base + "/pdf?rev=" + strconv.Itoa(cur.N)}
+	// ?embed=1 is the page framed in the board's Docs view (?fold=1: its list folded into a button over the bar).
+	embed := r.URL.Query().Get("embed") == "1"
+	fold := embed && r.URL.Query().Get("fold") == "1"
+	keep := ""
 
-	page, err := doc.HTML(cur.Body, doc.Page{Mode: doc.Screen, Rev: &cur, Since: since, FontURL: docFontURL})
+	if embed {
+		keep = "&embed=1"
+		if fold {
+			keep += "&fold=1"
+		}
+	}
+
+	nav := doc.Nav{Lang: lang, List: "/doc/" + url.PathEscape(key) + "/", Title: cur.Title, Revs: log, Current: cur,
+		Seen: seen, RevURL: func(n int) string { return base + "?rev=" + strconv.Itoa(n) + keep },
+		PDFURL: base + "/pdf?rev=" + strconv.Itoa(cur.N)}
+	bar := doc.NavHTML
+	if embed {
+		bar = doc.EmbedNavHTML
+	}
+
+	pg := doc.Page{Mode: doc.Screen, Rev: &cur, Since: since, FontURL: docFontURL, Embed: embed, Fold: fold}
+
+	page, err := doc.HTML(cur.Body, pg)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 
@@ -189,13 +268,12 @@ func (a *app) uiDocPage(w http.ResponseWriter, r *http.Request) {
 
 	if since != nil {
 		nav.Since, nav.Changed, nav.Removed, nav.Approx = since.N, page.Changed, page.Removed, page.Approx
-		// The bar is drawn after the page, when the count of changed blocks is known.
-		page, err = doc.HTML(cur.Body, doc.Page{Mode: doc.Screen, Rev: &cur, Since: since, FontURL: docFontURL,
-			Nav: doc.NavHTML(nav)})
-	} else {
-		page, err = doc.HTML(cur.Body, doc.Page{Mode: doc.Screen, Rev: &cur, FontURL: docFontURL, Nav: doc.NavHTML(nav)})
 	}
 
+	// The bar is drawn after the page, when the count of changed blocks is known.
+	pg.Nav = bar(nav)
+
+	page, err = doc.HTML(cur.Body, pg)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 

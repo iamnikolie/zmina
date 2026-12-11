@@ -7,8 +7,9 @@ import type { BoardState } from "../types";
 import css from "./Header.module.css";
 
 interface Props {
-  // waiting is how many cards wait on the owner, shown on the Todo tab.
+  // waiting is how many cards wait on the owner, shown on the Todo tab; unread how many documents he has not read.
   waiting: number;
+  unread: number;
   place: Place;
   go: (c: Partial<Place>) => void;
   board: BoardState | null;
@@ -18,7 +19,9 @@ interface Props {
   children?: ReactNode;
 }
 
-export function Header({ place, go, board, waiting, lost, newer, children }: Props) {
+const NAMES = { board: "Board", todo: "Todo", people: "People", docs: "Docs", workspace: "Workspace" } as const;
+
+export function Header({ place, go, board, waiting, unread, lost, newer, children }: Props) {
   // The Settings link says the language work is explained in, so the choice is in sight.
   const [lang, setLang] = useState("");
   useEffect(() => {
@@ -35,18 +38,21 @@ export function Header({ place, go, board, waiting, lost, newer, children }: Pro
         </svg>
         <span>zmina</span>
       </a>
-      <h1>{place.view === "people" ? "People" : place.view === "todo" ? "Todo" : place.view === "workspace" ? "Workspace" : "Board"}</h1>
+      <h1>{NAMES[place.view]}</h1>
       <div className={css.seg} role="tablist" aria-label="View">
-        {(["board", "todo", "people", "workspace"] as const).map((v) => (
+        {(["board", "todo", "people", "docs", "workspace"] as const).map((v) => (
           <button
             key={v}
             type="button"
             role="tab"
             aria-selected={place.view === v}
-            onClick={() => go(v === "board" ? { view: v } : v === "people" ? { view: v, card: "", crew: "", seat: "" } : { view: v, card: "" })}
+            onClick={() =>
+              go(v === "board" ? { view: v } : v === "people" ? { view: v, card: "", crew: "", seat: "" } : v === "docs" ? { view: v, doc: place.view === "docs" ? "" : place.doc } : { view: v, card: "" })
+            }
           >
-            {v === "board" ? "Board" : v === "todo" ? "Todo" : v === "people" ? "People" : "Workspace"}
+            {NAMES[v]}
             {v === "todo" && waiting > 0 && <b className={css.waiting}>{waiting}</b>}
+            {v === "docs" && unread > 0 && <b className={css.waiting}>{unread}</b>}
           </button>
         ))}
       </div>

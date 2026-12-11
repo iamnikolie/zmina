@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -411,4 +412,56 @@ func TestCockpitDocumentsNeedASignIn(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 
 	assert.NotEqual(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestCockpitListsDocumentsForTheBoard(t *testing.T) {
+	srv, _, st := docCockpit(t)
+
+	code, body, _ := get(t, srv.URL+"/api/docs")
+	require.Equal(t, http.StatusOK, code)
+	assert.JSONEq(t, "[]", body, "no document: an empty list, not null")
+
+	_, _, err := st.Save("plan", "# Plan\n\none\n", doc.SaveOpts{By: "dev", At: docT0})
+	require.NoError(t, err)
+	_, _, err = st.Save("notes", "# Notes\n\none\n", doc.SaveOpts{By: "lead", At: docT0.Add(time.Hour)})
+	require.NoError(t, err)
+
+	var docs []uiDoc
+
+	_, body, _ = get(t, srv.URL+"/api/docs")
+	require.NoError(t, json.Unmarshal([]byte(body), &docs))
+	require.Len(t, docs, 2)
+	assert.Equal(t, "notes", docs[0].Name, "newest first")
+	assert.Equal(t, "crew", docs[0].Crew)
+	assert.NotEmpty(t, docs[0].Say)
+	assert.Equal(t, "Notes", docs[0].Title)
+	assert.True(t, docs[0].Unread)
+
+	_, _, _ = get(t, srv.URL+"/doc/crew/plan")
+
+	docs = nil
+	_, body, _ = get(t, srv.URL+"/api/docs")
+	require.NoError(t, json.Unmarshal([]byte(body), &docs))
+	assert.False(t, docs[1].Unread, "opened: read")
+	assert.Equal(t, 1, docs[1].Seen)
+
+	_, _, h := get(t, srv.URL+"/doc/crew/plan")
+	assert.Contains(t, h.Get("Content-Security-Policy"), "frame-ancestors 'self'", "the board's Docs view frames it")
+
+	_, _, err = st.Save("plan", "# Plan\n\ntwo\n", doc.SaveOpts{Base: "1", By: "dev", At: docT0.Add(2 * time.Hour)})
+	require.NoError(t, err)
+
+	_, page, _ := get(t, srv.URL+"/doc/crew/plan?embed=1&fold=1")
+	assert.Contains(t, page, `<nav class="docnav e">`, "framed: the one-line bar")
+	assert.Contains(t, page, "screen t-editorial embed fold")
+	assert.Contains(t, page, `href="/doc/crew/plan?rev=1&amp;embed=1&amp;fold=1"`, "a revision stays framed")
+	assert.Contains(t, page, "changed since you read rev 1: 1 blocks")
+	assert.NotContains(t, page, "← ", "no way back to a list: the list is the board's")
+}
+
+func TestCrewSayIsHowACommandLineNamesTheCrew(t *testing.T) {
+	assert.Equal(t, "acme office", crewSay("acme", "acme-office"))
+	assert.Equal(t, "acme", crewSay("acme", "acme"))
+	assert.Equal(t, "acme default", crewSay("acme", "default"))
+	assert.Equal(t, "solo", crewSay("", "solo"))
 }
