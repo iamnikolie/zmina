@@ -58,6 +58,25 @@ type Card struct {
 	// Since is when the card's state began, as near as is known: the role's status for work, the last change for a
 	// task, the ask's creation, the close for done.
 	Since time.Time `json:"since,omitzero"`
+	// Asks is a role of the card stopped at a question on its own screen (AskUserQuestion, a permission prompt): the
+	// card stands at work, marked, until the question leaves the screen.
+	Asks *Asking `json:"asks,omitempty"`
+}
+
+// Asking is a question on a role's screen as a card carries it: the role, where its talk is (the chat page's node and
+// crew), the question and its choices as the screen shows them, and the dialog's id a choice is pressed by. Kind is the
+// session's own word for what it waits on: question, permission, or empty when it does not say.
+type Asking struct {
+	Role     string    `json:"role"`
+	Node     string    `json:"node,omitempty"`
+	Crew     string    `json:"crew"`
+	Kind     string    `json:"kind,omitempty"`
+	Question string    `json:"question,omitempty"`
+	Options  []string  `json:"options,omitempty"`
+	ID       string    `json:"id,omitempty"`
+	Subject  string    `json:"subject,omitempty"`
+	Multi    bool      `json:"multi,omitempty"`
+	Since    time.Time `json:"since,omitzero"`
 }
 
 // Board is the board's stream: the organizations in order and every card.

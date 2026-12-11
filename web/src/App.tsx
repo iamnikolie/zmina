@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import css from "./App.module.css";
 import { Bar, Filters, pass } from "./components/Bar";
-import { Board, COLUMNS } from "./components/Board";
+import { Board, colOf, COLUMNS } from "./components/Board";
 import { Docs } from "./components/Docs";
 import { Drawer } from "./components/Drawer";
 import { FaceSprite, PersonContext, seatKey, SeatsContext } from "./components/Face";
@@ -128,7 +128,7 @@ export function App() {
   // The cards in sight: on the board with no panel over it, each column's cards inside the column's visible box.
   const shownRef = useRef(visible);
   shownRef.current = visible;
-  const boardKey = visible.map((c) => c.key + c.column).join(",");
+  const boardKey = visible.map(c => c.key + colOf(c)).join(",");
   const foldKey = [...folded].join(",");
   useEffect(() => {
     if (place.view !== "board" || openId) {
@@ -138,7 +138,7 @@ export function App() {
     const scan = () => {
       const cards = shownRef.current;
       const columns: ScreenColumn[] = COLUMNS.map((col) => {
-        const mine = cards.filter((c) => c.column === col.key);
+        const mine = cards.filter((c) => colOf(c) === col.key);
         if (folded.has(col.key)) return { name: col.name, count: mine.length, folded: true };
         const box = document.querySelector(`[data-col="${col.key}"]`)?.getBoundingClientRect();
         if (!box) return { name: col.name, count: mine.length };

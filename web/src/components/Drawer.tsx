@@ -10,6 +10,7 @@ import css from "./Drawer.module.css";
 import { Face, useSeat } from "./Face";
 import { Loading } from "./Loading";
 import { Row } from "./Row";
+import { Question } from "./Question";
 import { NeedBox } from "./WorkPanel";
 import { WorkPanel } from "./WorkPanel";
 
@@ -152,9 +153,12 @@ function Talk({ src, role, card: c }: { src: string; role: string; card: Card })
         <div className={css.empty} style={{ top: bare.top, height: bare.height }}>
           <Face seat={seat} size={64} state={state} />
           <p className={css.emptyHead}>
-            {role} {busy ? (c.column === "work" ? "is at work on this" : "is at work") : state === "you" ? "waits on you" : "is free"}
+            {role}{" "}
+            {c.asks?.role === role ? "asks you a question" : busy ? (c.column === "work" ? "is at work on this" : "is at work") : state === "you" ? "waits on you" : "is free"}
           </p>
-          <p className={css.emptyHint}>{busy ? "Write here; it reads your line when its turn ends." : "Write here; it answers now."}</p>
+          <p className={css.emptyHint}>
+            {c.asks?.role === role ? "Answer it above; words of your own go here." : busy ? "Write here; it reads your line when its turn ends." : "Write here; it answers now."}
+          </p>
         </div>
       )}
     </div>
@@ -230,6 +234,7 @@ function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClo
           <Loading />
         ) : (
           <>
+            {c.asks && <Question asks={c.asks} />}
             {n && (
               <div className={css.plain}>
                 {info.kind !== "ask" && <Row name="From you" text={n.plain?.question || n.title || n.text} className={css.need} />}

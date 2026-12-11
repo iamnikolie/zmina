@@ -19,15 +19,21 @@ Only a loopback address is taken, no cookie goes to Vite, and while Vite is not 
 **First visit.** A plain address opens **Board**. A link can instead select Todo, People, Docs or Workspace.
 Use the organization selector to narrow the view. The browser remembers the organization.
 
-- **Board** shows At work, Queued and Done today. Each work groups its steps and parts. The project filter and
-  the reasons above Queued narrow the cards. Parked is one reason. Delivery marks work whose steps finished
-  while the agreed evidence is still missing. Open the work to see why, its checks and the handoffs. Once
-  closed, the elapsed time runs from creation to closure, including time spent waiting.
-- **Todo** (`#view=todo`) opens on Requests. Its badge counts cards that need you. Pick an option, type an answer
-  or ask the session about the card. The arrow keys move between cards. Results keeps unread work receipts,
-  including those from previous days. Open work shows the source. Mark as seen acknowledges the receipt.
-- **People** shows crews, roles and their activity. **Docs** shows documents and unread revisions.
-- **Workspace** holds chats and terminals in tabs. A phone uses one pane. To connect a phone see below.
+- **Board** puts agents waiting for you first. Open a waiting agent to see its question, or its profile if
+  no question is linked. A question on a role's screen marks its task or the work containing it. The marked
+  card leads At work. A standalone conversation has its own card. The panel offers the original choices,
+  recommended first. One press answers a single question. For multiple parts select each answer and send together.
+- Each work groups its steps and parts. Filters narrows cards by project and queue reason. Delivery marks work
+  missing agreed evidence. Open the work for its checks, handoffs and elapsed time. Done today starts folded.
+  The browser remembers folds, filters and the desktop Session width. Drag the divider or use its arrow keys.
+  Home resets its width. Hiding Session leaves it running. Phone navigation stays below the content.
+- **Todo** (`#view=todo`) groups requests, checks and unread results. Its badge counts requests, or checks if
+  there are no requests. The list button searches all cards in that group. The reader keeps the selected item
+  in the address, so Back returns to it. Arrow keys move between items in the reader. A recommendation and
+  named options are actionable. Mark as seen acknowledges a check or completion receipt. Open work shows
+  the source even for receipts from previous days. A failed read can be retried and never counts as an answer.
+- **People** distinguishes waiting roles from working ones. **Docs** shows documents and unread revisions.
+- **Workspace** holds chats and terminals in tabs. Empty panes share one role picker. A phone uses one pane.
 
 - **Peers** are read in the background over the mesh (`crew/status`, owner-signed and read-only: roles, tasks,
   asks, alarms, every 20 s; spend every 3 min) and cached, so a slow or down peer never holds the page. Each node

@@ -37,12 +37,14 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 	}
 
 	m := MapOf(s, orgs)
+	screens := AskingOf(s)
 
 	type crewAt struct{ name, org, node string }
 
 	crews := map[string]crewAt{}
 	at := map[[2]string]time.Time{}  // crew key, task id → since its role is at it
 	atRole := map[[2]string]string{} // crew key, task id → the role at it
+	asks := map[[2]string]*Asking{}  // crew key, task id → the question its role stands at on its screen
 
 	for _, c := range m.Crews {
 		crews[c.Key] = crewAt{c.Name, c.Org, c.Node}
@@ -62,6 +64,38 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 			}
 
 			b.Seats = append(b.Seats, seat)
+
+			// A role stopped at a question on its screen is at its task still, not queued: the card stands at work, marked
+			// with the question. On no task, the question is a talk card of its own.
+			if q := screens[[2]string{c.Key, r.Role}]; q != nil && seat.State == "you" {
+				t := r.Task
+				if t == nil && r.On != nil {
+					if h := handedTask(s, c.Key, r.On.Head); h != nil {
+						t = &MapTask{ID: h.ID, Title: h.Title}
+					}
+				}
+
+				if t != nil {
+					k := [2]string{c.Key, t.ID}
+					at[k], atRole[k], asks[k] = q.Since, r.Role, q
+
+					continue
+				}
+
+				title := q.Question
+				if r.On != nil && r.On.Head != "" {
+					title = r.On.Head
+				}
+
+				if title == "" {
+					title = r.Role + " asks you"
+				}
+
+				b.Cards = append(b.Cards, Card{Key: c.Key + "/@" + r.Role, At: c.Key, ID: "@" + r.Role, Kind: "talk", Column: BoardWork, Title: title,
+					Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, From: fromOf(r.On), Since: q.Since, Asks: q})
+
+				continue
+			}
 
 			if seat.State != "work" {
 				continue
@@ -159,6 +193,16 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 
 		for _, k := range WorkTasks(s.Works, w, map[string]bool{}) {
 			holder[k[0]+"/"+k[1]] = c.Key
+
+			if q := asks[k]; q != nil && c.Column != BoardDone && (c.Asks == nil || q.Since.Before(c.Asks.Since)) {
+				c.Asks = q
+			}
+		}
+
+		// A role of it stopped at a question on its screen: the work is at work, not queued (one that waits on the owner's
+		// list stays in his column; the board shows it at work, marked, all the same).
+		if c.Asks != nil && c.Column == BoardQueue {
+			c.Column, c.On, c.Waits = BoardWork, "", ""
 		}
 
 		b.Cards = append(b.Cards, c)
@@ -171,6 +215,8 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 
 		c := card(w.Crew, "task", w.ID, w.Title)
 		c.Role, c.Project, c.Since = w.Role, w.Project, w.Updated
+
+		c.Asks = asks[[2]string{w.Crew, w.ID}]
 
 		switch since, ok := at[[2]string{w.Crew, w.ID}]; {
 		case w.Lane == "you":
