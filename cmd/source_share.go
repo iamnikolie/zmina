@@ -23,6 +23,9 @@ import (
 const (
 	// sourceShareEvery is how long the beat waits after a push it tried before it tries again.
 	sourceShareEvery = 2 * time.Minute
+	// sourcePeerRefetch is how often a peer's other crew file is fetched for, for sourcePeerWindow after it was first heard.
+	sourcePeerRefetch = 2 * time.Minute
+	sourcePeerWindow  = 30 * time.Minute
 	// upRequestLife is how old an ask to start a role may be and still be done: an older one was for another day.
 	upRequestLife = 3 * 24 * time.Hour
 )
@@ -83,7 +86,7 @@ func (a *app) sourceShareBeat(now time.Time) []string {
 		}
 	}
 
-	if a.peerHoldsOther(path, src) {
+	if a.peerHoldsOther(path, src, now) {
 		if err := crew.FetchSource(src, sourceFetchTimeout); err != nil {
 			lines = append(lines, "source fetch: "+err.Error())
 		} else {
@@ -116,9 +119,11 @@ func markOlder(mark string, now time.Time, every time.Duration) bool {
 	return err != nil || now.Sub(fi.ModTime()) >= every
 }
 
-// peerHoldsOther reports a node of the crew that told, since this node last fetched for it, a crew file that is not this one's:
-// one of them changed it, and a fetch here sees whether it is this clone that is behind. Each peer's sum is fetched for once.
-func (a *app) peerHoldsOther(path string, src crew.Source) bool {
+// peerHoldsOther reports a node of the crew that tells a crew file that is not this one's: one of them changed it, and a fetch here
+// sees whether it is this clone that is behind. The file a peer tells need not change when its commit is pushed (a push after the
+// edit), so a fetch is made again every sourcePeerRefetch while the peer tells the same other file, for sourcePeerWindow after it
+// was first heard; past that the quarter-hour fetch is left to find it.
+func (a *app) peerHoldsOther(path string, src crew.Source, now time.Time) bool {
 	if src.Upstream == "" {
 		return false
 	}
@@ -140,14 +145,11 @@ func (a *app) peerHoldsOther(path string, src crew.Source) bool {
 
 	key := a.crewKey()
 
-	var seen map[string]string
+	// A file of an older build (peer to sum alone) does not read as this one: it is begun again, which costs one fetch.
+	seen := map[string]peerFetch{}
 
 	if raw, err := os.ReadFile(sourcePeerSums(path)); err == nil {
 		_ = json.Unmarshal(raw, &seen)
-	}
-
-	if seen == nil {
-		seen = map[string]string{}
 	}
 
 	fetch := false
@@ -163,11 +165,21 @@ func (a *app) peerHoldsOther(path string, src crew.Source) bool {
 		}
 
 		sum := p.Crews[i].Sum
-		if sum == "" || sum == cr.Sum() || seen[p.Name] == sum {
+		if sum == "" || sum == cr.Sum() {
 			continue
 		}
 
-		seen[p.Name] = sum
+		f, ok := seen[p.Name]
+
+		switch {
+		case !ok || f.Sum != sum:
+			f = peerFetch{Sum: sum, First: now}
+		case now.Sub(f.First) >= sourcePeerWindow || now.Sub(f.Last) < sourcePeerRefetch:
+			continue
+		}
+
+		f.Last = now
+		seen[p.Name] = f
 		fetch = true
 	}
 
@@ -178,6 +190,13 @@ func (a *app) peerHoldsOther(path string, src crew.Source) bool {
 	}
 
 	return fetch
+}
+
+// peerFetch is what the beat keeps of a peer's other crew file: its hash, when it was first heard, when it was last fetched for.
+type peerFetch struct {
+	Sum   string    `json:"sum"`
+	First time.Time `json:"first"`
+	Last  time.Time `json:"last"`
 }
 
 // upRequestBeat starts the copies of roles that the crew file's commits this node took since the last beat ask of it

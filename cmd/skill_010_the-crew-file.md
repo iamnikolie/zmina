@@ -214,8 +214,10 @@ or the file itself lies in a clone. What the clone holds is what the crew runs: 
   another branch. A refusal or a network that did not answer is said by the command (`zmina: committed, not pushed: …`) and tried
   again by the ticker.
 - **A peer's other file is fetched at once.** A node that hears from another node of the crew (the hello of the mesh, every minute
-  while they talk) that it holds a crew file with another hash fetches its clone then, not at the next quarter hour, once for each
-  hash a peer tells: the next beat fast-forwards a clean clone as above. So an edit made and pushed on one node is on the others within
+  while they talk) that it holds a crew file with another hash fetches its clone then, not at the next quarter hour, and again every
+  2 minutes while the peer tells that same hash, for 30 minutes after it was first heard (its commit may be pushed later than the file
+  changed, and pushing changes no hash); past that the quarter-hour fetch is left to find it, and a new hash starts it again. The next
+  beat fast-forwards a clean clone as above. So an edit made and pushed on one node is on the others within
   a minute or two of their next contact.
 - **A commit can ask a node to start a role's copy.** `zmina seat place add <role> <node> --up` writes the trailer
   `Zmina-Up: <role>@<node>` into its commit. The node it names, once it has the commit (its own fast-forward or a hand's pull), starts

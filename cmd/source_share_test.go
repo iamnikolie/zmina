@@ -4,12 +4,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
@@ -87,4 +90,50 @@ func TestUpRequestBeatSkipsAnOldAsk(t *testing.T) {
 
 	assert.Empty(t, a.upRequestBeat(file, time.Now().Add(4*24*time.Hour)))
 	assert.False(t, stateOf(t, file).Roles["analyst"] != nil && stateOf(t, file).Roles["analyst"].Up)
+}
+
+// A peer that tells another crew file is fetched for at once, and again every couple of minutes while it tells the same one: its
+// commit may be pushed after the file was changed, and the file it tells does not change then. Past the window the quarter-hour
+// fetch is left to find it; a new file of the peer starts it again.
+func TestPeerWithAnotherFileIsFetchedForAgainWhileItLasts(t *testing.T) {
+	file := testCrew(t, "  analyst:\n    place: [alpha, beta]\n    boot: hello\n"+spreadDecl)
+	withSource(t)
+	asNode(t, "alpha")
+
+	clone := officeClone(t)
+	_, _, err := zm(t, file, "crew", "source", filepath.Join(clone, "crew", "crew.yaml"))
+	require.NoError(t, err)
+
+	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	key := a.crewKey()
+
+	_, _, err = zm(t, file, "node", "init", "--name", "alpha", "--owner")
+	require.NoError(t, err)
+
+	me, err := mesh.Open(meshDir())
+	require.NoError(t, err)
+
+	tell := func(sum string) {
+		require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+			return append(ps[:0], mesh.Peer{Name: "beta", Crews: []mesh.CrewHealth{{Crew: key, Sum: sum}}})
+		}))
+	}
+
+	src := crew.ReadSource(file)
+	require.NotEmpty(t, src.Upstream)
+
+	other := strings.Repeat("a", 64)
+	tell(other)
+
+	t0 := time.Now()
+	assert.True(t, a.peerHoldsOther(file, src, t0), "first heard: fetch")
+	assert.False(t, a.peerHoldsOther(file, src, t0.Add(time.Minute)), "not again within the minute")
+	assert.True(t, a.peerHoldsOther(file, src, t0.Add(3*time.Minute)), "the same other file a while later: fetch again")
+	assert.False(t, a.peerHoldsOther(file, src, t0.Add(31*time.Minute)), "past the window: the quarter-hour fetch finds it")
+
+	tell(strings.Repeat("b", 64))
+	assert.True(t, a.peerHoldsOther(file, src, t0.Add(32*time.Minute)), "a new file of the peer: fetch")
+
+	tell(mustCrew(t, file).Sum())
+	assert.False(t, a.peerHoldsOther(file, src, t0.Add(40*time.Minute)), "the same file: nothing to fetch")
 }
