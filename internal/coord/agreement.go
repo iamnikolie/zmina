@@ -292,7 +292,7 @@ func (s Scope) status(e Entry, now time.Time) Agreement {
 	case dst.Identity != e.ProviderIdentity || signed && r.Signed.IsZero() || accepted && r.Accepted.IsZero():
 		r.Status = "changed"
 	case accepted:
-		if receipt.Revision != dst.Revision || !signed || dst.State != "done" || dst.PendingReview {
+		if receipt.Revision != dst.Revision || !signed || dst.State != "done" || dst.reviewBlock() != "" {
 			r.Status = "changed"
 		} else {
 			r.Status = "accepted"
@@ -304,12 +304,15 @@ func (s Scope) status(e Entry, now time.Time) Agreement {
 		r.Status = "abandoned"
 	case !signed:
 		r.Status = "proposed"
-	case dst.State == "done" && !dst.PendingReview:
+	case dst.reviewBlock() != "":
+		r.Status = dst.reviewBlock()
+	case dst.State == "done":
 		r.Status = "ready"
 	default:
 		r.Status = "agreed"
 	}
-	r.Overdue = now.After(e.By) && (r.Status == "agreed" || r.Status == "ready" || r.Status == "proposed")
+	r.Overdue = now.After(e.By) && (r.Status == "agreed" || r.Status == "ready" || r.Status == "proposed" ||
+		r.Status == reviewPending || r.Status == reviewMissing || r.Status == reviewRejected)
 	return r
 }
 

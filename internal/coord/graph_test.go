@@ -96,3 +96,57 @@ func TestCoordMissingOwnerAndStaleTicks(t *testing.T) {
 	b.Tick = instant.Add(-time.Hour)
 	require.Equal(t, "unknown", twoPlaces(a, b).Coverage(instant)[0].Status)
 }
+
+func TestCoordWaitRequiresTheMatchingReviewAndItsVerdict(t *testing.T) {
+	a := Ledger("east/app", "new", instant, []task.Task{{ID: "T-1", State: task.Waiting, On: "west/api/T-1"}}, nil)
+	author := task.Task{ID: "T-1", State: task.Done, Closed: &task.Closure{State: task.Done, Review: &task.ReviewDue{Task: "T-2", Round: 1, Head: "head"}}}
+	verdict := &task.Review{Of: "T-1", Round: 1, Head: "head", Verdict: task.VerdictAccept}
+	rev := task.Task{ID: "T-2", State: task.Done, Review: verdict, Closed: &task.Closure{State: task.Done}}
+	check := func(want string, extra ...task.Task) string {
+		t.Helper()
+		b := Ledger("west/api", "new", instant, append([]task.Task{author}, extra...), nil)
+		g := twoPlaces(a, b).Graph()
+		require.Empty(t, g.Problems)
+		require.Equal(t, want, g.Edges[0].Status)
+		return b.Items[author.ID].Revision
+	}
+	check("review unavailable")
+	check("review unavailable", task.Task{ID: "T-2", State: task.Dropped})
+	verdict.Head = "other"
+	check("review unavailable", rev)
+	verdict.Head = "head"
+	verdict.Of = "T-3"
+	check("review unavailable", rev)
+	verdict.Of = "T-1"
+	verdict.Round = 2
+	check("review unavailable", rev)
+	verdict.Round = 1
+	verdict.Verdict = ""
+	check("review unavailable", rev)
+	verdict.Verdict = task.VerdictAccept
+	direct := check("done", rev)
+	verdict.Verdict = task.VerdictReject
+	check("review rejected", rev)
+	verdict.Verify = &task.ReviewVerify{Task: "T-3"}
+	check("review pending", rev)
+	verdict.Verify.Outcome = task.VerifyPass
+	verified := check("done", rev)
+	require.NotEqual(t, direct, verified)
+	verdict.Verify.Outcome = "reopen"
+	check("review rejected", rev)
+	b := Ledger("west/api", "new", instant, []task.Task{author, rev}, nil)
+	b.Format = 1
+	require.ErrorContains(t, b.Validate(b.Place, "new", instant), "unsupported")
+}
+
+func TestCoordCycleThroughTheAssignedReview(t *testing.T) {
+	a := Ledger("east/app", "new", instant, []task.Task{{ID: "T-1", State: task.Waiting, On: "west/api/T-1"}}, nil)
+	b := Ledger("west/api", "new", instant, []task.Task{
+		{ID: "T-1", State: task.Done, Closed: &task.Closure{State: task.Done, Review: &task.ReviewDue{Task: "T-2", Round: 1}}},
+		{ID: "T-2", State: task.Waiting, On: "east/app/T-1", Review: &task.Review{Of: "T-1", Round: 1}},
+	}, nil)
+	scope := twoPlaces(a, b)
+	g := scope.Graph()
+	scope.ConfirmCycles(&g, twoPlaces(a, b))
+	require.Equal(t, [][]string{{"east/app/T-1", "west/api/T-1", "west/api/T-2", "east/app/T-1"}}, g.Cycles)
+}
