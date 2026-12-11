@@ -489,14 +489,15 @@ func (a *app) holdState(s *shift.Shift) func(fn func() error) error {
 // ledger is the crew's task ledger over git.
 func (a *app) ledger(s *shift.Shift) *ledger.Ledger {
 	return &ledger.Ledger{
-		Store:     taskStore(s.Crew),
-		Trees:     ledger.Git{},
-		Dir:       s.Crew.Dir,
-		Worktrees: s.Crew.Layout().Worktrees(),
-		Crew:      s.Crew.Name,
-		Node:      s.Crew.Here,
-		Now:       s.Now,
-		Log:       s.Log,
+		Store:          taskStore(s.Crew),
+		CheckExecution: func(t task.Task) error { _, err := s.ExecutionReview(t); return err },
+		Trees:          ledger.Git{},
+		Dir:            s.Crew.Dir,
+		Worktrees:      s.Crew.Layout().Worktrees(),
+		Crew:           s.Crew.Name,
+		Node:           s.Crew.Here,
+		Now:            s.Now,
+		Log:            s.Log,
 		// A check does not run as a child of the session or terminal this runs in, and a zmina it starts acts for no one.
 		DoneCheck:  s.Crew.DoneCheck,
 		Dispatcher: s.Crew.Dispatcher,

@@ -62,6 +62,7 @@ turns), never against what zmina read:
 | Command | Does |
 |---|---|
 | `zmina sys sim run [--seed n] [--seeds k] [--steps 300] [--faults all\|none\|<kind>,…] [--crew-file <file>]` | `k` seeds from `n` (default: a random seed, printed). Each prints `seed 5: 300 steps, every invariant held`, or the invariant broken, at which step, the faults in force then, the steps before it (`--last 30`) with every line delivered in them, the command that replays it (`zmina sys sim run --seed 4 --steps 43`) and the crew's files, kept for a look. Exit 1 when any seed broke one. |
+| `zmina sys sim run --duration 72h` | check invariants through the first step at or beyond the requested simulated span with the selected faults. The step ceiling is one million unless --steps is set explicitly. Reaching it early is an error. |
 | `… --replay-check` | runs each seed twice and says at which step the second run left a file different. |
 | `… --trace <file>` | every step as a JSON line: kind, role, detail, output, error, the lines delivered, the hash of the crew's files. |
 | `… --keep` | keeps the crew's directory of a seed that held too (with `--replay-check`, the replay's, in the same place). |

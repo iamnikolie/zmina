@@ -217,6 +217,9 @@ func (e *Engine) Run(d Driver) Result {
 
 			return Result{Seed: e.cfg.Seed, Steps: e.steps, Violation: v}
 		}
+		if !e.cfg.Until.IsZero() && !st.At.Before(e.cfg.Until) {
+			break
+		}
 	}
 
 	return Result{Seed: e.cfg.Seed, Steps: e.steps}

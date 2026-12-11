@@ -59,3 +59,5 @@ Every zmina that works the crew's directory (ticker, courier, roles' sessions, t
 newer before `later_sweep` is set or a sweep is made: an older one only warns of the unknown key, and drops `sweep`,
 `reviewed` and `kept_for` from a task or item file it rewrites, so the sweep loses its gate and its verdicts.
 
+
+For a parked task with execution history, check `zmina execution resume T-1` on the source first. A changed input needs a reviewed checkpoint. The new task keeps the stream and needs revalidation under its new ID before forwarding effects.

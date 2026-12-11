@@ -80,6 +80,8 @@ func ParseState(s string) (State, error) {
 
 // Task is one piece of work handed to a role.
 type Task struct {
+	// Execution preserves an enrolled task's original stream across later take.
+	Execution string `json:"execution,omitempty"`
 	// CheckpointTaskUpdated binds explicit checkpoint validation to this task snapshot.
 	CheckpointTaskUpdated time.Time      `json:"checkpoint_task_updated,omitempty"`
 	HandoffIncomplete     bool           `json:"handoff_incomplete,omitempty"`

@@ -12,6 +12,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/execution"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/review"
@@ -255,6 +256,33 @@ func (a *app) laterTakeCommand() *cobra.Command {
 					}
 				}
 
+				n.Execution = ""
+				if it.From != "" {
+					source, readErr := s.Tasks.Get(it.From)
+					if readErr != nil {
+						if it.Execution != "" {
+							return fmt.Errorf("parked execution source: %w", readErr)
+						}
+						j, err := execution.Read(s.Crew.StateDir(), it.From)
+						if err != nil {
+							return err
+						}
+						if len(j.Events) > 0 {
+							return fmt.Errorf("parked execution source: %w", readErr)
+						}
+					} else {
+						if it.Execution != "" && it.Execution != execution.Stream(source) {
+							return errors.New("parked execution changed")
+						}
+						st, err := s.ExecutionReview(source)
+						if err != nil {
+							return err
+						}
+						if st.Seq > 0 {
+							n.Execution = st.Task
+						}
+					}
+				}
 				n.Role, n.Asked, n.By = args[1], it.Text, s.By
 				n.Note = "from " + it.ID
 				if it.Note != "" {

@@ -988,6 +988,9 @@ func (a *app) taskShowCommand() *cobra.Command {
 					fmt.Fprintln(a.out)
 				}
 
+				if hint := s.ExecutionHint(t); hint != "" {
+					fmt.Fprintln(a.out, "execution:", hint)
+				}
 				a.printClosedGen(t)
 				a.printLate(t, full)
 

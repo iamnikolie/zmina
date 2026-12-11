@@ -89,6 +89,7 @@ func (a *app) simRunCommand() *cobra.Command {
 		seed      uint64
 		seeds     int
 		steps     int
+		duration  time.Duration
 		faults    string
 		trace     string
 		keep      bool
@@ -114,6 +115,15 @@ left out), HOME is that dir: no real crew is read or written.`,
 				seed = rand.Uint64() % 1_000_000
 			}
 
+			if duration < 0 || (cmd.Flags().Changed("duration") && duration == 0) {
+				return errors.New("use a positive duration")
+			}
+			if duration > 0 && !cmd.Flags().Changed("steps") {
+				steps = 1000000
+			}
+			if steps < 1 {
+				return errors.New("use a positive step limit")
+			}
 			kinds, err := simFaults(faults)
 			if err != nil {
 				return err
@@ -131,14 +141,15 @@ left out), HOME is that dir: no real crew is read or written.`,
 			for i := range max(seeds, 1) {
 				s := seed + uint64(i)
 
-				res, dir, err := runSim(simBase(s), s, steps, kinds, roles, keep)
+				r := simRun{base: simBase(s), seed: s, steps: steps, faults: kinds, roles: roles, keep: keep, duration: duration}
+				res, dir, err := runSimWith(r)
 				if err != nil {
 					return err
 				}
 
 				if replay {
 					// Into the same dir: the files kept, when asked, are the replay's, the same byte for byte.
-					again, _, err := runSim(simBase(s), s, steps, kinds, roles, keep)
+					again, _, err := runSimWith(r)
 					if err != nil {
 						return err
 					}
@@ -158,6 +169,12 @@ left out), HOME is that dir: no real crew is read or written.`,
 				}
 
 				if res.Violation == nil {
+					if duration > 0 {
+						if len(res.Steps) == 0 || res.Steps[len(res.Steps)-1].At.Sub(res.Steps[0].At) < duration {
+							return fmt.Errorf("seed %d: step limit before %s of simulated time", s, duration)
+						}
+						fmt.Fprintf(a.out, "simulated span %s · ", res.Steps[len(res.Steps)-1].At.Sub(res.Steps[0].At))
+					}
 					fmt.Fprintf(a.out, "seed %d: %d steps, every invariant held%s\n", s, len(res.Steps), simKept(dir))
 
 					continue
@@ -182,6 +199,7 @@ left out), HOME is that dir: no real crew is read or written.`,
 
 	c.Flags().Uint64Var(&seed, "seed", 0, "the seed (default: a random one, printed)")
 	c.Flags().IntVar(&seeds, "seeds", 1, "how many seeds to run, from --seed up")
+	c.Flags().DurationVar(&duration, "duration", 0, "play at least this much simulated time, bounded by --steps")
 	c.Flags().IntVar(&steps, "steps", 300, "steps per seed")
 	c.Flags().StringVar(&faults, "faults", "all", "the kinds of fault, comma-separated: "+strings.Join(sim.Faults, ", ")+"; none for a run without")
 	c.Flags().StringVar(&trace, "trace", "", "write each run's steps as JSON lines to this file")
@@ -239,12 +257,13 @@ func runSim(base string, seed uint64, steps int, faults []string, roles string, 
 
 // simRun is one run: a fault run (steps, faults) or, with a profile, a what-if or a replay of days.
 type simRun struct {
-	base   string
-	seed   uint64
-	steps  int
-	faults []string
-	roles  string
-	keep   bool
+	duration time.Duration
+	base     string
+	seed     uint64
+	steps    int
+	faults   []string
+	roles    string
+	keep     bool
 
 	profile *sim.Profile
 	replay  bool
@@ -324,6 +343,9 @@ func runSimWith(r simRun) (sim.Result, string, error) {
 		cfg.Until = cfg.Start.Add(time.Duration(r.days * float64(24*time.Hour)))
 	}
 
+	if r.duration > 0 {
+		cfg.Until = cfg.Start.Add(r.duration)
+	}
 	e := sim.New(cfg)
 	d := &simDriver{file: file, self: self, w: e.World(), peer: e.Peer(), rnd: rand.New(rand.NewPCG(seed, 0x7a6d))}
 

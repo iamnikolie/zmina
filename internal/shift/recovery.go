@@ -27,6 +27,9 @@ func (s *Shift) RecoveryPack() (string, recovery.Pack, error) {
 	if s.Tasks != nil {
 		for _, t := range s.Tasks.Active() {
 			add("tasks", t.ID, t.Headline()+"\n"+t.Note, "zmina task show "+t.ID, t)
+			if hint := s.ExecutionHint(t); hint != "" {
+				add("executions", t.ID, hint, "zmina execution resume "+t.ID+" --json", nil)
+			}
 		}
 	}
 	for _, a := range (&asks.Store{Dir: s.Crew.Layout().Asks(), Rename: s.Crew.Canonical}).Pending() {

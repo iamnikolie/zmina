@@ -206,3 +206,14 @@ func TestSimKeepWithReplayCheckKeepsTheFiles(t *testing.T) {
 	require.True(t, ok, out)
 	assert.DirExists(t, strings.TrimSuffix(dir, ")"))
 }
+
+func TestSimDuration(t *testing.T) {
+	tmp := t.TempDir()
+	out, _, err := simCmd(t, tmp, "--duration", "10m", "--seed", "4", "--replay-check")
+	require.NoError(t, err)
+	require.Contains(t, out, "simulated span")
+	_, _, err = simCmd(t, tmp, "--duration", "72h", "--steps", "1", "--seed", "4")
+	require.ErrorContains(t, err, "step limit")
+	_, _, err = simCmd(t, tmp, "--duration", "0")
+	require.ErrorContains(t, err, "positive duration")
+}

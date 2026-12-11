@@ -37,6 +37,7 @@ const (
 
 // Item is one parked thing.
 type Item struct {
+	Execution     string              `json:"execution,omitempty"`
 	Checkpoint    *record.Ref         `json:"checkpoint,omitempty"`
 	Incomplete    bool                `json:"incomplete,omitempty"`
 	Conversations []task.Conversation `json:"conversations,omitempty"`

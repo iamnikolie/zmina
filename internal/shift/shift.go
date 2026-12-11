@@ -846,6 +846,9 @@ func (s *Shift) bootText(r *crew.Role, tagged bool) string {
 	if r.Name != "" && r.Name == s.Crew.Dispatcher {
 		text = s.recoveryBoot(text)
 	}
+	if extra := s.executionBoot(r.Name); extra != "" {
+		text = strings.TrimSpace(text + "\n\n" + extra)
+	}
 	return text
 }
 

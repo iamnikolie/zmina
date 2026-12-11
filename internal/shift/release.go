@@ -285,7 +285,7 @@ func (s *Shift) park(t task.Task, text string, releasing bool) (later.Item, erro
 	if releasing {
 		t.HandoffIncomplete = !s.checkpointCurrent(t)
 	}
-	it, err := s.Later.Add(later.Item{Checkpoint: t.Checkpoint, Incomplete: t.HandoffIncomplete, Conversations: t.Conversations, Text: text, Note: "from " + t.ID + " (" + t.Role + ")", From: t.ID,
+	it, err := s.Later.Add(later.Item{Execution: t.Execution, Checkpoint: t.Checkpoint, Incomplete: t.HandoffIncomplete, Conversations: t.Conversations, Text: text, Note: "from " + t.ID + " (" + t.Role + ")", From: t.ID,
 		Role: t.Role, Session: session, By: s.By}, now)
 	if err != nil {
 		return it, err

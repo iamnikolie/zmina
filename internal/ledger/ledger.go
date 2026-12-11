@@ -100,8 +100,10 @@ func (Git) Repair(ctx context.Context, repo string) (string, error) {
 
 // Ledger is one crew's tasks.
 type Ledger struct {
-	Store *task.Store
-	Trees Trees
+	// CheckExecution revalidates the saved task inputs at the commit point.
+	CheckExecution func(task.Task) error
+	Store          *task.Store
+	Trees          Trees
 	// Dir is the crew's directory: repos given by name are under it.
 	Dir string
 	// Worktrees is where task worktrees go.
@@ -148,6 +150,8 @@ type Ledger struct {
 
 // NewTask is what a new task is made of.
 type NewTask struct {
+	// Execution is inherited only when taking a parked, enrolled task.
+	Execution             string
 	Role, Asked, Note, By string
 	// Title, Project and URL say what the work is, what it is for and where to see it.
 	Title, Project, URL string
@@ -220,7 +224,7 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 		return task.Task{}, err
 	}
 
-	t := task.Task{Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL, Refs: refs,
+	t := task.Task{Execution: n.Execution, Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL, Refs: refs,
 		Budget: n.Budget, Class: n.Class, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout, Works: n.Works,
 		Review: n.Review, Verify: n.Verify, AfterMergeOf: n.AfterMergeOf}
 
@@ -562,12 +566,17 @@ func (l *Ledger) Set(id string, c Change) (task.Task, error) {
 	}
 
 	was := t.State
-
+	before := t
 	t, changes, err := l.apply(t, c, false)
 	if err != nil {
 		return t, err
 	}
 
+	if l.CheckExecution != nil && (was != task.Open && t.State == task.Open || was != task.Done && t.State == task.Done) {
+		if err := l.CheckExecution(before); err != nil {
+			return before, err
+		}
+	}
 	if err := l.Store.Put(t); err != nil {
 		return t, err
 	}
