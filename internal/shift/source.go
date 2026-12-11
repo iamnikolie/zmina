@@ -3,6 +3,7 @@ package shift
 import (
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -181,12 +182,9 @@ func (s *Shift) driftBeat(src crew.Source, p pulled, want map[string]string) (di
 			held = append(held, sourcePrefix+strings.TrimSuffix(d.Cond, "unread"))
 		case d.Kind == crew.DriftBehind && p.refused == "":
 			// Not told why it stayed behind: a git that failed once is no reason for an item that the next beat closes.
-			held = append(held, sourcePrefix+"behind/")
+			held = append(held, sourcePrefix+path.Join("clone", src.Repo, "behind")+"/")
 		default:
-			c := Condition{Key: sourcePrefix + d.Cond, Title: d.Title, Text: d.Text, Fix: d.Fix}
-			if d.Where != "" {
-				c.Claim = "clone/" + d.Where
-			}
+			c := Condition{Key: sourcePrefix + d.Cond, Title: d.Title, Text: d.Text, Fix: d.Fix, Claim: d.Duty}
 
 			if d.Kind == crew.DriftBehind {
 				c.Text += " zmina did not pull it itself: " + p.refused + "."

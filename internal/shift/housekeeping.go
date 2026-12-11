@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/iamnikolie/zmina/internal/asks"
 )
@@ -38,9 +39,26 @@ type Condition struct {
 	// Title is the item in a few words, Text what is going on in plain words, Fix the command that fixes it.
 	Title, Text, Fix string
 	// Claim names a duty that the crews of one machine share, when they all see the same thing: a clone their files lie in, a
-	// login their roles run under, the node's certificates. Only the crew holding it (Shift.Claim) raises the item; another that
-	// has one of its own closes it. Empty: the crew's own.
+	// folder of settings two of them use, a login their roles run under, the node's certificates. Only the crew holding it
+	// (Shift.Duties) raises the item; another that has one of its own closes it. Empty: the crew's own. The key tells what the
+	// condition is about (the clone, the folder), so that one crew's item is never taken for another's.
 	Claim string
+}
+
+// Duties is the machine's: which of its crews holds a duty, what the owner closed while a condition lasts, and the items a crew that
+// held a duty before left in its own todo. The ticker's is internal/duty over ~/.zmina.
+type Duties interface {
+	// Hold says whether this crew holds the duty, renewing its hold when it does. An error says nothing of who does.
+	Hold(duty string) (kept bool, err error)
+	// OwnerClosed says whether the owner closed the item of cond while the condition lasts (NoteOwnerClosed): a crew that takes
+	// the duty over does not make it again.
+	OwnerClosed(cond string) (bool, error)
+	NoteOwnerClosed(cond string) error
+	// Reopen forgets it: the condition cleared.
+	Reopen(cond string) error
+	// Release closes the open items of cond that another crew of this machine made while it held the duty, and forgets its
+	// mark. It leaves a crew it cannot reach without waiting (its state is locked): that crew's own beat closes its item.
+	Release(cond string)
 }
 
 // text is the item's words: what is going on, then the command.
@@ -65,15 +83,27 @@ func (s *Shift) Raise(c Condition) (made bool, err error) {
 
 	// A duty the machine's crews share has one holder; whether this is it is asked first, so that a crew that cannot tell raises
 	// nothing and closes nothing.
-	kept := true
+	shared := c.Claim != "" && s.Duties != nil
 
-	if c.Claim != "" && s.Claim != nil {
-		var err error
-
-		if kept, err = s.Claim(c.Claim); err != nil {
+	if shared {
+		kept, err := s.Duties.Hold(c.Claim)
+		if err != nil {
 			s.warnHousekeeping("who keeps "+c.Claim+" is not known", err)
 
 			return false, err
+		}
+
+		if !kept {
+			all, _, err := s.Asks.Scan()
+			if err != nil {
+				s.warnHousekeeping("the todo does not read", err)
+
+				return false, err
+			}
+
+			s.closeKept(all, c)
+
+			return false, nil
 		}
 	}
 
@@ -82,12 +112,6 @@ func (s *Shift) Raise(c Condition) (made bool, err error) {
 		s.warnHousekeeping("the todo does not read", err)
 
 		return false, err
-	}
-
-	if !kept {
-		s.closeKept(all, c)
-
-		return false, nil
 	}
 
 	mark := housekeepingMark + c.Key
@@ -124,7 +148,33 @@ func (s *Shift) Raise(c Condition) (made bool, err error) {
 	}
 
 	if s.State.RecordNotified[mark] {
+		// Told, and nothing open: the owner closed it while the condition lasts. A crew that takes the duty over is told so.
+		if shared {
+			if err := s.Duties.NoteOwnerClosed(c.Key); err != nil {
+				s.warnHousekeeping("what the owner closed is not kept for "+c.Key, err)
+			}
+		}
+
 		return false, nil
+	}
+
+	if shared {
+		// The first time this crew has this condition: what a crew that held the duty before left in its own todo is closed, and
+		// what the owner closed of it stays closed.
+		s.Duties.Release(c.Key)
+
+		closed, err := s.Duties.OwnerClosed(c.Key)
+		if err != nil {
+			s.warnHousekeeping("what the owner closed is not known for "+c.Key, err)
+
+			return false, err
+		}
+
+		if closed {
+			s.MarkNoted(mark)
+
+			return false, nil
+		}
 	}
 
 	// The mark is written after the item: a beat that dies between the two finds the item next time and marks it.
@@ -143,12 +193,17 @@ func (s *Shift) Raise(c Condition) (made bool, err error) {
 }
 
 // closeKept closes the open items this crew has for c, which another crew of the machine keeps now, and forgets that it said it, so
-// that this crew raises it again if the duty comes back to it.
+// that this crew raises it again if the duty comes back to it. An item the owner had closed is told to the crew that keeps the duty.
 func (s *Shift) closeKept(all []asks.Ask, c Condition) {
+	mark := housekeepingMark + c.Key
+	opened := false
+
 	for _, a := range all {
 		if a.By != housekeepingBy || a.Cond != c.Key || !a.Open() {
 			continue
 		}
+
+		opened = true
 
 		answer := "another crew of this machine keeps it; " + housekeepingClosed
 		if _, err := s.Asks.Close(a.ID, asks.Done, answer, s.Now()); err != nil {
@@ -160,7 +215,41 @@ func (s *Shift) closeKept(all []asks.Ask, c Condition) {
 		s.log("", "housekeeping-closed", "", a.ID+": "+a.Title+": "+answer)
 	}
 
-	delete(s.State.RecordNotified, housekeepingMark+c.Key)
+	// Told, and nothing was open: the owner closed it. The crew that keeps the duty now has no mark of ours.
+	if !opened && s.State.RecordNotified[mark] {
+		if err := s.Duties.NoteOwnerClosed(c.Key); err != nil {
+			s.warnHousekeeping("what the owner closed is not kept for "+c.Key, err)
+		}
+	}
+
+	delete(s.State.RecordNotified, mark)
+}
+
+// Yield closes in the todo of another crew, whose state is st, the open items of cond that crew's housekeeping made, and forgets
+// its mark: the crew that holds the duty now has the condition, and its item is the owner's. It says which it closed. A crew that
+// is not asked to hold the duty any more is left as it was when its todo does not read.
+func Yield(store *asks.Store, st *State, cond string, now time.Time) (closed []asks.Ask, err error) {
+	all, _, err := store.Scan()
+	if err != nil {
+		return nil, err
+	}
+
+	for _, a := range all {
+		if a.By != housekeepingBy || a.Cond != cond || !a.Open() {
+			continue
+		}
+
+		done, err := store.Close(a.ID, asks.Done, "another crew of this machine keeps it now; "+housekeepingClosed, now)
+		if err != nil {
+			return closed, err
+		}
+
+		closed = append(closed, done)
+	}
+
+	delete(st.RecordNotified, housekeepingMark+cond)
+
+	return closed, nil
 }
 
 // Settle closes the items of the conditions under prefix that still(key) says no more to, and forgets them. A caller that could
@@ -207,6 +296,13 @@ func (s *Shift) Settle(prefix string, still func(key string) bool, why string) (
 	for _, k := range slices.Sorted(maps.Keys(s.State.RecordNotified)) {
 		if cond, ok := strings.CutPrefix(k, housekeepingMark); ok && strings.HasPrefix(cond, prefix) && !still(cond) {
 			delete(s.State.RecordNotified, k)
+
+			// What the owner closed while it lasted is forgotten with it: if it comes back, it is a new item.
+			if s.Duties != nil {
+				if err := s.Duties.Reopen(cond); err != nil {
+					s.warnHousekeeping("what the owner closed is not forgotten for "+cond, err)
+				}
+			}
 		}
 	}
 

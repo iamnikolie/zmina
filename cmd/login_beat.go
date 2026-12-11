@@ -22,16 +22,6 @@ const (
 	loginRecheck = 15 * time.Minute
 )
 
-// claimTTL is how long a crew keeps a duty its machine's crews share without asking again: its beats ask each minute, so a
-// crew that stopped hands the duty on after this.
-const claimTTL = 10 * time.Minute
-
-// holdDuty says whether crew c holds the duty called what among the crews of this machine (internal/duty), and renews its hold when it
-// does. The crew is told apart by its state directory, which no two share.
-func holdDuty(c *crew.Crew, what string, now time.Time) (bool, error) {
-	return duty.Hold(crew.ExpandHome("~/.zmina"), what, c.StateDir(), now, claimTTL)
-}
-
 // loginKey is the condition of the owner's todo item about the Claude login of a namespace.
 const loginKey = "login/"
 
@@ -70,12 +60,15 @@ func (a *app) loginBeat(now time.Time) {
 	}
 
 	if !seen.Asked.IsZero() && !now.Before(seen.Asked) && now.Sub(seen.Asked) < every {
-		// An item of this crew's waits on the login, and the machine's other crews running under it must still find it held.
-		if seen.Bad {
-			_, _ = holdDuty(c, loginKey+c.Namespace, now)
+		// An item for the login waits, and the machine's other crews running under it must still find it held. A duty that has just
+		// come to this crew (the crew that held it stopped) is raised now, not at the next recheck.
+		if !seen.Bad {
+			return
 		}
 
-		return
+		if got, err := duty.Hold(zminaHome(), loginKey+c.Namespace, c.StateDir(), now, claimTTL); err != nil || !got.Kept || !got.Took {
+			return
+		}
 	}
 
 	if !a.writeLoginStamp(dir, loginStamp{Asked: now, Bad: seen.Bad}) {

@@ -168,7 +168,12 @@ The owner left these to the session (11 Dec), and each was taken as proposed:
   (`crew.FastForward`, event `source-ff`). Commits not pushed and "no role starts" stay dispatcher lines, their words unchanged. The
   new path is the default; there is no key for the old one. Item 24: the pass's steps pinned (`closed_steps_test.go`).
 - 11 Dec: item 23, after review. One item for a machine, not one for each crew: what the crews of a machine all see (a clone, a login,
-  the node's certificates) is held by one crew (`internal/duty`, `Condition.Claim`, `Shift.Claim`), the others raise none and close theirs.
+  the node's certificates) is held by one crew (`internal/duty`, `Condition.Claim`, `Shift.Duties`), the others raise none and close theirs.
   `git merge` runs with `--no-overwrite-ignore`. `crew.FastForward` says why it stayed (`Moved`): a clone goes on the todo as behind only
   after a refusal that lasts, never for a git that failed or timed out, a clone pulled meanwhile, or a re-read that failed. A peers book
   that does not read settles and raises nothing. A login item is asked again every 15 minutes while it is open.
+- 11 Dec: item 23, after a second review. A folder of settings is its own duty and condition (`folder/<path>`), the clone's drifts the
+  clone's (`clone/<path>`), and both paths are in the condition's key, so one crew's folder is never held back by another crew's clone.
+  The crew that takes a duty over closes what the last holder left open in the other crews' todos (`shift.Yield`, under a try-lock of
+  their state, never waiting) and respects the owner's close, kept in `claims.json` until the condition clears (`internal/duty`,
+  `shift.Duties`). A login item's crew that finds the duty come to it in a skipped beat asks and raises at once.

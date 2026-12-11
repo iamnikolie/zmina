@@ -217,10 +217,14 @@ zmina's own housekeeping does not go to the dispatcher, whose model would decide
   answer and no closer, when the condition clears (event `housekeeping-closed`), and a condition that comes back is a new item.
   A check that could not be made (a git or a claude that did not answer, an address book or a todo that did not read) opens and
   closes nothing: only a definite answer changes an item, so one does not flap between beats.
-- **One item for a machine, not one for each crew.** Every crew of a machine runs the same beat, so what they all see (a clone their
-  crew files lie in, a Claude login of one namespace, the node's mesh certificates) is held by one crew at a time, the first whose
-  beat asks (`~/.zmina/claims.json`, renewed at each beat, handed on to the next crew when its holder has been silent for 10
-  minutes). Only that crew puts the item on its todo; another that held it before closes the one it had.
+- **One item for a machine, not one for each crew.** Every crew of a machine runs the same beat, so what they all see is held by one
+  crew at a time, the first whose beat asks (`~/.zmina/claims.json`, renewed at each beat; a crew silent for 10 minutes loses it to
+  the next that asks). A duty is the node's mesh certificates, a clone the crews' files lie in (its behind, no-branch and
+  no-upstream items), a settings folder (its own duty, so a crew's folder is never held back by another crew's clone), or a Claude
+  login of one namespace. Only the crew that holds it puts the item on its todo; another that held it before closes the one it had.
+  The crew that takes a duty over closes what the last holder left open in the todo of the other crews of the machine (a crew whose
+  state is locked that moment is not waited for: its own beat closes it), and does not make an item again that the owner closed
+  while the condition lasts (that is kept in `claims.json` for the condition, and forgotten when it clears).
 - **What goes here.** The crew file's clone behind its remote branch that zmina could not move, on no branch or following none, and a
   folder of settings with files not committed (Crew file, Source); a hook of an older zmina in a role's session, with
   `zmina restart <role> --continue` (a session that was not told its start's tag stays a dispatcher note: its lines are held now); a

@@ -190,7 +190,7 @@ func TestADirtyCloneBehindIsOneTodoItemUntilItIsLevel(t *testing.T) {
 	first := items[0]
 	assert.True(t, first.Open())
 	assert.Equal(t, "zmina", first.Role, "marked as zmina's own")
-	assert.Equal(t, "source/behind/origin/main", first.Cond)
+	assert.Equal(t, "source/clone"+o.clone+"/behind/origin/main", first.Cond)
 	assert.Contains(t, first.Title, " is behind origin/main")
 	assert.Contains(t, first.Text, "1 commit behind origin/main")
 	assert.Contains(t, first.Text, "zmina did not pull it itself: its working tree has 1 changed or new file.")
@@ -330,27 +330,18 @@ func TestOnlyTheCrewThatKeepsTheCloneRaisesItsItem(t *testing.T) {
 	o.push()
 	require.NoError(t, os.WriteFile(filepath.Join(o.clone, "README.md"), []byte("mine\n"), 0o644))
 
-	var (
-		kept    = true
-		failing error
-		asked   []string
-	)
-
-	f.s.Claim = func(duty string) (bool, error) {
-		asked = append(asked, duty)
-
-		return kept, failing
-	}
+	duties := &scriptedDuties{kept: true}
+	f.s.Duties = duties
 
 	f.s.Tick()
 
 	items := housekeeping(t, store)
 	require.Len(t, items, 1)
 	require.True(t, items[0].Open())
-	assert.Contains(t, asked, "clone/"+o.clone, "the duty is the clone, the same for every crew whose file lies in it")
+	assert.Contains(t, duties.asked, "clone"+o.clone, "the duty is the clone, the same for every crew whose file lies in it")
 
 	// Another crew of the machine keeps it now.
-	kept = false
+	duties.kept = false
 	f.s.Tick()
 
 	items = housekeeping(t, store)
@@ -362,19 +353,19 @@ func TestOnlyTheCrewThatKeepsTheCloneRaisesItsItem(t *testing.T) {
 	assert.Len(t, housekeeping(t, store), 1, "and none is made")
 
 	// Not known who keeps it: nothing is made.
-	kept, failing = true, errors.New("the lock is held")
+	duties.kept, duties.err = true, errors.New("the lock is held")
 	f.s.Tick()
 	assert.Len(t, housekeeping(t, store), 1)
 
 	// The duty is this crew's again.
-	failing = nil
+	duties.err = nil
 	f.s.Tick()
 	items = housekeeping(t, store)
 	require.Len(t, items, 2)
 	assert.True(t, items[1].Open())
 
 	// Not known who keeps it, with an item open: it stays open.
-	failing = errors.New("the lock is held")
+	duties.err = errors.New("the lock is held")
 	f.s.Tick()
 	assert.True(t, housekeeping(t, store)[1].Open())
 }
@@ -423,7 +414,7 @@ func TestAGitThatCouldNotBeAskedClosesNothing(t *testing.T) {
 
 	items := housekeeping(t, store)
 	require.Len(t, items, 1)
-	assert.Equal(t, "source/folder/agents/changed", items[0].Cond)
+	assert.Equal(t, "source/folder/office/agents/agents/changed", items[0].Cond)
 	assert.Contains(t, items[0].Text, "agents /office/agents: 1 file not committed (dev/AGENT.md)")
 	assert.Contains(t, items[0].Text, "To fix it, run: git -C /office status --short -- /office/agents")
 
@@ -550,4 +541,245 @@ func TestATodoThatCannotBeWrittenFallsBackToTheDispatcher(t *testing.T) {
 	made, err = f.s.Raise(Condition{Key: "source/behind/origin/main", Title: "t", Text: "x", Fix: "y"})
 	require.NoError(t, err)
 	assert.True(t, made)
+}
+
+// scriptedDuties is shift.Duties that answers as a test says: who keeps what, and that nothing was closed by the owner.
+type scriptedDuties struct {
+	kept  bool
+	err   error
+	asked []string
+}
+
+func (d *scriptedDuties) Hold(duty string) (bool, error) {
+	d.asked = append(d.asked, duty)
+
+	return d.kept, d.err
+}
+
+func (d *scriptedDuties) OwnerClosed(string) (bool, error) { return false, d.err }
+func (d *scriptedDuties) NoteOwnerClosed(string) error     { return nil }
+func (d *scriptedDuties) Reopen(string) error              { return nil }
+func (d *scriptedDuties) Release(string)                   {}
+
+// board is the duties of one machine for tests: who holds each, what the owner closed, and the crews on it (each with its own todo).
+type board struct {
+	holder map[string]string
+	closed map[string]bool
+	seats  []*seat
+}
+
+// seat is one crew's view of the board.
+type seat struct {
+	b     *board
+	name  string
+	f     fix
+	store *asks.Store
+}
+
+func newBoard() *board { return &board{holder: map[string]string{}, closed: map[string]bool{}} }
+
+// join puts a crew with its own todo on the board.
+func (b *board) join(name string, f fix) *seat {
+	st := &seat{b: b, name: name, f: f, store: withTodo(f)}
+	f.s.Duties = st
+	b.seats = append(b.seats, st)
+
+	return st
+}
+
+// lapse is the holder of the duty falling silent: the next to ask takes it.
+func (b *board) lapse(duty string) { delete(b.holder, duty) }
+
+func (st *seat) Hold(duty string) (bool, error) {
+	if who, ok := st.b.holder[duty]; ok && who != st.name {
+		return false, nil
+	}
+
+	st.b.holder[duty] = st.name
+
+	return true, nil
+}
+
+func (st *seat) OwnerClosed(cond string) (bool, error) { return st.b.closed[cond], nil }
+func (st *seat) NoteOwnerClosed(cond string) error     { st.b.closed[cond] = true; return nil }
+func (st *seat) Reopen(cond string) error              { delete(st.b.closed, cond); return nil }
+
+func (st *seat) Release(cond string) {
+	for _, other := range st.b.seats {
+		if other != st {
+			_, _ = Yield(other.store, other.f.s.State, cond, *st.f.now)
+		}
+	}
+}
+
+// open is the items of zmina's own housekeeping still open in this crew's todo.
+func (st *seat) open(t *testing.T) []asks.Ask {
+	t.Helper()
+
+	var out []asks.Ask
+
+	for _, a := range housekeeping(t, st.store) {
+		if a.Open() {
+			out = append(out, a)
+		}
+	}
+
+	return out
+}
+
+// folderSource is a crew file in the clone /office whose settings folder dir holds files not committed (none when changed is empty).
+func folderSource(dir string, changed ...string) *crew.Source {
+	src := &crew.Source{File: "/office/crew.yaml", Repo: "/office", Rel: "crew.yaml", State: crew.SourceClean,
+		Branch: "main", Upstream: "origin/main", Head: "0123456789"}
+	if len(changed) > 0 {
+		src.Folders = []crew.FolderSource{{What: "agents", Dir: dir, Repo: "/office", Changed: changed}}
+	}
+
+	return src
+}
+
+// A crew's own folder is its own duty: another crew of the clone holding the clone's drift does not hold its item back, nor is the item
+// it has taken for another's. Two crews that share a folder have one item for it between them.
+func TestAFolderIsItsOwnDutyNotTheClones(t *testing.T) {
+	m := newBoard()
+	a, b, c := m.join("a", fixtureWith(t, crewYAML)), m.join("b", fixtureWith(t, crewYAML)), m.join("c", fixtureWith(t, crewYAML))
+
+	behind := func() *crew.Source {
+		src := folderSource("/office/agents-b", "dev/AGENT.md")
+		src.Behind = 1
+
+		return src
+	}
+
+	// Crews a and b are in one clone, behind its remote with a change in its tree: a asks first and holds the clone. b's folder has
+	// files not committed, c has the same folder as b's and c's clone is level.
+	refuse := func(crew.Source) crew.Moved { return crew.Moved{Refused: "its working tree has 1 changed or new file"} }
+	srcA, srcB, srcC := behind(), behind(), folderSource("/office/agents-b", "dev/AGENT.md")
+	srcA.Folders = nil
+
+	for _, st := range []struct {
+		s   *seat
+		src *crew.Source
+	}{{a, srcA}, {b, srcB}, {c, srcC}} {
+		sourceAs(st.s.f, st.src)
+		st.s.f.s.FastForward = refuse
+	}
+
+	for range 2 {
+		a.f.s.Tick()
+		b.f.s.Tick()
+		c.f.s.Tick()
+	}
+
+	require.Len(t, a.open(t), 1)
+	assert.Equal(t, "source/clone/office/behind/origin/main", a.open(t)[0].Cond, "a holds the clone's drift")
+
+	require.Len(t, b.open(t), 1, "b's folder is not held back by a's clone, and b's behind is a's")
+	assert.Equal(t, "source/folder/office/agents-b/agents/changed", b.open(t)[0].Cond)
+	assert.Contains(t, b.open(t)[0].Title, "files not committed")
+
+	assert.Empty(t, c.open(t), "c has the folder b has: b keeps it")
+
+	// The item b has is not closed as another crew's while a goes on holding the clone.
+	b.f.s.Tick()
+	require.Len(t, b.open(t), 1)
+	assert.Zero(t, eventsOf(b.f, "housekeeping-closed"))
+}
+
+// A crew that stops leaves its open item in its own todo: the crew that takes the duty over closes it, and has its own.
+func TestTheCrewThatTakesADutyClosesWhatTheLastHolderLeft(t *testing.T) {
+	m := newBoard()
+	a, b := m.join("a", fixtureWith(t, crewYAML)), m.join("b", fixtureWith(t, crewYAML))
+
+	for _, st := range []*seat{a, b} {
+		sourceAs(st.f, folderSource("/office/agents", "dev/AGENT.md"))
+		st.f.s.FastForward = func(crew.Source) crew.Moved { return crew.Moved{} }
+	}
+
+	a.f.s.Tick()
+	b.f.s.Tick()
+	require.Len(t, a.open(t), 1)
+	require.Empty(t, b.open(t))
+
+	// a stops. A beat of b's takes the duty over.
+	m.lapse("folder/office/agents")
+	*b.f.now = b.f.now.Add(15 * time.Minute)
+	b.f.s.Tick()
+
+	assert.Len(t, b.open(t), 1, "b has its own")
+	assert.Empty(t, a.open(t), "and a's is closed, though a is not running")
+
+	items := housekeeping(t, a.store)
+	require.Len(t, items, 1)
+	assert.Contains(t, items[0].Answer, "another crew of this machine keeps it now")
+	assert.Empty(t, a.f.s.State.RecordNotified[housekeepingMark+"source/folder/office/agents/agents/changed"], "and a does not remember saying it")
+
+	// a comes back: the duty is b's, nothing new.
+	a.f.s.Tick()
+	assert.Empty(t, a.open(t))
+	assert.Len(t, b.open(t), 1)
+}
+
+// What the owner closed stays closed for the condition, whoever holds the duty: the crew that takes it over does not make it again,
+// until the condition clears and comes back.
+func TestTheOwnersCloseIsKeptWhenTheDutyChangesHands(t *testing.T) {
+	m := newBoard()
+	a, b := m.join("a", fixtureWith(t, crewYAML)), m.join("b", fixtureWith(t, crewYAML))
+
+	src := folderSource("/office/agents", "dev/AGENT.md")
+	for _, st := range []*seat{a, b} {
+		sourceAs(st.f, src)
+	}
+
+	a.f.s.Tick()
+	items := a.open(t)
+	require.Len(t, items, 1)
+
+	// The owner puts it aside; a's beat says so to the board.
+	_, err := a.store.Close(items[0].ID, asks.Done, "later", *a.f.now)
+	require.NoError(t, err)
+	a.f.s.Tick()
+	assert.Empty(t, a.open(t), "not made again by a")
+
+	// a stops, b takes the duty: nothing is made.
+	m.lapse("folder/office/agents")
+	*b.f.now = b.f.now.Add(15 * time.Minute)
+	b.f.s.Tick()
+	b.f.s.Tick()
+	assert.Empty(t, b.open(t), "b respects what the owner did")
+	assert.Empty(t, housekeeping(t, b.store))
+
+	// The condition clears: the owner's close is forgotten, and if it comes back it is a new item.
+	*src = *folderSource("/office/agents")
+	b.f.s.Tick()
+	assert.False(t, m.closed["source/folder/office/agents/agents/changed"])
+
+	*src = *folderSource("/office/agents", "dev/AGENT.md")
+	b.f.s.Tick()
+	assert.Len(t, b.open(t), 1, "a new episode is a new item")
+}
+
+// The owner closes the item of a crew that has lost the duty meanwhile: the crew's own beat tells the crew that holds it.
+func TestACrewThatLostTheDutyTellsWhatTheOwnerHadClosed(t *testing.T) {
+	m := newBoard()
+	a, b := m.join("a", fixtureWith(t, crewYAML)), m.join("b", fixtureWith(t, crewYAML))
+
+	src := folderSource("/office/agents", "dev/AGENT.md")
+	for _, st := range []*seat{a, b} {
+		sourceAs(st.f, src)
+	}
+
+	a.f.s.Tick()
+	items := a.open(t)
+	require.Len(t, items, 1)
+	_, err := a.store.Close(items[0].ID, asks.Done, "later", *a.f.now)
+	require.NoError(t, err)
+
+	// b has the duty by now (a was silent); a's beat finds it so with the owner's close not yet told.
+	m.holder["folder/office/agents"] = "b"
+	a.f.s.Tick()
+	assert.True(t, m.closed["source/folder/office/agents/agents/changed"], "told, though a no longer holds the duty")
+
+	b.f.s.Tick()
+	assert.Empty(t, b.open(t), "so b makes no item for what the owner put aside")
 }

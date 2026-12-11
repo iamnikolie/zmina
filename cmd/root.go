@@ -353,11 +353,8 @@ func (a *app) newShift() (*shift.Shift, error) {
 	}
 	s.ScoutTask = a.scoutTask
 
-	// What the crews of this machine share (a clone, a login, the node's certificates) is put on the owner's todo by one of them: the
-	// crew that asked first holds it, by its state directory, which no two crews share.
-	s.Claim = func(what string) (bool, error) {
-		return holdDuty(c, what, s.Now())
-	}
+	// What the crews of this machine share (a clone, a login, the node's certificates) is put on the owner's todo by one of them.
+	s.Duties = machineDuties{crew: c, now: s.Now, log: s.LogEvent}
 
 	// A crew starts only from a crew file committed in git as it is; the shift reads the source once, when it first needs it.
 	if sourceOf != nil {

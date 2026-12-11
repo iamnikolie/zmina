@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -413,16 +414,17 @@ type DriftItem struct {
 	Key, Line string
 	// Kind says which drift it is.
 	Kind DriftKind
-	// Cond is the condition as a key that stays while the same thing lasts, a count of commits too: what the owner's todo
-	// keeps one item for (Title, Text and Fix change under it).
+	// Cond is the condition as a key that stays while the same thing lasts, a count of commits too, and tells the clone or the
+	// folder it is about: what the owner's todo keeps one item for (Title, Text and Fix change under it).
 	Cond string
 	// Title, Text and Fix are what that item says: a few words, a plain sentence or two, and the command that fixes it.
 	Title, Text, Fix string
 	// Unread marks a folder whose git state could not be asked: transient, so no item is made for it, and none is closed.
 	Unread bool
-	// Where is the clone or folder the condition is about, as a path: crews whose files share it see the same thing, and one of
-	// them puts it on the owner's todo. Empty for a commit count against a remote of no clone.
-	Where string
+	// Duty names what the condition is about, for the crews of one machine that see it alike: the clone ("clone/<path>") or the
+	// folder ("folder/<path>"). Crews whose files lie in one clone see its drifts alike, and one of them puts them on the owner's todo;
+	// a folder is its own duty, so that a crew's folder is never held back by another crew's clone. Cond carries the same path.
+	Duty string
 }
 
 // Drifts is Drift with each line's key.
@@ -434,14 +436,14 @@ func (s Source) Drifts() []DriftItem {
 	switch {
 	case s.State == SourceNoRepo || s.State == SourceUnread:
 	case s.Branch == "":
-		out = append(out, DriftItem{Key: "detached", Kind: DriftDetached, Cond: "detached", Where: s.Repo,
+		out = append(out, DriftItem{Key: "detached", Kind: DriftDetached, Cond: path.Join("clone", s.Repo, "detached"), Duty: path.Join("clone", s.Repo),
 			Line:  "the clone " + where + " is on no branch (detached at " + short(s.Head) + ")",
 			Title: "The clone " + where + " is on no branch",
 			Text: "The clone " + where + " is not on a branch (detached at " + short(s.Head) + "), so there is nothing to " +
 				"compare the crew file with.",
 			Fix: "git -C " + repo + " switch -"})
 	case s.Upstream == "":
-		out = append(out, DriftItem{Key: "no-upstream", Kind: DriftNoUpstream, Cond: "no-upstream", Where: s.Repo,
+		out = append(out, DriftItem{Key: "no-upstream", Kind: DriftNoUpstream, Cond: path.Join("clone", s.Repo, "no-upstream"), Duty: path.Join("clone", s.Repo),
 			Line:  "branch " + s.Branch + " of " + where + " follows no remote branch: nothing to compare the crew file with",
 			Title: "Branch " + s.Branch + " of " + where + " follows no remote branch",
 			Text: "Branch " + s.Branch + " of the clone " + where + " follows no remote branch, so there is nothing to " +
@@ -456,7 +458,7 @@ func (s Source) Drifts() []DriftItem {
 		}
 
 		out = append(out, DriftItem{Key: fmt.Sprintf("behind/%s/%d", s.Upstream, s.Behind), Kind: DriftBehind,
-			Cond: "behind/" + s.Upstream, Where: s.Repo,
+			Cond: path.Join("clone", s.Repo, "behind", s.Upstream), Duty: path.Join("clone", s.Repo),
 			Line: fmt.Sprintf("the clone %s is %d commit%s behind %s (as of its last fetch): git pull there applies them",
 				where, s.Behind, plural(s.Behind), s.Upstream),
 			Title: "The clone " + where + " is behind " + s.Upstream,
@@ -484,9 +486,14 @@ func (s Source) Drifts() []DriftItem {
 // drift is the folder's trouble as a DriftItem; line is its Line.
 func (f FolderSource) drift(line string) DriftItem {
 	kind := f.kind()
-	d := DriftItem{Key: "folder/" + f.What + "/" + kind, Kind: DriftFolder, Line: line, Text: line,
-		Unread: kind == "unread", Where: cmp.Or(f.Repo, f.Dir)}
-	d.Cond = d.Key
+	d := DriftItem{Key: "folder/" + f.What + "/" + kind, Kind: DriftFolder, Line: line, Text: line, Unread: kind == "unread"}
+
+	// The folder is the crew's own: two crews with a folder each in one clone have a condition each, whatever the folder is called.
+	if dir := cmp.Or(f.Dir, f.Repo); dir != "" {
+		d.Cond, d.Duty = path.Join("folder", dir, f.What, kind), path.Join("folder", dir)
+	} else {
+		d.Cond = d.Key
+	}
 
 	switch kind {
 	case "changed":

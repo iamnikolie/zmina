@@ -1,6 +1,7 @@
 package crew
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -439,7 +440,8 @@ func TestDriftsCarryTheirFixes(t *testing.T) {
 	}
 
 	behind := got[DriftBehind]
-	require.Equal(t, "behind/origin/main", behind.Cond, "the condition has no count")
+	require.Equal(t, "clone/work/acme office/behind/origin/main", behind.Cond, "the condition has no count, and tells the clone")
+	require.Equal(t, "clone/work/acme office", behind.Duty, "the clone is what crews whose files lie in it share")
 	require.Equal(t, "behind/origin/main/2", behind.Key)
 	require.Contains(t, behind.Text, "2 commits behind origin/main")
 	require.Contains(t, behind.Text, "It also has 1 commit of its own.")
@@ -456,4 +458,46 @@ func TestDriftsCarryTheirFixes(t *testing.T) {
 	d := src.Drifts()[0]
 	require.Equal(t, DriftNoUpstream, d.Kind)
 	require.Equal(t, "git -C /work/office branch --set-upstream-to=origin/dev dev", d.Fix)
+}
+
+// A folder of settings is its own condition and its own duty, told by its path: two crews with a folder each in one clone do not share
+// one, and two that use one folder do.
+func TestFolderDriftsAreToldByTheirFolder(t *testing.T) {
+	folder := func(dir string) DriftItem {
+		src := Source{State: SourceClean, Repo: "/work/office", Branch: "main", Upstream: "origin/main", Head: "0123456789",
+			Folders: []FolderSource{{What: "agents", Dir: dir, Repo: "/work/office", Changed: []string{"dev/AGENT.md"}}}}
+
+		for _, d := range src.Drifts() {
+			if d.Kind == DriftFolder {
+				return d
+			}
+		}
+
+		t.Fatal("no folder drift")
+
+		return DriftItem{}
+	}
+
+	a, b := folder("/work/office/agents-a"), folder("/work/office/agents-b")
+	require.Equal(t, "folder/work/office/agents-a/agents/changed", a.Cond)
+	require.Equal(t, "folder/work/office/agents-a", a.Duty)
+	require.NotEqual(t, a.Cond, b.Cond)
+	require.NotEqual(t, a.Duty, b.Duty)
+	require.Equal(t, a.Cond, folder("/work/office/agents-a").Cond, "the same folder is the same condition for any crew")
+	require.Equal(t, "folder/agents/changed", a.Key, "the dispatcher's line key stays")
+
+	// What git could not tell about is held, not raised.
+	src := Source{State: SourceClean, Repo: "/work/office", Branch: "main", Upstream: "origin/main",
+		Folders: []FolderSource{{What: "agents", Dir: "/work/office/agents-a", Err: errors.New("git did not answer")}}}
+
+	var unread []DriftItem
+
+	for _, d := range src.Drifts() {
+		if d.Unread {
+			unread = append(unread, d)
+		}
+	}
+
+	require.Len(t, unread, 1)
+	require.Equal(t, "folder/work/office/agents-a/agents/unread", unread[0].Cond)
 }

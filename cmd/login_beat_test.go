@@ -186,3 +186,53 @@ func TestLoginBeatSaysNothingOfALoginThatHolds(t *testing.T) {
 	a.loginBeat(now.Add(loginEvery + time.Minute))
 	assert.Empty(t, zminaItems(t, file))
 }
+
+// crewUnderHome writes the crew file of a crew of this machine (~/.zmina/<name>/crew.yaml) that runs under the namespace.
+func crewUnderHome(t *testing.T, name, namespace, claude string) string {
+	t.Helper()
+
+	file := filepath.Join(os.Getenv("HOME"), ".zmina", name, "crew.yaml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o700))
+	require.NoError(t, os.WriteFile(file, []byte("name: "+name+"\nnamespace: "+namespace+"\ndir: "+filepath.Dir(file)+
+		"\nclaude: "+claude+"\nremote_control: false\nroles:\n  dispatcher:\n    boot: hello\n"), 0o600))
+
+	return file
+}
+
+// The crew that holds the login's item stops: a crew under the same login that finds its own answer still fresh (its item waits for
+// the next recheck) takes the duty over at once, raises it in the same beat, and closes the item the stopped crew left.
+func TestLoginBeatRaisesAtOnceWhenTheDutyComesToACrewInItsSkippedBeat(t *testing.T) {
+	probe := testCrew(t, "")
+	c := mustCrew(t, probe)
+	first := crewUnderHome(t, "first", c.Namespace, c.Claude)
+	second := crewUnderHome(t, "second", c.Namespace, c.Claude)
+	one, two := &app{crew: first, out: io.Discard, err: io.Discard}, &app{crew: second, out: io.Discard, err: io.Discard}
+
+	now := time.Now()
+	asked := 0
+	loginRead = func(string, string) (doctor.Login, error) {
+		asked++
+
+		return doctor.Login{LoggedIn: true, LoginExpiresAt: now.Add(2 * 24 * time.Hour)}, nil
+	}
+
+	// Both ask; the first holds the item, the second knows the login is bad and has no item of its own.
+	one.loginBeat(now)
+	two.loginBeat(now)
+	require.Len(t, zminaItems(t, first), 1)
+	require.Empty(t, zminaItems(t, second))
+	require.Equal(t, 2, asked)
+
+	// The first stops. A few minutes on, the second's beat is inside its recheck: it still finds the duty come to it.
+	ageDuties(t, claimTTL+time.Minute)
+	two.loginBeat(now.Add(5 * time.Minute))
+
+	assert.Equal(t, 3, asked, "asked again, not left for the quarter hour")
+	assert.Len(t, zminaItems(t, second), 1, "raised in that beat")
+	assert.Empty(t, zminaItems(t, first), "and what the stopped crew left is closed")
+
+	// Held now: its next beats within the recheck ask nothing and make nothing.
+	two.loginBeat(now.Add(6 * time.Minute))
+	assert.Equal(t, 3, asked)
+	assert.Len(t, zminaItems(t, second), 1)
+}

@@ -212,7 +212,8 @@ or the file itself lies in a clone. What the clone holds is what the crew runs: 
     zmina closes it itself when the condition clears (`zmina closed it`; event `housekeeping-closed`). If it comes back it is a new
     item. A git that could not be asked or that timed out closes and opens nothing, and a clone is called behind on the todo only when
     zmina refused to move it for a reason that lasts. Several crews of a machine whose crew files lie in one clone make one item
-    between them, from the crew that took it first. Events: `housekeeping` (an item made).
+    between them, from the crew that took it first; a settings folder is a crew's own, or shared by the crews that use it. Events:
+    `housekeeping` (an item made).
   - **The dispatcher keeps two lines**, event `source`, once for each change: why no role starts (the file is not committed), and a
     clone with commits not pushed (`crew file: the clone ~/office has 4 commits not pushed to origin/main: other nodes do not have
     them`, source `zmina`: the words a crew's `dispatch:` order matches with `when: {from: zmina, has: "not pushed to origin"}`).
