@@ -169,7 +169,9 @@ func outstanding(created, updated, end time.Time, open bool) bool {
 }
 
 func decision(a asks.Ask) bool {
-	return a.ForOwner() && a.Kind == asks.Decision && a.Class != asks.Look
+	// Without a recommendation even an explicit --decide or --security
+	// request is stored as a check. Earlier decisions may have no class.
+	return a.ForOwner() && a.Kind != asks.Decided && (a.Decides() || a.Kind == asks.Decision && !a.Looks())
 }
 
 func agedAt(a asks.Ask) time.Time {

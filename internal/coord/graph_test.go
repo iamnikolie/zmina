@@ -104,7 +104,9 @@ func TestCoordWaitRequiresTheMatchingReviewAndItsVerdict(t *testing.T) {
 	rev := task.Task{ID: "T-2", State: task.Done, Review: verdict, Closed: &task.Closure{State: task.Done}}
 	check := func(want string, extra ...task.Task) string {
 		t.Helper()
-		b := Ledger("west/api", "new", instant, append([]task.Task{author}, extra...), nil)
+		tasks := append([]task.Task{author}, extra...)
+		require.Equal(t, want == "done", ReviewsOf(tasks).Cleared(author))
+		b := Ledger("west/api", "new", instant, tasks, nil)
 		g := twoPlaces(a, b).Graph()
 		require.Empty(t, g.Problems)
 		require.Equal(t, want, g.Edges[0].Status)

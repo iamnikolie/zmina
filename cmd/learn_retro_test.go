@@ -118,3 +118,16 @@ func TestLearnRetroWeeklyCarrierAndUnknownMembers(t *testing.T) {
 	_, err = crew.Load(path)
 	require.ErrorContains(t, err, "learn.retro")
 }
+
+func TestLearnRetroCountsOwnerDecisionsWithoutARecommendation(t *testing.T) {
+	path := learnHome(t, "", nil)
+	t.Setenv("CODEX_THREAD_ID", "")
+	coordRun(t, path, "todo", "add", "Which date should we use?", "--decide")
+	coordRun(t, path, "todo", "add", "Approve this access request?", "--security")
+	coordRun(t, path, "todo", "add", "A routine check")
+	out := coordRun(t, path, "learn", "retro", "--json")
+	var report retro.Report
+	require.NoError(t, json.Unmarshal([]byte(out), &report))
+	require.Equal(t, []string{"A-1", "A-2"}, report.Crews[0].OpenDecisions)
+	require.NotContains(t, out, "Which date")
+}
