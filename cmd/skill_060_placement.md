@@ -33,6 +33,9 @@ roles:
   node's dispatcher coordinates that node's slice. Work for a role on another node goes through `zmina send
   <node>/<crew>` (a default crew: `<node>`), which only queues a line for that dispatcher. A `place:` on the dispatcher
   is ignored, with a warning.
+- **A temporary role** (`zmina seat add --temp`, Seats) is never placed: it is in no file a node is sent, runs only on the node
+  it was made on (the crew's home), counts for no node's dispatcher and is no role a peer hears of; `seat place`, `seat merge`
+  and `seat move` refuse it. A machine that is no node of the file merges none.
 - **Per-node keys** sit under `nodes.<node>` and are merged over the top-level keys when that node loads the file:
   `prefix, claude, codex, antigravity, namespace, dir, agents, notify, notify_on, quiet_hours, plugins, drop_env, timezone, courier,
   worktree_gc, lessons, spare, retired, moved_to, go_cache`. A key a node names replaces the crew's whole (a `notify` string over

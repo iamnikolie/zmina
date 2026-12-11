@@ -173,7 +173,7 @@ func (a *app) adoptSource(target string, useClone bool) error {
 		return fmt.Errorf("crew file: %w", err)
 	}
 
-	if _, err := crew.Load(path); err != nil {
+	if _, err := crew.LoadFile(path); err != nil {
 		return fmt.Errorf("the crew file does not load as it is, so it is not moved: %w", err)
 	}
 
@@ -242,7 +242,7 @@ func (a *app) adoptSource(target string, useClone bool) error {
 		return err
 	}
 
-	if _, err := crew.Load(path); err != nil {
+	if _, err := crew.LoadFile(path); err != nil {
 		// Back to the file it was: the crew must load the next beat. The file goes beside the link, then over it in one rename.
 		back := path + ".back"
 		if werr := fsx.WriteFile(back, raw, 0o600); werr != nil {

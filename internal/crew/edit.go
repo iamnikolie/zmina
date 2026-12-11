@@ -34,6 +34,10 @@ type Edit struct {
 
 	// Saved is what the last Save kept in the crew file's history; the command that saved logs it.
 	Saved Saved
+
+	// temp marks an edit of this node's temporary roles (OpenTemp): path is the store, crewPath the crew file it is merged into.
+	temp     bool
+	crewPath string
 }
 
 // Note says who changes the file and by which command, for the history ("zmina seat set dev").
@@ -63,6 +67,10 @@ func Open(path string) (*Edit, error) {
 func (e *Edit) refusePlace(set map[string]string) error {
 	if _, ok := set["place"]; !ok {
 		return nil
+	}
+
+	if e.temp {
+		return errors.New("place: a temporary role runs only on the node it was made on")
 	}
 
 	if lookup(e.doc.Content[0], "nodes") == nil {
@@ -258,11 +266,18 @@ func mapKeys(m *yaml.Node) []string {
 
 // Save checks the edited file loads, a role's dir having to exist too, keeps the old one in the crew file's history
 // (crew.d/history, see History), and writes it. A file that would not load is not written.
-func (e *Edit) Save() error { return e.save(LoadStrict) }
+// An edit of the temporary roles' store (OpenTemp) writes the store alone (saveTemp).
+func (e *Edit) Save() error {
+	if e.temp {
+		return e.saveTemp()
+	}
+
+	return e.save(LoadFileStrict)
+}
 
 // SaveCrewKeys is Save for an edit that touches no role: the file is held to what Load asks, since a crew is retired
 // most often after its project directories are gone.
-func (e *Edit) SaveCrewKeys() error { return e.save(Load) }
+func (e *Edit) SaveCrewKeys() error { return e.save(LoadFile) }
 
 func (e *Edit) save(check func(string) (*Crew, error)) error {
 	var buf bytes.Buffer
@@ -299,7 +314,7 @@ var ErrChangedMeanwhile = errors.New("the crew file changed meanwhile, run it ag
 // that is another by the time of the write is refused with ErrChangedMeanwhile and nothing is written, as for a seat edit. The
 // file that is there is never loaded, so a crew file that no longer loads is what a restore mends; "" takes whatever file is there.
 func Restore(path string, raw []byte, base, by, how string) (Saved, error) {
-	return commitIf(path, raw, Load, base, by, how)
+	return commitIf(path, raw, LoadFile, base, by, how)
 }
 
 // commitIf is the end of every change of the crew file: raw has to load, then the history keeps the file as it is and writes raw
@@ -613,13 +628,13 @@ func MovePlace(path, role, from, node, base, by, how string) (saved Saved, sum s
 	// The result is held to what Load asks (a role's dir is a thing of the node it runs on, and its own take checks it), for this node
 	// and for every node the file lists: it is the file of each of them, and a node that could not read it would stop.
 	lerr := withTemp(path, after, func(tmp string) error {
-		c, err := Load(tmp)
+		c, err := LoadFile(tmp)
 		if err != nil {
 			return err
 		}
 
 		for _, n := range c.NodeNames() {
-			if _, err := LoadFor(tmp, n); err != nil {
+			if _, err := LoadFileFor(tmp, n); err != nil {
 				return fmt.Errorf("on %s: %w", n, err)
 			}
 		}

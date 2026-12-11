@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,7 +23,7 @@ func (a *app) seatCommand() *cobra.Command {
 	}
 
 	c.AddCommand(a.seatAddCommand(), a.seatSetCommand(), a.seatRemoteCommand(), a.seatRmCommand(), a.seatMergeCommand(), a.seatPlaceCommand(),
-		a.moveCommand())
+		a.moveCommand(), a.seatPromoteCommand())
 
 	return c
 }
@@ -30,9 +31,11 @@ func (a *app) seatCommand() *cobra.Command {
 func (a *app) seatAddCommand() *cobra.Command {
 	values := map[string]*string{}
 
+	var temp bool
+
 	c := &cobra.Command{
 		Use:   "add <role>",
-		Short: "Add a role (--about, --dir, --boot, --model, --keep, --args, --expires 3d, --schedule, --prompt, ...)",
+		Short: "Add a role (--about, --dir, --boot, --model, --keep, --args, --expires 3d, --schedule, --prompt, ...); --temp: a temporary one, never in git",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			set := map[string]string{}
@@ -50,7 +53,19 @@ func (a *app) seatAddCommand() *cobra.Command {
 				}
 			}
 
-			return a.editSeat(args[0], sortedPairs(set), func(s *shift.Shift, e *crew.Edit) (string, error) {
+			if temp {
+				if err := tempKeys(set, true); err != nil {
+					return err
+				}
+			}
+
+			return a.editSeatIn(args[0], sortedPairs(set), temp, func(s *shift.Shift, e *crew.Edit) (string, error) {
+				if temp {
+					if err := a.tempAddCheck(s, args[0]); err != nil {
+						return "", err
+					}
+				}
+
 				return "added", e.Add(args[0], set)
 			})
 		},
@@ -60,7 +75,70 @@ func (a *app) seatAddCommand() *cobra.Command {
 		values[k] = c.Flags().String(k, "", "the role's "+k)
 	}
 
+	c.Flags().BoolVar(&temp, "temp", false, "a temporary role: this node's only, never in the crew file or git, removed past --expires (both --expires and --budget are required; owner's hand)")
+
 	return c
+}
+
+// tempKeys checks the keys of a temporary role's add (adding) or set: expires is a time within crew.TempMaxLife from now, budget
+// a number of dollars a day above 0, both kept (an add names both, a set never removes either), and no instances.
+func tempKeys(set map[string]string, adding bool) error {
+	exp, hasExp := set["expires"]
+	budget, hasBudget := set["budget"]
+
+	switch {
+	case adding && (!hasExp || !hasBudget):
+		return errors.New("--temp needs --expires (up to 30d) and --budget (dollars a day): a temporary role always has both")
+	case hasExp && exp == "", hasBudget && budget == "":
+		return errors.New("a temporary role keeps its expires and budget: zmina seat promote makes it permanent")
+	case set["instances"] != "":
+		return errors.New("instances are not for a temporary role")
+	}
+
+	if hasExp {
+		at, err := crew.ParseTime(exp)
+		if err != nil {
+			return fmt.Errorf("expires: %w", err)
+		}
+
+		now := time.Now()
+		if !at.After(now) {
+			return fmt.Errorf("expires %s is past", exp)
+		}
+
+		if at.Sub(now) > crew.TempMaxLife {
+			return fmt.Errorf("expires %s: a temporary role lives 30 days at most (zmina seat promote makes it permanent)", exp)
+		}
+	}
+
+	if hasBudget {
+		if b, err := strconv.ParseFloat(budget, 64); err != nil || b <= 0 {
+			return fmt.Errorf("budget %q: dollars a day, a number above 0", budget)
+		}
+	}
+
+	return nil
+}
+
+// tempAddCheck refuses a temporary role where it may not be made: by anyone but the owner's hand, on a machine that is no node of a
+// crew over nodes or a node that is not its home, and under a name the crew has already.
+func (a *app) tempAddCheck(s *shift.Shift, name string) error {
+	if err := a.ownerHandIn(s, "zmina seat add --temp"); err != nil {
+		return err
+	}
+
+	c := s.Crew
+
+	switch {
+	case c.Spread() && !c.Runs():
+		return errors.New("--temp: this machine is no node of the crew")
+	case c.Spread() && c.Here != c.Home:
+		return fmt.Errorf("--temp: a temporary role is made on the crew's home (%s), not on %s", c.Home, c.Here)
+	case c.Roles[name] != nil:
+		return fmt.Errorf("role %s is already in the crew", name)
+	}
+
+	return nil
 }
 
 func (a *app) seatSetCommand() *cobra.Command {
@@ -90,6 +168,12 @@ func (a *app) seatSetCommand() *cobra.Command {
 			return a.editSeat(args[0], sortedPairs(set), func(s *shift.Shift, e *crew.Edit) (string, error) {
 				if err := ownContextKeys(s, args[0], set); err != nil {
 					return "", err
+				}
+
+				if e.Temp() {
+					if err := a.tempSetCheck(s, set); err != nil {
+						return "", err
+					}
 				}
 
 				for _, key := range []string{"runtime", "codex_home", "profile", "codex_transport"} {
@@ -227,6 +311,15 @@ func (a *app) seatRmCommand() *cobra.Command {
 					}
 				}
 
+				if e.Temp() {
+					// The tombstone first: its spend stays the crew's (usage), whatever happens to the save.
+					if r := s.Crew.Roles[name]; r != nil {
+						if err := crew.AddGone(s.Crew.Path, crew.Gone{Role: name, Session: r.Session, Expires: r.Expires, Removed: s.Now()}); err != nil {
+							return "", err
+						}
+					}
+				}
+
 				return "removed", e.Remove(name)
 			})
 		},
@@ -238,8 +331,19 @@ func (a *app) seatRmCommand() *cobra.Command {
 }
 
 func (a *app) editSeat(role, detail string, fn func(s *shift.Shift, e *crew.Edit) (string, error)) error {
+	return a.editSeatIn(role, detail, false, fn)
+}
+
+// editSeatIn is editSeat; temp edits this node's temporary roles (crew.OpenTemp) instead of the crew file, as it does anyway for a
+// role that is temporary.
+func (a *app) editSeatIn(role, detail string, temp bool, fn func(s *shift.Shift, e *crew.Edit) (string, error)) error {
 	return a.withState(func(s *shift.Shift) error {
-		e, err := crew.Open(s.Crew.Path)
+		open := crew.Open
+		if temp || s.Crew.Roles[role].Temp() {
+			open = crew.OpenTemp
+		}
+
+		e, err := open(s.Crew.Path)
 		if err != nil {
 			return err
 		}
@@ -249,30 +353,134 @@ func (a *app) editSeat(role, detail string, fn func(s *shift.Shift, e *crew.Edit
 			return err
 		}
 
+		if e.Temp() {
+			if err := e.Save(); err != nil {
+				return err
+			}
+
+			s.Log(role, "seat", "", strings.TrimSpace(did+" "+detail+" (temporary)"))
+			fmt.Fprintf(a.out, "%s %s in %s (a temporary role: this node's only, never in the crew file or git)\n", role, did,
+				s.Crew.Layout().TempRoles())
+
+			return nil
+		}
+
 		e.Note(s.By, crewCommandOf(did))
 
 		if err := e.Save(); err != nil {
 			return err
 		}
 
-		crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
-		a.warnCrewHistory(e.Saved)
-
-		s.Log(role, "seat", "", strings.TrimSpace(did+" "+detail))
-		fmt.Fprintf(a.out, "%s %s in %s (the version it replaced is kept: zmina crew history)\n", role, did, s.Crew.Path)
-
-		// A crew over nodes is one file on every node: an edit made here is made on this node only. A file in git goes to the other
-		// nodes by git: the edit is a commit here, and the push and the pull there are a hand's.
-		if e.Saved.Committed {
-			fmt.Fprintln(a.err, "zmina: committed in the crew file's clone, not pushed: push it, and git pull in the clone on every other node of the crew")
-		} else if s.Crew.Spread() && crew.ReadSource(s.Crew.Path).Repo == "" {
-			fmt.Fprintln(a.err, "zmina: warning: this crew declares nodes:, so its file is one for every node, and this edit changed it "+
-				"here only: zmina node ls says «differs from …» until zmina crew push <node> sends it. A push replaces the file this "+
-				"node last sent or confirmed there, so a node whose file was edited there since is refused, with the difference shown")
-		}
+		a.savedSeat(s, e, role, did, detail)
 
 		return nil
 	})
+}
+
+// savedSeat tells what a saved edit of the crew file did: its versions and event, and where the change has still to go.
+func (a *app) savedSeat(s *shift.Shift, e *crew.Edit, role, did, detail string) {
+	crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
+	a.warnCrewHistory(e.Saved)
+
+	s.Log(role, "seat", "", strings.TrimSpace(did+" "+detail))
+	fmt.Fprintf(a.out, "%s %s in %s (the version it replaced is kept: zmina crew history)\n", role, did, s.Crew.Path)
+
+	// A crew over nodes is one file on every node: an edit made here is made on this node only. A file in git goes to the other
+	// nodes by git: the edit is a commit here, and the push and the pull there are a hand's.
+	if e.Saved.Committed {
+		fmt.Fprintln(a.err, "zmina: committed in the crew file's clone, not pushed: push it, and git pull in the clone on every other node of the crew")
+	} else if s.Crew.Spread() && crew.ReadSource(s.Crew.Path).Repo == "" {
+		fmt.Fprintln(a.err, "zmina: warning: this crew declares nodes:, so its file is one for every node, and this edit changed it "+
+			"here only: zmina node ls says «differs from …» until zmina crew push <node> sends it. A push replaces the file this "+
+			"node last sent or confirmed there, so a node whose file was edited there since is refused, with the difference shown")
+	}
+}
+
+// tempSetCheck holds a set of a temporary role to tempKeys; its expires and budget are the owner's hand's to change.
+func (a *app) tempSetCheck(s *shift.Shift, set map[string]string) error {
+	if err := tempKeys(set, false); err != nil {
+		return err
+	}
+
+	_, exp := set["expires"]
+	_, budget := set["budget"]
+
+	if exp || budget {
+		return a.ownerHandIn(s, "a temporary role's expires and budget")
+	}
+
+	return nil
+}
+
+// seatPromoteCommand makes a temporary role permanent: its entry goes into the crew file through the crew file's own edit (checked,
+// kept in its history, committed in its clone), without expires, and then leaves the store. A promote cut short between the two
+// leaves the role in both; the file wins at every load, and the next beat, or the promote run again, drops the entry.
+func (a *app) seatPromoteCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "promote <role>",
+		Short: "Make a temporary role permanent: written into the crew file and committed, its expires dropped (owner's hand)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name := args[0]
+
+			return a.withState(func(s *shift.Shift) error {
+				if err := a.ownerHandIn(s, "zmina seat promote"); err != nil {
+					return err
+				}
+
+				te, err := crew.OpenTemp(s.Crew.Path)
+				if err != nil {
+					return err
+				}
+
+				if !te.Has(name) {
+					return fmt.Errorf("no temporary role %q (zmina ls marks them temp)", name)
+				}
+
+				// In the crew file already: a promote cut short after its write. What is left is the entry.
+				if r := s.Crew.Roles[name]; r != nil && !r.Temp() {
+					if _, err := crew.RemoveTemp(s.Crew.Path, name, nil); err != nil {
+						return err
+					}
+
+					s.Log(name, "seat", "", "promoted (its temporary entry dropped)")
+					fmt.Fprintf(a.out, "%s is in the crew file already; its temporary entry is dropped\n", name)
+
+					return nil
+				}
+
+				fe, err := crew.Open(s.Crew.Path)
+				if err != nil {
+					return err
+				}
+
+				// Where it ran: a crew over nodes runs a role with no place on home, and a temporary one ran here.
+				place := ""
+				if s.Crew.Spread() && s.Crew.Here != s.Crew.Home {
+					place = s.Crew.Here
+				}
+
+				if err := fe.AddTempRole(te, name, place); err != nil {
+					return err
+				}
+
+				fe.Note(s.By, crewCommandOf("promoted"))
+
+				if err := fe.Save(); err != nil {
+					return err
+				}
+
+				a.savedSeat(s, fe, name, "promoted", "")
+
+				// The file has it now; the entry goes. Its session runs on, so no tombstone: the role's spend is the file's role's.
+				if _, err := crew.RemoveTemp(s.Crew.Path, name, nil); err != nil {
+					return fmt.Errorf("%s is in the crew file, and its temporary entry is not dropped (%w): the next beat drops it", name, err)
+				}
+
+				return nil
+			})
+		},
+	}
 }
 
 // expiry turns 3d or 12h into a date and time from now; dates and times are kept as given.

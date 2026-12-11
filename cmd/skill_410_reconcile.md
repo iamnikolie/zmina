@@ -21,7 +21,7 @@ newer before it is set: an older one only warns of the unknown key.
   starts it on the task` stays, with ` (not started: <why>)` after it; `later take` says `dev not started: <why>`. The task stays
   open and the usual note about a task a down role never took follows after 5 minutes (and `restart`, below, starts the seat when
   the way is clear). No seat is started that is: asleep (its alarm wakes it), broken, going down, put down by hand (`zmina down`:
-  only `zmina up` starts it), a temporary seat past its `expires`, or of a held plan (its boot is a model call); nor in a stopped
+  only `zmina up` starts it), a seat past its `expires` (a temporary role past it is not started by any start, `zmina up` included, and is removed: Seats), or of a held plan (its boot is a model call); nor in a stopped
   shift or a retired crew. A seat that is down and holds other work is not started for a new task: that work comes first, and
   `zmina up <seat>` hands it all. A worktree that is gone is a refusal. A seat that was started and whose packet could not be handed
   is up: `zmina: dev is up, but its packet was not handed: <why>`, never "not started". The start keeps the seat's count of failed

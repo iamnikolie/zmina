@@ -127,7 +127,7 @@ roles:
     output_cap: {bash: 40k, read_tokens: 'off'}  # its own, field by field; off: Claude Code's own for that one
     kit: {skills: [review], agents: [scout], rules: [house], mcp: [tracker]}  # the skills, subagents, rules, hooks, MCP servers and settings it gets, by name (see Kits; default: none)
     resume: always                       # start on the role's last conversation (claude --resume)
-    expires: 2026-11-01                  # a temporary seat: past it, reported for removal once down
+    expires: 2026-11-01                  # a seat with an end: past it, reported for removal once down (a temporary role, zmina seat add --temp, is removed by itself)
     context_max: 200k                    # conversation fuller than this -> trimmed once idle (150k, 1m; 50k at least; off)
     context_action: clear                # compact (default: /compact) | clear (/clear, then the boot line again)
     release_idle_minutes: 120            # its own (minutes; off: never released)

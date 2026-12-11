@@ -264,6 +264,10 @@ func (a *app) loadCrew() (*crew.Crew, error) {
 		if readErr == nil && strings.Contains(w, "unknown key") && !firstNoiseNotice(c.StateDir(), "crew-warnings", string(raw)+"\x00"+w) {
 			continue
 		}
+		// What is wrong with the temporary roles is said once a store and warning: the ticker loads the crew every beat.
+		if strings.HasPrefix(w, crew.TempWarning) && !firstNoiseNotice(c.StateDir(), "temp-warnings", tempStoreText(c)+"\x00"+w) {
+			continue
+		}
 		fmt.Fprintln(a.err, "zmina: warning:", w)
 	}
 
@@ -273,6 +277,13 @@ func (a *app) loadCrew() (*crew.Crew, error) {
 	}
 
 	return c, nil
+}
+
+// tempStoreText is the crew's store of temporary roles as it reads now, "" when it does not.
+func tempStoreText(c *crew.Crew) string {
+	raw, _ := os.ReadFile(c.Layout().TempRoles())
+
+	return string(raw)
 }
 
 // sourceOf reads how a crew's file and folders stand in git (crew.ReadCrewSource); the package's tests set it nil, so their crew files in temp

@@ -234,6 +234,8 @@ func (a *app) runMove(ctx context.Context, role, target string, wait time.Durati
 		return fmt.Errorf("%q is no role a move carries (a copy, dev#2, is not moved)", role)
 	case cr.Roles[role] == nil:
 		return fmt.Errorf("no role %q in the crew (roles: %s)", role, strings.Join(cr.Names(), ", "))
+	case cr.Roles[role].Temp():
+		return fmt.Errorf("%s is a temporary role: it runs only on the node it was made on (zmina seat promote makes it permanent)", role)
 	case role == cr.Dispatcher:
 		return fmt.Errorf("%s is the dispatcher: it runs on home and on every node that holds a role, and is not moved", role)
 	case !cr.HasNode(target):

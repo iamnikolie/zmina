@@ -294,6 +294,8 @@ func crewCommandOf(did string) string {
 		return "zmina seat add"
 	case "removed":
 		return "zmina seat rm"
+	case "promoted":
+		return "zmina seat promote"
 	}
 
 	switch {

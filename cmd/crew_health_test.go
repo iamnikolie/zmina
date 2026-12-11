@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -361,4 +362,30 @@ func TestNoCrewFileNamesTheCrews(t *testing.T) {
 	root.SetArgs([]string{"task", "ls"})
 	err := root.Execute()
 	require.ErrorContains(t, err, "does not exist; the crews here: ops (--config ops)")
+}
+
+// A peer hears of the crew file every node holds: a temporary role up here is no role held, and the sum is the file's alone.
+func TestHealthLeavesTemporaryRolesOut(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	body := strings.Replace(readString(t, file), "roles:\n", "home: alpha\nnodes: {alpha: {}}\nroles:\n", 1)
+	require.NoError(t, os.WriteFile(file, []byte(body), 0o600))
+
+	node := filepath.Join(os.Getenv("HOME"), ".zmina", "mesh", "node.json")
+	require.NoError(t, os.MkdirAll(filepath.Dir(node), 0o700))
+	require.NoError(t, os.WriteFile(node, []byte(`{"name": "alpha"}`), 0o600))
+
+	_, _, err := zm(t, file, "seat", "add", "watcher", "--temp", "--expires", "3d", "--budget", "5")
+	require.NoError(t, err)
+
+	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	require.NoError(t, a.withState(func(s *shift.Shift) error {
+		s.State.Role("dev").Up, s.State.Role("watcher").Up = true, true
+
+		return nil
+	}))
+
+	h, ok := healthOf(uiCrew{Key: "default", Path: file})
+	require.True(t, ok)
+	assert.Equal(t, []string{"dev"}, h.Held)
+	assert.Equal(t, crew.SumOf([]byte(body)), h.Sum)
 }
