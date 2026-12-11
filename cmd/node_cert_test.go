@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -393,34 +394,36 @@ func TestNodeRevoke(t *testing.T) {
 	assert.Contains(t, seen, "revocation list version 1: 1 keys revoked")
 }
 
-// The ticker says, at most once a day, that a certificate is near its end or past it: an event and a health note on
-// this crew; nothing while it is fine. On the owner's node the peers' certificates are said too.
-func TestCertBeatSaysItOncePerDay(t *testing.T) {
+// A certificate near its end or past it is one item on the owner's todo, from zmina, with the command that renews it: made once
+// however many beats, closed once it is fresh, and never a note to the dispatcher. On the owner's node the peers' certificates
+// get theirs.
+func TestCertBeatPutsAnExpiringCertificateOnTheOwnersTodo(t *testing.T) {
 	def, _ := nodeHome(t)
 	a := &app{crew: def, out: io.Discard, err: io.Discard}
 	c, err := crew.Load(def)
 	require.NoError(t, err)
 
-	heard := func() ([]events.Event, []string) {
+	heard := func() (certEvents []events.Event, notes []string, open []asks.Ask) {
 		evs, err := eventLog(c).Read(events.Filter{})
 		require.NoError(t, err)
 
-		var notes []string
-
-		st, err := shift.Read(c.StateDir())
-		if err == nil {
-			notes = st.Notes
-		}
-
-		var certs []events.Event
-
 		for _, e := range evs {
 			if e.Event == "node-cert" {
-				certs = append(certs, e)
+				certEvents = append(certEvents, e)
 			}
 		}
 
-		return certs, notes
+		if st, err := shift.Read(c.StateDir()); err == nil {
+			notes = st.Notes
+		}
+
+		for _, it := range askStore(c).Pending() {
+			if it.By == "zmina housekeeping" {
+				open = append(open, it)
+			}
+		}
+
+		return certEvents, notes, open
 	}
 
 	me, err := mesh.Open(meshDir())
@@ -428,9 +431,10 @@ func TestCertBeatSaysItOncePerDay(t *testing.T) {
 	now := time.Now()
 
 	a.certBeat(me, now)
-	evs, notes := heard()
+	evs, notes, open := heard()
 	assert.Empty(t, evs, "a fresh certificate says nothing")
 	assert.Empty(t, notes)
+	assert.Empty(t, open)
 
 	// 25 days from its end.
 	certAs(t, 340*certTestDay, 365*certTestDay)
@@ -438,23 +442,24 @@ func TestCertBeatSaysItOncePerDay(t *testing.T) {
 	require.NoError(t, err)
 
 	a.certBeat(me, now)
-	evs, notes = heard()
+	evs, notes, open = heard()
 	require.Len(t, evs, 1)
-	assert.Contains(t, evs[0].Detail, "this node's certificate expires ")
-	assert.Contains(t, evs[0].Detail, "(in 25 days): on the owner's node run zmina node renew laptop")
-	require.Len(t, notes, 1)
-	assert.True(t, strings.HasPrefix(notes[0], "mesh: this node's certificate expires "), notes[0])
+	require.Len(t, open, 1)
+	assert.Equal(t, "zmina", open[0].Role, "the item says it is zmina's")
+	assert.Equal(t, "cert/laptop", open[0].Cond)
+	assert.Contains(t, open[0].Title, "The mesh certificate of laptop expires ")
+	assert.Contains(t, open[0].Text, "This node's certificate expires ")
+	assert.Contains(t, open[0].Text, "(in 25 days)")
+	assert.Contains(t, open[0].Text, "To fix it, run: zmina node renew laptop")
+	assert.Empty(t, notes, "nothing goes to the dispatcher")
 
 	a.certBeat(me, now.Add(time.Hour))
-	a.certBeat(me, now.Add(23*time.Hour))
-	evs, _ = heard()
-	assert.Len(t, evs, 1, "once a day, however many beats")
+	a.certBeat(me, now.Add(50*time.Hour))
+	evs, _, open = heard()
+	assert.Len(t, evs, 1, "once, however many beats")
+	assert.Len(t, open, 1, "one open item for the condition")
 
-	a.certBeat(me, now.Add(25*time.Hour))
-	evs, _ = heard()
-	assert.Len(t, evs, 2, "tomorrow it is said again")
-
-	// A peer's certificate, past its end: the owner's node says so too.
+	// A peer's certificate, past its end: the owner's node raises that too.
 	far := t.TempDir()
 	r, err := mesh.Init(far, "box")
 	require.NoError(t, err)
@@ -464,11 +469,265 @@ func TestCertBeatSaysItOncePerDay(t *testing.T) {
 		return append(ps, mesh.Peer{Name: "box", Cert: &g.Cert, Source: "hand"})
 	}))
 
-	a.certBeat(me, now.Add(50*time.Hour))
-	evs, _ = heard()
-	require.Len(t, evs, 3)
-	assert.Contains(t, evs[2].Detail, "the certificate of box expired ")
-	assert.Contains(t, evs[2].Detail, "zmina node renew box")
+	a.certBeat(me, now.Add(51*time.Hour))
+	evs, _, open = heard()
+	require.Len(t, evs, 2)
+	require.Len(t, open, 2)
+	assert.Contains(t, open[1].Text, "The certificate of box expired ")
+	assert.Contains(t, open[1].Text, "To fix it, run: zmina node renew box")
+
+	// Renewed: both items close, by zmina.
+	certAs(t, 0, 365*certTestDay)
+	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+		for i := range ps {
+			if ps[i].Name == "box" {
+				fresh, err := mesh.SignRequestFor(meshDir(), r, now, 365*certTestDay)
+				require.NoError(t, err)
+				ps[i].Cert = &fresh.Cert
+			}
+		}
+
+		return ps
+	}))
+
+	me, err = mesh.Open(meshDir())
+	require.NoError(t, err)
+	a.certBeat(me, now.Add(52*time.Hour))
+	_, _, open = heard()
+	assert.Empty(t, open, "closed once the certificates are fresh")
+}
+
+// Every crew of a node runs the beat, and the certificate is the node's: one item on the owner's todo however many crews there are,
+// for this node's certificate and for each peer's alike; the crew that took it keeps it, and the others make none.
+func TestCertBeatOfSeveralCrewsOfOneNodeMakesOneItem(t *testing.T) {
+	def, ops := nodeHome(t)
+	first, second := &app{crew: def, out: io.Discard, err: io.Discard}, &app{crew: ops, out: io.Discard, err: io.Discard}
+	now := time.Now()
+
+	certAs(t, 340*certTestDay, 365*certTestDay)
+	me, err := mesh.Open(meshDir())
+	require.NoError(t, err)
+
+	r, err := mesh.Init(t.TempDir(), "box")
+	require.NoError(t, err)
+	g, err := mesh.SignRequestFor(meshDir(), r, now.Add(-400*certTestDay), 365*certTestDay)
+	require.NoError(t, err)
+	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+		return append(ps, mesh.Peer{Name: "box", Cert: &g.Cert, Source: "hand"})
+	}))
+
+	items := func() (n int, conds []string) {
+		for _, file := range []string{def, ops} {
+			for _, it := range zminaItems(t, file) {
+				n++
+
+				conds = append(conds, it.Cond)
+			}
+		}
+
+		return n, conds
+	}
+
+	for i := range 3 {
+		second.certBeat(me, now.Add(time.Duration(i)*time.Minute))
+		first.certBeat(me, now.Add(time.Duration(i)*time.Minute))
+	}
+
+	n, conds := items()
+	assert.Equal(t, 2, n, "this node's certificate and the peer's: one item each, not one for each crew: %v", conds)
+	assert.ElementsMatch(t, []string{"cert/laptop", "cert/box"}, conds)
+	assert.Len(t, zminaItems(t, ops), 2, "the crew whose beat came first holds them")
+	assert.Empty(t, zminaItems(t, def))
+
+	// Renewed: the crew that holds the items closes them.
+	certAs(t, 0, 365*certTestDay)
+	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+		fresh, err := mesh.SignRequestFor(meshDir(), r, now, 365*certTestDay)
+		require.NoError(t, err)
+
+		for i := range ps {
+			ps[i].Cert = &fresh.Cert
+		}
+
+		return ps
+	}))
+
+	me, err = mesh.Open(meshDir())
+	require.NoError(t, err)
+
+	first.certBeat(me, now.Add(time.Hour))
+	second.certBeat(me, now.Add(time.Hour))
+
+	n, _ = items()
+	assert.Zero(t, n)
+}
+
+// ageDuties makes every hold in the machine's claims as old as by, as if its holder had been silent that long.
+func ageDuties(t *testing.T, by time.Duration) {
+	t.Helper()
+
+	path := filepath.Join(zminaHome(), "claims.json")
+
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	var book map[string]any
+	require.NoError(t, json.Unmarshal(raw, &book))
+
+	duties, _ := book["duties"].(map[string]any)
+	require.NotEmpty(t, duties)
+
+	for _, v := range duties {
+		v.(map[string]any)["at"] = time.Now().Add(-by).UTC().Format(time.RFC3339Nano)
+	}
+
+	raw, err = json.Marshal(book)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+}
+
+// The crew that held the duty stops: the one that takes it over closes the item left in the stopped crew's todo and has its own, and
+// the stopped crew, back, finds nothing to do. A crew whose state is locked this moment is not waited for: its item stays until its
+// own beat closes it.
+func TestCertBeatOfTheCrewThatTakesTheDutyClosesTheLastHoldersItem(t *testing.T) {
+	def, ops := nodeHome(t)
+	first, second := &app{crew: ops, out: io.Discard, err: io.Discard}, &app{crew: def, out: io.Discard, err: io.Discard}
+	now := time.Now()
+
+	certAs(t, 340*certTestDay, 365*certTestDay)
+	me, err := mesh.Open(meshDir())
+	require.NoError(t, err)
+
+	first.certBeat(me, now)
+	require.Len(t, zminaItems(t, ops), 1)
+	second.certBeat(me, now)
+	require.Empty(t, zminaItems(t, def), "ops holds it")
+
+	// ops stops; its hold is old.
+	ageDuties(t, claimTTL+time.Minute)
+	second.certBeat(me, now.Add(time.Minute))
+
+	require.Len(t, zminaItems(t, def), 1, "def has its own")
+	assert.Empty(t, zminaItems(t, ops), "and ops's is closed, though ops is not running")
+
+	closed, err := askStore(mustCrew(t, ops)).Get("A-1")
+	require.NoError(t, err)
+	assert.Contains(t, closed.Answer, "another crew of this machine keeps it now")
+
+	first.certBeat(me, now.Add(2*time.Minute))
+	assert.Empty(t, zminaItems(t, ops), "ops, back, makes none")
+	assert.Len(t, zminaItems(t, def), 1)
+
+	// And once more, def stops and ops takes it over, while def's state is locked by another zmina: nothing waits for it.
+	ageDuties(t, claimTTL+time.Minute)
+
+	l, err := shift.Lock(mustCrew(t, def).StateDir())
+	require.NoError(t, err)
+
+	first.certBeat(me, now.Add(3*time.Minute))
+	l.Release()
+
+	assert.Len(t, zminaItems(t, ops), 1, "ops has its own")
+	assert.Len(t, zminaItems(t, def), 1, "def's stays: it could not be reached")
+
+	second.certBeat(me, now.Add(4*time.Minute))
+	assert.Empty(t, zminaItems(t, def), "def's own beat closes it, the duty being ops's")
+	assert.Len(t, zminaItems(t, ops), 1)
+}
+
+// What the owner closed stays closed when the duty changes hands: the crew that takes it over makes no item again for a certificate
+// that is still near its end, and a certificate that runs out again after it was renewed is a new item.
+func TestCertBeatKeepsTheOwnersCloseWhenTheDutyChangesHands(t *testing.T) {
+	def, ops := nodeHome(t)
+	first, second := &app{crew: ops, out: io.Discard, err: io.Discard}, &app{crew: def, out: io.Discard, err: io.Discard}
+	now := time.Now()
+
+	certAs(t, 340*certTestDay, 365*certTestDay)
+	me, err := mesh.Open(meshDir())
+	require.NoError(t, err)
+
+	first.certBeat(me, now)
+
+	items := zminaItems(t, ops)
+	require.Len(t, items, 1)
+
+	// The owner puts it aside; the holder's next beat sees it so.
+	_, err = askStore(mustCrew(t, ops)).Close(items[0].ID, asks.Done, "later", now)
+	require.NoError(t, err)
+	first.certBeat(me, now.Add(time.Minute))
+
+	// ops stops; def takes the duty over and makes nothing.
+	ageDuties(t, claimTTL+time.Minute)
+	second.certBeat(me, now.Add(2*time.Minute))
+	second.certBeat(me, now.Add(3*time.Minute))
+	assert.Empty(t, zminaItems(t, def), "the owner said later")
+	assert.Empty(t, zminaItems(t, ops))
+
+	// Renewed: def settles, and forgets what the owner said; at the next end it is a new item.
+	certAs(t, 0, 365*certTestDay)
+	me, err = mesh.Open(meshDir())
+	require.NoError(t, err)
+	second.certBeat(me, now.Add(4*time.Minute))
+
+	certAs(t, 340*certTestDay, 365*certTestDay)
+	me, err = mesh.Open(meshDir())
+	require.NoError(t, err)
+	second.certBeat(me, now.Add(5*time.Minute))
+	assert.Len(t, zminaItems(t, def), 1)
+}
+
+// An address book that does not read says nothing of the peers' certificates: the items made for them stay open, none is made
+// for a read that failed, and the item for this node's own certificate goes on as it was.
+func TestCertBeatThatCannotReadThePeersClosesAndRaisesNothingForThem(t *testing.T) {
+	def, _ := nodeHome(t)
+	a := &app{crew: def, out: io.Discard, err: io.Discard}
+	now := time.Now()
+
+	certAs(t, 340*certTestDay, 365*certTestDay)
+	me, err := mesh.Open(meshDir())
+	require.NoError(t, err)
+
+	r, err := mesh.Init(t.TempDir(), "box")
+	require.NoError(t, err)
+	g, err := mesh.SignRequestFor(meshDir(), r, now.Add(-400*certTestDay), 365*certTestDay)
+	require.NoError(t, err)
+	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+		return append(ps, mesh.Peer{Name: "box", Cert: &g.Cert, Source: "hand"})
+	}))
+
+	conds := func() []string {
+		var out []string
+		for _, it := range zminaItems(t, def) {
+			out = append(out, it.Cond)
+		}
+
+		return out
+	}
+
+	a.certBeat(me, now)
+	require.ElementsMatch(t, []string{"cert/laptop", "cert/box"}, conds())
+
+	// The book is torn: the read fails, whatever the certificates say.
+	raw, err := os.ReadFile(filepath.Join(meshDir(), "peers.json"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(meshDir(), "peers.json"), []byte("{torn"), 0o600))
+
+	a.certBeat(me, now.Add(time.Hour))
+	a.certBeat(me, now.Add(2*time.Hour))
+	assert.ElementsMatch(t, []string{"cert/laptop", "cert/box"}, conds(), "the peer's item stays open, nothing new")
+
+	// And with this node's own certificate fresh meanwhile, only its item closes: the peers are not known.
+	certAs(t, 0, 365*certTestDay)
+	me, err = mesh.Open(meshDir())
+	require.NoError(t, err)
+
+	a.certBeat(me, now.Add(3*time.Hour))
+	assert.Equal(t, []string{"cert/box"}, conds(), "the node's own was read, so it closed; the peer's was not, so it stayed")
+
+	// The book reads again, the certificate of box still past its end: still one item.
+	require.NoError(t, os.WriteFile(filepath.Join(meshDir(), "peers.json"), raw, 0o600))
+	a.certBeat(me, now.Add(4*time.Hour))
+	assert.Equal(t, []string{"cert/box"}, conds())
 }
 
 // zmina doctor carries the node's lines on a machine that is a node, and none on one that is not.

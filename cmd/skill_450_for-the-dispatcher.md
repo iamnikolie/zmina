@@ -84,6 +84,7 @@
   `unknown (…)` has no reading you may trust: do not guess it; the policy line says where work narrows (Limits).
 - `budget: …` — a role or a task went past its budget (API-equivalent dollars). Nothing is stopped: tell the
   owner in one line with `zmina usage --by task --role <role>` behind it, and act on what they decide.
+- zmina's own housekeeping is not yours: a clone behind its remote, a folder of settings not committed, a login about to expire, hooks left by an older zmina, a mesh certificate near its end are items on the owner's todo from zmina, each with its command, or zmina mends them itself (a clean clone behind is fast-forwarded). You do not hear of them and you do not ask the owner about them. Two crew-file lines still come to you: `crew file: no role starts: …` and `crew file: the clone … has N commits not pushed to …` (an order of the crew may name the second). You never change the crew file, a seat, a key or a role file: those change by the owner's word, through the UI seat or the crew's consultant seat.
 - Do not end a role that is `busy` unless the owner asks. Do not touch `outside` sessions — they
   are the owner's own terminals.
 

@@ -8,8 +8,10 @@ re-certified with a new key (enrolled again under its name) retires the old one:
 certificate — from that node or told by another — opens no session with the old key, either way, and takes no
 envelope it signed. A certificate counts for 365 days (`--days`; its expiry is inside what the owner signs): a node
 refuses a session, an envelope or a told node whose certificate ran out, saying `zmina node renew <n>`; the ticker
-says, once a day and in the event log (`node-cert`) and a health note to the dispatcher, when this node's certificate
-(on the owner's node also a peer's) runs out within 30 days, and `zmina doctor` and `zmina node ls` show it. A certificate
+puts one item on the owner's todo (from zmina, with `zmina node renew <n>`; event `node-cert`; closed by zmina once the certificate is
+fresh) when this node's certificate (on the owner's node also a peer's) has run out or runs out within 30 days, not a note to the
+dispatcher; one item for the node, from the one crew of the machine that holds that duty, however many crews it runs, and none
+is made or closed for a peer whose address book did not read, and `zmina doctor` and `zmina node ls` show it. A certificate
 issued before expiries counts with no end, and doctor warns that it has none. A leaked key is stopped by the owner's
 revocation list (`zmina node revoke <n>`): an owner-signed list of revoked keys with a version that only goes up,
 carried in every hello; a node keeps the highest list it has seen, never takes one with a lower or equal version or a

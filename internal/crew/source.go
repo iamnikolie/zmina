@@ -3,11 +3,13 @@ package crew
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,7 +18,9 @@ import (
 
 // The crew file's source is git: the file a crew loads is a file of a git work tree (~/.zmina/<crew>/crew.yaml a link
 // to it, or the file itself), and a crew starts nothing while that file is not as its commit has it. What the work tree
-// holds is what runs; a pull in that clone is how a change is applied, and zmina never pulls by itself.
+// holds is what runs; a pull in that clone is how a change is applied. zmina pulls by itself only where it cannot lose
+// anything (FastForward): a clone behind its branch with a clean tree and nothing of its own; it never pushes, resets or
+// touches a tree with changes in it.
 
 // The states of the crew file in its work tree.
 const (
@@ -392,42 +396,137 @@ func (s Source) Drift() []string {
 	return out
 }
 
+// DriftKind is what kind of drift a DriftItem is.
+type DriftKind string
+
+// The kinds of drift.
+const (
+	DriftDetached   DriftKind = "detached"    // the clone is on no branch
+	DriftNoUpstream DriftKind = "no-upstream" // its branch follows no remote branch
+	DriftBehind     DriftKind = "behind"      // commits on the remote branch the clone does not have
+	DriftAhead      DriftKind = "ahead"       // commits of the clone not on the remote branch
+	DriftFolder     DriftKind = "folder"      // a folder of the crew's settings with files not committed
+)
+
 // DriftItem is one drift with the key it is told by: the same key while the same thing lasts (a folder's changed files may come and
 // go, its key stays), another once something new happened (a count of commits behind that grew).
-type DriftItem struct{ Key, Line string }
+type DriftItem struct {
+	Key, Line string
+	// Kind says which drift it is.
+	Kind DriftKind
+	// Cond is the condition as a key that stays while the same thing lasts, a count of commits too, and tells the clone or the
+	// folder it is about: what the owner's todo keeps one item for (Title, Text and Fix change under it).
+	Cond string
+	// Title, Text and Fix are what that item says: a few words, a plain sentence or two, and the command that fixes it.
+	Title, Text, Fix string
+	// Unread marks a folder whose git state could not be asked: transient, so no item is made for it, and none is closed.
+	Unread bool
+	// Duty names what the condition is about, for the crews of one machine that see it alike: the clone ("clone/<path>") or the
+	// folder ("folder/<path>"). Crews whose files lie in one clone see its drifts alike, and one of them puts them on the owner's todo;
+	// a folder is its own duty, so that a crew's folder is never held back by another crew's clone. Cond carries the same path.
+	Duty string
+}
 
 // Drifts is Drift with each line's key.
 func (s Source) Drifts() []DriftItem {
 	var out []DriftItem
 
+	where, repo := Tilde(s.Repo), CmdPath(s.Repo)
+
 	switch {
 	case s.State == SourceNoRepo || s.State == SourceUnread:
 	case s.Branch == "":
-		out = append(out, DriftItem{"detached", "the clone " + Tilde(s.Repo) + " is on no branch (detached at " + short(s.Head) + ")"})
+		out = append(out, DriftItem{Key: "detached", Kind: DriftDetached, Cond: path.Join("clone", s.Repo, "detached"), Duty: path.Join("clone", s.Repo),
+			Line:  "the clone " + where + " is on no branch (detached at " + short(s.Head) + ")",
+			Title: "The clone " + where + " is on no branch",
+			Text: "The clone " + where + " is not on a branch (detached at " + short(s.Head) + "), so there is nothing to " +
+				"compare the crew file with.",
+			Fix: "git -C " + repo + " switch -"})
 	case s.Upstream == "":
-		out = append(out, DriftItem{"no-upstream", "branch " + s.Branch + " of " + Tilde(s.Repo) +
-			" follows no remote branch: nothing to compare the crew file with"})
+		out = append(out, DriftItem{Key: "no-upstream", Kind: DriftNoUpstream, Cond: path.Join("clone", s.Repo, "no-upstream"), Duty: path.Join("clone", s.Repo),
+			Line:  "branch " + s.Branch + " of " + where + " follows no remote branch: nothing to compare the crew file with",
+			Title: "Branch " + s.Branch + " of " + where + " follows no remote branch",
+			Text: "Branch " + s.Branch + " of the clone " + where + " follows no remote branch, so there is nothing to " +
+				"compare the crew file with.",
+			Fix: "git -C " + repo + " branch --set-upstream-to=origin/" + s.Branch + " " + s.Branch})
 	}
 
 	if s.Behind > 0 {
-		out = append(out, DriftItem{fmt.Sprintf("behind/%s/%d", s.Upstream, s.Behind),
-			fmt.Sprintf("the clone %s is %d commit%s behind %s (as of its last fetch): git pull there applies them",
-				Tilde(s.Repo), s.Behind, plural(s.Behind), s.Upstream)})
+		fix, own := "git -C "+repo+" pull --ff-only", ""
+		if s.Ahead > 0 {
+			fix, own = "git -C "+repo+" pull --rebase", fmt.Sprintf(" It also has %d commit%s of its own.", s.Ahead, plural(s.Ahead))
+		}
+
+		out = append(out, DriftItem{Key: fmt.Sprintf("behind/%s/%d", s.Upstream, s.Behind), Kind: DriftBehind,
+			Cond: path.Join("clone", s.Repo, "behind", s.Upstream), Duty: path.Join("clone", s.Repo),
+			Line: fmt.Sprintf("the clone %s is %d commit%s behind %s (as of its last fetch): git pull there applies them",
+				where, s.Behind, plural(s.Behind), s.Upstream),
+			Title: "The clone " + where + " is behind " + s.Upstream,
+			Text: fmt.Sprintf("The clone %s is %d commit%s behind %s (as of its last fetch): what was pushed from other nodes "+
+				"is not here yet.%s", where, s.Behind, plural(s.Behind), s.Upstream, own),
+			Fix: fix})
 	}
 
 	if s.Ahead > 0 {
-		out = append(out, DriftItem{fmt.Sprintf("ahead/%s/%d", s.Upstream, s.Ahead),
-			fmt.Sprintf("the clone %s has %d commit%s not pushed to %s: other nodes do not have them",
-				Tilde(s.Repo), s.Ahead, plural(s.Ahead), s.Upstream)})
+		out = append(out, DriftItem{Key: fmt.Sprintf("ahead/%s/%d", s.Upstream, s.Ahead), Kind: DriftAhead,
+			Cond: "ahead/" + s.Upstream,
+			Line: fmt.Sprintf("the clone %s has %d commit%s not pushed to %s: other nodes do not have them",
+				where, s.Ahead, plural(s.Ahead), s.Upstream)})
 	}
 
 	for _, f := range s.Folders {
 		if l := f.Line(); l != "" {
-			out = append(out, DriftItem{"folder/" + f.What + "/" + f.kind(), l})
+			out = append(out, f.drift(l))
 		}
 	}
 
 	return out
+}
+
+// drift is the folder's trouble as a DriftItem; line is its Line.
+func (f FolderSource) drift(line string) DriftItem {
+	kind := f.kind()
+	d := DriftItem{Key: "folder/" + f.What + "/" + kind, Kind: DriftFolder, Line: line, Text: line, Unread: kind == "unread"}
+
+	// The folder is the crew's own: two crews with a folder each in one clone have a condition each, whatever the folder is called.
+	if dir := cmp.Or(f.Dir, f.Repo); dir != "" {
+		d.Cond, d.Duty = path.Join("folder", dir, f.What, kind), path.Join("folder", dir)
+	} else {
+		d.Cond = d.Key
+	}
+
+	switch kind {
+	case "changed":
+		d.Title = f.What + " " + Tilde(f.Dir) + ": files not committed"
+		d.Fix = "git -C " + CmdPath(f.Repo) + " status --short -- " + CmdPath(f.Dir) + "  (commit what belongs there, or git checkout it away)"
+	case "no-repo":
+		d.Title = f.What + " " + Tilde(f.Dir) + " is in no git repository"
+		d.Fix = "git -C " + CmdPath(f.Dir) + " init  (then commit it, or move it into a clone)"
+	default:
+		d.Title = f.What + " " + Tilde(f.Dir) + ": git state unread"
+	}
+
+	return d
+}
+
+// CmdPath writes a path for a command line the owner pastes: as ~/... when that needs no quoting, else whole and in quotes.
+func CmdPath(p string) string {
+	t := Tilde(p)
+	if t != "" && !strings.ContainsFunc(t, needsQuote) {
+		return t
+	}
+
+	return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
+}
+
+// needsQuote says whether a shell would read r in a path as more than itself.
+func needsQuote(r rune) bool {
+	switch {
+	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		return false
+	}
+
+	return !strings.ContainsRune("_./~@%+=:,-", r)
 }
 
 // Line is the source in one line, for zmina ls and doctor.
@@ -518,6 +617,155 @@ func FetchSource(s Source, timeout time.Duration) error {
 		"fetch", "--quiet", "--no-tags", "--no-recurse-submodules")
 
 	return err
+}
+
+// FastForwardTimeout bounds the one git call that moves a clone (FastForward): longer than a read, as it writes files.
+const FastForwardTimeout = 30 * time.Second
+
+// Moved is how an attempt to fast-forward a clone came out: it moved, it stayed for a reason that lasts until someone acts, or
+// nothing can be said of it yet. The caller puts only a clone that stayed for a reason on the owner's todo.
+type Moved struct {
+	// Done says the clone moved; Now is the commit it is at.
+	Done bool
+	Now  string
+	// Refused is why it stayed, in a plain phrase, for a reason that holds until a hand acts: a change in its tree, commits of its
+	// own, git half way through something, a file of its own the pull would overwrite.
+	Refused string
+	// Unsure is why nothing can be said: git did not answer in time or was busy (an index lock), or something else moved the
+	// clone since it was read. The next beat asks again; nothing is told of it.
+	Unsure string
+	// Level says the clone is not behind any more: another zmina fast-forwarded it between the read and this call.
+	Level bool
+}
+
+// FastForward brings the clone of s level with the branch it follows, when that loses nothing: the branch is checked out and
+// follows a remote one, the clone is behind it with no commit of its own, git is in the middle of nothing, and its working
+// tree has no change in it, an untracked file too (all asked of git again, not taken from s). Then, and only then, it runs
+// git merge --ff-only, which also refuses to overwrite an ignored file of the clone's own. It never pushes, resets, stashes or
+// touches a tree with a change in it.
+//
+// A clone that is not behind, or that s says nothing of, gives the zero Moved.
+func FastForward(s Source) Moved {
+	switch {
+	case s.Repo == "" || s.State == SourceNoRepo || s.State == SourceUnread || s.Behind == 0:
+		return Moved{}
+	case s.Branch == "":
+		return Moved{Refused: "it is on no branch"}
+	case s.Upstream == "":
+		return Moved{Refused: "its branch follows no remote branch"}
+	case s.Ahead > 0:
+		return Moved{Refused: fmt.Sprintf("it has %d commit%s of its own that the remote branch has not, so a fast-forward is not possible",
+			s.Ahead, plural(s.Ahead))}
+	}
+
+	// The clone as it is now: a seat may have switched the branch, or changed a file, since the beat read the source.
+	out, err := gitRun(SourceTimeout, s.Repo, "status", "--porcelain=v2", "--branch", "--untracked-files=normal")
+	if err != nil {
+		return Moved{Unsure: oneLineErr(err)}
+	}
+
+	var (
+		branch   string
+		ahead    int
+		behind   int
+		changed  int
+		upstream bool
+	)
+
+	for _, line := range strings.Split(string(out), "\n") {
+		switch {
+		case line == "":
+		case strings.HasPrefix(line, "# branch.head "):
+			branch = strings.TrimPrefix(line, "# branch.head ")
+		case strings.HasPrefix(line, "# branch.upstream "):
+			upstream = true
+		case strings.HasPrefix(line, "# branch.ab "):
+			for _, f := range strings.Fields(strings.TrimPrefix(line, "# branch.ab ")) {
+				n, _ := strconv.Atoi(f[1:])
+				if f[0] == '+' {
+					ahead = n
+				} else {
+					behind = n
+				}
+			}
+		case strings.HasPrefix(line, "#"):
+		default:
+			changed++
+		}
+	}
+
+	switch {
+	case branch != s.Branch || !upstream:
+		return Moved{Unsure: "its branch changed since it was read"}
+	case behind == 0:
+		return Moved{Level: true, Unsure: "it is not behind any more"}
+	case changed > 0:
+		return Moved{Refused: fmt.Sprintf("its working tree has %d changed or new file%s", changed, plural(changed))}
+	case ahead > 0:
+		return Moved{Refused: "it has commits of its own that the remote branch has not, so a fast-forward is not possible"}
+	}
+
+	if what := gitBusy(s.Repo); what != "" {
+		return Moved{Refused: "git is in the middle of " + what + " there"}
+	}
+
+	env := []string{"GIT_MERGE_AUTOEDIT=no"}
+
+	var merr error
+
+	for range gitLockTries {
+		if _, merr = gitRunEnv(FastForwardTimeout, s.Repo, env, "merge", "--ff-only", "--no-overwrite-ignore", "--quiet",
+			"@{upstream}"); merr == nil || !strings.Contains(merr.Error(), "index.lock") {
+			break
+		}
+
+		time.Sleep(gitLockPause)
+	}
+
+	if merr != nil {
+		msg := merr.Error()
+
+		switch {
+		case strings.Contains(msg, "would be overwritten"):
+			return Moved{Refused: "a file of its own, ignored or not tracked, would be overwritten by what the remote branch adds"}
+		case strings.Contains(msg, "Not possible to fast-forward"):
+			return Moved{Refused: "its branch and the remote branch each have commits the other has not, so a fast-forward is not possible"}
+		}
+
+		// A lock, a timeout, a git that failed some other way: nothing is known of the clone that a retry may not change.
+		return Moved{Unsure: oneLineErr(merr)}
+	}
+
+	head, err := gitRun(SourceTimeout, s.Repo, "rev-parse", "HEAD")
+	if err != nil {
+		return Moved{Done: true}
+	}
+
+	return Moved{Done: true, Now: short(strings.TrimSpace(string(head)))}
+}
+
+// gitBusy names the operation a clone is in the middle of ("" for none): a merge, a rebase, a cherry-pick, a revert, a bisect.
+func gitBusy(repo string) string {
+	for _, op := range []struct{ path, what string }{
+		{"MERGE_HEAD", "a merge"}, {"rebase-merge", "a rebase"}, {"rebase-apply", "a rebase"},
+		{"CHERRY_PICK_HEAD", "a cherry-pick"}, {"REVERT_HEAD", "a revert"}, {"BISECT_LOG", "a bisect"},
+	} {
+		out, err := gitRun(SourceTimeout, repo, "rev-parse", "--git-path", op.path)
+		if err != nil {
+			continue
+		}
+
+		p := strings.TrimSpace(string(out))
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(repo, p)
+		}
+
+		if _, err := os.Lstat(p); err == nil {
+			return op.what
+		}
+	}
+
+	return ""
 }
 
 // CommitSource commits the crew file at path in its work tree with msg, when it is in one and differs from HEAD: the

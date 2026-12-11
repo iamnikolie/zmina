@@ -118,11 +118,14 @@ dispatch:
 
 ## 6. Housekeeping off the dispatcher
 
-- [ ] 23. zmina's own alarms (a login about to expire, a node about to reboot, hooks stale after an update, a clone
-  behind its origin) go to the owner's todo as zmina's items, each with the command that fixes it; what zmina can
-  fix safely itself (a clean clone behind its origin) it fixes and logs.
-- [ ] 24. The dispatcher has no step that changes the crew file. Its old role files lose the parts about seats, keys,
-  lessons and outside posting.
+- [x] 23. (Done for what zmina raises: the crew file's clone and its folders, a hook of an older zmina in a session, the Claude login
+  of the namespace, a mesh certificate; zmina has no reboot alarm of its own.) zmina's own alarms (a login about to expire, a node
+  about to reboot, hooks stale after an update, a clone behind its origin) go to the owner's todo as zmina's items, each with the
+  command that fixes it, one open item for each condition, closed by zmina when it clears; what zmina can fix safely itself (a clean
+  clone behind its origin) it fixes and logs. Commits not pushed stay a dispatcher line, which a crew's standing order matches.
+- [~] 24. The dispatcher has no step that changes the crew file (done and pinned by a test in `internal/pass`: six ops, each running
+  only commands that move work and words, and no crew function in the package). Its old role files lose the parts about seats, keys,
+  lessons and outside posting (the owner's: role files are not zmina's).
 
 ## 7. Moving the crews
 
@@ -159,3 +162,18 @@ The owner left these to the session (11 Dec), and each was taken as proposed:
   the refusal of a repeat.
 - 11 Dec: after review: only the owner's own answers count, a topic's word holds 30 days, `--again`, a text match only
   told, the pass tells a refusal by its exit code.
+- 11 Dec: item 23 (the housekeeping branch). The crew file's drifts (behind, no branch, no upstream, a folder not committed), stale
+  hooks, the Claude login and the mesh certificate go to the owner's todo as items from zmina, one open item for each condition
+  (`Ask.Cond`, `Shift.Raise` and `Settle`); a clean clone behind its remote is fast-forwarded by `git merge --ff-only` and logged
+  (`crew.FastForward`, event `source-ff`). Commits not pushed and "no role starts" stay dispatcher lines, their words unchanged. The
+  new path is the default; there is no key for the old one. Item 24: the pass's steps pinned (`closed_steps_test.go`).
+- 11 Dec: item 23, after review. One item for a machine, not one for each crew: what the crews of a machine all see (a clone, a login,
+  the node's certificates) is held by one crew (`internal/duty`, `Condition.Claim`, `Shift.Duties`), the others raise none and close theirs.
+  `git merge` runs with `--no-overwrite-ignore`. `crew.FastForward` says why it stayed (`Moved`): a clone goes on the todo as behind only
+  after a refusal that lasts, never for a git that failed or timed out, a clone pulled meanwhile, or a re-read that failed. A peers book
+  that does not read settles and raises nothing. A login item is asked again every 15 minutes while it is open.
+- 11 Dec: item 23, after a second review. A folder of settings is its own duty and condition (`folder/<path>`), the clone's drifts the
+  clone's (`clone/<path>`), and both paths are in the condition's key, so one crew's folder is never held back by another crew's clone.
+  The crew that takes a duty over closes what the last holder left open in the other crews' todos (`shift.Yield`, under a try-lock of
+  their state, never waiting) and respects the owner's close, kept in `claims.json` until the condition clears (`internal/duty`,
+  `shift.Duties`). A login item's crew that finds the duty come to it in a skipped beat asks and raises at once.
