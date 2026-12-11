@@ -21,6 +21,7 @@ dir: ~/work                              # default working directory (default ~)
 agents: ~/.zmina/agents                  # <role>/AGENT.md boot documents (default: agents/ next to this file)
 dispatcher: dispatcher                   # this role is always kept up
 stuck_minutes: 90                        # busy longer -> the dispatcher hears of it
+recover_stalls: false                    # opt in to a guarded nudge and checkpoint resume
 idle_minutes: 30                         # idle longer with no active task -> the dispatcher hears of it
 idle_task_minutes: 15                    # idle longer holding an open task -> the dispatcher hears of it
 release_idle_minutes: 30                 # a keep: manual role idle longer is released: tasks to later, down (default off)

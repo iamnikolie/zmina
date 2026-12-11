@@ -174,3 +174,28 @@ func TestConcurrentRequestsAndResolution(t *testing.T) {
 	assert.Nil(t, r.request)
 	assert.Equal(t, "busy", r.rec.Status)
 }
+
+func TestRepeatedCommandFailureOnlyWithinCurrentTurn(t *testing.T) {
+	r, _, _ := testRunner(t)
+	r.rec.SessionID = "thread"
+	notify(t, r, "turn/started", `{"turn":{"id":"a"}}`)
+	item := func(id string) {
+		notify(t, r, "item/completed", `{"turnId":"a","item":{"id":"`+id+`","type":"commandExecution","command":"check","aggregatedOutput":"no file","exitCode":1,"status":"failed"}}`)
+	}
+	item("first")
+	item("second")
+	item("second")
+	require.Nil(t, r.rec.Turn.Loop)
+	item("third")
+	turn, err := r.o.Registry.Last("thread")
+	require.NoError(t, err)
+	require.NotNil(t, turn.Loop)
+	require.Equal(t, 3, turn.Loop.Count)
+	notify(t, r, "item/completed", `{"turnId":"a","item":{"id":"four","type":"fileChange"}}`)
+	require.Nil(t, r.rec.Turn.Loop)
+	item("fifth")
+	item("sixth")
+	notify(t, r, "turn/completed", `{"turn":{"id":"a"}}`)
+	item("late")
+	require.Nil(t, r.rec.Turn.Loop)
+}

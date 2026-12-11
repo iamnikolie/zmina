@@ -71,7 +71,7 @@ roles:
 batch, so an edit holds from the next one. `orders:` are standing orders that code applies before any run: each takes
 the notes of the batch's `[zmina]` lines it names and does one step, through the same ladder; a batch the orders
 take whole has no run, and the model reads only what is left. `when:` names one of `watch:` (a watch's note),
-`notice:` (the shift's notice about a role: `idle-holding`, `idle`, `busy`, `blocked`, `ended`, `unstarted`; `role:`
+`notice:` (the shift's notice about a role: `idle-holding`, `idle`, `busy`, `loop`, `blocked`, `ended`, `unstarted`; `role:`
 narrows it, `dev*` is dev and its copies) or `from:` (a signal's sender: a role or family, `zmina`, another crew),
 and `has:` narrows to a note holding those words. `do:` is one of `task: <role>` or `task: route` (with `title:`),
 `tell:` (to `to:`, else the role the note is about), `restart: true`, `owner: <title>` or `none: true` (seen, nothing

@@ -80,7 +80,7 @@ const (
 
 // OrderNotices are the shift's notices an order may name: a role idle holding a task, idle, busy past its time, at a
 // screen with no input line, ended, a task handed to a role that has not taken it.
-var OrderNotices = []string{"idle-holding", "idle", "busy", "blocked", "ended", "unstarted"}
+var OrderNotices = []string{"idle-holding", "idle", "busy", "blocked", "ended", "unstarted", "loop"}
 
 // OrderOnce are what once_per may name.
 var OrderOnce = []string{"url", "subject", "role", "task", "day"}

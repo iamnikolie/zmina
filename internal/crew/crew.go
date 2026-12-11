@@ -382,6 +382,9 @@ type Crew struct {
 	Dispatcher string `yaml:"dispatcher"`
 	// StuckMinutes is how long a role may stay busy before the dispatcher hears of it.
 	StuckMinutes int `yaml:"stuck_minutes"`
+	// RecoverStalls permits a bounded nudge and checkpoint resume for an
+	// accepted task. No terminal keys or process management are involved.
+	RecoverStalls bool `yaml:"recover_stalls"`
 	// IdleMinutes is how long a role may sit idle without an active task before the dispatcher hears of it.
 	IdleMinutes int `yaml:"idle_minutes"`
 	// IdleTaskMinutes is how long a role may sit idle while it holds an open task that waits on nothing before the dispatcher

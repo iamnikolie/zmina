@@ -40,6 +40,8 @@ func (s *Shift) noticeMeta(text string) NoticeMeta {
 		n.Kind = "idle-holding"
 	} else if strings.HasPrefix(body, "idle for ") {
 		n.Kind = "idle"
+	} else if strings.HasPrefix(body, loopNotice) {
+		n.Kind = "loop"
 	} else if strings.HasPrefix(body, "busy for ") {
 		n.Kind = "busy"
 	} else if strings.HasPrefix(body, "no input line on its screen for ") {
@@ -130,6 +132,10 @@ func (s *Shift) noticeCurrent(n NoticeMeta) bool {
 	sess := s.session(n.Role)
 	if sess == nil || sess.SessionID != n.Session || sess.StatusUpdatedAt != n.Since {
 		return false
+	}
+	if n.Kind == "loop" {
+		turn, err := s.registryFor(n.Role).Last(sess.SessionID)
+		return sess.Status == "busy" && (err != nil || turn.Loop != nil && !turn.Ended)
 	}
 	if n.Kind == "idle" {
 		return sess.Status == "idle" && len(s.held()[n.Role]) == 0 && len(s.State.Role(n.Role).Inbox) == 0

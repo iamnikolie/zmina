@@ -118,6 +118,8 @@ func noticeKind(text string) string {
 		return "idle-holding"
 	case strings.HasPrefix(text, "idle for "):
 		return "idle"
+	case strings.HasPrefix(text, "repeated tool failure "):
+		return "loop"
 	case strings.HasPrefix(text, "busy for "):
 		return "busy"
 	case strings.HasPrefix(text, "no input line on its screen for "):

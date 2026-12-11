@@ -104,6 +104,21 @@ until it can go.
    waiting on nothing` (each once an idle stretch; never for the dispatcher or a released role,
    below); a seat of the crew file past `expires` and down → `<role>: seat expired …` (once); a temporary role (`zmina seat add --temp`) past `expires` is released, then removed once down → `<role>: temporary seat expired …; released and removed` (Temporary roles); a seat told to go on that
    did not (Restart, Go on) → `<role>: holds T-5 open and sat idle 10m after zmina told it to go on …` (once).
+   **Repeated failures.** Three distinct calls in one busy turn with identical input and the same error
+   produce a `loop` notice for a role with one open task. The signal uses recent Claude foreground tool
+   results or Codex command completions. A success, changed result, new prompt or deliberate wait breaks the
+   run. The report retains counts and times only. Ambiguous or missing evidence can leave a loop undetected.
+
+   **Automatic recovery.** With `recover_stalls: true`, a loop or idle role past `idle_task_minutes` can
+   receive one nudge per accepted task handout. This needs a native inbox, a live matching worker and a
+   reader of prompt and background activity (currently Claude). A draft, attached terminal, recent owner
+   message, active background job, uncertain delivery or unreadable ledger blocks it. If the nudge reached
+   that session and the same task has not moved for ten minutes, the next idle check can send a current
+   handoff packet and a pointer to a verified checkpoint of that generation. The same worker keeps the task.
+   A missing checkpoint, continued busy loop or another ten minutes without progress after resume sends
+   the case to the dispatcher. Missing receipts hold further attempts. This policy sends no terminal keys,
+   restarts no process and does not change task ownership.
+
    **Release**: a `keep: manual` role (not the dispatcher, a scheduled one too) with
    `release_idle_minutes` (its own, else the crew's; `off` or unset: never) that has sat idle that
    long — booted, nothing queued for it, its input line on screen and empty (Claude Code's dim

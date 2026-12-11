@@ -107,7 +107,7 @@ func (s *Shift) Tick() []string {
 
 	defer func() { unlook(); s.Tasks = tasks }()
 
-	b := &tickBeat{now: s.Now()}
+	b := &tickBeat{now: s.Now(), typed: map[string]bool{}}
 
 	// The crew file's source is read afresh each beat: a commit made since lets the seats start.
 	s.sourceRead = nil
@@ -124,6 +124,7 @@ func (s *Shift) Tick() []string {
 	s.tickLimits(b)
 	s.tickAlarms(b)
 	s.tickSweeps(b)
+	s.pruneStallRecovery()
 	s.tickRoles(b)
 	s.tickTemps(b)
 	s.tickGapNote(b)
@@ -424,6 +425,8 @@ func (s *Shift) tickRoleSchedule(b *tickBeat, st *roleBeat) {
 func (s *Shift) tickRoleHealth(b *tickBeat, st *roleBeat) {
 	name, r := st.name, st.r
 
+	s.checkStall(b, st)
+
 	if note := s.stuck(name, b.now, b.held[name]); note != "" {
 		b.notes = append(b.notes, note)
 	}
@@ -573,7 +576,9 @@ func (s *Shift) tickNotes(b *tickBeat) {
 func (s *Shift) tickDeliver(b *tickBeat) {
 	// Each line typed or posted is saved at once (flush): a beat killed after it, or a save that fails at its end,
 	// does not type it again. After a failed flush nothing more is typed this beat.
-	b.typed = map[string]bool{}
+	if b.typed == nil {
+		b.typed = map[string]bool{}
+	}
 	s.mark("deliver", "")
 	if line := s.deliver(b.now); line != "" {
 		b.typed[s.Crew.Dispatcher] = true
