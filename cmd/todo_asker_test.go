@@ -253,10 +253,16 @@ func TestOwnersAnswerWithNoOtherAskerIsAsBefore(t *testing.T) {
 }
 
 // The owner answering an ask whose role is down (never started, or released with its task waiting or parked) does not claim it
-// told that role, queues nothing for it and starts no seat: the dispatcher's note says the asker is down and to send it the answer,
-// through the beat too, and the dispatcher's send starts the seat, which then has the answer once. The task stays as it was.
+// told that role, queues nothing for it and starts no seat when the answer may not start it: reconcile: assign off, or its task
+// parked (no work goes on for an answer). The dispatcher's note says the asker is down and to send it the answer, through the beat
+// too, and the dispatcher's send starts the seat, which then has the answer once. The task stays as it was.
 func TestOwnersAnswerToADownAskerIsTheDispatchersToSend(t *testing.T) {
-	for _, state := range []task.State{task.Waiting, task.Parked} {
+	for _, tc := range []struct {
+		state  task.State
+		assign bool
+	}{{task.Waiting, false}, {task.Parked, true}} {
+		state := tc.state
+
 		t.Run(string(state), func(t *testing.T) {
 			file := testCrew(t, "  dev: {}\n")
 
@@ -271,10 +277,17 @@ func TestOwnersAnswerToADownAskerIsTheDispatchersToSend(t *testing.T) {
 			tk.State = state
 			require.NoError(t, taskStore(c).Put(tk))
 
-			// A down seat with work starts for a line once reconcile says so; the answer alone must not start it either way.
+			// A down seat with work starts for a line once reconcile says so (the dispatcher's send, below); the answer, with the key
+			// off or the task parked, does not.
 			body, err := os.ReadFile(file)
 			require.NoError(t, err)
-			require.NoError(t, os.WriteFile(file, append(body, "reconcile: {restart: true, assign: true}\n"...), 0o600))
+
+			assign := "reconcile: {restart: true, assign: true}\n"
+			if !tc.assign {
+				assign = "reconcile: {restart: true}\n"
+			}
+
+			require.NoError(t, os.WriteFile(file, append(body, assign...), 0o600))
 
 			as(t, "dev")
 			out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--blocks", "dev", "--option", "eu", "--option", "us", "Which region?")
@@ -316,12 +329,86 @@ func TestOwnersAnswerToADownAskerIsTheDispatchersToSend(t *testing.T) {
 			typed, _ := os.ReadFile(filepath.Join(filepath.Dir(file), "typed.log"))
 			assert.NotContains(t, askerSignals(t, file)+string(typed), "is told")
 
+			if !tc.assign {
+				return
+			}
+
 			// The dispatcher's send starts the seat, and it has the answer once.
 			as(t, "dispatcher")
 			out, _, err = zm(t, file, "send", "dev", "--when-idle", "--task", "T-1", "The owner answered A-1: us-east")
 			require.NoError(t, err)
 			assert.True(t, strings.HasSuffix(out, "; dev is down: started it\n"), out)
 			assert.True(t, isUp(t, file, "dev"))
+
+			got := 0
+
+			for _, line := range inboxOf(t, file, "dev") {
+				got += strings.Count(line, "us-east")
+			}
+
+			assert.Equal(t, 1, got, "the answer once: %q", inboxOf(t, file, "dev"))
+		})
+	}
+}
+
+// With reconcile: assign the owner's answer starts the role that asked, down with its task open or waiting, on that task: it is
+// given the answer once and the dispatcher's note says so, nothing for it to send. The owner's own answer and the dispatcher's
+// record of it start the seat; another role recording what the owner said does not (seats would start one another).
+func TestOwnersAnswerStartsADownAskerOnItsTask(t *testing.T) {
+	for _, tc := range []struct {
+		name, by string
+		state    task.State
+		starts   bool
+	}{
+		{"waiting, in a terminal", "", task.Waiting, true},
+		{"open, in a terminal", "", task.Open, true},
+		{"recorded by the dispatcher", "dispatcher", task.Waiting, true},
+		{"recorded by another role", "qa", task.Waiting, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := testCrew(t, "  dev: {}\n  qa: {}\n")
+
+			_, _, err := zm(t, file, "task", "new", "dev", "pick a region")
+			require.NoError(t, err)
+
+			c, err := crew.Load(file)
+			require.NoError(t, err)
+
+			tk, err := taskStore(c).Get("T-1")
+			require.NoError(t, err)
+			tk.State = tc.state
+			require.NoError(t, taskStore(c).Put(tk))
+
+			body, err := os.ReadFile(file)
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(file, append(body, "reconcile: {restart: true, assign: true}\n"...), 0o600))
+
+			as(t, "dev")
+			out, _, err := zm(t, file, "todo", "add", "--task", "T-1", "--blocks", "dev", "--option", "eu", "--option", "us", "Which region?")
+			require.NoError(t, err)
+			id := strings.TrimSpace(out)
+			as(t, tc.by)
+
+			out, _, err = zm(t, file, "todo", "answer", id, "us-east")
+			require.NoError(t, err)
+
+			if !tc.starts {
+				assert.False(t, isUp(t, file, "dev"))
+				assert.Empty(t, inboxOf(t, file, "dev"))
+				assert.Contains(t, askerSignals(t, file), "dev, who asked, is down: send it the answer")
+
+				return
+			}
+
+			assert.True(t, strings.HasSuffix(out, "; dev was down: started it, told\n"), out)
+			assert.True(t, isUp(t, file, "dev"), "the asker is up for the answer")
+
+			// The dispatcher has no note of an answer it recorded itself.
+			if tc.by == "" {
+				sig := askerSignals(t, file)
+				assert.Contains(t, sig, "dev, who asked, was down: started on its task and told")
+				assert.NotContains(t, sig, "send it the answer")
+			}
 
 			got := 0
 

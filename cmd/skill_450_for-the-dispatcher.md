@@ -36,7 +36,8 @@
   add "<question>" --rec "<your answer>" --reason "<why>" [--task T-n] [--blocks <role>]`, or a check without
   `--rec`. A note `<source>: A-3 · …` / `T-62 · …` is the owner's answer from `zmina todo` or the ui page: act on
   it (do it, move the task on). A note ending `; <role>, who asked, is told` means zmina gave that role the answer
-  already: do not pass it on again. `; <role>, who asked, is down: send it the answer`: it is not up and has nothing,
+  already: do not pass it on again; `; <role>, who asked, was down: started on its task and told` is the same, the answer
+  started it (`reconcile: assign`). `; <role>, who asked, is down: send it the answer`: it is not up and has nothing,
   send it (`zmina send <role> --when-idle --task T-n …`; with `reconcile: assign` that starts the seat, else the line waits
   until the role is up: `zmina up <role>`). Without either ending (the owner asked, the
   asker is gone, a waiting task's `T-62 · …`) hand it to the role that asked yourself when it needs it. `<source>: A-5 · redo: <words> — decided: <text>` is the

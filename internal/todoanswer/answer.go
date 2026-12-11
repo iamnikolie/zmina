@@ -92,8 +92,10 @@ type answerStep struct {
 	// a decided ask, which is no answer to the task it is about.
 	reviewed, decided bool
 	// told is the role that asked, given the answer as well (tellAsker); "" when none was. down is the role that asked when
-	// it is not up: it is not given the answer, the dispatcher sends it (its send starts the seat).
+	// it is not up: it is not given the answer, the dispatcher sends it (its send starts the seat). woke says told was down and
+	// the answer started it on its task (wakeAsker).
 	told, down string
+	woke       bool
 	// away is the role that asked when the crew file places it on another node, and where (<node>/<crew>): not told from here,
 	// and the answer says so with the command that reaches it.
 	away, awayAt string
@@ -154,16 +156,19 @@ func answerAsk(s *shift.Shift, from, via, action, id, words, recSum string) (ans
 		note += " (zmina dropped " + strings.Join(dropped, ", ") + ")"
 	}
 
-	var told, down string
+	var (
+		told, down string
+		woke       bool
+	)
 
 	if decided {
 		note += " — decided: " + txt.Clip(ask.Text, 120)
 	} else {
 		note += " — " + txt.Clip(ask.Text, 120)
-		told, down = tellAsker(s, ask, from, via, action, chosen)
+		told, down, woke = tellAsker(s, ask, from, via, action, chosen)
 	}
 
-	step := answerStep{id: ask.ID, note: note, reviewed: reviewed, decided: decided, told: told, down: down}
+	step := answerStep{id: ask.ID, note: note, reviewed: reviewed, decided: decided, told: told, down: down, woke: woke}
 	if !decided && told == "" && down == "" {
 		step.away, step.awayAt = todoflow.AskerAway(s, ask, from)
 	}
@@ -384,6 +389,9 @@ func finishAnswer(s *shift.Shift, from, via, action string, a answerStep) (strin
 	var toldSay string
 
 	switch {
+	case a.told != "" && a.woke:
+		note += "; " + a.told + ", who asked, was down: started on its task and told"
+		toldSay = "; " + a.told + " was down: started it, told"
 	case a.told != "":
 		note += "; " + a.told + ", who asked, is told"
 		toldSay = "; told " + a.told
@@ -444,13 +452,14 @@ func finishAnswer(s *shift.Shift, from, via, action string, a answerStep) (strin
 // task (send --when-idle --task), so that nobody passes it on by hand. It returns the role told, "" when none was: the asker is the
 // owner, the dispatcher (its note is the answer), the one recording the answer, a role the crew file no longer has, one placed on
 // another node or moving there, or its queue is full (logged). An asker that is not up (as send sees it: never started, released,
-// put down) is not told and nothing is queued for it: it is returned as down, for the dispatcher to send it the answer, whose send
-// starts the seat; the answer alone starts no seat. The ask is closed before this, and stays so whatever happens here. words is the
-// owner's text for an answer, the parked item's id for a park.
-func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) (told, down string) {
+// put down) is started on the ask's task first when the crew file says reconcile: assign and the task is its own and open or
+// waiting (wakeAsker): woke says so, and the line goes to it as to one that was up. Otherwise it is not told and nothing is queued
+// for it: it is returned as down, for the dispatcher to send it the answer, whose send starts the seat. The ask is closed before
+// this, and stays so whatever happens here. words is the owner's text for an answer, the parked item's id for a park.
+func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) (told, down string, woke bool) {
 	asker := todoflow.AskerOf(s, ask, from)
 	if asker == "" {
-		return "", ""
+		return "", "", false
 	}
 
 	var chose string
@@ -467,11 +476,15 @@ func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) (t
 	case "ignore":
 		chose = "set aside"
 	default:
-		return "", ""
+		return "", "", false
 	}
 
 	if !todoflow.AskerUp(s, asker) {
-		return "", asker
+		if !wakeAsker(s, ask, asker, via) {
+			return "", asker, false
+		}
+
+		woke = true
 	}
 
 	switch {
@@ -489,10 +502,47 @@ func tellAsker(s *shift.Shift, ask asks.Ask, from, via, action, words string) (t
 		". It is recorded in the ledger (zmina log)."
 
 	if !todoflow.QueueAsker(s, asker, ask, line) {
-		return "", ""
+		return "", "", false
 	}
 
-	return asker, ""
+	return asker, "", woke
+}
+
+// wakeAsker starts the role that asked, down when the owner answered, on the ask's task, so that the answer reaches it without the
+// dispatcher passing it on: with reconcile: assign, for an answer the owner gave himself (in a terminal, on the page, through a
+// plugin) or the dispatcher recorded (who may start seats, as its send does), when the ask is about a task the asker holds and that
+// is open or waiting on this answer. A parked or closed task is not worked on for an answer, and a role recording what the owner
+// said starts no seat (seats would start one another). The start is task new's (shift.StartOnTask: its worktree, its conversation,
+// its packet handed), refused for the same reasons (put down by hand, asleep, broken, holding other work); a refusal is logged and
+// leaves the asker down. It reports whether the asker is up on the task now.
+func wakeAsker(s *shift.Shift, ask asks.Ask, asker, via string) bool {
+	if !s.Crew.Reconcile.Assign || ask.Task == "" || s.Tasks == nil {
+		return false
+	}
+
+	switch by, _, _ := strings.Cut(s.By, "#"); {
+	case via != "", s.By == "hand", s.By == "ui", by != "" && by == s.Crew.Dispatcher:
+	default:
+		return false
+	}
+
+	t, err := s.Tasks.Get(ask.Task)
+	if err != nil || s.Crew.Canonical(t.Role) != asker || (t.State != task.Open && t.State != task.Waiting) {
+		return false
+	}
+
+	started, why := s.StartOnTask(t)
+
+	switch {
+	case started && why != "":
+		s.Log(asker, "answer-started", t.ID, "up for the owner's answer to "+ask.ID+" (reconcile: assign); its packet was not handed: "+why)
+	case started:
+		s.Log(asker, "answer-started", t.ID, "up for the owner's answer to "+ask.ID+" (reconcile: assign)")
+	default:
+		s.Log(asker, "answer-refused", t.ID, "the owner's answer to "+ask.ID+" did not start it: "+why)
+	}
+
+	return started
 }
 
 // touchOwner notes that the owner answered in a terminal just now, for the crews that have plugins to hold a push by.
