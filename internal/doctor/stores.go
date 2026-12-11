@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/retention"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -16,6 +17,11 @@ import (
 // message whose work fails: reconcile skips it and said so once, doctor keeps saying it) and the daily retention
 // pass.
 func CheckStores(c *crew.Crew, now time.Time, add func(name, level, format string, args ...any)) {
+	if c.Loop.On() {
+		if _, err := loop.LoadRecord(c.Layout().Loop()); err != nil {
+			add("loop", "fail", "%v", err)
+		}
+	}
 	checkMessageFiles(c, add)
 	checkRetentionPass(c, now, add)
 }

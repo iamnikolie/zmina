@@ -164,15 +164,68 @@ type Record struct {
 	Told map[string]string `json:"told,omitempty"`
 }
 
-// ReadRecord reads the loop's file; the zero record when it is missing or does not read.
+// ReadRecord is the projection for read-only displays and delivery checks.
+// On damaged input it uses no cutoff, so a review cannot silently be skipped.
+// Writers and the ticker must check the error from LoadRecord instead.
 func ReadRecord(path string) Record {
-	var r Record
-
-	if raw, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(raw, &r)
-	}
-
+	r, _ := LoadRecord(path)
 	return r
+}
+
+// LoadRecord distinguishes first use from a journal whose outstanding work
+// cannot be recovered. An invalid journal is never reset or partially applied.
+func LoadRecord(path string) (Record, error) {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		// A dangling link is an existing journal entry, not a first run.
+		if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
+			return Record{}, nil
+		}
+	}
+	var r Record
+	if err == nil {
+		err = json.Unmarshal(raw, &r)
+	}
+	if err == nil {
+		err = r.validate()
+	}
+	if err != nil {
+		return Record{}, fmt.Errorf("loop journal %s: %w (paused, check main and the ledger and restore the journal before resuming)", path, err)
+	}
+	return r, nil
+}
+
+func (r Record) validate() error {
+	if r.Since.IsZero() {
+		return errors.New("missing start time")
+	}
+	switch r.Phase {
+	case "":
+		if r.Task != "" || r.Role != "" || r.Head != "" || r.Base != "" || r.Merge != "" || r.Gate != "" || r.Recorded ||
+			r.SentBack || r.Ask != "" || r.Hold != "" || r.Fails != 0 || r.AskTitle != "" || r.AskText != "" {
+			return errors.New("unfinished work without a phase")
+		}
+		return nil
+	case Failing, Merging, Held:
+	default:
+		return fmt.Errorf("unknown phase %q", r.Phase)
+	}
+	if r.Task == "" || r.Head == "" || r.Base == "" {
+		return fmt.Errorf("incomplete %s task, head or base", r.Phase)
+	}
+	if r.Phase == Merging {
+		if r.Merge == "" || r.Gate != "" || r.Ask != "" || r.Recorded || r.SentBack {
+			return errors.New("missing merge or conflicting gate state")
+		}
+		return nil
+	}
+	if r.Merge != "" || (r.Gate != task.GateRed && r.Gate != task.GateConflict) || r.Fails < 1 {
+		return errors.New("invalid failed gate")
+	}
+	if r.Phase == Held && (r.Hold == "" || (r.Ask == "" && (r.AskTitle == "" || r.AskText == ""))) {
+		return errors.New("incomplete owner hold")
+	}
+	return nil
 }
 
 // idle is the record with nothing in hand.
@@ -212,7 +265,10 @@ func (l *Loop) save(rec *Record) error {
 // Pass is one pass: it takes the task in hand on from the step it is at (a merge decided, a failed gate not yet sent back,
 // ...), else the next accepted task through the gate and the merge. It says what it did, a line each, for the ticker's log.
 func (l *Loop) Pass(ctx context.Context) ([]string, error) {
-	rec := ReadRecord(l.Record)
+	rec, err := LoadRecord(l.Record)
+	if err != nil {
+		return nil, err
+	}
 
 	if rec.Since.IsZero() {
 		rec.Since = l.Env.Now()
