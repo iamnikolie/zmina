@@ -350,6 +350,9 @@ func (s *Shift) typeBell(name string, run []string, marks []*crossMark, b *bell,
 	// The line's time is the moment its typing starts, not the beat's (typedTaken).
 	typedAt := s.Now()
 
+	if err := s.reserveDelivery(name, b.text, interruptedType, typedAt, deliveryPlan{inbox: len(run), joined: true}); err != nil {
+		return ""
+	}
 	if err := s.typeLine(name, b.text); err != nil {
 		if typedMayHaveReached(err) {
 			parts, _ := s.takeParts(name, run)

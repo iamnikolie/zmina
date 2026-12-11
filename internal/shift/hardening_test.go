@@ -427,7 +427,12 @@ func TestFailedFlushStopsTheBeat(t *testing.T) {
 
 	var warned []error
 	f.s.Warn = func(err error) { warned = append(warned, err) }
-	f.s.Flush = func() error { return errors.New("no space left on device") }
+	f.s.Flush = func() error {
+		if len(f.tm.typed["designer"])+len(f.tm.typed["harvester"]) == 0 {
+			return nil
+		}
+		return errors.New("no space left on device")
+	}
 
 	f.s.Tick()
 	assert.Len(t, append(f.tm.typed["designer"], f.tm.typed["harvester"]...), 1, "one line, then nothing more")

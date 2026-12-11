@@ -463,18 +463,24 @@ func TestDeliverPassStopsWhenTheStateCannotBeSaved(t *testing.T) {
 	require.NoError(t, f.s.Queue("harvester", "two"))
 
 	saves := 0
-	f.s.Flush = func() error { saves++; return errors.New("disk full") }
+	f.s.Flush = func() error {
+		saves++
+		if saves == 1 {
+			return nil
+		} // durable hold
+		return errors.New("disk full")
+	}
 
 	changed, err := f.s.DeliverPass()
 	require.ErrorContains(t, err, "disk full")
 	assert.True(t, changed)
-	assert.Equal(t, 1, saves)
+	assert.Equal(t, 2, saves)
 	assert.Equal(t, []string{"one"}, f.tm.typed["designer"])
 	assert.Empty(t, f.tm.typed["harvester"])
 	assert.Equal(t, []string{"two"}, f.s.State.Role("harvester").Inbox)
 }
 
-// A line given is saved at once, as in the beat, and the pass says it changed: the caller's save is then the second.
+// The pass saves a hold before typing and the actual outcome immediately afterwards.
 func TestDeliverPassFlushesWhatWentAtOnce(t *testing.T) {
 	f := typedFixture(t, crewYAML, "designer")
 	require.NoError(t, f.s.Queue("designer", "one"))
@@ -484,7 +490,7 @@ func TestDeliverPassFlushesWhatWentAtOnce(t *testing.T) {
 
 	_, err := f.s.DeliverPass()
 	require.NoError(t, err)
-	assert.Equal(t, 1, saves)
+	assert.Equal(t, 2, saves)
 }
 
 // count is how many times a tally saw a call.

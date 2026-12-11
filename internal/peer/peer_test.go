@@ -61,7 +61,10 @@ func TestPostWritesTheFrame(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(ns, "sessions", fmt.Sprintf("4242.%s.key", hex.EncodeToString(sum[:]))),
 		[]byte(`{"peerToken":"0123456789abcdef0123456789abcdef","procStart":"Mon"}`), 0o600))
 
-	id, err := Client{}.Post(ns, s, "[zmina] T-1 result ready")
+	reserved, err := Inbox{}.NewPostID()
+	require.NoError(t, err)
+	id, err := Inbox{}.PostWithID(ns, s, "[zmina] T-1 result ready", reserved)
+	require.Equal(t, reserved, id)
 	require.NoError(t, err)
 
 	lines := <-got

@@ -27,13 +27,22 @@ pane; inspect before a retry`), a line that left the input line with no change o
 unconfirmed`), one posted and never shown in the conversation (`posted to its inbox socket, never seen`), and one typed into a
 session that ended before it landed (`typed into a session that ended before it landed`). Such a line is failed at once, not
 after three tries, and the dispatcher is told once (`delivery failed`). Look at the role (`peek`, its conversation), then
-`lines retry <role> --unclear` says it again, or `lines drop` lets it go. The dispatcher's typed line is never failed: its signals stay queued and are tried again after
+`lines retry <role> --unclear` says it again, or `lines drop` lets it go. When typing to the dispatcher fails normally, its signals stay queued and are tried again after
 a pause. A typed line whose session ended is closed when its role took it (its status moved, or its conversation shows a
 turn after it), else failed as above, or dropped with an event instead when it made sense to that conversation only (a slash command, the boot a clear queued, a release or restart
 request) or is tracked (an id of it still waits for its ack, which says it again and lists it in the next brief, so no
 failed record stands beside it). A tracked line whose typing broke unclearly is treated the same: it counts as delivered,
 its ack says it again after the renotify interval, and no failed record is kept. The kind is read from the text of
 the failure; no field of the state keeps it.
+
+**Interrupted sends.** Before posting or typing a line, zmina saves its queue parts and ack ids under the crew lock.
+This also covers dispatch batches, doorbells and immediate sends. A crash before the outcome is saved leaves
+`interrupted delivery` in `zmina lines ls`, even when the process stopped just before writing. A beat looks for the
+original socket message id in its conversation or the bridge's taken receipt. A positive receipt closes the hold and
+allows normal reminders with the same S-id. A receipt proves delivery only. The reader still owes the ack.
+Missing evidence, including interrupted typing, leaves the attempt on hold through restarts. Inspect the receiver
+before `lines retry <role> --unclear` or `lines drop`. A bridge file still waiting stays held on retry.
+Explicit retries can deliver twice. Dropping the local record does not retract a message already sent.
 
 **Delivery cards.** What zmina saw of each line it queued for a role, and of each line it typed or posted to the
 dispatcher (the composed one of signals and notes: one card, never one for each signal), is a card in

@@ -19,7 +19,10 @@ func TestInboxPostTakeDelivered(t *testing.T) {
 	assert.True(t, Inbox{}.Usable(s))
 	assert.False(t, Inbox{}.Usable(&registry.Session{}))
 
-	a, err := Inbox{}.Post("", s, "first")
+	reserved, err := Inbox{}.NewPostID()
+	require.NoError(t, err)
+	a, err := Inbox{}.PostWithID("", s, "first", reserved)
+	require.Equal(t, reserved, a)
 	require.NoError(t, err)
 	b, err := Inbox{}.Post("", s, "second")
 	require.NoError(t, err)

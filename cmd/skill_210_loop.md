@@ -23,7 +23,10 @@ jobs that cannot be listed for certain) are parked, not shipped.
 - **The journal.** `loop.json` is the loop's journal: the task in hand, its phase (`failing`, `merging`, `held`) and each step
   done of it (the failed gate recorded, the task sent back). A step that changes anything outside it is written there first, so a
   pass that died half way (a signal, a crash, a ledger that could not be written) is finished by the next one from the step it
-  reached; none is done twice (a merge already in main is only recorded on the task).
+  reached. A merge already in main is only recorded on the task. Only a missing journal starts a fresh cutoff.
+  An unreadable, malformed or incomplete journal or an unknown phase pauses the loop. The ticker and `zmina doctor`
+  report the problem. Keep the damaged file, compare the ledger with local main and restore a verified journal
+  before resuming. Deleting the journal loses the cutoff and can leave an outstanding merge unrecorded.
 - **The beat.** The ticker's step reads the ledger and `loop.json` and spawns `zmina _loop` on its own (output to the ticker's
   log) only when there is something to look at; a pass holds `loop.lock`, so one runs at a time, and the beat is never held up by
   a make verify.

@@ -66,7 +66,7 @@ func (s *Shift) pruneAdmission(name string) (restore func()) {
 		order := slices.Clone(rs.Inbox)
 		rs.Inbox = slices.DeleteFunc(rs.Inbox, func(l string) bool { return held[l] })
 
-		restore = func() {
+		restoreHeld := func(rs *RoleState) {
 			left := map[string]bool{}
 			for _, l := range rs.Inbox {
 				left[l] = true
@@ -99,6 +99,11 @@ func (s *Shift) pruneAdmission(name string) (restore func()) {
 					rs.Attempts, rs.TriedAt = was, tried
 				}
 			}
+		}
+		reset := s.restoreOnReserve(name, restoreHeld)
+		restore = func() {
+			reset()
+			restoreHeld(rs)
 		}
 	}
 

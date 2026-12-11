@@ -56,7 +56,12 @@ func (a *app) loopBeat(now time.Time) {
 			return err
 		}
 
-		due = loop.Due(loop.ReadRecord(c.Layout().Loop()), tasks, c.LoopRepo(), now, sameRepo(c))
+		rec, err := loop.LoadRecord(c.Layout().Loop())
+		if err != nil {
+			a.printTick([]string{err.Error()})
+			return nil
+		}
+		due = loop.Due(rec, tasks, c.LoopRepo(), now, sameRepo(c))
 
 		return nil
 	}) != nil || !due {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -737,7 +738,7 @@ func TestPassThatDiedIsFinished(t *testing.T) {
 // The first pass only notes when the loop began: work accepted before is the owner's to merge.
 func TestFirstPassOnlyStarts(t *testing.T) {
 	f := fixture(t)
-	require.NoError(t, f.l.save(&Record{}))
+	require.NoError(t, os.Remove(f.l.Record))
 
 	assert.Empty(t, f.pass(t))
 	assert.Equal(t, start, f.record().Since)
