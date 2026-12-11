@@ -190,7 +190,12 @@ func TestDeliverRolesStopsWhenTheStateCannotBeSaved(t *testing.T) {
 	require.NoError(t, f.s.Queue("designer", "one"))
 	require.NoError(t, f.s.Queue("harvester", "two"))
 
-	f.s.Flush = func() error { return errors.New("disk full") }
+	f.s.Flush = func() error {
+		if len(f.tm.typed["designer"]) == 0 {
+			return nil
+		}
+		return errors.New("disk full")
+	}
 
 	got, err := f.s.DeliverRoles(f.s.Waiting())
 	require.ErrorContains(t, err, "disk full")

@@ -1719,7 +1719,11 @@ func (s *Shift) postSend(pd *postDraft) string {
 
 	text := strings.Join(pd.lines, "\n")
 
-	if err := s.post(d, pd.sess, text, pd.now); err != nil {
+	plan := deliveryPlan{inbox: pd.nOwn, joined: true, parts: pd.sigParts, took: pd.took, fresh: pd.fresh}
+	if pd.took["\x00notes"] {
+		plan.parts = append(slices.Clip(plan.parts), Part{Notes: pd.notes})
+	}
+	if err := s.postText(d, pd.sess, text, text, text, pd.now, plan); err != nil {
 		rs.dispatchTried(pd.now)
 		s.log(d, "post-failed", "", err.Error())
 
@@ -1930,6 +1934,21 @@ func (s *Shift) typeDispatcher(d string, local, remote, notes []string, now time
 	// is cleared by typeLine all the same, and looked for again by the next try (clearLeftover).
 	typedAt := s.Now()
 
+	took := map[string]bool{}
+	if alone {
+		took[remote[0]] = true
+	} else {
+		for _, sig := range local {
+			took[sig] = true
+		}
+		took["\x00notes"] = true
+	}
+	if err := s.reserveDelivery(d, line, interruptedType, typedAt, deliveryPlan{parts: kept, took: took, fresh: fresh}); err != nil {
+		for _, id := range fresh {
+			delete(s.State.Acks, id)
+		}
+		return ""
+	}
 	if err := s.typeLine(d, line); err != nil {
 		s.State.Role(d).dispatchTried(now)
 
@@ -2162,6 +2181,9 @@ func (s *Shift) deliverInboxOnce(name string, now time.Time) string {
 	mark := s.crossingFor(name, head)
 	typed := mark.withMark(head)
 
+	if err := s.reserveDelivery(name, head, interruptedType, typedAt, deliveryPlan{inbox: 1}); err != nil {
+		return ""
+	}
 	if err := s.typeLine(name, typed); err != nil {
 		// It may have reached the pane: it is not typed again by itself, on this try or any other.
 		if typedMayHaveReached(err) {
@@ -2258,7 +2280,9 @@ func (s *Shift) ownerToHead(name string, at int) func() {
 
 	rs.Attempts, rs.TriedAt = s.ownerTried(name, owner)
 
+	reset := s.restoreOnReserve(name, func(r *RoleState) { r.Attempts, r.TriedAt = was, tried })
 	return func() {
+		reset()
 		if len(rs.Inbox) == queued {
 			// It stays queued: its failed tries are kept for it, and it is back in its place.
 			s.setOwnerTried(name, owner, rs.Attempts, rs.TriedAt)
@@ -2306,7 +2330,10 @@ func (s *Shift) postInboxRun(name string, sess *registry.Session, now time.Time,
 	mark := s.crossingFor(name, head)
 	out := mark.withMark(head)
 
-	if err := s.postText(name, sess, out, head, out, now); err != nil {
+	if err := s.postText(name, sess, out, head, out, now, deliveryPlan{inbox: 1}); err != nil {
+		if s.flushErr != nil {
+			return ""
+		}
 		rs.Attempts++
 		rs.TriedAt = now
 		s.log(name, "post-failed", "", fmt.Sprintf("try %d: %s: %s", rs.Attempts, head, err))

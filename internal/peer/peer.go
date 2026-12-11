@@ -65,13 +65,26 @@ type Client struct {
 // Post sends one line to the session as a message from zmina and returns the message's id, which the session's
 // transcript carries once the message reached its conversation (registry.Delivered).
 func (c Client) Post(namespace string, s *registry.Session, text string) (string, error) {
-	if !Usable(s) {
-		return "", fmt.Errorf("%w: the session has no inbox socket zmina can write", ErrUnavailable)
+	id, err := c.NewPostID()
+	if err != nil {
+		return "", err
 	}
+	return c.PostWithID(namespace, s, text, id)
+}
 
+// NewPostID reserves a wire ID for a caller that journals before posting.
+func (Client) NewPostID() (string, error) {
 	id, err := newID()
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	return id, nil
+}
+
+// PostWithID sends with the ID the caller has already persisted.
+func (c Client) PostWithID(namespace string, s *registry.Session, text, id string) (string, error) {
+	if !Usable(s) {
+		return "", fmt.Errorf("%w: the session has no inbox socket zmina can write", ErrUnavailable)
 	}
 
 	var out []byte

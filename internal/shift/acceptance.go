@@ -20,14 +20,18 @@ func (s *Shift) submittedTask(name, line string) {
 		if t.Delivery == nil || t.Role != name || t.Delivery.Line != line {
 			continue
 		}
-		t.Delivery.SentAt = s.Now().UTC()
-		t.Delivery.AlertedAt = time.Time{}
-		t.Delivery.Session = sess.SessionID
-		// A fresh submission supersedes a legacy marker that lacked submission identity.
-		delete(s.State.AcceptanceNotified, t.ID+"/"+t.Delivery.ID)
-		if err := s.Tasks.Put(t); err != nil && s.Warn != nil {
-			s.Warn(err)
-		}
+		s.recordSubmission(t, sess.SessionID, s.Now())
+	}
+}
+
+func (s *Shift) recordSubmission(t task.Task, session string, now time.Time) {
+	t.Delivery.SentAt = now.UTC()
+	t.Delivery.AlertedAt = time.Time{}
+	t.Delivery.Session = session
+	// A fresh submission supersedes a legacy marker that lacked submission identity.
+	delete(s.State.AcceptanceNotified, t.ID+"/"+t.Delivery.ID)
+	if err := s.Tasks.Put(t); err != nil && s.Warn != nil {
+		s.Warn(err)
 	}
 }
 

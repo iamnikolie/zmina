@@ -115,14 +115,14 @@ func (s *Shift) post(name string, sess *registry.Session, line string, now time.
 // postAs is post for a text whose events say something else of it than the text itself: what, which a joined post gives as
 // how many lines it joins (postJoined).
 func (s *Shift) postAs(name string, sess *registry.Session, line, what string, now time.Time) error {
-	return s.postText(name, sess, line, line, what, now)
+	return s.postText(name, sess, line, line, what, now, deliveryPlan{})
 }
 
 // postText is postAs for a line that goes out as another text: sent is what is posted, and line what the record of the
 // post keeps, which every later step (shown, given back, failed, acked) acts on. A queued line that carries a crossing
 // mark (crossing.go) is posted behind it and recorded as it was queued. A post is found shown by the message's id, never
 // by its text, so what goes in front of the line changes nothing there.
-func (s *Shift) postText(name string, sess *registry.Session, sent, line, what string, now time.Time) error {
+func (s *Shift) postText(name string, sess *registry.Session, sent, line, what string, now time.Time, plan deliveryPlan) error {
 	p, ns := s.peerFor(name)
 	rs := s.State.Role(name)
 
@@ -131,10 +131,32 @@ func (s *Shift) postText(name string, sess *registry.Session, sent, line, what s
 		n = last.N + 1
 	}
 
-	id, err := p.Post(ns, sess, tagMark(rs.Tag)+" "+againMark(n)+sent)
+	out := tagMark(rs.Tag) + " " + againMark(n) + sent
+	post := p.Post
+	receipt := postReceipt{Session: sess.SessionID}
+	if channel, ok := p.(reservingPeer); ok {
+		id, err := channel.NewPostID()
+		if err != nil {
+			return err
+		}
+		receipt.ID = id
+		receipt.Packets = s.packetReceipts(name, rs.Inbox[:plan.inbox])
+		post = func(ns string, sess *registry.Session, text string) (string, error) {
+			return channel.PostWithID(ns, sess, text, id)
+		}
+	}
+	if err := s.reserveDelivery(name, line, receipt.reason(), now, plan); err != nil {
+		return err
+	}
+	id, err := post(ns, sess, out)
 
 	var broke *peer.Committed
 	if err != nil && (!errors.As(err, &broke) || id == "") {
+		// A direct refusal can return without a final save. Undo its
+		// reservation only when the channel has started no write.
+		if broke == nil && plan.inbox == 0 && len(plan.took) == 0 {
+			s.flush()
+		}
 		return err
 	}
 
@@ -244,12 +266,24 @@ func (s *Shift) followPostedAs(name string, now time.Time, gone bool) bool {
 		case ended:
 			// A live bridge may have taken the file between the look above and the one at the file: look once more
 			// before the line goes back, or it would run twice.
-			if again, err := ch.Delivered(ns, p.Session, p.MsgID); err == nil && again {
+			again, checkErr := ch.Delivered(ns, p.Session, p.MsgID)
+			if checkErr == nil && again {
 				s.postShown(name, p)
-
 				break
 			}
-
+			if checkErr != nil || err != nil {
+				// A failed receipt read is not evidence that the line went
+				// nowhere. Preserve its identity through receiver recovery.
+				why := postReceipt{Session: p.Session, ID: p.MsgID}.reason()
+				s.addFailed(name, Failed{Line: p.Line, At: p.At, IDs: p.IDs, Parts: p.Parts, Error: why})
+				for _, id := range p.IDs {
+					if a := s.State.Acks[id]; a != nil {
+						a.Last = time.Time{}
+					}
+				}
+				s.log(name, "type-failed", "", why+": "+p.Line)
+				break
+			}
 			back = append(back, p)
 		case sess != nil && now.Sub(p.At) >= postedWait && s.quiet(name, sess):
 			s.addFailed(name, Failed{Line: p.Line, Error: postedNever, At: now, IDs: p.IDs, Parts: p.Parts})

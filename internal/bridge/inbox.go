@@ -47,17 +47,31 @@ func (Inbox) Usable(s *registry.Session) bool {
 }
 
 // Post queues one line for the bridge and returns its id; the file appears whole (rename), or not at all.
-func (i Inbox) Post(_ string, s *registry.Session, text string) (string, error) {
-	if !i.Usable(s) {
-		return "", fmt.Errorf("%w: the bridge has no inbox", peer.ErrUnavailable)
+func (i Inbox) Post(dir string, s *registry.Session, text string) (string, error) {
+	id, err := i.NewPostID()
+	if err != nil {
+		return "", err
 	}
+	return i.PostWithID(dir, s, text, id)
+}
 
+// NewPostID reserves a bridge receipt ID before a line enters the inbox.
+func (Inbox) NewPostID() (string, error) {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("%w: %v", peer.ErrUnavailable, err)
 	}
+	return hex.EncodeToString(b), nil
+}
 
-	id := hex.EncodeToString(b)
+// PostWithID writes the receipt ID already recorded by the sender.
+func (i Inbox) PostWithID(_ string, s *registry.Session, text, id string) (string, error) {
+	if !i.Usable(s) {
+		return "", fmt.Errorf("%w: the bridge has no inbox", peer.ErrUnavailable)
+	}
+	if b, err := hex.DecodeString(id); err != nil || len(b) != 8 {
+		return "", fmt.Errorf("%w: invalid bridge line ID", peer.ErrUnavailable)
+	}
 	raw, _ := json.Marshal(Line{ID: id, Text: text})
 
 	name := strconv.FormatInt(time.Now().UnixNano(), 10) + "-" + id + ".line"

@@ -136,7 +136,10 @@ func (s *Shift) postJoined(name string, sess *registry.Session, lines []string, 
 		sent, text, what = b.text, b.text, bellWhat(len(lines), b.text)
 	}
 
-	if err := s.postText(name, sess, sent, text, what, now); err != nil {
+	if err := s.postText(name, sess, sent, text, what, now, deliveryPlan{inbox: len(lines), joined: true}); err != nil {
+		if s.flushErr != nil {
+			return ""
+		}
 		rs.Attempts++
 		rs.TriedAt = now
 		s.log(name, "post-failed", "", fmt.Sprintf("try %d: %s: %s", rs.Attempts, what, err))

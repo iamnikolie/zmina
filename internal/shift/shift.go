@@ -233,6 +233,9 @@ type Shift struct {
 	sourceRead *crew.Source
 	// flushErr is the first flush that failed: the beat then types, posts and starts nothing more.
 	flushErr error
+	// restoreQueue projects temporarily hidden or promoted queue entries back
+	// into a pre-send snapshot, in the order the caller restores them.
+	restoreQueue func(string, *RoleState)
 	// cards are the delivery cards this shift has loaded and not yet written (FlushCards); never read to decide a delivery,
 	// but for the mark a line carries when it crossed a newer one (crossing.go).
 	cards *cardBook
@@ -1840,7 +1843,13 @@ func (s *Shift) sendNow(name, text, from string) (why string, err error) {
 		return why, nil
 	}
 
+	if err := s.reserveDelivery(name, text, interruptedType, s.Now(), deliveryPlan{}); err != nil {
+		return "", err
+	}
 	if err := s.Tmux.Type(name, text); err != nil {
+		if !errors.Is(err, tmux.ErrNotTyped) {
+			s.addFailed(name, Failed{Line: text, Error: unclearTyping(err).Error(), At: s.Now()})
+		}
 		// What the look before it closed or failed (typingBlock) is saved with the error.
 		return "", Partial(err)
 	}
@@ -2471,13 +2480,14 @@ func (s *Shift) Retry(name string, unclear bool) (int, int, error) {
 		return 0, 0, err
 	}
 
+	s.reconcileInterrupted(name)
 	rs := s.State.Role(name)
 	lines := make([]string, 0, len(rs.Failed)+len(rs.Inbox))
 
 	var kept []Failed
 
 	for _, f := range rs.Failed {
-		if f.Unclear() && !unclear {
+		if f.Unclear() && (!unclear || s.retryBlocked(name, f)) {
 			kept = append(kept, f)
 
 			continue

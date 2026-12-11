@@ -193,6 +193,9 @@ func ackTail(ids []string) string {
 // its role is up and the line is not queued or in flight: a signal goes back to the dispatcher's signals, a line to
 // its role's queue. After renotesMax times it is only listed.
 func (s *Shift) renotify(now time.Time) {
+	for _, name := range slices.Sorted(maps.Keys(s.State.Roles)) {
+		s.reconcileInterrupted(name)
+	}
 	s.dropSlashAcks()
 	s.dropOrphanAcks()
 
@@ -454,6 +457,15 @@ func (s *Shift) clearInFlight(rs *RoleState, a *Ack) {
 			return false
 		}
 
+		// The sender may have stopped after placing a reminder in a
+		// bridge inbox. Its original receipt still identifies that file.
+		if r, ok := f.interrupted(); ok {
+			withdraw(ch, dir, Posted{Session: r.Session, MsgID: r.ID})
+			if dispatcher {
+				s.stageIDs(f.IDs, "submitted")
+				s.closeInfo(a.Role, f.Parts, "seen")
+			}
+		}
 		s.log(a.Role, "acked-cleared", "", "failed: "+f.Line)
 		s.cardsClosed(a.Role, f.Line, f.Parts, ClosedAcked, "its reader acked it")
 
