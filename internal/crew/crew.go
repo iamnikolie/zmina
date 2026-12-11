@@ -545,7 +545,7 @@ type Crew struct {
 	// Here is the node this crew was loaded for, "" when the crew file declares no nodes or this machine is none.
 	Here string `yaml:"-"`
 
-	sum       string
+	sum string
 	// holders are the roaming roles' holders as this node's records say (roam.go): only roles whose roam is taken.
 	holders   map[string]Holder
 	bootGrace time.Duration
