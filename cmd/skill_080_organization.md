@@ -153,6 +153,28 @@ a line to a role is admitted only between crews of one organization (above). The
 as the event `from: <node>/<crew>` of its orders, else its model reads it; an order on a role, a watch or `zmina` never matches
 it, whatever the far node or crew is named, and its `{role}` is never filled from it.
 
+**One dispatcher for the organization: on home.** A member crew whose dispatcher is the built-in one (`runtime: pass`), over
+nodes (`nodes:`), and whose crew file and declaration both put it on the declaration's `home` has one active dispatcher: the one
+on home, each crew its own, acting by its own crew file's rules. The dispatcher seat on any other node of the crew acts on
+nothing: what it is given it keeps, acks and hands to home over the mesh, where it reaches home's dispatcher under its source on
+that node (`dev@beta: idle for 25m …`, `zmina@beta: …`). Home acts on a seat placed on another node by what zmina carries
+there: a line (`tell dev@beta`) or a task (`task new dev@beta`); a restart or a hand-over of a task there is not carried yet and
+is refused. A node that has not exchanged with home for 5 minutes (its own address book's last session with home, its own
+clock) stands in: it acts on what it holds, by the same rules, on the seats placed on it only. Any other step (a seat on
+another node, a task routes would place) is refused in code and left for home. What it had sent home and still waits in its
+outbox it takes back and acts on itself; what left is home's. When home answers again it hands back what it did, as an info
+line for home's dispatcher, with the steps it left for home; home counts the stand-in's questions to the owner, its cost and
+its ladder's steps with its own, so the day's limits hold across nodes. `zmina ls` and the dispatcher's page say it:
+`dispatch: home alpha`, `dispatch: standing in on beta since 14:05, home unreachable`. A crew in no organization, one whose
+home runs no dispatcher of it, one on one node, or a dispatcher that is a model session, keeps its own dispatcher on each node,
+as before, and `zmina ls` says nothing of it. A home that runs an older zmina (it does not say `org_dispatch` in the mesh's hello)
+is sent nothing: the node dispatches for itself, `zmina ls` says `dispatch: its own on beta: home alpha runs an older zmina`, and
+one item on the owner's todo says so until home is updated. A batch home refuses comes back: the node acts on it itself, on its
+own seats, and says so loudly; one still queued for home after 5 minutes, however fresh the last session, is home not reached
+(`standing in on beta since 14:05, home alpha takes no batch`). Home is reached only by a session with home itself: a relay
+that took a batch is no proof home has it. Lines that can go nowhere (home refused the steps left for it, or more than 200
+batches wait) go to the owner's todo as one item, their lines whole in a file beside the dispatcher's state.
+
 This build declares, checks, shows and pushes, opens `tell` to member roles, and carries a line from a role to another
 member crew's role, on this node or another; outside an organization `zmina send` and `zmina tell` behave exactly as
 before.

@@ -46,7 +46,10 @@ type uiDispatch struct {
 	Runs      int      `json:"runs"`
 	AsksToday int      `json:"asks_today"`
 	Nudged    int      `json:"nudged"`
-	Err       string   `json:"err,omitempty"`
+	// Dispatches says which node dispatches the crew now, in its organization: "home alpha", "standing in on beta since
+	// 14:05, home unreachable"; empty for a dispatcher of its own.
+	Dispatches string `json:"dispatches,omitempty"`
+	Err        string `json:"err,omitempty"`
 }
 
 // uiRoute is one row of where work goes: its group (by repo, by project, by kind, review, everything else), what,
@@ -134,6 +137,8 @@ func dispatchOf(key string, c *crew.Crew, now time.Time) uiDispatch {
 		d.Runtime = r.Runtime
 		d.Applies = r.IsPass()
 	}
+
+	d.Dispatches = dispatchStandOf(c, key, now).Line(c.Location())
 
 	if d.Runtime == "" {
 		d.Runtime = "claude"

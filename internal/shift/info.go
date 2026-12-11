@@ -70,6 +70,14 @@ func (s *Shift) NoteQuiet(from, text string) (bool, error) {
 	return queued, err
 }
 
+// NoteInfo is Note for a line that only informs: it is given as `FYI …` with no ack id, and rides with the next line for
+// the dispatcher (infoRide). It reports whether the note was queued. With info_lines: false it is a note like any other.
+func (s *Shift) NoteInfo(from, text string) (bool, error) {
+	_, queued, err := s.note(from, text, false, true)
+
+	return queued, err
+}
+
 // ridingOnly reports whether all that waits for the dispatcher is info lines still waiting for a line to go with:
 // nothing of it is due, so it holds nothing up (a trim of the dispatcher, the courier's look at a gated queue).
 func (s *Shift) ridingOnly(now time.Time) bool { return s.infoWaits(s.State.Signals, now) }

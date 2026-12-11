@@ -323,6 +323,8 @@ func (a *app) crewLinesFrom() mesh.CrewDeliver {
 			return a.takeCrewLine(key, from, id, b, sent)
 		case b.Kind == mesh.KindReceipt:
 			return a.takeCrewReceipt(key, from, b)
+		case b.Kind == mesh.KindDispatch:
+			return a.takeDispatch(key, from, b)
 		case from.Crew != key:
 			// Between the crews of an organization only lines and their receipts go: a task is its own crew's ledger's, and is
 			// refused here whoever sent it; the role is reached by a line.
@@ -548,6 +550,15 @@ func (a *app) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) er
 	}
 
 	return a.forCrew(c.Path).withState(func(s *shift.Shift) error {
+		// A refusal of a batch for home's dispatcher is the pass's: what it held is acted on here, never dropped.
+		if from.Crew == key {
+			if me, err := openNode(); err == nil {
+				if mine, err := takeDispatchRefusal(s, me.Name, r); mine {
+					return err
+				}
+			}
+		}
+
 		store := crewLineStore(s.Crew)
 
 		err := store.ApplyReceipt(from.String(), b, r, s.Now())

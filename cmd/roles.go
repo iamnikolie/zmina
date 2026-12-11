@@ -180,6 +180,10 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 		fmt.Fprintln(a.out, n)
 	}
 
+	if line := dispatchLine(s.Crew, a.crewKey(), s.Now()); line != "" {
+		fmt.Fprintln(a.out, line)
+	}
+
 	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 	under := leadCells(rows)
 
@@ -394,6 +398,10 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 
 	if n := s.Standing(); n != "" {
 		fmt.Fprintln(a.out, n)
+	}
+
+	if line := dispatchLine(s.Crew, a.crewKey(), s.Now()); line != "" {
+		fmt.Fprintln(a.out, line)
 	}
 
 	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
@@ -1812,6 +1820,7 @@ func (a *app) tickCommand() *cobra.Command {
 				a.reviewBeat()
 				a.workBeat(time.Now())
 				a.loginBeat(time.Now())
+				a.dispatchBeat(time.Now())
 			}
 
 			a.retentionBeat(time.Now())

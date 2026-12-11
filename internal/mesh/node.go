@@ -369,6 +369,10 @@ type Peer struct {
 	// OrgSpace: the peer authenticated org_space in its last session with this node — it speaks the shared space of an
 	// organization (a home serves it, a member node refreshes from it).
 	OrgSpace bool `json:"org_space,omitempty"`
+	// OrgDispatch: the peer authenticated org_dispatch in its last session with this node — it takes a crew's batch for its
+	// dispatcher on the organization's home (KindDispatch). A home that does not is sent none: the crew's node there
+	// dispatches for itself.
+	OrgDispatch bool `json:"org_dispatch,omitempty"`
 	// WorkAct: the peer authenticated work_act in its last session with this node — it takes the owner's write to a work of one
 	// of its crews (zmina work done|drop|reopen <node>/<crew>/W-n).
 	WorkAct bool `json:"work_act,omitempty"`

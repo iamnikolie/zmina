@@ -29,6 +29,9 @@ type Part struct {
 	// Remote says the part is a line from another crew (its source came as "remote <node>[/<crew>]"): data, never a role's notice,
 	// a watch's note or zmina's own, whatever its address is named.
 	Remote bool
+	// Node is the node of the crew the part came from when that is not this one: home's dispatcher gets what another node
+	// handed it under <source>@<node> (Homed). Source is then without it.
+	Node string
 }
 
 var (
@@ -128,11 +131,15 @@ func noticeKind(text string) string {
 	return ""
 }
 
-// Rules are what a pass reads of the crew file for each batch: its dispatch block, its watches and roles.
+// Rules are what a pass reads of the crew file for each batch: its dispatch block, its watches and roles, and for a crew
+// over nodes this node's name, the nodes, and where each role is placed (none for the dispatcher, which is on each).
 type Rules struct {
 	Dispatch *crew.Dispatch
 	Watches  []string
 	Roles    []string
+	Here     string
+	Nodes    []string
+	Places   map[string][]string
 }
 
 // RulesOf reads the rules a crew file gives the pass.
@@ -149,6 +156,16 @@ func RulesOf(c *crew.Crew) Rules {
 
 	slices.Sort(r.Watches)
 	slices.Sort(r.Roles)
+
+	if c.Spread() {
+		r.Here, r.Nodes, r.Places = c.Here, c.NodeNames(), map[string][]string{}
+
+		for n, role := range c.Roles {
+			if places := c.PlacesOf(role); len(places) > 0 {
+				r.Places[n] = places
+			}
+		}
+	}
 
 	return r
 }
@@ -225,6 +242,9 @@ func (r Rules) fields(p Part) map[string]string {
 
 	if !p.Remote && r.isRole(p.Source) {
 		f["role"] = p.Source
+		if !r.ownNode(p.Node) {
+			f["role"] += "@" + p.Node
+		}
 	}
 
 	if id := taskIDRe.FindString(p.Text); id != "" {
@@ -369,6 +389,7 @@ type Taken struct {
 // Orders sorts a batch's parts into those its standing orders take and the rest, which go to the model.
 func (r Rules) Orders(parts []Part, onces Onces, now time.Time) (taken []Taken, rest []Part) {
 	for _, p := range parts {
+		p = r.localize(p)
 		o := r.match(p)
 		if o == nil {
 			rest = append(rest, p)

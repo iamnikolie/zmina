@@ -374,6 +374,17 @@ func (b CrewBody) Validate() error {
 		if (p.Action == "answer") != (strings.TrimSpace(p.Answer) != "") {
 			return errors.New("ask-reply: an answer carries words, and only an answer does")
 		}
+	case KindDispatch:
+		var p Dispatch
+		if err := b.roles(); err != nil {
+			return err
+		}
+
+		if err := strictJSON(b.Payload, &p); err != nil {
+			return fmt.Errorf("dispatch payload: %w", err)
+		}
+
+		return p.Validate()
 	case KindReceipt:
 		var p Receipt
 		if b.Correlation == "" {
