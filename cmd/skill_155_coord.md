@@ -43,6 +43,10 @@ The owner runs each command at the named end. For example, the app crew waits on
    the previous receipt in history and makes the old acceptance inapplicable.
 
 A waiting work and a provider work use the same commands with a W-ID. Use `--with node/crew` across nodes.
+An author task with a review due needs the linked review to pass for that exact author, round and head.
+An active reviewer or unresolved verification leaves the delivery at `review pending`. A rejection blocks it
+unless verification clears the findings. A missing, mismatched or inconclusive review is `review unavailable`.
+The receipt binds the review evidence too. Upgrade both ends before using coordination across nodes.
 Use a new key for changed terms or a new handoff. A repeated identical command returns its saved entry. Offer, signature
 and receipt each write one immutable record under `agreements/` at the invoking end. They never write the peer ledger,
 send a message, run a criterion, or close either item. A signature is the owner's explicit agreement at the provider.

@@ -154,3 +154,50 @@ func TestCoordAgreementTwoLedgers(t *testing.T) {
 	require.Equal(t, "changed", get().Status)
 	require.Equal(t, ready.Revision, get().ReceiptRevision)
 }
+
+func TestCoordAgreementTracksAnAssignedReview(t *testing.T) {
+	file, ops := nodeHome(t)
+	t.Setenv("CODEX_THREAD_ID", "")
+	coordTask(t, file, task.Task{Role: "dispatcher", State: task.Waiting, On: "ops/T-1"})
+	coordTask(t, ops, task.Task{Role: "dispatcher", State: task.Done, Closed: &task.Closure{State: task.Done, At: time.Now(), Review: &task.ReviewDue{Task: "T-2", Round: 1, Head: "head"}}})
+	review := coordTask(t, ops, task.Task{Role: "dispatcher", Review: &task.Review{Of: "T-1", Round: 1, Head: "head"}})
+	var offer coord.Entry
+	raw := coordRun(t, file, "coord", "offer", "report", "T-1", "--with", "ops", "--deliver", "updated document", "--criterion", "date is present", "--by", time.Now().UTC().Add(time.Hour).Format(time.RFC3339), "--json")
+	require.NoError(t, json.Unmarshal([]byte(raw), &offer))
+	coordRun(t, ops, "coord", "sign", "report", "--with", "default", "--terms", offer.Digest)
+	current := func() coord.Agreement {
+		var result struct{ Agreements []coord.Agreement }
+		out := coordRun(t, file, "coord", "agreements", "--include", "ops", "--json")
+		require.NoError(t, json.Unmarshal([]byte(out), &result))
+		require.Len(t, result.Agreements, 1)
+		return result.Agreements[0]
+	}
+	accept := func(rev string) error {
+		_, _, err := zm(t, file, "coord", "accept", "report", "--with", "ops", "--terms", offer.Digest, "--revision", rev, "--proof", "date verified")
+		return err
+	}
+	pending := current()
+	require.Equal(t, "review pending", pending.Status)
+	require.Contains(t, coordRun(t, file, "coord", "waits", "--include", "ops"), "wait · review pending")
+	require.ErrorContains(t, accept(pending.Revision), "completed delivery")
+	update := func(verdict string) {
+		c := mustCrew(t, ops)
+		lock, err := shift.Lock(c.StateDir())
+		require.NoError(t, err)
+		defer lock.Release()
+		review.State = task.Done
+		review.Closed = &task.Closure{State: task.Done, At: time.Now()}
+		review.Review.Verdict = verdict
+		require.NoError(t, taskStore(c).Put(review))
+	}
+	update(task.VerdictAccept)
+	ready := current()
+	require.Equal(t, "ready", ready.Status)
+	require.NotEqual(t, pending.Revision, ready.Revision)
+	require.ErrorContains(t, accept(pending.Revision), "--revision")
+	require.NoError(t, accept(ready.Revision))
+	require.Equal(t, "accepted", current().Status)
+	update(task.VerdictReject)
+	require.Equal(t, "changed", current().Status)
+	require.Contains(t, coordRun(t, file, "coord", "waits", "--include", "ops"), "wait · review rejected")
+}

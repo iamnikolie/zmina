@@ -17,9 +17,12 @@ import (
 )
 
 const (
-	Format    = 1
-	Fresh     = 2 * time.Minute
-	ClockSkew = 30 * time.Second
+	Format = 1
+	// Older readers treat an assigned review as a completed delivery. They
+	// cannot confirm a wait or agreement. Stored agreement entries stay v1.
+	snapshotFormat = 2
+	Fresh          = 2 * time.Minute
+	ClockSkew      = 30 * time.Second
 )
 
 // Place is always node/crew, including for a local crew.
@@ -85,6 +88,57 @@ type Item struct {
 	Revision      string   `json:"revision"`
 	Identity      string   `json:"identity"`
 	PendingReview bool     `json:"pending_review,omitempty"`
+	ReviewIssue   string   `json:"review_issue,omitempty"`
+}
+
+const (
+	reviewPending  = "review pending"
+	reviewRejected = "review rejected"
+	reviewMissing  = "review unavailable"
+)
+
+func (i Item) reviewBlock() string {
+	if i.PendingReview {
+		return reviewPending
+	}
+	return i.ReviewIssue
+}
+
+// A work includes the review as another step. A cross-crew task wait
+// names only the author, so follow that specific assignment here. Do not
+// send review text. Its revision must still invalidate stale receipts.
+func (i *Item) checkReview(place string, due *task.ReviewDue, index map[string]*task.Task) {
+	if due.Task == "" {
+		i.PendingReview = true
+		return
+	}
+	r := index[due.Task]
+	if r == nil {
+		i.ReviewIssue = reviewMissing
+		return
+	}
+	i.Revision = sum([]any{i.Revision, r.ID, r.Created, r.Role, r.State, r.StateAt, r.Review, r.Closed, r.Result})
+	v := r.Review
+	switch {
+	case v == nil || v.Of != i.ID || v.Round != due.Round || v.Head != due.Head || r.ID == i.ID:
+		i.ReviewIssue = reviewMissing
+	case r.State.Active():
+		i.PendingReview = true
+		i.Wait = place + "/" + r.ID
+	case r.State != task.Done || r.Closed == nil || r.Closed.State != task.Done:
+		i.ReviewIssue = reviewMissing
+	case v.Passes():
+		return
+	case v.Verdict != task.VerdictReject:
+		i.ReviewIssue = reviewMissing
+	case v.Verify != nil && v.Verify.Outcome == "":
+		i.PendingReview = true
+		if check := index[v.Verify.Task]; check != nil && check.State.Active() && check.Verify != nil && check.Verify.Of == r.ID {
+			i.Wait = place + "/" + check.ID
+		}
+	default:
+		i.ReviewIssue = reviewRejected
+	}
 }
 
 func (i Item) active() bool {
@@ -129,9 +183,13 @@ func (s *Snapshot) put(i Item) {
 // Ledger records strict prerequisites and the opposite direction of membership
 // links. A parent needs its children even when the child names it remotely.
 func Ledger(place, probe string, now time.Time, tasks []task.Task, works []work.Work) Snapshot {
-	s := Snapshot{Format: Format, Place: place, Probe: probe, At: now, Items: map[string]Item{}, Seats: map[string]Seat{}}
+	s := Snapshot{Format: snapshotFormat, Place: place, Probe: probe, At: now, Items: map[string]Item{}, Seats: map[string]Seat{}}
+	index := make(map[string]*task.Task, len(tasks))
+	for n := range tasks {
+		index[tasks[n].ID] = &tasks[n]
+	}
 	for _, t := range tasks {
-		i := Item{ID: t.ID, Role: t.Role, State: string(t.State), PendingReview: work.ReviewPending(t)}
+		i := Item{ID: t.ID, Role: t.Role, State: string(t.State)}
 		// The state transition, handout, closure and result identify the delivery.
 		// Edits to display metadata alone do not retire an acceptance.
 		var gen int
@@ -140,6 +198,9 @@ func Ledger(place, probe string, now time.Time, tasks []task.Task, works []work.
 		}
 		i.Identity = sum([]any{t.ID, t.Created, t.Role, t.Origin, t.RemoteRequest})
 		i.Revision = sum([]any{i.Identity, t.State, t.StateAt, gen, t.On, t.Closed, t.Result, t.Reached, t.Criteria})
+		if t.State == task.Done && t.Closed != nil && t.Closed.Review != nil {
+			i.checkReview(place, t.Closed.Review, index)
+		}
 		if t.State == task.Waiting && t.On != "" {
 			if ref, ok := Ref(place, t.On); ok && task.ValidID(last(ref)) {
 				i.Wait = ref
@@ -181,7 +242,7 @@ func Ledger(place, probe string, now time.Time, tasks []task.Task, works []work.
 // cache or a previous probe to close a cycle or authorize an acceptance.
 func (s Snapshot) Validate(place, probe string, now time.Time) error {
 	switch {
-	case s.Format != Format || s.Items == nil || s.Seats == nil:
+	case s.Format != snapshotFormat || s.Items == nil || s.Seats == nil:
 		return fmt.Errorf("incomplete or unsupported snapshot")
 	case s.Place != place || s.Probe != probe || probe == "":
 		return fmt.Errorf("snapshot belongs to another crew or request")
@@ -212,6 +273,10 @@ func (s Snapshot) Validate(place, probe string, now time.Time) error {
 		valid := task.ValidID(id) && slices.Contains(task.States, task.State(i.State)) || work.ValidID(id) && slices.Contains(work.States, work.State(i.State))
 		if !valid || i.ID != id || len(i.Revision) != 64 || len(i.Identity) != 64 {
 			return fmt.Errorf("invalid item in snapshot")
+		}
+		if i.ReviewIssue != "" && (i.PendingReview || i.ReviewIssue != reviewMissing && i.ReviewIssue != reviewRejected) ||
+			i.reviewBlock() != "" && (!task.ValidID(id) || i.State != string(task.Done)) {
+			return fmt.Errorf("invalid review state in snapshot")
 		}
 		for _, ref := range append(slices.Clone(i.Parents), i.Wait) {
 			if ref == "" {

@@ -78,8 +78,8 @@ func (s Scope) Graph() Graph {
 			unresolved[from] = true
 		case !ok:
 			unresolved[to] = true
-		case dst.PendingReview:
-			status = "review pending"
+		case dst.reviewBlock() != "":
+			status = dst.reviewBlock()
 		case dst.active():
 			status = "waiting"
 		default:
@@ -124,7 +124,7 @@ func (s Scope) Graph() Graph {
 func cycles(edges []Edge) [][]string {
 	adj := map[string][]string{}
 	for _, e := range edges {
-		if e.Status == "waiting" {
+		if e.Status == "waiting" || e.Status == reviewPending {
 			adj[e.From] = append(adj[e.From], e.To)
 		}
 	}
@@ -213,7 +213,7 @@ func (s Scope) Impact(place, role, node string, now time.Time) (Impact, error) {
 	slices.Sort(r.Held)
 	next := map[string][]Edge{}
 	for _, e := range g.Edges {
-		if e.Status == "waiting" || e.Status == "review pending" {
+		if e.Status == "waiting" || e.Status == reviewPending {
 			next[e.To] = append(next[e.To], e)
 		}
 	}
