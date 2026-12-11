@@ -797,7 +797,7 @@ func (a *app) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerge
 	}
 
 	made, pane, err := a.openTask(s, pick, ledger.NewTask{
-		Asked: asked, Title: title, Project: t.Project, URL: t.URL, Repo: t.Repo, Worktree: t.Worktree != "", Base: t.Base,
+		Asked: asked, Title: title, Project: t.Project, URL: t.URL, Refs: t.Refs, Repo: t.Repo, Worktree: t.Worktree != "", Base: t.Base,
 		Note: "check after merge of " + t.ID + " failed", AfterMergeOf: t.ID, Works: t.Works,
 	})
 	if err != nil {

@@ -94,6 +94,11 @@ func placementNotes(c *crew.Crew, local mesh.CrewHealth, peers []mesh.Peer, up [
 			}
 
 			for _, role := range h.Held {
+				// A role placed on both nodes runs a copy on each: that is no double run.
+				if r := c.Roles[role]; r != nil && c.PlacedHere(r) && c.PlacedOn(r, p.Name) {
+					continue
+				}
+
 				if role != c.Dispatcher && slices.Contains(held, role) {
 					add("warn", "%s is up on this node and on %s: one role on two nodes; zmina down it on the one the file "+
 						"does not place it on", role, p.Name)

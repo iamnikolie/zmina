@@ -1,0 +1,197 @@
+package crew
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/iamnikolie/zmina/internal/testgit"
+)
+
+// otherClone is a second clone of the clone's remote: another node of the crew.
+func otherClone(t *testing.T, clone string) string {
+	t.Helper()
+
+	other := filepath.Join(t.TempDir(), "other")
+	testgit.Run(t, clone, "clone", "-q", testgit.Run(t, clone, "remote", "get-url", "origin"), other)
+
+	return other
+}
+
+func commitFile(t *testing.T, dir, name, body, msg string) {
+	t.Helper()
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644))
+	testgit.Run(t, dir, "add", name)
+	testgit.Run(t, dir, "commit", "-q", "-m", msg)
+}
+
+// A commit of the crew file alone is pushed to the branch the clone follows, and nothing else is done.
+func TestShareSourcePushesCommitsOfTheCrewFile(t *testing.T) {
+	clone := newClone(t)
+	commitFile(t, clone, "README.md", "office, placed\n", "crew: analyst: placed on beta too")
+
+	src := ReadSource(filepath.Join(clone, "README.md"))
+	require.True(t, src.Pending())
+
+	res := ShareSource(src)
+	require.True(t, res.Pushed, "%+v", res)
+	require.Equal(t, 1, res.N)
+	require.False(t, res.Rebased)
+	require.Equal(t, testgit.Run(t, clone, "rev-parse", "HEAD"), testgit.Run(t, clone, "rev-parse", "origin/main"))
+
+	other := otherClone(t, clone)
+	require.Equal(t, "office, placed\n", readmeOf(t, other), "the other node gets it from the remote")
+
+	again := ReadSource(filepath.Join(clone, "README.md"))
+	require.False(t, again.Pending())
+	require.Equal(t, Shared{}, ShareSource(again), "nothing to push is nothing to say")
+}
+
+// A commit of any other file is a hand's to push: zmina pushes none of the clone's commits then.
+func TestShareSourceLeavesACommitOfAnotherFile(t *testing.T) {
+	clone := newClone(t)
+	remote := testgit.Run(t, clone, "rev-parse", "origin/main")
+
+	commitFile(t, clone, "README.md", "office, placed\n", "crew: placed")
+	commitFile(t, clone, "notes.md", "mine\n", "my own work")
+
+	res := ShareSource(ReadSource(filepath.Join(clone, "README.md")))
+	require.False(t, res.Pushed)
+	require.Contains(t, res.Refused, "notes.md")
+	require.Equal(t, remote, testgit.Run(t, clone, "ls-remote", "origin", "main")[:len(remote)], "the remote is as it was")
+}
+
+// A clone behind the remote branch has its commits put on top of the remote's, then pushed: both changes are there.
+func TestShareSourceRebasesOntoTheRemoteFirst(t *testing.T) {
+	clone := newClone(t)
+	other := otherClone(t, clone)
+
+	commitFile(t, other, "notes.md", "theirs\n", "work on another node")
+	testgit.Run(t, other, "push", "-q")
+
+	commitFile(t, clone, "README.md", "office, placed\n", "crew: placed")
+
+	res := ShareSource(ReadSource(filepath.Join(clone, "README.md")))
+	require.True(t, res.Pushed, "%+v", res)
+	require.True(t, res.Rebased)
+
+	testgit.Run(t, other, "pull", "-q", "--ff-only")
+	require.Equal(t, "office, placed\n", readmeOf(t, other))
+
+	raw, err := os.ReadFile(filepath.Join(clone, "notes.md"))
+	require.NoError(t, err)
+	require.Equal(t, "theirs\n", string(raw))
+}
+
+// The same edit made on two nodes (a move writes the file on both): the second finds the remote holds it already, and is left
+// level with it, with nothing pushed and nothing refused.
+func TestShareSourceOfAnEditTheRemoteHasIsLevel(t *testing.T) {
+	clone := newClone(t)
+	other := otherClone(t, clone)
+
+	commitFile(t, other, "README.md", "office, moved\n", "crew: moved (on the other node)")
+	testgit.Run(t, other, "push", "-q")
+	commitFile(t, clone, "README.md", "office, moved\n", "crew: moved (here)")
+
+	res := ShareSource(ReadSource(filepath.Join(clone, "README.md")))
+	require.Empty(t, res.Refused, "%+v", res)
+	require.Empty(t, res.Unsure, "%+v", res)
+	require.False(t, res.Pushed)
+	require.True(t, res.Rebased)
+	require.Equal(t, testgit.Run(t, clone, "rev-parse", "origin/main"), testgit.Run(t, clone, "rev-parse", "HEAD"))
+}
+
+// Two changes of one place in the file are a hand's to merge: the rebase is undone whole, the clone as it was.
+func TestShareSourceUndoesARebaseThatStops(t *testing.T) {
+	clone := newClone(t)
+	other := otherClone(t, clone)
+
+	commitFile(t, other, "README.md", "office, theirs\n", "crew: theirs")
+	testgit.Run(t, other, "push", "-q")
+	commitFile(t, clone, "README.md", "office, mine\n", "crew: mine")
+
+	head := testgit.Run(t, clone, "rev-parse", "HEAD")
+
+	res := ShareSource(ReadSource(filepath.Join(clone, "README.md")))
+	require.False(t, res.Pushed)
+	require.Contains(t, res.Refused, "a hand merges them")
+	require.Equal(t, head, testgit.Run(t, clone, "rev-parse", "HEAD"))
+	require.Empty(t, gitBusy(clone), "no rebase left half way")
+	require.Equal(t, "office, mine\n", readmeOf(t, clone))
+}
+
+// A clone behind with a change in a tracked file is not rebased.
+func TestShareSourceDoesNotRebaseAChangedTree(t *testing.T) {
+	clone := newClone(t)
+	other := otherClone(t, clone)
+
+	commitFile(t, clone, "notes.md", "start\n", "notes")
+	testgit.Run(t, clone, "push", "-q")
+	testgit.Run(t, other, "pull", "-q")
+	commitFile(t, other, "notes.md", "theirs\n", "theirs")
+	testgit.Run(t, other, "push", "-q")
+
+	commitFile(t, clone, "README.md", "office, placed\n", "crew: placed")
+	require.NoError(t, os.WriteFile(filepath.Join(clone, "notes.md"), []byte("being written\n"), 0o644))
+
+	res := ShareSource(ReadSource(filepath.Join(clone, "README.md")))
+	require.False(t, res.Pushed)
+	require.Contains(t, res.Refused, "changed file")
+}
+
+// A commit of the crew file carries the ask to start a role's copy as its trailer, and UpRequests reads it back from the commits
+// a node took, and from no other.
+func TestUpRequestsReadTheTrailerOfTheCrewFileCommits(t *testing.T) {
+	clone := newClone(t)
+	path := filepath.Join(clone, "README.md")
+	from := testgit.Run(t, clone, "rev-parse", "HEAD")
+
+	saved, err := HistoryOf(path).CommitWith(path, []byte("office, placed\n"), "owner", "zmina seat place add", UpLine("analyst", "beta"))
+	require.NoError(t, err)
+	require.True(t, saved.Committed, "%v", saved.SourceErr)
+	require.Contains(t, testgit.Run(t, clone, "log", "-1", "--format=%B"), "\n\nZmina-Up: analyst@beta")
+
+	// A commit of another file that says the same is not the crew file's: not read.
+	require.NoError(t, os.WriteFile(filepath.Join(clone, "notes.md"), []byte("x\n"), 0o644))
+	testgit.Run(t, clone, "add", "notes.md")
+	testgit.Run(t, clone, "commit", "-q", "-m", "notes\n\nZmina-Up: critic@beta")
+
+	to := testgit.Run(t, clone, "rev-parse", "HEAD")
+
+	reqs, err := UpRequests(clone, "README.md", from, to)
+	require.NoError(t, err)
+	require.Len(t, reqs, 1)
+	require.Equal(t, "analyst", reqs[0].Role)
+	require.Equal(t, "beta", reqs[0].Node)
+	require.False(t, reqs[0].At.IsZero())
+
+	none, err := UpRequests(clone, "README.md", to, to)
+	require.NoError(t, err)
+	require.Empty(t, none, "nothing new")
+
+	// A from that is not in the history (a branch rewritten): nothing is read, nothing old started on a guess.
+	testgit.Run(t, clone, "checkout", "-q", "--orphan", "fresh")
+	testgit.Run(t, clone, "commit", "-q", "-m", "fresh")
+
+	none, err = UpRequests(clone, "README.md", to, testgit.Run(t, clone, "rev-parse", "HEAD"))
+	require.NoError(t, err)
+	require.Empty(t, none)
+}
+
+// Another crew of this machine whose file lies in the same clone: its commits go with this crew's, and nothing else does.
+func TestShareSourceWithTakesTheOtherCrewFilesOfTheClone(t *testing.T) {
+	clone := newClone(t)
+
+	commitFile(t, clone, "README.md", "office, placed\n", "crew: placed")
+	commitFile(t, clone, "office.yaml", "roles: {}\n", "crew: the office crew")
+
+	src := ReadSource(filepath.Join(clone, "README.md"))
+	require.Contains(t, ShareSource(src).Refused, "office.yaml", "alone, the other crew's file is another file")
+
+	res := ShareSourceWith(src, []string{"office.yaml"})
+	require.True(t, res.Pushed, "%+v", res)
+	require.Equal(t, 2, res.N)
+}

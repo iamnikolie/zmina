@@ -193,7 +193,8 @@ or the file itself lies in a clone. What the clone holds is what the crew runs: 
   Sessions that are up stay up. A git that cannot be asked (no git, a timeout) counts against: it fails closed.
 - **A change is a commit.** `zmina seat …`, `zmina crew retire` and `zmina crew history --restore` write through the link and commit
   the crew file alone in its clone (`crew: dev: model` / `by zmina seat set (hand)`); whatever else is staged there stays staged.
-  Nothing is pushed. A commit that fails (a hook, an ignored path) leaves the change written and says so: nothing starts until it is
+  A `zmina seat …` edit then pushes it at once (below, Pushing); `crew retire` and `crew history --restore` leave it to the ticker's next
+  try. A commit that fails (a hook, an ignored path) leaves the change written and says so: nothing starts until it is
   committed. An edit by hand in the clone is the crew's at once and stops every start until committed.
 - **Applying a change from elsewhere is `git pull` in the clone, by a hand, except where it loses nothing.** The ticker fetches the
   clone's remote every 15 minutes (`--no-tags`, batch ssh, 30 s at most) to count what it is behind. When the clone is behind its
@@ -202,6 +203,27 @@ or the file itself lies in a clone. What the clone holds is what the crew runs: 
   (event `source-ff`: `the clone ~/office was 2 commits behind origin/main with nothing changed in it: zmina fast-forwarded it`);
   nothing goes to the owner or the dispatcher then. It never pushes, resets or stashes, and never touches a tree with a change in it
   or an ignored file of the clone's own that the remote branch starts to track.
+- **Pushing is zmina's where it loses nothing.** Commits of the crew file that the remote branch does not have are pushed by zmina:
+  at once by the `zmina seat …` command that made one (`zmina: pushed 1 commit to origin/main; the other nodes of the crew take it by
+  themselves within a few minutes`), and by the ticker, at most every 2 minutes, while any is left. Only when **every** such commit
+  changes the crew file and nothing else (no merge, no other file: `not pushed: commit 1a2b3c4d changes notes.md, not only the crew
+  file: a hand pushes it`), the file is committed as it is, and the branch follows a remote one. A clone also behind has its commits
+  put on top of the remote's first (`git rebase`), only when its tracked files hold no change and git is in the middle of nothing; a
+  rebase that stops (both sides changed one place of the file) is undone whole (`… a hand merges them`). The same edit made on two
+  nodes (a move writes it on both) leaves the second level with the remote and nothing to push. It never forces and never pushes
+  another branch. A refusal or a network that did not answer is said by the command (`zmina: committed, not pushed: …`) and tried
+  again by the ticker.
+- **A peer's other file is fetched at once.** A node that hears from another node of the crew (the hello of the mesh, every minute
+  while they talk) that it holds a crew file with another hash fetches its clone then, not at the next quarter hour, once for each
+  hash a peer tells: the next beat fast-forwards a clean clone as above. So an edit made and pushed on one node is on the others within
+  a minute or two of their next contact.
+- **A commit can ask a node to start a role's copy.** `zmina seat place add <role> <node> --up` writes the trailer
+  `Zmina-Up: <role>@<node>` into its commit. The node it names, once it has the commit (its own fast-forward or a hand's pull), starts
+  its copy if it is down and the file places it there, with a first line from zmina: it is the new copy on this node, its folders here
+  start empty, and it asks the copy on the other node for a handover (`zmina send <role>@<other> "handover please …; answer with
+  zmina send <role>@<this node>"`), which answers it by the same road. Only commits of the crew file taken since the last beat are read
+  (the first beat of a new build only notes where the clone is), each ask once, none older than 3 days; a start that fails is said once
+  (`crew file: analyst was asked to start here (commit 1a2b3c4d) and did not: …`). Event `placed-up`.
 - **The source is watched.** Each beat reads the file's state in its clone (two `git` calls, no network) and the folders the roles'
   settings come from (`agents:`, each folder of `kit_from:`). What it finds goes to the owner's todo, not the dispatcher's model:
   - **The owner's todo, once.** A clone behind its remote that zmina could not move (a change in its tree, commits of its own, git
@@ -222,7 +244,8 @@ or the file itself lies in a clone. What the clone holds is what the crew runs: 
   The other self-checks of zmina's go the same way (Todo, zmina's own items).
 - **Across nodes the file goes by git.** Each node's `~/.zmina/<crew>/crew.yaml` links into its own clone of the same repository
   (cloned at the same path, as the file's paths are the same on every node). `zmina crew push` is refused for a crew whose file is in
-  git (push the commit, then `git pull` in the other node's clone); `zmina crew pull <node> --diff` still compares the two.
+  git: zmina pushes the commit itself and the other nodes take it by themselves (above); a hand's `git push` and `git pull` are left
+  for what zmina refused. `zmina crew pull <node> --diff` still compares the two.
 
 | Command | Does |
 |---|---|

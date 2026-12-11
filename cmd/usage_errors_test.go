@@ -18,7 +18,7 @@ func TestFlagRefusalNamesTheUsageAndTheFlagsOfTheCommand(t *testing.T) {
 	require.Error(t, err)
 	assert.Empty(t, out)
 	assert.Regexp(t, `^unknown flag: --state for zmina task set; usage: zmina task set <id> \[state\] \[flags\]; flags: --budget, --check, `, err.Error())
-	assert.Contains(t, err.Error(), "--note, --on, --project, --role, --title")
+	assert.Contains(t, err.Error(), "--note, --on, --project, --ref, --role, --title, --unref, --url")
 	assert.NotContains(t, err.Error(), "\n")
 	assert.NotContains(t, err.Error(), "--help,", "the flags every command takes are not listed")
 	assert.NotContains(t, err.Error(), "--crew", "nor the root's")

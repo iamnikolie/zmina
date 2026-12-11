@@ -343,7 +343,9 @@ func (a *app) editSeat(role, detail string, fn func(s *shift.Shift, e *crew.Edit
 // editSeatIn is editSeat; temp edits this node's temporary roles (crew.OpenTemp) instead of the crew file, as it does anyway for a
 // role that is temporary.
 func (a *app) editSeatIn(role, detail string, temp bool, fn func(s *shift.Shift, e *crew.Edit) (string, error)) error {
-	return a.withState(func(s *shift.Shift) error {
+	committed := false
+
+	err := a.withState(func(s *shift.Shift) error {
 		open := crew.Open
 		if temp || s.Crew.Roles[role].Temp() {
 			open = crew.OpenTemp
@@ -378,9 +380,17 @@ func (a *app) editSeatIn(role, detail string, temp bool, fn func(s *shift.Shift,
 		}
 
 		a.savedSeat(s, e, role, did, detail)
+		committed = e.Saved.Committed
 
 		return nil
 	})
+
+	// The commit goes to the crew's remote at once, the state lock let go: the other nodes take it from there by themselves.
+	if err == nil && committed {
+		a.shareCrewEdit()
+	}
+
+	return err
 }
 
 // savedSeat tells what a saved edit of the crew file did: its versions and event, and where the change has still to go.
@@ -392,10 +402,13 @@ func (a *app) savedSeat(s *shift.Shift, e *crew.Edit, role, did, detail string) 
 	fmt.Fprintf(a.out, "%s %s in %s (the version it replaced is kept: zmina crew history)\n", role, did, s.Crew.Path)
 
 	// A crew over nodes is one file on every node: an edit made here is made on this node only. A file in git goes to the other
-	// nodes by git: the edit is a commit here, and the push and the pull there are a hand's.
+	// nodes by git: the edit is a commit here, which the caller pushes once the state lock is let go (shareCrewEdit), and the other
+	// nodes fast-forward to it by themselves.
 	if e.Saved.Committed {
-		fmt.Fprintln(a.err, "zmina: committed in the crew file's clone, not pushed: push it, and git pull in the clone on every other node of the crew")
-	} else if s.Crew.Spread() && crew.ReadSource(s.Crew.Path).Repo == "" {
+		return
+	}
+
+	if s.Crew.Spread() && crew.ReadSource(s.Crew.Path).Repo == "" {
 		fmt.Fprintln(a.err, "zmina: warning: this crew declares nodes:, so its file is one for every node, and this edit changed it "+
 			"here only: zmina node ls says «differs from …» until zmina crew push <node> sends it. A push replaces the file this "+
 			"node last sent or confirmed there, so a node whose file was edited there since is refused, with the difference shown")
@@ -429,7 +442,7 @@ func (a *app) seatPromoteCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 
-			return a.withState(func(s *shift.Shift) error {
+			err := a.withState(func(s *shift.Shift) error {
 				if err := a.ownerHandIn(s, "zmina seat promote"); err != nil {
 					return err
 				}
@@ -485,6 +498,11 @@ func (a *app) seatPromoteCommand() *cobra.Command {
 
 				return nil
 			})
+			if err == nil {
+				a.shareCrewEdit()
+			}
+
+			return err
 		},
 	}
 }

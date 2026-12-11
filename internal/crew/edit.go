@@ -28,6 +28,8 @@ type Edit struct {
 	doc  yaml.Node
 
 	by, how string
+	// trailer closes the git commit of the change (UpTrailer), "" for none.
+	trailer string
 
 	// sum is the hash of the file as Open read it, "" for an edit that is not of a file on disk: Save replaces only that file.
 	sum string
@@ -42,6 +44,9 @@ type Edit struct {
 
 // Note says who changes the file and by which command, for the history ("zmina seat set dev").
 func (e *Edit) Note(by, how string) { e.by, e.how = by, how }
+
+// Trailer sets the last paragraph of the git commit the save makes (UpTrailer): a request that travels with the change.
+func (e *Edit) Trailer(t string) { e.trailer = t }
 
 // Open reads the crew file for editing.
 func Open(path string) (*Edit, error) {
@@ -294,7 +299,7 @@ func (e *Edit) save(check func(string) (*Crew, error)) error {
 		how = "zmina"
 	}
 
-	saved, err := commitIf(e.path, buf.Bytes(), check, e.sum, e.by, how)
+	saved, err := commitIf(e.path, buf.Bytes(), check, e.sum, e.by, how, e.trailer)
 	e.Saved = saved
 
 	// The file is now what this edit wrote: a second save of the same edit goes on from it.
@@ -314,14 +319,14 @@ var ErrChangedMeanwhile = errors.New("the crew file changed meanwhile, run it ag
 // that is another by the time of the write is refused with ErrChangedMeanwhile and nothing is written, as for a seat edit. The
 // file that is there is never loaded, so a crew file that no longer loads is what a restore mends; "" takes whatever file is there.
 func Restore(path string, raw []byte, base, by, how string) (Saved, error) {
-	return commitIf(path, raw, LoadFile, base, by, how)
+	return commitIf(path, raw, LoadFile, base, by, how, "")
 }
 
 // commitIf is the end of every change of the crew file: raw has to load, then the history keeps the file as it is and writes raw
 // over it. It is made to the file whose hash is base ("" for a change that takes whatever file is there): the history's lock is
 // held over the compare and the write, the same lock a push takes, so an edit and a push never both write, and the one that read
 // a file that is gone is refused (ErrChangedMeanwhile) and writes nothing.
-func commitIf(path string, raw []byte, check func(string) (*Crew, error), base, by, how string) (Saved, error) {
+func commitIf(path string, raw []byte, check func(string) (*Crew, error), base, by, how, trailer string) (Saved, error) {
 	if err := RefuseWhileMoving(path); err != nil {
 		return Saved{}, err
 	}
@@ -331,10 +336,10 @@ func commitIf(path string, raw []byte, check func(string) (*Crew, error), base, 
 	}
 
 	if base == "" {
-		return HistoryOf(path).Commit(path, raw, by, how)
+		return HistoryOf(path).CommitWith(path, raw, by, how, trailer)
 	}
 
-	saved, _, err := HistoryOf(path).CommitIf(path, raw, base, by, how)
+	saved, _, err := HistoryOf(path).CommitIfWith(path, raw, base, by, how, trailer)
 
 	var be *BaseError
 	if errors.As(err, &be) {

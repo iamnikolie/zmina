@@ -40,7 +40,7 @@ func (a *app) taskCommand() *cobra.Command {
 
 	c.AddCommand(a.taskNewCommand(), a.taskLsCommand(), a.taskShowCommand(), a.taskSetCommand(),
 		a.taskCloseCommand("done", task.Done), a.taskCloseCommand("drop", task.Dropped), a.taskParkCommand(),
-		a.taskGCCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand(), a.taskAfterMergeCommand(), a.deployedCommand(), a.taskLandCommand(), a.taskReachedCommand())
+		a.taskGCCommand(), a.taskForCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand(), a.taskAfterMergeCommand(), a.deployedCommand(), a.taskLandCommand(), a.taskReachedCommand())
 
 	return c
 }
@@ -95,6 +95,8 @@ func (a *app) taskNewCommand() *cobra.Command {
 	c.Flags().StringVar(&o.n.Title, "title", "", "the work in one short plain sentence, in the owner's language")
 	c.Flags().StringVar(&o.n.Project, "project", "", "the project or product it is for (default: the repo's dir name)")
 	c.Flags().StringVar(&o.n.URL, "url", "", "the live thing to look at")
+	c.Flags().StringArrayVar(&o.n.Refs, "ref", nil, "the key of a thing the work is about (an MR, an issue, a question, a "+
+		"thread), one word; repeat the flag for each: zmina task for <ref> finds the task by it")
 	c.Flags().Float64Var(&o.n.Budget, "budget", 0, "what the task may cost, API-equivalent dollars: past it the "+
 		"ticker tells the dispatcher")
 	c.Flags().StringVar(&o.class, "class", "", "what the work is worth against its plan's pace: urgent (never waits on pace), "+
@@ -849,6 +851,10 @@ func (a *app) taskShowCommand() *cobra.Command {
 					fmt.Fprintln(a.out, "url:", t.URL)
 				}
 
+				if len(t.Refs) > 0 {
+					fmt.Fprintln(a.out, "refs:", printableLine(strings.Join(t.Refs, " ")))
+				}
+
 				if t.Repo != "" {
 					fmt.Fprintln(a.out, "repo:", t.Repo)
 				}
@@ -1087,7 +1093,9 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogg
 type taskChange struct {
 	note, role, on      string
 	title, project, url string
-	budget              string
+	// refs and unrefs are --ref and --unref: refs added to the task, refs taken from it (set only).
+	refs, unrefs []string
+	budget       string
 	// class is --class: the task's class, - its default (set only).
 	class string
 	// handoff is the packet --handoff names: the hand-out the caller reports for.
@@ -1119,6 +1127,9 @@ func (o *taskChange) flags(c *cobra.Command, withRole bool) {
 		c.Flags().StringVar(&o.title, "title", "", "the work in one short plain sentence (- clears it)")
 		c.Flags().StringVar(&o.project, "project", "", "the project or product it is for (- clears it)")
 		c.Flags().StringVar(&o.url, "url", "", "the live thing to look at (- clears it)")
+		c.Flags().StringArrayVar(&o.refs, "ref", nil, "add the key of a thing the work is about, one word; repeatable (one "+
+			"held already changes nothing)")
+		c.Flags().StringArrayVar(&o.unrefs, "unref", nil, "take a ref away; repeatable")
 		c.Flags().StringVar(&o.budget, "budget", "", "what the task may cost, API-equivalent dollars (- clears it)")
 		c.Flags().StringVar(&o.class, "class", "", "what the work is worth against its plan's pace: urgent, normal or "+
 			"background (- its default)")
@@ -1138,7 +1149,7 @@ func (a *app) taskSetCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use: "set <id> [state]",
 		Short: "Change a task: state (open, waiting [--on who], done, dropped), --note, --role, --title, --project, " +
-			"--url, --budget, --class, --criteria, --check",
+			"--url, --ref, --unref, --budget, --class, --criteria, --check",
 		Example: `  # the state is the word after the id (there is no --state flag)
   zmina task set T-1 waiting --on alex
   zmina task set T-1 open --note "answer received, going on"
@@ -1427,7 +1438,7 @@ func checkExit(err error) error {
 // is held to the task's current hand-out (ledger.Current).
 func (a *app) changeOf(s *shift.Shift, st task.State, o taskChange) ledger.Change {
 	return ledger.Change{State: st, On: o.on, Note: o.note, Role: o.role, Force: o.force, Title: o.title,
-		Project: o.project, URL: o.url, Budget: o.budget, Class: o.class, Criteria: o.setCriteria, By: s.By, Check: o.check,
+		Project: o.project, URL: o.url, Refs: o.refs, Unrefs: o.unrefs, Budget: o.budget, Class: o.class, Criteria: o.setCriteria, By: s.By, Check: o.check,
 		ClearCheck: o.clearCheck, Verdict: o.verdict, Findings: o.findings, NoReview: o.noReview, Caller: a.closer(s, o.handoff, st)}
 }
 
@@ -1540,6 +1551,12 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 		}
 
 		t, err := a.ledger(s).Set(id, change)
+		if errors.Is(err, ledger.ErrRefsAsAsked) {
+			fmt.Fprintf(a.out, "%s · refs as asked already\n", task.Normalize(id))
+
+			return nil
+		}
+
 		if errors.Is(err, ledger.ErrAlreadyDone) {
 			again = true
 
