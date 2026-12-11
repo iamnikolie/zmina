@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/twin"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // A twin role (twin: true) runs a copy on each node of its place, and its copies share a stream of their turns (internal/twin):
@@ -395,4 +396,33 @@ func (a *app) localTwin(call mesh.TwinCall) (mesh.TwinResult, error) {
 	}
 
 	return mesh.TwinResult{Took: took, Top: top}, nil
+}
+
+// twinSeedNote is doctor's word on the seed of a twin's memory folder on this node (twin.Seed): when it was seeded and from where,
+// that it waits for the copy's first start, or why it was not.
+func twinSeedNote(c *crew.Crew, r *crew.Role) placementNote {
+	rec, ok := twin.ReadSeeded(c.Layout(), r.Name)
+	at := rec.At.In(c.Location()).Format("Jan 2 15:04")
+
+	switch {
+	case !ok:
+		return placementNote{Level: "ok", Text: fmt.Sprintf("%s's memory folder is not seeded yet: its copy's first start here copies "+
+			"%s into it", r.Name, twin.MemorySource(c.Namespace, r.Dir))}
+	case rec.State == twin.SeedPending:
+		return placementNote{Level: "warn", Text: fmt.Sprintf("%s's memory folder: its seed from %s began %s and is not done; the "+
+			"next start of %s goes on with it", r.Name, rec.From, at, r.Name)}
+	case rec.State == twin.SeedSkipped:
+		return placementNote{Level: "ok", Text: fmt.Sprintf("%s's memory folder was not seeded (%s, %s)", r.Name, rec.Why, at)}
+	case rec.Files == 0:
+		return placementNote{Level: "ok", Text: fmt.Sprintf("%s's memory folder was seeded %s from %s: it held no memory to copy",
+			r.Name, at, rec.From)}
+	}
+
+	line := fmt.Sprintf("%s's memory folder was seeded %s from %s: %s", r.Name, at, rec.From,
+		txt.Plural(rec.Files, "1 file", fmt.Sprintf("%d files", rec.Files)))
+	if rec.Conflicts > 0 {
+		line += fmt.Sprintf(", %d of them beside a twin's own version", rec.Conflicts)
+	}
+
+	return placementNote{Level: "ok", Text: line}
 }

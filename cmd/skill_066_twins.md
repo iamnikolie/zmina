@@ -94,11 +94,24 @@ agreed on (`twin/<role>.memory.json`), none for a file they never shared. The no
 folder only when its own file is that base (or is gone, or already what came). Any other file there, its own write the twin has
 not seen included, is kept, and the twin's is written beside it as `<name>.conflict-<node>-<time>.md` (`-2`, `-3` when taken): two
 copies that change one file at once each keep both versions. The copy is told where it went (`memory: notes/a.md (you changed it
-too: yours is kept, your twin's is beside it as …)`). A path that is not plain, or that would leave the folder, refuses the whole request. The folder
-starts empty: what the role remembered in its project's memory folder before it was a twin stays there.
+too: yours is kept, your twin's is beside it as …)`). A path that is not plain, or that would leave the folder, refuses the whole request.
+
+**Seeded on the first start.** The folder is new when the role becomes a twin, and Claude Code then reads it instead of the role's
+project memory (`<namespace>/projects/<project>/memory`, the project being the git repository of the role's `dir` on that node, its
+main checkout for a worktree, else the `dir`). So the copy's first start on each node, before its session runs, copies that node's
+project memory into the folder (plain files of at most 64 KiB, at most 200): never over a file already there (one a twin brought
+that differs gets this node's version beside it, `<name>.conflict-<node>-<time>.md`), and sends the files to the twins as the
+copy's own, under the rules above (the twin is told `its memory from before it was a twin, now shared`). Two nodes that seed at once
+with different notes each end with the union: their own version, the other's beside it, never one swapped for the other. A seed is
+done once per node and recorded (`twin/<role>.memory-seed.json`): pending before the first file, done only once every file is in the
+folder and in the stream; a start after a death goes on with it, and writes nothing twice. A copy that ran as a twin before seeding
+was there is not seeded (its folder is its memory already); the project memory is left as it is in every case.
 
 ### Where it shows
 
 - **`zmina ls`** marks it `analyst (twin: alpha, beta)`; `zmina ls --json` gives `"twin": true` beside `"place"`.
-- **`zmina doctor`** says, under placement, `analyst is a twin: a copy on each of alpha, beta, sharing their turns`, and warns
+- **`zmina doctor`** says, under placement, `analyst is a twin: a copy on each of alpha, beta, sharing their turns`, when its
+  memory folder was seeded and from where (`analyst's memory folder was seeded Dec 12 09:14 from …/memory: 4 files, 1 of them beside
+  a twin's own version`; `is not seeded yet: its copy's first start here copies … into it` before; a warning for a seed begun and not
+  done), and warns
   when entries of this node's stream wait for a node past 10 minutes (`3 entries of analyst's stream wait for beta since …`, or `… wait for beta to call in since …` for a node with no address).

@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/transcript"
 	"github.com/iamnikolie/zmina/internal/twin"
 )
 
@@ -534,6 +536,87 @@ func TestTwinIsMarkedInLsAndDoctor(t *testing.T) {
 
 	out, _ = w.on("alpha", "doctor")
 	assert.Contains(t, out, "analyst is a twin: a copy on each of alpha, beta, sharing their turns")
+}
+
+// A twin's first start on each node seeds its memory folder from that node's project memory for the role's dir (a dir of each node's
+// own home), never over what is there; the stream brings each node the other's, so both end with the union; doctor says when and
+// from where.
+func TestTwinFirstStartSeedsItsMemoryFolder(t *testing.T) {
+	w := twinWorld(t)
+
+	src := map[string]string{}
+
+	for _, node := range []string{"alpha", "beta"} {
+		dir := filepath.Join(w.homes[node], "work", "acme")
+		require.NoError(t, os.MkdirAll(dir, 0o700))
+		real, err := filepath.EvalSymlinks(dir)
+		require.NoError(t, err)
+
+		src[node] = filepath.Join(w.homes[node], "ns", "projects", transcript.Slug(real), "memory")
+		require.NoError(t, os.MkdirAll(filepath.Join(src[node], "notes"), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(src[node], "MEMORY.md"), []byte(node+"'s index"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(src[node], "notes", node+".md"), []byte("noted on "+node), 0o600))
+	}
+
+	out, _ := w.on("alpha", "doctor")
+	assert.Contains(t, out, "analyst's memory folder is not seeded yet: its copy's first start here copies "+src["alpha"]+" into it")
+
+	for _, node := range []string{"alpha", "beta"} {
+		_, err := w.on(node, "up", "analyst")
+		require.NoError(t, err)
+	}
+
+	// alpha sends over the mesh; this world's beta reaches no one, so what beta sent is taken on alpha as its call-in would.
+	require.NoError(t, w.twinPushFrom("alpha"))
+
+	lb := crew.Layout{Dir: filepath.Dir(w.file("beta"))}
+	fromBeta, _, err := twin.Unsent(lb, "analyst", "alpha", mesh.TwinMax)
+	require.NoError(t, err)
+	require.NotEmpty(t, fromBeta)
+	_, _, err = twin.Take(crew.Layout{Dir: filepath.Dir(w.file("alpha"))}, "analyst", "beta", fromBeta, time.Now())
+	require.NoError(t, err)
+
+	for node, other := range map[string]string{"alpha": "beta", "beta": "alpha"} {
+		mem := filepath.Join(w.homes[node], ".zmina", "ops", "twin", "analyst.memory")
+		assert.Equal(t, node+"'s index", readFile(t, filepath.Join(mem, "MEMORY.md")), "%s keeps its own", node)
+		assert.Equal(t, "noted on "+node, readFile(t, filepath.Join(mem, "notes", node+".md")))
+		assert.Equal(t, "noted on "+other, readFile(t, filepath.Join(mem, "notes", other+".md")))
+
+		beside, err := filepath.Glob(filepath.Join(mem, "MEMORY.conflict-"+other+"-*.md"))
+		require.NoError(t, err)
+		require.Len(t, beside, 1, "%s has %s's index beside its own", node, other)
+		assert.Equal(t, other+"'s index", readFile(t, beside[0]))
+	}
+
+	out, _ = w.on("alpha", "doctor")
+	assert.Regexp(t, `analyst's memory folder was seeded \w+ \d+ \d\d:\d\d from `+regexp.QuoteMeta(src["alpha"])+`: 2 files`, out)
+
+	// A later start seeds nothing again.
+	require.NoError(t, os.WriteFile(filepath.Join(src["alpha"], "late.md"), []byte("late"), 0o600))
+	_, err = w.on("alpha", "down", "analyst")
+	require.NoError(t, err)
+	require.False(t, w.up("alpha", "analyst"))
+	_, err = w.on("alpha", "up", "analyst")
+	require.NoError(t, err)
+	require.True(t, w.up("alpha", "analyst"))
+	assert.NoFileExists(t, filepath.Join(w.homes["alpha"], ".zmina", "ops", "twin", "analyst.memory", "late.md"))
+}
+
+// Doctor warns of a seed begun and not done, and says why a folder was not seeded.
+func TestTwinSeedNoteOfAPendingAndASkippedSeed(t *testing.T) {
+	w := twinWorld(t)
+	seed := filepath.Join(filepath.Dir(w.file("alpha")), "twin", "analyst.memory-seed.json")
+	require.NoError(t, os.MkdirAll(filepath.Dir(seed), 0o700))
+
+	require.NoError(t, os.WriteFile(seed, []byte(`{"state":"pending","from":"/ns/projects/-w-acme/memory","at":"2026-12-01T14:00:00Z"}`), 0o600))
+	out, _ := w.on("alpha", "doctor")
+	assert.Contains(t, out, "analyst's memory folder: its seed from /ns/projects/-w-acme/memory began")
+	assert.Contains(t, out, "is not done; the next start of analyst goes on with it")
+
+	require.NoError(t, os.WriteFile(seed, []byte(`{"state":"skipped","why":"its copy here ran as a twin before seeding was there",`+
+		`"at":"2026-12-01T14:00:00Z"}`), 0o600))
+	out, _ = w.on("alpha", "doctor")
+	assert.Contains(t, out, "analyst's memory folder was not seeded (its copy here ran as a twin before seeding was there,")
 }
 
 // A twin's copy hands work to its copy on another node by role@node: the task is asked of that node's ledger, by the copy here.
