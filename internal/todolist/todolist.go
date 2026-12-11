@@ -2,6 +2,7 @@ package todolist
 
 import (
 	"cmp"
+	"slices"
 	"sort"
 	"time"
 
@@ -42,8 +43,9 @@ type Item struct {
 	Role    string   `json:"role,omitempty"`
 	Task    string   `json:"task,omitempty"`
 	Blocks  string   `json:"blocks,omitempty"`
-	// Work is the work (W-<n>) an ask is about.
-	Work string `json:"work,omitempty"`
+	// Work is the work (W-<n>) an ask is about; Works the stuck works a question lists (asks.Ask.Stuck).
+	Work  string   `json:"work,omitempty"`
+	Works []string `json:"works,omitempty"`
 	// Entered: an ask added from a session of another crew (asks.Ask.Entered).
 	Entered string `json:"entered,omitempty"`
 	// Security: an ask about security (todo add --security).
@@ -77,6 +79,9 @@ type Item struct {
 
 // Decided reports whether the item is a decided one: a role took the decision itself, and nothing waits on the owner.
 func (it Item) Decided() bool { return it.Kind == string(asks.Decided) }
+
+// AboutWork reports whether the item is about work id: the one it names, or one of the stuck works it lists.
+func (it Item) AboutWork(id string) bool { return it.Work == id || slices.Contains(it.Works, id) }
 
 // Todo is what waits on the owner, in the order it is shown: blocking first, then overdue, then the rest, oldest
 // first inside each group, and last the decided items (never overdue, never blocking), newest first. A waiting task
@@ -137,7 +142,7 @@ func TodoFor(c *crew.Crew, now time.Time, views []shift.View, to string, withHid
 			}
 
 			it := Item{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
-				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Work: a.Work, Project: a.Project, Created: a.Created,
+				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Work: a.Work, Works: a.Stuck, Project: a.Project, Created: a.Created,
 				Security: a.Security, Decide: a.Decides(), ByAlarm: a.By == "alarm", Named: a.Title, Class: classOf(a), Action: a.Action,
 				Entered: a.Entered, Until: a.Until, Quiet: a.Quiet}
 			if todoflow.Lapses(a, c) {

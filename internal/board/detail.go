@@ -124,7 +124,7 @@ func workDetail(s Snapshot, w WorkItem, talk func(string) CardTalk) CardDetail {
 	}
 
 	for _, t := range s.Todo {
-		if t.Crew == w.Crew && !t.Decided() && (t.Work == w.ID || t.Task != "" && steps[t.Task]) {
+		if t.Crew == w.Crew && !t.Decided() && (t.AboutWork(w.ID) || t.Task != "" && steps[t.Task]) {
 			it := t
 			d.Needs = &it
 

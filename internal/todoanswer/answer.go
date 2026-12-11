@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todoflow"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/iamnikolie/zmina/internal/work"
 )
 
 // yesShown checks that a yes takes the recommendation that was shown: a yes that names its sum (--rec-sum) is refused when
@@ -135,6 +136,13 @@ func answerAsk(s *shift.Shift, from, via, action, id, words, recSum string) (ans
 		return answerStep{}, err
 	}
 
+	// The works a question about stuck works lists are dropped before it closes: a close lost after them asks again, and the
+	// works dropped already are passed over.
+	dropped, err := dropStuck(s, ask, from, via, action, words)
+	if err != nil {
+		return answerStep{}, err
+	}
+
 	if ask, err = closeAsk(s, store, ask, from, via, st, words, wasAgreed); err != nil {
 		return answerStep{}, err
 	}
@@ -142,6 +150,10 @@ func answerAsk(s *shift.Shift, from, via, action, id, words, recSum string) (ans
 	note, chosen, err := askNote(s, ask, from, action, words, decided)
 	if err != nil {
 		return answerStep{}, err
+	}
+
+	if len(dropped) > 0 {
+		note += " (zmina dropped " + strings.Join(dropped, ", ") + ")"
 	}
 
 	var (
@@ -542,4 +554,36 @@ func touchOwner(s *shift.Shift) {
 
 	now := s.Now()
 	_ = plugin.UpdateOwner(s.Crew.Layout().PluginOwner(), now, func(o *plugin.Owner) { o.Active = now })
+}
+
+// dropStuck drops the works a question about stuck works lists (asks.Ask.Stuck) that the answer drops (work.StuckDrops): his
+// words, or the recommendation a yes takes, which keeps them all. A work closed already is passed over, so a retry is harmless.
+// It returns the works it dropped.
+func dropStuck(s *shift.Shift, ask asks.Ask, from, via, action, words string) ([]string, error) {
+	answer := map[string]string{"answer": words, "yes": ask.Rec}[action]
+	if len(ask.Stuck) == 0 || answer == "" {
+		return nil, nil
+	}
+
+	store := workStore(s.Crew)
+	by := todoflow.AnsweredBy(s, from, via)
+
+	var dropped []string
+
+	for _, id := range work.StuckDrops(ask.Stuck, answer) {
+		w, err := store.Get(id)
+		if err != nil || !w.State.Open() {
+			continue
+		}
+
+		if _, err := store.Close(id, work.Dropped, by, "stuck, dropped by the answer to "+ask.ID, s.Now()); err != nil {
+			return dropped, err
+		}
+
+		s.Log("", "work", id, "dropped: stuck, by the answer to "+ask.ID)
+
+		dropped = append(dropped, id)
+	}
+
+	return dropped, nil
 }
