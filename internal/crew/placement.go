@@ -572,7 +572,7 @@ func (c *Crew) overlay(v yaml.Node, node string) error {
 // Layout and says that none of its names is missing from ReservedKeys; this list is for the rest, and a name added to it is a name a crew
 // made by a push can no longer take.
 var ownDirs = []string{"mesh", "mesh-ui", "agents", "archive", "bin", "codex", "messages", "tells", "chat-files", "lessons", "pruned",
-	"context", "results", "checkpoints", "handoffs", "releases", "restarts", "pass"}
+	"context", "results", "checkpoints", "handoffs", "releases", "restarts", "pass", "agreements"}
 
 // ReservedKeys are the names a crew made by a push (zmina crew push --create) may not take: every name zmina keeps in a crew's directory
 // or under ~/.zmina, where the default crew keeps its files and the other crews' directories sit beside them. They are those of

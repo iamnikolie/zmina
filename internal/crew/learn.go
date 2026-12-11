@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/iamnikolie/zmina/internal/org"
 )
 
 // The defaults of a learn block: the weekly pass on Mondays at seven, on the strongest model, four dollars a week
@@ -31,6 +33,8 @@ type Learn struct {
 	Peers OnOff `yaml:"peers,omitempty"`
 	// Repo is a checkout of zmina's source the weekly pass may read (default: the project zmina's repo).
 	Repo string `yaml:"repo,omitempty"`
+	// Retro is the organization whose local weekly retrospective the carrier archives.
+	Retro string `yaml:"retro,omitempty"`
 	// Enabled false turns a block off without removing it.
 	Enabled *bool `yaml:"enabled,omitempty"`
 }
@@ -69,7 +73,7 @@ func (l *Learn) UnmarshalYAML(n *yaml.Node) error {
 // MarshalYAML writes on/off for a plain switch, else the block.
 func (l Learn) MarshalYAML() (any, error) {
 	if !bool(l.Weekly) && l.At == "" && l.Model == "" && l.WeekBudget == 0 && !bool(l.Peers) && l.Repo == "" &&
-		l.Enabled == nil {
+		l.Enabled == nil && l.Retro == "" {
 		if l.On {
 			return "on", nil
 		}
@@ -109,6 +113,9 @@ func (l Learn) RunWeekBudget() float64 {
 
 // check reports what is wrong with the block.
 func (l Learn) check() error {
+	if l.Retro != "" && !org.ValidName(l.Retro) {
+		return fmt.Errorf("learn.retro %q: want an organization or crew name", l.Retro)
+	}
 	if l.At != "" {
 		if _, err := time.Parse("15:04", strings.TrimSpace(l.At)); err != nil {
 			return fmt.Errorf("learn.at %q: want HH:MM", l.At)

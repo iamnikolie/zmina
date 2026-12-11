@@ -846,6 +846,9 @@ func (a *applying) applyOn() error {
 		a.t.On = ""
 		a.changes = append(a.changes, "on the owner")
 	default:
+		if err := a.l.checkWait(a.t.ID, c.On); err != nil {
+			return err
+		}
 		a.t.On = c.On
 		a.changes = append(a.changes, "on "+c.On)
 	}

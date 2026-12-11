@@ -21,8 +21,8 @@ rose is seen against its own past. Off by default.
 | `watch-paused` | `watch-paused` |
 | `loop-gate` | `loop-gate` |
 
-Beside them two denominators: `tasks-done` (`task` events `done`) and `reviews` (`review-verdict`). Transcripts,
-checkpoints, results, project files and secrets are never read: only the events' names, roles and days.
+Beside them two denominators: `tasks-done` (`task` events `done`) and `reviews` (`review-verdict`). The daily count
+reads only event fields. The optional retrospective also examines structured ledgers, as described below.
 
 **A rise.** A signal is one series over every crew together (zmina is one, a change to it is one for all); crews and
 roles are where the evidence is, not alarms of their own. On the day judged (yesterday): `x` is the last 7 days, `m` the
