@@ -489,6 +489,11 @@ func (a *app) hopBegin(ask move.HopAsk) (begun bool, why string, err error) {
 		}
 
 		held := s.MoveHeld(role)
+		for _, t := range held {
+			if err := s.CheckMoveExecution(t); err != nil {
+				return drop(err.Error())
+			}
+		}
 
 		if dirty := move.DirtyOf(cr.Roles[role], held); len(dirty) > 0 {
 			return drop(fmt.Sprintf("%s holds uncommitted work a hop does not carry: %s; commit it, then ask again", role, strings.Join(dirty, ", ")))

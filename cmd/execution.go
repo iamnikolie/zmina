@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/execution"
+	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -119,6 +120,9 @@ func (a *app) execWrite(id, handoff string, owner bool, fn execWrite) error {
 		if err != nil {
 			return err
 		}
+		if err := s.ExecutionHolder(t); err != nil {
+			return err
+		}
 		if line := s.MovingLine(t.Role); line != "" {
 			return errors.New(line)
 		}
@@ -130,7 +134,11 @@ func (a *app) execWrite(id, handoff string, owner bool, fn execWrite) error {
 			if s.By != t.Role {
 				return fmt.Errorf("%s belongs to %s", t.ID, t.Role)
 			}
-			st := a.ledger(s).Current(t, *a.caller(s, handoff, true))
+			var st ledger.Standing
+			t, st, err = a.hold(s, t, handoff, true)
+			if err != nil {
+				return err
+			}
 			if st.Late {
 				return st.Err(t.ID)
 			}

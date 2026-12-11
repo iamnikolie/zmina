@@ -153,6 +153,11 @@ func (l *Ledger) PlanCheck(id string, c Change) (*CheckPlan, error) {
 		return nil, nil //nolint:nilnil // no check to run is not an error
 	}
 
+	if l.CheckExecution != nil {
+		if err := l.CheckExecution(t); err != nil {
+			return nil, err
+		}
+	}
 	if _, _, err := l.apply(t, c, true); err != nil {
 		return nil, err
 	}

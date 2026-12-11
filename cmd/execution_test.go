@@ -5,6 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/donecheck"
+	"github.com/iamnikolie/zmina/internal/later"
+	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/work"
 
 	"github.com/iamnikolie/zmina/internal/execution"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -103,4 +111,108 @@ func TestExecutionStaysWithProviderLockOnMove(t *testing.T) {
 	_, _, err = zm(t, file, "execution", "save", "1", "--cursor", "draft", "--next", "proof")
 	require.NoError(t, err)
 	require.ErrorContains(t, canMove(), "local execution journal")
+}
+
+func TestExecutionWaiterIsReleasedOnlyAfterReview(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n  qa: {}\n")
+	do := func(args ...string) string {
+		t.Helper()
+		out, _, err := zm(t, file, args...)
+		require.NoError(t, err)
+		return out
+	}
+	do("task", "new", "dev", "Prepare a guide")
+	do("task", "new", "qa", "Check a guide")
+	do("execution", "save", "1", "--cursor", "draft", "--next", "proof", "--watch", "T-2")
+	do("task", "set", "T-1", "waiting", "--on", "T-2")
+	do("task", "done", "T-2")
+	require.NoError(t, (&app{crew: file}).withState(func(s *shift.Shift) error {
+		prev := len(s.State.Role("dev").Inbox)
+		s.ReleaseWaiters()
+		s.ReleaseWaiters()
+		require.Len(t, s.State.Role("dev").Inbox, prev)
+		item, err := s.Tasks.Get("T-1")
+		require.NoError(t, err)
+		require.Equal(t, task.Waiting, item.State)
+		require.Equal(t, "T-2", item.On)
+		return nil
+	}))
+	do("execution", "save", "1", "--cursor", "proof ready", "--next", "publish", "--revalidate")
+	require.NoError(t, (&app{crew: file}).withState(func(s *shift.Shift) error {
+		s.ReleaseWaiters()
+		item, err := s.Tasks.Get("T-1")
+		require.NoError(t, err)
+		require.Equal(t, task.Open, item.State)
+		return nil
+	}))
+}
+
+func TestExecutionFencesOldRolesAndRecoversInterruptedTake(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n  qa: {}\n")
+	do := func(args ...string) string {
+		t.Helper()
+		out, _, err := zm(t, file, args...)
+		require.NoError(t, err)
+		return out
+	}
+	do("task", "new", "dev", "Prepare a guide")
+	do("execution", "save", "1", "--cursor", "draft", "--next", "proof")
+	do("task", "park", "1", "--note", "check proof")
+	var item later.Item
+	require.NoError(t, (&app{crew: file}).readState(func(s *shift.Shift) error { var err error; item, err = s.Later.Get("1"); return err }))
+	do("later", "take", "1", "qa")
+	// Crash after the new task was persisted but just before the item was closed.
+	require.NoError(t, (&app{crew: file}).withState(func(s *shift.Shift) error { return s.Later.Put(item) }))
+	save := func(id string) error {
+		_, _, err := zm(t, file, "execution", "save", id, "--cursor", "resumed", "--next", "proof", "--revalidate")
+		return err
+	}
+	require.ErrorContains(t, save("1"), "already claimed")
+	require.ErrorContains(t, save("2"), "finish taking")
+	_, _, err := zm(t, file, "later", "take", "1", "dev")
+	require.ErrorContains(t, err, "already claimed")
+	require.Contains(t, do("later", "take", "1", "qa"), "T-2")
+	require.NoError(t, save("2"))
+	t.Setenv("ZMINA_ROLE", "dev")
+	require.ErrorContains(t, save("1"), "superseded")
+	_, _, err = zm(t, file, "execution", "observe", "1", "late", "--file", file)
+	require.ErrorContains(t, err, "superseded")
+	t.Setenv("ZMINA_ROLE", "")
+	_, _, err = zm(t, file, "task", "show", "3")
+	require.Error(t, err)
+}
+
+func TestExecutionPreflightAndDurableInputs(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	a := &app{crew: file}
+	require.NoError(t, a.withState(func(s *shift.Shift) error {
+		store := workStore(s.Crew)
+		w, err := store.Add(work.Work{Title: "Publish guide", Why: "reader", DoneWhen: "guide is available"}, time.Now())
+		require.NoError(t, err)
+		item, err := s.Tasks.Add(task.Task{Role: "dev", Asked: "Prepare a guide", Works: []string{w.ID}, Check: &donecheck.Spec{}}, s.Now())
+		require.NoError(t, err)
+		in := execInputs(s)
+		cp, err := in.Capture(item, "draft", "proof", nil)
+		require.NoError(t, err)
+		st, err := recordExec(s, item.ID, execution.Event{Kind: execution.Save, Checkpoint: cp})
+		require.NoError(t, err)
+		changed := item
+		changed.Brief = "new instructions"
+		require.ErrorContains(t, in.Check(changed, st), "T-1 changed")
+		changed = item
+		changed.Checkpoint = &record.Ref{Revision: "new"}
+		require.ErrorContains(t, in.Check(changed, st), "handoff changed")
+		_, err = in.Capture(changed, "draft", "proof", nil)
+		require.Error(t, err)
+		w.Wait = &work.Wait{On: "owner"}
+		require.NoError(t, store.Put(w))
+		require.ErrorContains(t, in.Check(item, st), "W-1 changed")
+		w.Wait = nil
+		w.AcceptanceTurn++
+		require.NoError(t, store.Put(w))
+		require.ErrorContains(t, in.Check(item, st), "W-1 changed")
+		_, err = a.ledger(s).PlanCheck(item.ID, ledger.Change{State: task.Done, By: "hand"})
+		require.ErrorContains(t, err, "W-1 changed")
+		return nil
+	}))
 }

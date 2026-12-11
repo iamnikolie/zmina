@@ -46,3 +46,21 @@ func TestAutonomyBlocksTeamAndAllowsOwner(t *testing.T) {
 	_, err = store.Get("T-3")
 	require.Error(t, err)
 }
+
+func TestAutonomyExistingReservationPrecedesBudget(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+	c.AutonomyBudget = 1
+	store := taskStore(c)
+	now := time.Now()
+	x := task.Task{ID: "T-1", Role: "dev", By: "peer"}
+	_, err = store.AddAt(x, now.AddDate(0, 0, -1))
+	require.NoError(t, err)
+	_, err = store.AddAt(x, now)
+	require.ErrorIs(t, err, task.ErrExists)
+	_, err = store.Add(task.Task{Role: "dev", By: "schedule"}, now)
+	require.NoError(t, err)
+	_, err = store.AddAt(x, now)
+	require.ErrorIs(t, err, task.ErrExists)
+}

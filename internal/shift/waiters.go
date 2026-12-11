@@ -51,6 +51,20 @@ func (s *Shift) ReleaseWaiters() {
 
 // releaseWaiter opens t, which waited on the closed task on, and tells its seat and the dispatcher.
 func (s *Shift) releaseWaiter(t, on task.Task) {
+	marker := "execution-wait/" + t.ID
+	if _, err := s.ExecutionReview(t); err != nil {
+		if s.State.MessageStages[marker][on.ID].IsZero() {
+			text := fmt.Sprintf("[zmina] %s closed. Keep %s waiting until you review its execution with zmina execution resume %s", on.ID, t.ID, t.ID)
+			if qerr := s.QueueFrom(t.Role, text, Facts{From: "zmina", Task: t.ID}); qerr == nil {
+				s.MessageStage(marker, on.ID)
+				s.log(t.Role, "execution-held", t.ID, "dependency "+on.ID+" closed")
+			} else if s.Warn != nil {
+				s.Warn(qerr)
+			}
+		}
+		return
+	}
+	s.ForgetMessage(marker)
 	t.State, t.On, t.Updated = task.Open, "", s.Now()
 	if err := s.Tasks.Put(t); err != nil {
 		if s.Warn != nil {

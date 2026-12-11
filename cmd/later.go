@@ -256,7 +256,8 @@ func (a *app) laterTakeCommand() *cobra.Command {
 					}
 				}
 
-				n.Execution = ""
+				n.Execution, n.TakenFrom = "", ""
+				var claimed task.Task
 				if it.From != "" {
 					source, readErr := s.Tasks.Get(it.From)
 					if readErr != nil {
@@ -274,12 +275,25 @@ func (a *app) laterTakeCommand() *cobra.Command {
 						if it.Execution != "" && it.Execution != execution.Stream(source) {
 							return errors.New("parked execution changed")
 						}
-						st, err := s.ExecutionReview(source)
+						st, err := execution.Load(s.Crew.StateDir(), source)
 						if err != nil {
 							return err
 						}
 						if st.Seq > 0 {
-							n.Execution = st.Task
+							if source.State != task.Parked || source.Later != it.ID {
+								return fmt.Errorf("%s is no longer parked as %s", source.ID, it.ID)
+							}
+							if err := execInputs(s).Check(source, st); err != nil {
+								return err
+							}
+							n.Execution, n.TakenFrom = st.Task, it.ID
+							claimed, err = s.ExecutionClaim(it.ID)
+							if err != nil {
+								return err
+							}
+							if claimed.ID != "" && (claimed.Role != role || !claimed.State.Active() || claimed.Execution != n.Execution) {
+								return fmt.Errorf("%s already claimed by %s (%s)", it.ID, claimed.ID, claimed.Role)
+							}
 						}
 					}
 				}
@@ -306,7 +320,12 @@ func (a *app) laterTakeCommand() *cobra.Command {
 					n.Works = a.parkedWorks(s, it.ID)
 				}
 
-				t, err := a.ledger(s).New(n)
+				t := claimed
+				if t.ID == "" {
+					t, err = a.ledger(s).New(n)
+				} else if t.Base != "" {
+					t, err = a.ledger(s).AddWorktree(t)
+				}
 				if err != nil {
 					// A task dropped because its worktree failed is on the ledger; the item stays parked.
 					return err

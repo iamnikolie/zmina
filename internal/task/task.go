@@ -80,6 +80,8 @@ func ParseState(s string) (State, error) {
 
 // Task is one piece of work handed to a role.
 type Task struct {
+	// TakenFrom is the durable claim on a parked execution's later item.
+	TakenFrom string `json:"taken_from,omitempty"`
 	// Execution preserves an enrolled task's original stream across later take.
 	Execution string `json:"execution,omitempty"`
 	// CheckpointTaskUpdated binds explicit checkpoint validation to this task snapshot.
@@ -934,6 +936,13 @@ func (s *Store) write(t Task, fresh bool) error {
 
 	if fresh {
 		if s.BeforeAdd != nil {
+			// A retried remote reservation can already have committed on an
+			// earlier day. Preserve AddAt's ordinary ErrExists recovery path.
+			if _, err := os.Lstat(path); err == nil {
+				return fmt.Errorf("task %s: %w", t.ID, ErrExists)
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 			if err := s.BeforeAdd(t); err != nil {
 				return err
 			}

@@ -64,7 +64,7 @@ type Inputs struct {
 var watchID = regexp.MustCompile(`^[TAW]-[0-9]+$`)
 
 func taskIntent(t task.Task) string {
-	return Digest([]any{t.ID, t.Role, t.Asked, t.Repo, t.Branch, t.Base, t.Worktree, t.Fork, t.Title, t.Criteria, t.Refs, t.Check, t.Works, t.Project, t.URL, t.Budget})
+	return Digest([]any{t.ID, t.Role, t.Asked, t.Brief, t.Repo, t.Branch, t.Base, t.Worktree, t.Fork, t.Title, t.Criteria, t.Refs, t.Check, t.Works, t.Project, t.URL, t.Budget})
 }
 
 func (in Inputs) pin(t task.Task, id string) (string, error) {
@@ -86,7 +86,11 @@ func (in Inputs) pin(t task.Task, id string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return Digest([]any{w.ID, w.Title, w.Why, w.DoneWhen, w.Parents, w.Delivery, w.Closed, w.Out, w.Budget, w.State.Open()}), nil
+		var wait any
+		if x := w.Wait; x != nil {
+			wait = []any{x.On, x.What, x.Until, x.Every, x.Since}
+		}
+		return Digest([]any{w.ID, w.Title, w.Why, w.DoneWhen, w.Parents, w.Delivery, w.Closed, w.Out, w.Budget, w.State.Open(), wait, w.Acceptance, w.AcceptanceTurn, w.PriorOut, w.Retract, w.Project, w.Review}), nil
 	default:
 		a, err := (&asks.Store{Dir: in.Crew.Layout().Asks()}).Get(id)
 		if err != nil {
@@ -142,7 +146,7 @@ func (in Inputs) Stale(t task.Task, st State) []string {
 			out = append(out, id+" changed")
 		}
 	}
-	if cp.Handoff != "" {
+	if cp.Handoff != "" || t.Checkpoint != nil {
 		if t.Checkpoint == nil || cp.Handoff != t.Checkpoint.Revision {
 			out = append(out, "handoff changed")
 		} else if _, err := record.Load(in.Crew.StateDir(), "checkpoint", cmp.Or(t.Checkpoint.Task, t.ID), cp.Handoff); err != nil {

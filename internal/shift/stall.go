@@ -94,6 +94,10 @@ func (s *Shift) checkStall(b *tickBeat, st *roleBeat) {
 	if !stages["escalated"].IsZero() {
 		return
 	}
+	if _, err := s.ExecutionReview(t); err != nil {
+		s.stallEscalate(b, t, key, "execution needs review before recovery")
+		return
+	}
 	if !s.stallSafe(st, sess, t, now) {
 		return
 	}

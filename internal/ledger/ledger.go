@@ -151,7 +151,7 @@ type Ledger struct {
 // NewTask is what a new task is made of.
 type NewTask struct {
 	// Execution is inherited only when taking a parked, enrolled task.
-	Execution             string
+	Execution, TakenFrom  string
 	Role, Asked, Note, By string
 	// Title, Project and URL say what the work is, what it is for and where to see it.
 	Title, Project, URL string
@@ -224,7 +224,7 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 		return task.Task{}, err
 	}
 
-	t := task.Task{Execution: n.Execution, Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL, Refs: refs,
+	t := task.Task{Execution: n.Execution, TakenFrom: n.TakenFrom, Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL, Refs: refs,
 		Budget: n.Budget, Class: n.Class, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout, Works: n.Works,
 		Review: n.Review, Verify: n.Verify, AfterMergeOf: n.AfterMergeOf}
 
@@ -329,6 +329,7 @@ func (l *Ledger) AddWorktree(t task.Task) (task.Task, error) {
 
 	if !made {
 		if err := l.Trees.Add(t.Repo, t.Worktree, t.Branch, t.Base); err != nil {
+			t.TakenFrom = "" // no worktree was made, so a failed take releases its claim
 			t.State, t.Note, t.Updated = task.Dropped, "worktree not made: "+err.Error(), l.Now()
 			if perr := l.Store.Put(t); perr != nil {
 				return t, errors.Join(err, perr)

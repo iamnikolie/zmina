@@ -549,3 +549,19 @@ func TestHopReposFollowTheCrewDirectory(t *testing.T) {
 	assert.Equal(t, "~/work/acme", b.Tasks[0].Repo, "the bundle given is left as it was")
 	assert.Equal(t, b, hopRepos(b, "~/work"), "the same directory: nothing moves")
 }
+
+func TestHopRefusesLocalExecution(t *testing.T) {
+	w := hopWorld(t)
+	out, err := w.on("alpha", "task", "new", "roam", "Check the offer")
+	require.NoError(t, err, out)
+	out, err = w.on("alpha", "execution", "save", "T-1", "--cursor", "read", "--next", "compare")
+	require.NoError(t, err, out)
+	w.as("alpha", func() { withRole(t, w.file("alpha"), "roam", func(rs *shift.RoleState) { rs.Inbox = nil }) })
+	out, err = w.hop("roam", "beta")
+	require.NoError(t, err, out)
+	out, err = w.hop("roam", "beta", "--resume", w.idOf(out))
+	require.ErrorContains(t, err, "local execution journal", out)
+	require.Equal(t, "alpha", w.holder("alpha", "roam").Node)
+	require.False(t, w.journal("alpha", "roam"))
+	require.Empty(t, w.tasks("beta"))
+}
