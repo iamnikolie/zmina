@@ -13,7 +13,7 @@ told once; a signal queue that is full leaves it untold until it has room; a fil
 
 | Command | Does |
 |---|---|
-| `zmina task new <role> <asked...>` | a role placed on another node (or `<role>@<node>`, one node's copy): asks that node (Placement); else record a task; prints `T-14 · dev` (a role with `instances:`: a free instance takes it, `T-14 · dev#2 (…)`; Routes, Instances). A running role also gets its handoff packet queued for explicit acceptance, delivered at once when it can take it (else with the beat); it is not restarted nor its working directory changed. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, once per task, dropped once the role is up or the task taken; not while it sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--ref <key>` (repeatable: what the work is about, see What the work is about), `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--class` (Limits), `--json`. With `routes:` the routes can pick the role (`--route`) and each task keeps their answer (see Routes). `<crew>/<role>`: refused, naming the `tell` (Organization). |
+| `zmina task new <role> <asked...>` | a role placed on another node (or `<role>@<node>`, one node's copy): asks that node (Placement); else record a task; prints `T-14 · dev` (a role with `instances:`: a free instance takes it, `T-14 · dev#2 (…)`; Routes, Instances). A running role also gets its handoff packet queued for explicit acceptance, delivered at once when it can take it (else with the beat); it is not restarted nor its working directory changed. A role that is down is not started: stderr names the `zmina --crew <file> up <role> --task T-14` that starts it on the task, and if the task still sits there unaccepted after 5 min the ticker tells the dispatcher once (`<role>: down, has not taken T-14; zmina --crew … up …`, once per task, dropped once the role is up or the task taken; not while it sleeps or the shift is stopped). `--repo <name or path>` (a name is a directory under the crew's dir), `--note`, `--title "<short plain sentence>"`, `--project <name>`, `--url <live thing>`, `--ref <key>` (repeatable: what the work is about, see What the work is about), `--budget <dollars>` (what it may cost, see Usage), `--criteria "<one line>"` (once for each criterion, see What done means), `--check "<command>"` with `--check-timeout 10m`, `--check-commit` and `--check-env-rc <3-255>` (the command closing it as done runs, see What checked means; the owner and the dispatcher only, and the task needs `--worktree`), `--loop` (loop work: not made while the role's plan is ahead of the weekly pace, see Limits), `--class` (Limits), `--wait <duration>` (ask and wait: holds until the task is closed and prints its result, see Ask and wait), `--json`. With `routes:` the routes can pick the role (`--route`) and each task keeps their answer (see Routes). `<crew>/<role>`: refused, naming the `tell` (Organization). |
 | `zmina task new --route [--kind k] [--repo r] [--project p] [--after T-n] [--of T-n [--rereview] \| --branch b] <asked...>` | the role is left out and the crew file's routes pick it (`zmina route` takes the same flags, see Routes; `--kind review --branch b`: a review of a whole branch at its head now, see Review): prints `T-15 · dev2 (rule 6: claude 7d 41% < codex week 50%)`. Nothing is made when no rule matched or the answer is another crew's (`tell`): the error says so, and the task is made by hand with `zmina task new <role> …`. A role down is not started, as above (a copy `dev#2`: `up dev --as 2 --task T-15`). |
 | `zmina task new <role> [--because "<why>"] <asked...>` | a role picked by hand, with the routes' answer kept beside it (see Routes). `--because` says why it is not the routes' pick; optional unless the crew file has `route_override: required`. Without `routes:` it does nothing. |
 | `zmina task new <role> --repo r --worktree <asked...>` | also gives it its own git worktree `~/.zmina/worktrees/<repo>-T-14` on a new branch `zmina/t-14` (`zmina/<crew>-t-14` for a named crew) from the repo's current branch (`--base` another). The role works there, never in the repo's checkout. The task is written before the worktree is made: if git fails, it stays as `dropped` with the error in its note. |
@@ -35,6 +35,45 @@ after the id; there is no `--state`), `task done T-1` (the id only; the report i
 review task zmina made), and for `task checkpoint` and `task result` the JSON skeleton with one string for each section
 of the role's handoff shape (`zmina task handoff T-1 --json` shows it; the default one is in Gotchas, Role-shaped
 handoffs). A test runs each example line through its command's parser.
+
+**Ask and wait.** `zmina task new <role>[@<node>] "<question>" --wait 10m` asks a helper and gets the answer back in the same
+command, in the same turn: it files the task exactly as without `--wait`, then holds until the task is closed (`done`, `dropped`
+or `parked`) or the wait runs out, and prints the answer on stdout and exits 0. The answer is the task's result, each section that
+says something whole and named in the order of the role's shape (`summary:`, `done:`, ...; what `zmina task result <id> --full` shows),
+else the note the task was closed with; a task closed with neither prints nothing and says so on stderr, one closed any way but
+`done` says so on stderr (`T-1 on beta was dropped, not done`) and still exits 0, with its note, if any, on stdout. Everything else
+the command says (`T-14 · dev`, `queued …`, a role that is down) goes to stderr, so stdout is the answer and nothing else, and
+the wait itself is one line on stderr when it starts (`waiting up to 10m0s for T-14 to close (Ctrl-C stops the wait, the task stays
+as it is)`), nothing for each look. The default is no wait (`--wait 0`); the longest is `30m`, and a duration is not given with
+`--json` or `--loop` (nothing to print, or no task to wait on). The caller sets its own timeout above the wait when it runs the
+command through a tool that has one.
+
+- The wait holds no lock: it looks at the task's file (or, for a task on another node, at the record this node keeps of the
+  request, below) at once, then after 2 s, 4 s, 8 s, 15 s, and every 15 s after, and sleeps in between, so a `task done`
+  run meanwhile by the helper or the owner takes the state lock as always. Ctrl-C (or SIGTERM) ends the wait with exit code 130;
+  nothing is closed, dropped or changed: the task is as it was filed, and its result is read later as any.
+- **It runs out**: exit code **124** (what `timeout` and `rules wait` say), nothing on stdout, and on stderr `no answer in 10m0s:
+  T-14 is still open with dev; T-14 stays as it is; read it when it closes: zmina task result T-14 --full (zmina task show T-14 for
+  where it is)`. The task is as it was; the helper goes on with it. Any other failure is exit 1: a refusal before anything is filed
+  (below), or the far node's refusal of the request (`analyst on beta refused the task, so none is made: <why>`), or a task file
+  that does not read.
+- **Refused before anything is filed**: a task given to the caller itself (`--wait: dev would wait for its own task, and nothing
+  else is there to close it`; a role cannot close the task it waits on while it waits), a wait over 30m or below 0, `--json`, `--loop`.
+  A role that is down is not started for the task (see above): the wait would run out, so start it first.
+- **A helper on another node** (`task new analyst "..." --wait 10m` as `dev` with `analyst` placed on beta; `analyst@beta` the same):
+  the request goes as any task for a role on another node (Placement), with `wait` in it, and the command waits on the record of it
+  that this node keeps: beta's receipt names the task (`T-1`), and the closure that beta's ticker reports back (a beat after
+  the task closes) carries the answer, the result or the note as above, cut to 12000 bytes: a longer one ends in `[cut: N more
+  bytes; the whole one: zmina task show beta/T-1 --full]`. Between looks the command runs a round with that node (`zmina node sync
+  --peer`, as the ticker does every minute), so it does not wait for the ticker's next. The answer travels only back to the role
+  that filed the task, in the closure's outcome it already gets (Placement), and is kept with the request: a wait that ran out
+  reads it later with `zmina lines receipts show <request id>` (an `answer:` block under `done reported by destination`), or the
+  owner's read `zmina task show beta/T-1 --full`. A request without `--wait` carries no answer, and a beta older than this build
+  refuses a request with `wait` in it, with its reason: nothing is waited on. The task's ordinary outcome lines
+  (`beta T-1 result ready: …`, `beta T-1 done: …`) still come to the role's queue as ever.
+- Use: a main agent asks its helper on another machine, and the answer is in the command's output, in the same turn:
+  `zmina task new analyst@beta "How many rows has the sales table? The number only." --wait 10m`; a helper on this node the same
+  without `@beta`. It is for questions and short jobs; work that takes hours is filed without `--wait`, and its result comes as a line.
 
 **`task accept` waits for the submission record** (its refusals, and the rest of acceptance: Gotchas, Explicit task
 acceptance): A packet whose submission zmina has not recorded yet (its beat has not seen the line typed) is no mismatch:

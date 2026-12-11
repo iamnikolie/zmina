@@ -281,7 +281,7 @@ of another version, a damaged one, or one whose name is not its request's is not
 `zmina task new analyst <asked...>` as dev on alpha, with analyst placed on beta, asks beta for the task: a signed request from
 dev, as the line above goes, checked and refused before anything is queued as a line is (from a role placed here, as itself; the
 owner's hand is refused; the crew file registered here). It carries `--title`, `--project`, `--repo`, `--worktree`,
-`--criteria` and `--note` only: any other flag (`--check`, `--url`, `--budget`, `--loop`, `--base`, `--json` …) is
+`--criteria`, `--note` and `--wait` (ask and wait: the request says it waits, and the closure's outcome carries the task's answer, see Ask and wait under Tasks) only: any other flag (`--check`, `--url`, `--budget`, `--loop`, `--base`, `--json` …) is
 refused, `drop --url here, or set them where the task is made, on beta`. `zmina task new --route` whose routes pick a seat placed
 on another node (`zmina route` answers `tell` for it) asks that node for the task the same way, the routes' own flags (`--route`,
 `--kind`, `--after`) spent on the pick; a review's (`--of`, `--branch`, `--rereview`) is filed on the node that holds what it reviews.

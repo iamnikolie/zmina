@@ -57,6 +57,13 @@ type taskNewOpts struct {
 	class   string
 	check   checkFlags
 	works   []string
+	// wait is how long the command holds for the task to close (--wait, 0: it does not); made is the task made on this node and
+	// crewPath the crew it was made in, for the wait to read.
+	wait     time.Duration
+	made     string
+	crewPath string
+	// unwaited says why a task made for a --wait is not waited for: nobody holds it yet.
+	unwaited string
 }
 
 func (a *app) taskNewCommand() *cobra.Command {
@@ -67,7 +74,8 @@ func (a *app) taskNewCommand() *cobra.Command {
 		Short: "Record a task handed to a role (--repo, --worktree: its own git worktree and branch; --route: the routes pick the role)",
 		Example: `  zmina task new alex "Add a --json flag to ls"
   zmina task new alex --repo acme --worktree --title "Add --json to ls" "Add a --json flag to ls"
-  zmina task new --route --kind code --project acme "Fix the login redirect"`,
+  zmina task new --route --kind code --project acme "Fix the login redirect"
+  zmina task new alex@beta "How many rows has the sales table?" --wait 10m   # blocks, prints alex's result; exit 124: no answer in time`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			switch {
 			case o.routed && len(args) < 1:
@@ -110,6 +118,8 @@ func (a *app) taskNewCommand() *cobra.Command {
 	o.check.flags(c)
 	o.ask.flags(c)
 	c.Flags().BoolVar(&o.asJSON, "json", false, "JSON output")
+	c.Flags().DurationVar(&o.wait, "wait", 0, "ask and wait: hold until the task is closed, then print its result (or the note it was "+
+		"closed with); the wait runs out after this long (at most 30m), exit 124, the task as it is; 0 does not wait")
 	c.Flags().StringArrayVar(&o.works, "work", nil, "the work the task is a step of: W-<n>, <crew>/W-<n> or <node>/<crew>/W-<n> "+
 		"(repeatable; default: the works of the task its filer holds; - for none)")
 
@@ -120,6 +130,10 @@ func (a *app) taskNewCommand() *cobra.Command {
 // check and its class.
 func (a *app) parseTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) error {
 	if err := o.ask.checkBranch(); err != nil {
+		return err
+	}
+
+	if err := parseTaskWait(o); err != nil {
 		return err
 	}
 
@@ -160,11 +174,46 @@ func (a *app) parseTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) er
 }
 
 // createTaskNew records the task parseTaskNew checked: on this node, or asked of the node the role is placed on, which is
-// handed over once the crew lock is let go.
+// handed over once the crew lock is let go. With --wait it then holds until the task is closed and prints its answer.
 func (a *app) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) error {
+	maker := a
+
+	// The answer is all that stdout holds of a command that waits for it: what it says of the task it files goes to stderr.
+	if o.wait > 0 {
+		quiet := *a
+		quiet.out = a.err
+		maker = &quiet
+	}
+
+	across, err := maker.makeTaskNew(cmd, args, o)
+
+	// Handed over once the crew lock is let go: the same session may bring a receipt for this crew.
+	if err == nil && across != nil {
+		maker.handAcross(cmd.Context(), across)
+	}
+
+	switch {
+	case err != nil || o.wait == 0:
+		return err
+	case o.unwaited != "":
+		return errors.New(o.unwaited)
+	case across != nil:
+		return a.waitAcross(cmd.Context(), o.crewPath, across, o.wait)
+	case o.made != "":
+		return a.waitTask(cmd.Context(), o.crewPath, o.made, o.wait)
+	}
+
+	return nil
+}
+
+// makeTaskNew makes the task, under the crew lock: on this node, or the request for the node the role is placed on, which it
+// returns to be handed over once the lock is let go.
+func (a *app) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*acrossLine, error) {
 	var across *acrossLine
 
 	err := a.withState(func(s *shift.Shift) error {
+		o.crewPath = s.Crew.Path
+
 		if !o.routed {
 			// A role of this crew named with its crew, or with its node and crew: the role, or its copy on that node.
 			if own, ok := a.ownRoleTarget(s, args[0]); ok {
@@ -209,12 +258,7 @@ func (a *app) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) e
 		return err
 	})
 
-	// Handed over once the crew lock is let go: the same session may bring a receipt for this crew.
-	if err == nil && across != nil {
-		a.handAcross(cmd.Context(), across)
-	}
-
-	return err
+	return across, err
 }
 
 // taskNewAway asks the task of another node's ledger when the crew file places the role there (a copy of it, or the whole
@@ -273,6 +317,11 @@ func (a *app) taskNewHere(s *shift.Shift, args []string, o *taskNewOpts) error {
 	pick, err := a.taskNewPick(s, args, o)
 	if err != nil {
 		return err
+	}
+
+	if o.wait > 0 && pick.role == s.By {
+		return fmt.Errorf("--wait: %s would wait for its own task, and nothing else is there to close it: give it to another role, "+
+			"or leave --wait out", pick.role)
 	}
 
 	if stop, err := a.taskNewPaced(s, pick, o); stop || err != nil {
@@ -343,6 +392,8 @@ func (a *app) taskNewOpen(s *shift.Shift, pick rolePick, o *taskNewOpts) (t task
 		return task.Task{}, tmux.Pane{}, false, err
 	}
 
+	o.made = t.ID
+
 	// A task of no work (none given, none inherited, not - , not loop work, not a review) is a work of its own: what
 	// the owner sees and receives is works.
 	if len(t.Works) == 0 && len(o.works) == 0 && !o.loop && t.Review == nil {
@@ -364,6 +415,12 @@ func (a *app) taskNewOpen(s *shift.Shift, pick rolePick, o *taskNewOpts) (t task
 	if t.WaitsForPace() {
 		if o.asJSON {
 			return t, pane, true, a.printJSON(t)
+		}
+
+		// Held for the pace, it is in no role's hands: a wait on it would run out whatever the role does.
+		if o.wait > 0 {
+			o.made, o.unwaited = "", fmt.Sprintf("%s waits for the pace (%s) and no role has it yet, so nothing is waited for: it stays "+
+				"filed; --class urgent is never held for the pace", t.ID, t.Paced.Why)
 		}
 
 		fmt.Fprintf(a.out, "%s · %s · waits for pace: %s (zmina limits)\n", t.ID, t.Role, t.Paced.Why)

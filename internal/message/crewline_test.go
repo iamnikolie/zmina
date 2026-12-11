@@ -252,3 +252,32 @@ func TestTaskRequestKeptPastItsKeep(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, newer, "a replay of the newer one")
 }
+
+// TestOutcomeAnswerIsKeptWithTheRequestAndNotPastItsKeep: the answer of a waited task's closure is kept in the request's record as it
+// came, and the short record kept for good has neither it nor the gist.
+func TestOutcomeAnswerIsKeptWithTheRequestAndNotPastItsKeep(t *testing.T) {
+	s, line := crewLineFixture(t)
+	t0 := line.Sent
+
+	rec := CrewLineOut{RequestID: "alpha-2", Kind: mesh.KindTaskRequest, Envelope: "alpha-e2", From: "alpha/acme", FromRole: "dev",
+		To: "beta/acme", ToRole: "analyst", Head: "x", Sent: t0}
+	require.NoError(t, s.SaveOut(rec))
+
+	got, newer, err := s.ApplyOutcome("beta/acme", outcomeOf(rec, "analyst", "dev"), mesh.TaskOutcome{TaskID: "T-4", Event: "done",
+		Revision: 1, Gist: "the table", Answer: "summary:\nthe table is in sheet 4"}, t0, t0)
+	require.NoError(t, err)
+	assert.True(t, newer)
+	assert.Equal(t, "summary:\nthe table is in sheet 4", got.Closure.Answer)
+
+	back, err := s.LoadOut(rec.RequestID)
+	require.NoError(t, err)
+	assert.Equal(t, "summary:\nthe table is in sheet 4", back.Closure.Answer)
+
+	require.NoError(t, s.PruneOut(t0.Add(CrewTaskKeep+24*time.Hour), CrewLineKeep))
+
+	kept, err := s.LoadKept(rec.RequestID)
+	require.NoError(t, err)
+	assert.Empty(t, kept.Closure.Answer)
+	assert.Empty(t, kept.Closure.Gist)
+	assert.Equal(t, 1, kept.Closure.Revision)
+}

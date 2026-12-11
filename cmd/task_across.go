@@ -30,7 +30,7 @@ import (
 // ticker or the dispatcher there: the task is by <role>@<node>, and a role that is down is not started for it.
 
 // taskAcrossFlags are the flags a task for a role on another node carries; any other is set on that node, where the task is made.
-var taskAcrossFlags = []string{"title", "project", "repo", "worktree", "criteria", "note"}
+var taskAcrossFlags = []string{"title", "project", "repo", "worktree", "criteria", "note", "wait"}
 
 // routePickFlags are the flags task new --route reads to pick the seat; a review's own (--of, --branch, --rereview) are not among
 // them: a review is filed on the node that holds what it reviews.
@@ -75,7 +75,10 @@ func (a *app) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, 
 			strings.Join(others, ", "), x.node, role, strings.Join(others, " "))
 	}
 
-	p := mesh.TaskRequest{Asked: asked, Title: n.Title, Project: n.Project, Repo: n.Repo, Worktree: n.Worktree, Note: n.Note}
+	// --wait: the closure's outcome carries the answer, which this node's command is holding for.
+	wait, _ := cmd.Flags().GetDuration("wait")
+
+	p := mesh.TaskRequest{Asked: asked, Title: n.Title, Project: n.Project, Repo: n.Repo, Worktree: n.Worktree, Note: n.Note, Wait: wait > 0}
 	if err := checkTaskRequest(&p, n.Criteria); err != nil {
 		return nil, fmt.Errorf("%s is placed on %s: %w", role, x.node, err)
 	}
