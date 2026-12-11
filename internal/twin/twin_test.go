@@ -31,7 +31,7 @@ func TestTurnEntry(t *testing.T) {
 
 	e, err := TurnEntry(rec, "", "alpha", "analyst", "s1", "/w/acme", t0)
 	require.NoError(t, err)
-	assert.Equal(t, "s1-u9", e.ID)
+	assert.True(t, strings.HasPrefix(e.ID, "s1-t"), e.ID)
 	assert.Equal(t, KindTurn, e.Kind)
 	assert.Equal(t, []string{"office/x.md", "/elsewhere/y.md"}, e.Files)
 	assert.Equal(t, []string{"T-7"}, e.Tasks)
@@ -48,6 +48,27 @@ func TestTurnEntry(t *testing.T) {
 
 	_, err = TurnEntry(registry.TurnRecord{ID: "u"}, " ok ", "alpha", "analyst", "s1", "", t0)
 	require.ErrorIs(t, err, ErrTrivial)
+}
+
+// A turn is named by when it began and what it answered, never by the transcript's last line: the Stop hook can read the
+// transcript before its reply, or any line with an id, is written, and such a turn was told as nothing. Read once early and once
+// late, a turn is one entry, and two turns that answered alike are two.
+func TestTurnEntryIsNamedWithoutTheTranscriptsLastLine(t *testing.T) {
+	reply := "the numbers are in office/analyst/x.md, two open points left"
+	early := registry.TurnRecord{Started: t0, Asked: "pull the numbers"}
+	late := registry.TurnRecord{ID: "u9", Started: t0, Ended: t0.Add(time.Second), Asked: "pull the numbers", Answered: reply}
+
+	a, err := TurnEntry(early, reply, "alpha", "analyst", "s1", "", t0)
+	require.NoError(t, err, "a transcript with no id yet is still a turn")
+	assert.Equal(t, KindTurn, a.Kind)
+
+	b, err := TurnEntry(late, reply, "alpha", "analyst", "s1", "", t0)
+	require.NoError(t, err)
+	assert.Equal(t, a.ID, b.ID, "read early or late, one turn has one id")
+
+	c, err := TurnEntry(registry.TurnRecord{Started: t0.Add(time.Minute)}, reply, "alpha", "analyst", "s1", "", t0)
+	require.NoError(t, err)
+	assert.NotEqual(t, a.ID, c.ID, "another turn that answered alike is another entry")
 }
 
 // A busy entry never carries zmina's channel tag.
