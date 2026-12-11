@@ -318,6 +318,7 @@ func TestStuckAnswerDropsTheWorksItNames(t *testing.T) {
 		dropped []string
 	}{
 		{"drop W-2", []string{"W-2"}},
+		{"don't drop all", nil},
 		{work.StuckDropAll, []string{"W-1", "W-2", "W-3"}},
 		{work.StuckKeepAll, nil},
 	} {
@@ -342,4 +343,53 @@ func TestStuckAnswerDropsTheWorksItNames(t *testing.T) {
 			}
 		})
 	}
+}
+
+// backdate puts every work and task of the crew back by d, as if made then: the beat then runs on the real clock, the one the
+// asks it writes are dated by.
+func backdate(t *testing.T, file string, d time.Duration) {
+	t.Helper()
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	works, _, err := workStore(c).Scan()
+	require.NoError(t, err)
+
+	for _, w := range works {
+		w.Created, w.Updated = w.Created.Add(-d), w.Updated.Add(-d)
+		require.NoError(t, workStore(c).Put(w))
+	}
+
+	tasks, _, err := taskStore(c).Scan()
+	require.NoError(t, err)
+
+	for _, tk := range tasks {
+		tk.Created, tk.Updated = tk.Created.Add(-d), tk.Updated.Add(-d)
+		require.NoError(t, taskStore(c).Put(tk))
+	}
+}
+
+// A work an open question lists that moves and stands still again is asked of again for its new stall, alone; the works
+// that did not move are not.
+func TestStuckWorkThatMovedIsAskedAgainWhileTheQuestionIsOpen(t *testing.T) {
+	file, _ := stuckWorks(t, 2)
+	backdate(t, file, workStuckAfter+time.Hour)
+
+	workBeatRun(t, file, time.Now())
+	require.Len(t, stuckAsks(t, file), 1)
+
+	_, _, err := zm(t, file, "work", "set", "W-1", "--now", "alex sent the copy")
+	require.NoError(t, err)
+
+	again := time.Now().Add(workStuckAfter + time.Hour)
+	workBeatRun(t, file, again)
+	workBeatRun(t, file, again.Add(time.Hour))
+
+	got := stuckAsks(t, file)
+	require.Len(t, got, 2)
+
+	slices.SortFunc(got, func(a, b asks.Ask) int { return a.Created.Compare(b.Created) })
+	assert.Equal(t, []string{"W-1", "W-2"}, got[0].Stuck)
+	assert.Equal(t, []string{"W-1"}, got[1].Stuck, "only the work that moved, for its new stall")
 }

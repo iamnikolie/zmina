@@ -118,7 +118,8 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 
 		// A stuck work is told with the others of this beat, in one question, after the pass (tellStuck).
 		if key := work.StuckKey(w, st); key != "" && now.Sub(work.LastMove(w, st)) > workStuckAfter && !w.WasTold(key) {
-			stuck = append(stuck, workops.Stuck{Work: w, Status: st, Key: key, For: now.Sub(work.LastMove(w, st))})
+			last := work.LastMove(w, st)
+			stuck = append(stuck, workops.Stuck{Work: w, Status: st, Key: key, Since: last, For: now.Sub(last)})
 		}
 
 		if a.tellIdle(s, b, &w, st, now) {
@@ -145,13 +146,14 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 		}
 	}
 
-	a.tellStuck(s, stuck, now)
+	a.tellStuck(s, stuck)
 }
 
 // tellStuck asks the owner about the works that turned stuck in this pass, all in one question for his digest
-// (workops.AskStuck), and then marks each told of its stall. A work an open question lists already is only marked: the
-// question was made and the mark did not follow. Until the question is written no work is marked, so the next beat asks.
-func (a *app) tellStuck(s *shift.Shift, stuck []workops.Stuck, now time.Time) {
+// (workops.AskStuck), and then marks each told of its stall. A work an open question made since it last moved lists already is
+// only marked: the question was made and the mark did not follow. Until the question is written no work is marked, so the next
+// beat asks. The mark is no move: the work's time stays, so its stall keeps its key and is asked of once, until it moves.
+func (a *app) tellStuck(s *shift.Shift, stuck []workops.Stuck) {
 	if len(stuck) == 0 {
 		return
 	}
@@ -161,7 +163,7 @@ func (a *app) tellStuck(s *shift.Shift, stuck []workops.Stuck, now time.Time) {
 	var fresh []workops.Stuck
 
 	for _, x := range stuck {
-		if !asked[x.Work.ID] {
+		if at, ok := asked[x.Work.ID]; !ok || at.Before(x.Since) {
 			fresh = append(fresh, x)
 		}
 	}
@@ -185,7 +187,6 @@ func (a *app) tellStuck(s *shift.Shift, stuck []workops.Stuck, now time.Time) {
 			continue
 		}
 
-		w.Updated = now
 		if err := store.Put(w); err != nil {
 			s.Log("", "work-failed", w.ID, err.Error())
 		}

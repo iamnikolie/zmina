@@ -166,19 +166,22 @@ func OwnerQuestions(c *crew.Crew) map[string]string {
 	return out
 }
 
-// Stuck is a work the beat found stood still past its span, with what it is now, the key of its stall (work.StuckKey) and
-// how long it has stood.
+// Stuck is a work the beat found stood still past its span, with what it is now, the key of its stall (work.StuckKey), when
+// it last moved (work.LastMove) and how long it has stood.
 type Stuck struct {
 	Work   work.Work
 	Status work.Status
 	Key    string
+	Since  time.Time
 	For    time.Duration
 }
 
-// StuckAsked are the works an open question about stuck works lists (asks.Ask.Stuck): asked already, they are not asked again.
-func StuckAsked(c *crew.Crew) map[string]bool {
+// StuckAsked is, for each work an open question about stuck works lists (asks.Ask.Stuck), when the newest such question was
+// made. A question made after the work last moved asks about its stall already; one made before it asked about an earlier
+// stall, and the work moved since.
+func StuckAsked(c *crew.Crew) map[string]time.Time {
 	all, _, _ := (&asks.Store{Dir: c.Layout().Asks(), Rename: c.Canonical}).Scan()
-	out := map[string]bool{}
+	out := map[string]time.Time{}
 
 	for _, it := range all {
 		if !it.Open() {
@@ -186,7 +189,9 @@ func StuckAsked(c *crew.Crew) map[string]bool {
 		}
 
 		for _, id := range it.Stuck {
-			out[id] = true
+			if it.Created.After(out[id]) {
+				out[id] = it.Created
+			}
 		}
 	}
 

@@ -49,9 +49,10 @@ until he answers. The ticker's **work beat** (each beat, on a node that runs the
 - a work with nothing moving for 3 days (no step made or changed, nothing said of it, not waiting on anything) goes to the
   owner, once for each stall: every work that turns stuck in one beat goes in **one** question, a look for his digest (never
   his phone at once), listing each (id, title, how long, what it waits on or is at), with `Keep all` (the recommendation,
-  which a lapse takes) and `Drop all`; an answer by id (`drop W-3 W-5`, `drop all except W-2`, `keep W-2, drop the rest`)
-  drops those and keeps the rest. zmina drops what the answer names itself; words it cannot read drop nothing and reach the
-  dispatcher, as every answer does. The question does not hold the works waiting.
+  which a lapse takes) and `Drop all`; an answer by id (`drop W-3 W-5`, `drop all except W-2`, `keep W-2, drop the rest`,
+  `keep all but W-3`) drops those and keeps the rest. zmina drops what the answer names itself, and only on these forms: any
+  other word (`not`, `no`, `please`), order or id drops nothing and reaches the dispatcher, as every answer does. The question
+  does not hold the works waiting; a work it lists is asked of again only once it has moved and stood still again.
 
 Going to the owner otherwise is a decision in `todo` that names the work, which holds it waiting on him (a decide: a work
 past its budget is money; no answer from outside, or a review that did not agree, is one work at a time).
