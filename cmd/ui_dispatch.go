@@ -31,6 +31,11 @@ type uiDispatch struct {
 	Orders []uiOrder    `json:"orders"`
 	Notes  []string     `json:"notes"`
 	Limits uiDispLimits `json:"limits"`
+	// Lang is the language the rules' texts are shown in when they are said in the owner's, else empty (English, as the crew
+	// file has them). Each text said has the English one beside it: Said, WhySaid, WhatSaid, NotesSaid (a text for a text,
+	// "" where that note was not said).
+	Lang      string   `json:"lang,omitempty"`
+	NotesSaid []string `json:"notes_said,omitempty"`
 	// Day is today's steps, oldest first, the model's runs among them; ByOrder and ByModel how many each decided;
 	// Cost and Runs the model's runs today; AsksToday the questions it put to the owner today, Nudged the most nudges
 	// about one role in the window, against the limits.
@@ -51,6 +56,8 @@ type uiRoute struct {
 	What  string   `json:"what"`
 	Roles []string `json:"roles"`
 	Today int      `json:"today,omitempty"`
+	// WhatSaid is What as the crew file words it, when What is said in the owner's language.
+	WhatSaid string `json:"what_said,omitempty"`
 
 	kind string
 }
@@ -66,6 +73,9 @@ type uiOrder struct {
 	ID   string `json:"id"`
 	Says string `json:"says"`
 	Why  string `json:"why,omitempty"`
+	// Said and WhySaid are Says and Why as the crew file words them, when they are said in the owner's language.
+	Said    string `json:"said,omitempty"`
+	WhySaid string `json:"why_said,omitempty"`
 	// Week is how many steps it took in the last 7 days.
 	Week int `json:"week"`
 }
@@ -85,13 +95,16 @@ type uiStep struct {
 }
 
 func (a *app) uiDispatch(mux *http.ServeMux) {
+	say := &dispatchSayer{}
+
 	mux.HandleFunc("GET /api/dispatch", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, uiDispatchAll(uiCrews(a.extraCrew()), time.Now()))
+		writeJSON(w, uiDispatchAll(uiCrews(a.extraCrew()), time.Now(), say))
 	})
 }
 
-// uiDispatchAll is every crew's dispatcher, the crews in their order.
-func uiDispatchAll(crews []uiCrew, now time.Time) []uiDispatch {
+// uiDispatchAll is every crew's dispatcher, the crews in their order. With say, the rules' texts are in the owner's
+// language where they are said already (ui_dispatch_say.go); a nil say leaves them as the crew file has them.
+func uiDispatchAll(crews []uiCrew, now time.Time, say *dispatchSayer) []uiDispatch {
 	out := []uiDispatch{}
 
 	for _, uc := range crews {
@@ -102,7 +115,12 @@ func uiDispatchAll(crews []uiCrew, now time.Time) []uiDispatch {
 			continue
 		}
 
-		out = append(out, dispatchOf(uc.Key, c, now))
+		d := dispatchOf(uc.Key, c, now)
+		if say != nil {
+			say.say(c, &d)
+		}
+
+		out = append(out, d)
 	}
 
 	return out

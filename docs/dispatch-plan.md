@@ -75,8 +75,8 @@ dispatch:
 - [x] 7. (Done per D-26 as the dispatcher's own page in People, one crew at a time, not a view of its own.) A "Dispatch" view of an organization: for each crew, where work goes (routes as a table), the orders (when,
   do, why, how often each fired this week), the notes, the limits.
 - [x] 8. Under it, the day: each step with the order or the model's line that took it, and what the model runs cost.
-- [ ] 9. (Not yet: the page shows the rules in English.) In the owner's language: the rules are said plainly once for each version of the crew file (as works are),
-  never translated on each look.
+- [x] 9. In the owner's language: the rules are said plainly once for each version of the crew file (as works are),
+  never translated on each look. (Done: a small model, in the background, once for each crew-file sum and language, in the plain text's spend and cap; the English is the text's tooltip.)
 - [x] 10. Changing a rule: the owner tells the UI seat; it edits the crew file, shows the diff, and commits on his
   yes. The page is read-only.
 

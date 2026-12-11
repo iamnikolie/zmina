@@ -3,7 +3,8 @@
 // layer is made by zmina (a small model, once for each version of a record) and is what the board shows the owner.
 //
 // One JSON file a record under plain/ in the crew's state: work-W-3.json, step-T-12.json, ask-A-5.json. Each says which
-// version of its record it was made from (Print), so a record that changed reads as stale and is made again.
+// version of its record it was made from (Print), so a record that changed reads as stale and is made again. The
+// dispatcher's rule texts are kept the same way, a file a language for the whole crew file (rules.go).
 package plain
 
 import (
