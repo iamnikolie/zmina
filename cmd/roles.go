@@ -323,8 +323,8 @@ func downMarks(v shift.View) string {
 		m = append(m, strings.Join(v.Tasks, ","))
 	}
 
-	if v.Away {
-		m = append(m, "placed: "+v.Place)
+	if w := placeWords(v); w != "" {
+		m = append(m, w)
 	}
 
 	if v.Lead != "" {
@@ -2102,14 +2102,23 @@ func upAgainHint(s *shift.Shift, name string, fresh bool, resume string, err err
 	return fmt.Errorf("%s is already up: --resume starts a role that is down (zmina down %s first)", name, name)
 }
 
-// placeMark is what zmina ls says of where a role runs: a roaming role's nodes and the one that holds it now, wherever it
-// is; another node's role, the node it is placed on; nothing for a role of this node.
+// placeMark is what zmina ls says of where a role runs, in brackets (placeWords).
 func placeMark(v shift.View) string {
+	if w := placeWords(v); w != "" {
+		return "(" + w + ")"
+	}
+
+	return ""
+}
+
+// placeWords say where a role runs: a roaming role's nodes and the one that holds it now, wherever it is; another node's
+// role, the node it is placed on; nothing for a role of this node.
+func placeWords(v shift.View) string {
 	switch {
 	case v.Holder != "":
-		return "(roams: " + v.Place + "; held by " + txt.IfEmpty(strings.TrimPrefix(v.Holder, "-"), "no node") + ")"
+		return "roams: " + v.Place + "; held by " + txt.IfEmpty(strings.TrimPrefix(v.Holder, "-"), "no node")
 	case v.Away:
-		return "(placed: " + v.Place + ")"
+		return "placed: " + v.Place
 	}
 
 	return ""
