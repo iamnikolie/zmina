@@ -634,7 +634,7 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
               <span className={css.groupLabel}>{g}</span>
               {rs.map((r, i) => (
                 <div key={i} className={css.route}>
-                  <span>{r.what}</span>
+                  <span title={r.what_said || undefined}>{r.what}</span>
                   <span className={css.routeTo}>
                     {r.roles.map((x) => (
                       <span key={x} className={css.routeRole}>
@@ -660,15 +660,22 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
         <p className={css.empty}>None yet: the model decides every line.</p>
       ) : (
         d.orders.map((o) => {
-          const [when, does] = o.says.split(" → ");
+          const [when, ...rest] = o.says.split(" → ");
+          const does = rest.join(" → ");
           return (
             <div key={o.id} id={"order-" + o.id} className={`${css.order} ${o.week ? "" : css.quiet} ${flash === o.id ? css.flash : ""}`}>
               <span className={css.chip}>{o.id}</span>
               <span className={css.orderText}>
-                <span>
-                  {when} <i>→</i> {does}
+                <span title={o.said || undefined}>
+                  {when}
+                  {rest.length > 0 && (
+                    <>
+                      {" "}
+                      <i>→</i> {does}
+                    </>
+                  )}
                 </span>
-                {o.why && <small>{o.why}</small>}
+                {o.why && <small title={o.why_said || undefined}>{o.why}</small>}
               </span>
               <span className={css.mono}>×{o.week} this week</span>
             </div>
@@ -679,7 +686,7 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
         <>
           <h4 className={css.sub}>Your notes</h4>
           {d.notes.map((n, i) => (
-            <p key={i} className={css.note}>
+            <p key={i} className={css.note} title={d.notes_said?.[i] || undefined}>
               {n}
             </p>
           ))}

@@ -22,6 +22,12 @@ steps closed, newest first. None while the Claude plan is held. The cost a day i
 Settings (`plain_cap` in `~/.zmina/ui-settings.json`, dollars a day; absent: $3; 0: off); past it the rest waits until
 the next day. The language is the cockpit's choice, else the crew's `owner_lang`, else English.
 
+The dispatcher's rules on the board are said the same way, for the whole crew file at once and not record by record: the
+texts of its standing orders, notes and routes, once for each version of the crew file (its sum and the texts as zmina words
+them) and each language, kept in `plain/dispatch-<lang>.json`, in the same daily spend and cap. The cockpit starts that run itself, in the background, at
+the first look of the dispatcher's page that lacks it, never from `zmina plain index`, and shows English until it is made
+(The ui page, the dispatcher's page). In English nothing is made.
+
 | Command | Does |
 |---|---|
 | `zmina plain index [<id>...] [--max <n>] [--dry-run]` | make the plain text of the live records that lack it now (open works and those closed today, their steps, open asks to the owner), or of only the records named; `--max` how many at most (default 12); `--dry-run` lists them and runs no model |

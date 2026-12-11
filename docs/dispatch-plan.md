@@ -75,8 +75,8 @@ dispatch:
 - [x] 7. (Done per D-26 as the dispatcher's own page in People, one crew at a time, not a view of its own.) A "Dispatch" view of an organization: for each crew, where work goes (routes as a table), the orders (when,
   do, why, how often each fired this week), the notes, the limits.
 - [x] 8. Under it, the day: each step with the order or the model's line that took it, and what the model runs cost.
-- [ ] 9. (Not yet: the page shows the rules in English.) In the owner's language: the rules are said plainly once for each version of the crew file (as works are),
-  never translated on each look.
+- [x] 9. In the owner's language: the rules are said plainly once for each version of the crew file (as works are),
+  never translated on each look. (Done: a small model, in the background, once for each crew-file sum and language, in the plain text's spend and cap; the English is the text's tooltip.)
 - [x] 10. Changing a rule: the owner tells the UI seat; it edits the crew file, shows the diff, and commits on his
   yes. The page is read-only.
 
@@ -103,11 +103,18 @@ dispatch:
 
 ## 5. The owner's word once
 
-- [ ] 20. Questions to the owner and his answers belong to the organization: one asked or answered on any node, or on
-  the UI, is seen on every node (as works are read from every node).
-- [ ] 21. A role that hears the owner in its own chat records his word with the quote, the place and the time; a role
-  on another node reads that record instead of asking again.
-- [ ] 22. A question that repeats one already answered is refused with the answer.
+- [x] 20. (Open asks were already read on every node: `zmina <org> asks`, and the UI's todo merges its peers' and sends
+  an answer to the node the ask lives on. What was missing were the answers: `zmina said ls` reads them, with the words
+  of item 21, from every member crew on each of its nodes, as `<org> asks` does.) Questions to the owner and his answers
+  belong to the organization: one asked or answered on any node, or on the UI, is seen on every node (as works are read
+  from every node).
+- [x] 21. (Done as `zmina said "<quote>" --about "<topic>"`, kept in the crew's `words/`, read by `zmina said ls`.) A role
+  that hears the owner in its own chat records his word with the quote, the place and the time; a role on another node
+  reads that record instead of asking again.
+- [x] 22. (Refused only by the same `--about` topic, settled by the owner himself at most 30 days ago; `--again "<what
+  changed>"` asks anyway, and a `--decide`, `--security` or typed question is never refused. The same words, case and
+  punctuation aside, refuse nothing: the asker is told the earlier answer.) A question that repeats one already answered is refused
+  with the answer.
 
 ## 6. Housekeeping off the dispatcher
 
@@ -151,6 +158,10 @@ The owner left these to the session (11 Dec), and each was taken as proposed:
 
 ## Log
 
+- 11 Dec: items 20–22, the owner's word once: `zmina said`, `said ls` across the organization, `todo add --about` and
+  the refusal of a repeat.
+- 11 Dec: after review: only the owner's own answers count, a topic's word holds 30 days, `--again`, a text match only
+  told, the pass tells a refusal by its exit code.
 - 11 Dec: item 23 (the housekeeping branch). The crew file's drifts (behind, no branch, no upstream, a folder not committed), stale
   hooks, the Claude login and the mesh certificate go to the owner's todo as items from zmina, one open item for each condition
   (`Ask.Cond`, `Shift.Raise` and `Settle`); a clean clone behind its remote is fast-forwarded by `git merge --ff-only` and logged

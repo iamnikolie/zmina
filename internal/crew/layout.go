@@ -73,6 +73,9 @@ func (l Layout) Alarms() string { return filepath.Join(l.Dir, "alarms") }
 // Asks is the directory of what the dispatcher asks the owner (A-<n>.json).
 func (l Layout) Asks() string { return filepath.Join(l.Dir, "asks") }
 
+// Words is where the owner's word, as the roles heard it, is kept (S-<n>.json; zmina said).
+func (l Layout) Words() string { return filepath.Join(l.Dir, "words") }
+
 // Inbox holds the whole text of lines too long to type into the dispatcher (in-<hex>.json).
 func (l Layout) Inbox() string { return filepath.Join(l.Dir, "inbox") }
 

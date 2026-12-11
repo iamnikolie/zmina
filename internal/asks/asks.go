@@ -96,6 +96,9 @@ type Ask struct {
 	Title string `json:"title,omitempty"`
 	// Project is the project it is for (default: its task's).
 	Project string `json:"project,omitempty"`
+	// About is the topic the ask settles, a few words (todo add --about): a later question with the same topic, on any node
+	// of the organization, is refused with this one's answer (package word). Absent on an ask given none, and on an older one.
+	About string `json:"about,omitempty"`
 	// Rec is the recommended answer, Reason why in one line (a decided ask's reason for what it did).
 	Rec    string `json:"rec,omitempty"`
 	Reason string `json:"reason,omitempty"`
