@@ -488,3 +488,28 @@ func TestCrewLineRefusalIsToldOnceTheWritersQueueHasRoom(t *testing.T) {
 	require.Len(t, in, 1, "told once")
 	assert.Contains(t, in[0], "your line "+id+" to analyst on beta was refused there: analyst is placed on alpha, not on beta")
 }
+
+// A line from a role's own copy on another node wakes the copy it is for when that one is down: a new copy asking for a handover
+// gets its answer without a hand starting the old one. A line from another role wakes nobody, as before.
+func TestCrewLineFromTheRolesOwnCopyWakesIt(t *testing.T) {
+	body := linesCrew("%s", linesNodes, "  dev: {place: alpha}\n  analyst: {place: [alpha, beta]}\n")
+	w := newLinesWorld(t, body, body)
+
+	_, err := w.on("alpha", "dev", "send", "analyst@beta", "q")
+	require.NoError(t, err)
+
+	out, err := w.on("beta", "", "log")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "copy-wake", "a line from dev wakes nobody")
+
+	_, err = w.on("alpha", "analyst", "send", "analyst@beta", "handover please")
+	require.NoError(t, err)
+
+	in := w.inbox("beta", "analyst")
+	require.Len(t, in, 2)
+	assert.True(t, strings.HasPrefix(in[1], "from analyst@alpha: handover please"), in[1])
+
+	out, err = w.on("beta", "", "log")
+	require.NoError(t, err)
+	assert.Regexp(t, `analyst\s+copy-(woke|wake-failed)`, out, "the copy on beta was started for it (or told why not)")
+}

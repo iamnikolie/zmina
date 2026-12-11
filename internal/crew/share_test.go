@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -50,18 +51,17 @@ func TestShareSourcePushesCommitsOfTheCrewFile(t *testing.T) {
 	require.Equal(t, Shared{}, ShareSource(again), "nothing to push is nothing to say")
 }
 
-// A commit of any other file is a hand's to push: zmina pushes none of the clone's commits then.
-func TestShareSourceLeavesACommitOfAnotherFile(t *testing.T) {
+// Every commit of the clone goes, the crew file's and the work beside it: the owner's clone is pushed as he would push it.
+func TestShareSourcePushesEveryCommitOfTheClone(t *testing.T) {
 	clone := newClone(t)
-	remote := testgit.Run(t, clone, "rev-parse", "origin/main")
 
 	commitFile(t, clone, "README.md", "office, placed\n", "crew: placed")
 	commitFile(t, clone, "notes.md", "mine\n", "my own work")
 
 	res := ShareSource(ReadSource(filepath.Join(clone, "README.md")))
-	require.False(t, res.Pushed)
-	require.Contains(t, res.Refused, "notes.md")
-	require.Equal(t, remote, testgit.Run(t, clone, "ls-remote", "origin", "main")[:len(remote)], "the remote is as it was")
+	require.True(t, res.Pushed, "%+v", res)
+	require.Equal(t, 2, res.N)
+	require.Equal(t, testgit.Run(t, clone, "rev-parse", "HEAD"), testgit.Run(t, clone, "rev-parse", "origin/main"))
 }
 
 // A clone behind the remote branch has its commits put on top of the remote's, then pushed: both changes are there.
@@ -181,17 +181,68 @@ func TestUpRequestsReadTheTrailerOfTheCrewFileCommits(t *testing.T) {
 	require.Empty(t, none)
 }
 
-// Another crew of this machine whose file lies in the same clone: its commits go with this crew's, and nothing else does.
-func TestShareSourceWithTakesTheOtherCrewFilesOfTheClone(t *testing.T) {
+// A merge of the clone's own is not flattened by a rebase: behind the remote with one, the clone waits for a hand.
+func TestShareRepoDoesNotRebaseAMerge(t *testing.T) {
 	clone := newClone(t)
+	other := otherClone(t, clone)
 
-	commitFile(t, clone, "README.md", "office, placed\n", "crew: placed")
-	commitFile(t, clone, "office.yaml", "roles: {}\n", "crew: the office crew")
+	commitFile(t, other, "theirs.md", "theirs\n", "theirs")
+	testgit.Run(t, other, "push", "-q")
 
-	src := ReadSource(filepath.Join(clone, "README.md"))
-	require.Contains(t, ShareSource(src).Refused, "office.yaml", "alone, the other crew's file is another file")
+	testgit.Run(t, clone, "checkout", "-q", "-b", "side")
+	commitFile(t, clone, "side.md", "side\n", "side")
+	testgit.Run(t, clone, "checkout", "-q", "main")
+	commitFile(t, clone, "mine.md", "mine\n", "mine")
+	testgit.Run(t, clone, "merge", "-q", "--no-ff", "-m", "merge side", "side")
 
-	res := ShareSourceWith(src, []string{"office.yaml"})
+	res := ShareRepo(clone, "")
+	require.False(t, res.Pushed)
+	require.Contains(t, res.Refused, "is a merge")
+}
+
+// Work left uncommitted and untouched for the while is committed, a file changed lately makes it wait, and what looks like a
+// secret, or is named like one, is never committed.
+func TestCommitLeftovers(t *testing.T) {
+	clone := newClone(t)
+	now := time.Now()
+	old := now.Add(-2 * time.Hour)
+
+	write := func(name, body string, at time.Time) {
+		t.Helper()
+
+		full := filepath.Join(clone, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte(body), 0o644))
+		require.NoError(t, os.Chtimes(full, at, at))
+	}
+
+	require.Equal(t, Left{}, CommitLeftovers(clone, "", "alpha", LeftoverIdle, now), "nothing left: nothing to say")
+
+	write("README.md", "office, edited\n", old)
+	write("docs/plan.md", "a plan\n", now.Add(-5*time.Minute))
+
+	l := CommitLeftovers(clone, "", "alpha", LeftoverIdle, now)
+	require.Contains(t, l.Waiting, "docs/plan.md changed")
+	require.Empty(t, l.Committed)
+
+	write("docs/plan.md", "a plan\n", old)
+
+	write(".env", "X=1\n", old)
+	l = CommitLeftovers(clone, "", "alpha", LeftoverIdle, now)
+	require.Contains(t, l.Refused, ".env is named like a file of secrets")
+	require.NoError(t, os.Remove(filepath.Join(clone, ".env")))
+
+	write("docs/keys.md", "token glpat-abcdefghijklmnopqrstuv\n", old)
+	l = CommitLeftovers(clone, "", "alpha", LeftoverIdle, now)
+	require.Contains(t, l.Refused, "docs/keys.md looks like it holds a key or a token")
+	require.NoError(t, os.Remove(filepath.Join(clone, "docs", "keys.md")))
+
+	l = CommitLeftovers(clone, "", "alpha", LeftoverIdle, now)
+	require.NotEmpty(t, l.Committed, "%+v", l)
+	require.ElementsMatch(t, []string{"README.md", "docs/plan.md"}, l.Files)
+	require.Empty(t, testgit.Run(t, clone, "status", "--porcelain"))
+	require.Contains(t, testgit.Run(t, clone, "log", "-1", "--format=%B"), "work left uncommitted on alpha, committed by zmina")
+
+	res := ShareRepo(clone, "")
 	require.True(t, res.Pushed, "%+v", res)
-	require.Equal(t, 2, res.N)
 }
