@@ -491,6 +491,9 @@ type Crew struct {
 	// LaterSweep is the ticker's own sweep of the parked list: a task for one role to give each stale item a verdict
 	// (see LaterSweep). Absent: off.
 	LaterSweep *LaterSweep `yaml:"later_sweep"`
+	// Dispatch is the crew's dispatch rules: standing orders applied in code, notes for the dispatcher's model, the
+	// ladder's limits (see Dispatch). Absent: none, the default limits.
+	Dispatch *Dispatch `yaml:"dispatch"`
 	// AutoReview is review without the dispatcher: on, off or {rounds: N} (see AutoReview). Absent: off.
 	AutoReview AutoReview `yaml:"auto_review"`
 	// Loop is the merge loop on one repository: an accepted task merged into local main by the ticker with no model (see
@@ -1027,6 +1030,11 @@ func (c *Crew) complete() {
 				c.Warnings = append(c.Warnings, fmt.Sprintf("role %s is the dispatcher: it is never restarted for "+
 					"its context (restart_at, restart_idle, restart_done); context_max compacts it", name))
 			}
+
+			if c.Dispatch != nil && !r.IsPass() {
+				c.Warnings = append(c.Warnings, fmt.Sprintf("dispatch: only the built-in dispatcher (runtime: pass) "+
+					"applies it, and %s runs %s", name, or(r.Runtime, "claude")))
+			}
 		}
 
 		if r.Boot == "" && r.Builtin == BuiltinPlanner {
@@ -1256,6 +1264,10 @@ func (c *Crew) check() error {
 		if err := c.DoneCheck.Validate(); err != nil {
 			return fmt.Errorf("done_check: %w", err)
 		}
+	}
+
+	if err := c.checkDispatch(); err != nil {
+		return err
 	}
 
 	if err := c.checkLaterSweep(); err != nil {

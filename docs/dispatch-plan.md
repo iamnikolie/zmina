@@ -1,0 +1,149 @@
+# Dispatch: plan
+
+Status marks: `[ ]` not started, `[~]` in progress, `[x]` done on the branch. Nothing is released until the owner
+says so. The log at the end says what landed when.
+
+## Why
+
+The dispatcher's job is small: give work to a seat, keep seats alive, ask the owner what only he can answer. Today it
+is a model session per crew per machine, and most of what it does is not that job.
+
+One client organization, one week (two crews, each on the laptop and a server: four dispatcher sessions, all Claude):
+
+- about 900 events by the four dispatchers, about $57 API-equivalent;
+- about 400 were acks of zmina's own notices;
+- about 250 were lines relayed between the laptop and the server, dispatcher to dispatcher, because the role files
+  said only the dispatcher may talk across machines;
+- about 45 questions to the owner: a third asked him to confirm here a word he had given in another chat or on the
+  other machine, a third were zmina's and the server's own housekeeping (a login about to expire, a reboot, hooks
+  stale after an update, a branch to merge), a third were real decisions;
+- the real work: 7 tasks filed, about 20 seats started or stopped, and a few changes to the crew's seats, which are
+  not the dispatcher's to make.
+
+The built-in dispatcher (`runtime: pass`) already answers a batch with one fresh model run and keeps its ladder and
+budget in code. It knows only general rules: the crew's own rules sit in long role files it does not read, and the
+owner cannot see what it follows.
+
+## Principles
+
+1. **Rules are data.** A crew's dispatch rules are written in its crew file, in git, a line each, and shown on the
+   UI. Code applies them; a model runs only for what no rule covers.
+2. **One dispatcher acts for an organization**, on its home node; another node takes over only while home cannot be
+   reached.
+3. **Nothing is relayed.** A role writes to the role it means; zmina carries the line or the task to the node the
+   seat runs on.
+4. **The owner's word is given once** and seen on every node of the organization.
+5. **The dispatcher does not change the crew.** Seats, keys and role files change by the owner's word, through the UI
+   seat or the crew's own consultant seat.
+6. **zmina's own housekeeping does not go through the dispatcher.** It goes to whoever fixes it, or zmina fixes it.
+
+## 1. Dispatch rules in the crew file
+
+A `dispatch:` block, one per crew. `routes:` stays where it is and is shown with it.
+
+```yaml
+dispatch:
+  orders:                      # when this happens, do that: applied by code, no model
+    - id: call-summaries
+      when: {watch: calls}
+      do: {task: sales-lead, title: "Summary of {subject}", once_per: url}
+      why: the owner, 30 Nov
+    - id: nudge-idle
+      when: {idle: 30m, holds_task: true}
+      do: {tell: "{role}, you hold {task} and are idle: go on, or say what you wait for"}
+  notes:                       # what the model reads for anything no order covers, a sentence each
+    - Work that fits no seat goes to the office consultant, and a line to the owner's list.
+  limits: {nudges: 2, owner_questions: 4, window: 4h, budget: 10}
+```
+
+- [x] 1. (Done as `watch:`, `notice:` with `role:`, and `from:`, each narrowed by `has:`; a task with no move and a zmina
+  alarm are not events yet.) The events an order can name, a closed list: a watch's note, a role idle holding a task, a role busy past a
+  time, a role ended, a task with no move for a time, a question from a role, a line from another crew, a zmina
+  alarm. Each with the fields its `do:` may use (`{role}`, `{task}`, `{subject}`, `{url}`).
+- [x] 2. The steps, a closed list: `task` (to a seat, or `route: <kind>`), `tell`, `restart`, `owner` (the owner's
+  todo), `none` (seen, nothing to do). `once_per:` keeps a step from being taken twice for the same subject.
+  The ladder and the limits hold for every step, an order's too.
+- [x] 3. The crew file check: an order that names no known event, an unknown seat, a field its event does not have,
+  or two orders on the same event that can both match, is refused with the line that says why.
+- [x] 4. The pass applies orders first, in code. What is left goes to the model run with routes, orders, notes and
+  limits in its prompt; it no longer runs on general rules alone.
+- [x] 5. Every step is logged with what decided it: the order's id, or `model` with its one-line reason.
+- [x] 6. The skill and the crew file reference describe the block, with the example above.
+
+## 2. The rules and the day on the UI
+
+- [x] 7. (Done per D-26 as the dispatcher's own page in People, one crew at a time, not a view of its own.) A "Dispatch" view of an organization: for each crew, where work goes (routes as a table), the orders (when,
+  do, why, how often each fired this week), the notes, the limits.
+- [x] 8. Under it, the day: each step with the order or the model's line that took it, and what the model runs cost.
+- [ ] 9. (Not yet: the page shows the rules in English.) In the owner's language: the rules are said plainly once for each version of the crew file (as works are),
+  never translated on each look.
+- [x] 10. Changing a rule: the owner tells the UI seat; it edits the crew file, shows the diff, and commits on his
+  yes. The page is read-only.
+
+## 3. One dispatcher for an organization
+
+- [ ] 11. The organization's home node (`home` in its declaration) runs the active dispatcher. Every node sends what
+  is for dispatch (its signals and notes) to it over the mesh, as organization lines.
+- [ ] 12. Takeover: a node that has not reached home for a set time (5 minutes) handles its own signals with the same
+  rules, acting only on its own seats. When home answers again it hands back and sends home what it did, as info.
+- [ ] 13. Never two acting on one seat: a standby node acts on the seats placed on it only; a step about a seat on
+  another node is taken only by the active one.
+- [ ] 14. The ladder, the owner-question count and the budget are the active node's; a standby keeps its own for the
+  time it acts and sends them home with the hand-back.
+- [ ] 15. A crew in no organization keeps a dispatcher of its own on its node, as today.
+- [ ] 16. `zmina ls` and the UI say which node dispatches now, and since when.
+
+## 4. No relays
+
+- [ ] 17. `zmina send`, `tell` and `task new` to a seat placed on another node of the crew or the organization reach
+  it, on every path (a queued line, a task, an answer to a question). A test for each.
+- [ ] 18. Role files and the skill drop "only the dispatcher talks across machines": a role writes to the role.
+- [ ] 19. A line from another organization stays data, never an order: it reaches the receiving organization's
+  dispatcher as an event (item 1) and goes by its orders or its model.
+
+## 5. The owner's word once
+
+- [ ] 20. Questions to the owner and his answers belong to the organization: one asked or answered on any node, or on
+  the UI, is seen on every node (as works are read from every node).
+- [ ] 21. A role that hears the owner in its own chat records his word with the quote, the place and the time; a role
+  on another node reads that record instead of asking again.
+- [ ] 22. A question that repeats one already answered is refused with the answer.
+
+## 6. Housekeeping off the dispatcher
+
+- [ ] 23. zmina's own alarms (a login about to expire, a node about to reboot, hooks stale after an update, a clone
+  behind its origin) go to the owner's todo as zmina's items, each with the command that fixes it; what zmina can
+  fix safely itself (a clean clone behind its origin) it fixes and logs.
+- [ ] 24. The dispatcher has no step that changes the crew file. Its old role files lose the parts about seats, keys,
+  lessons and outside posting.
+
+## 7. Moving the crews
+
+- [ ] 25. The home crew (already on the pass): its rules written as orders and notes; its dispatcher role file goes.
+- [ ] 26. The client organization's dev crew: the server's zmina rolled (with the old binary kept for the way back),
+  its rules written, the pass on, its old dispatcher role file removed. Its outside posting is dropped; a deploy to the
+  dev environment goes to its lead.
+- [ ] 27. The client organization's office crew: its routing table and standing orders (call summaries) written as
+  rules, the pass on, one active dispatcher on the server for both crews.
+- [ ] 28. A week later: how many steps came from orders and how many from the model, what the model got wrong, which
+  notes should have been orders.
+
+## 8. Later, a plan of its own
+
+- Sending outside by the owner's yes: a role prepares a post or a letter, the owner's todo shows it with "send?", and
+  on his yes zmina sends it. No seat holds a sending right of its own.
+
+## Cost
+
+A model run only for what no order covers: a few runs a day for an organization, cents each. Against about $8 a day
+of four dispatcher sessions today.
+
+## Decided
+
+The owner left these to the session (11 Dec), and each was taken as proposed:
+
+- The rules live in the crew file: one source, in git, like everything else.
+- The model may propose a new order, in its summary, as a question to the owner; it never writes one itself.
+- Takeover happens after 5 minutes without home.
+
+## Log
