@@ -236,3 +236,52 @@ func TestAdoptAndRelease(t *testing.T) {
 	assert.True(t, w.Release(Owned{Repo: "/r", Branch: "ui/board"}, same))
 	assert.Len(t, w.Adopted, 2)
 }
+
+// A work nothing holds and nothing moves is idle: with no step yet, or with its parts done and its own step to come. A step
+// at work, one done, a part open, a wait, or a question to the owner is no idle work.
+func TestDeriveSaysWhenAWorkIsIdle(t *testing.T) {
+	w := Work{ID: "W-1", State: Going, Created: t0, Updated: t0}
+
+	assert.True(t, Derive(w, nil, nil, t0).Idle, "no step yet")
+	assert.True(t, Derive(w, nil, []Status{{State: Done}}, t0).Idle, "its parts done, its own step to come")
+
+	assert.False(t, Derive(w, []task.Task{step("T-1", "dev", task.Open, t0)}, nil, t0).Idle)
+	assert.False(t, Derive(w, nil, []Status{{State: Going}}, t0).Idle)
+
+	st := Derive(w, []task.Task{step("T-1", "dev", task.Done, t0)}, nil, t0)
+	assert.True(t, st.Ready)
+	assert.False(t, st.Idle, "ready is closed by the sweep, not told")
+
+	p := step("T-2", "dev", task.Parked, t0)
+	p.Later = "L-1"
+	assert.False(t, Derive(w, []task.Task{p}, nil, t0).Idle)
+
+	w.Wait = &Wait{On: OnDate, Until: t0.Add(time.Hour), Since: t0}
+	assert.False(t, Derive(w, nil, nil, t0).Idle)
+
+	b := &Book{Works: []Work{{ID: "W-2", State: Going, Created: t0, Updated: t0}}, Owner: map[string]string{"W-2": "go on?"}}
+	assert.False(t, b.Status("W-2", t0).Idle, "a question to the owner holds it")
+}
+
+// An idle stretch is named by the newest step and part, so a new one starts a stretch of its own; a work not idle has none.
+func TestIdleKey(t *testing.T) {
+	idle := Status{State: Going, Idle: true}
+
+	assert.Empty(t, IdleKey(Status{State: Going}, nil, nil))
+	assert.Empty(t, IdleKey(Status{State: Done, Idle: true}, nil, nil))
+	assert.Equal(t, "idle:-/-", IdleKey(idle, nil, nil))
+
+	steps := []task.Task{step("T-9", "dev", task.Dropped, t0), step("T-10", "dev", task.Dropped, t0)}
+	parts := []Work{{ID: "W-12"}, {ID: "W-3"}}
+	assert.Equal(t, "idle:T-10/W-12", IdleKey(idle, steps, parts), "by number, not by text")
+	assert.NotEqual(t, IdleKey(idle, steps[:1], parts), IdleKey(idle, steps, parts))
+}
+
+// A reopen forgets the idle stretches told before the close, and keeps what else was told.
+func TestReopenClearsIdleTold(t *testing.T) {
+	w := Work{ID: "W-1", State: Done, Closed: &Closure{State: Done}, Told: []string{"budget", "idle:-/-", "idle:T-3/-"}}
+	w.Reopen(t0)
+
+	assert.Equal(t, []string{"budget"}, w.Told)
+	assert.Equal(t, Going, w.State)
+}

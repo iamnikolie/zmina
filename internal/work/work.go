@@ -173,11 +173,14 @@ func (w Work) Stays() bool {
 	return false
 }
 
-// Reopen opens a closed work again, as every reopen does (here or from another node): going, no closure, and its branches not
-// looked at since a close, so the next close as done looks at them again.
+// Reopen opens a closed work again, as every reopen does (here or from another node): going, no closure, its branches not
+// looked at since a close, so the next close as done looks at them again, and no idle stretch told (IdleKey).
 func (w *Work) Reopen(now time.Time) {
 	w.State, w.Closed, w.Updated = Going, nil, now
 	w.Trees, w.TreesAt = nil, time.Time{}
+
+	// An idle stretch told before the close is not this one: the dispatcher hears again of the work opened again.
+	w.Told = slices.DeleteFunc(w.Told, func(k string) bool { return strings.HasPrefix(k, IdlePrefix) })
 }
 
 // WasTold reports whether the owner was told of what.

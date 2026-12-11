@@ -27,6 +27,9 @@ type Status struct {
 	PartsDone int `json:"parts_done"`
 	// Ready says every step and part is done and nothing is waited on: the sweep closes the work as done.
 	Ready bool `json:"ready,omitempty"`
+	// Idle says nothing holds the work and nothing moves it: no step at work or waiting, no part open, nothing waited on, and
+	// it is not ready. It waits for a step (its first, or its own last once its parts are done) or for a close.
+	Idle bool `json:"idle,omitempty"`
 	// Started is when the first step was made (the work's own time when it has none); Last when anything of it last changed.
 	Started time.Time `json:"started"`
 	Last    time.Time `json:"last"`
@@ -131,11 +134,11 @@ func Derive(w Work, steps []task.Task, parts []Status, now time.Time) Status {
 		st.WaitsWhat = parked[0].Later
 		st.Now = "parked for later: " + parked[0].Headline()
 	case st.StepsDone+st.PartsDone == 0:
-		st.State = Going
+		st.State, st.Idle = Going, true
 		st.Now = "no step yet: the work waits for its first step"
 	case st.StepsDone == 0:
 		// Its parts are done; the work itself closes on a step of its own, the one that hands the result to the owner.
-		st.State = Going
+		st.State, st.Idle = Going, true
 		st.Now = "every part is done: its own last step is to come (release, install, send), or close it"
 	default:
 		st.State, st.Ready = Going, true

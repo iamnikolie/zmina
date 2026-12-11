@@ -54,3 +54,31 @@ func StuckKey(w Work, st Status) string {
 
 	return "stuck:" + LastMove(w, st).UTC().Format("2006-01-02T15:04")
 }
+
+// IdlePrefix begins the keys of IdleKey in a work's Told.
+const IdlePrefix = "idle:"
+
+// IdleKey names a stretch in which the work is idle (Status.Idle), "" when it is not: by the newest of its steps and of its parts
+// here, so a new step or part ends the stretch and the next one has a key of its own. The dispatcher is told once for each; a
+// reopen clears them (Reopen).
+func IdleKey(st Status, steps []task.Task, parts []Work) string {
+	if !st.Idle || !st.State.Open() {
+		return ""
+	}
+
+	step, part := "-", "-"
+
+	for _, t := range steps {
+		if step == "-" || task.Num(t.ID) > task.Num(step) {
+			step = t.ID
+		}
+	}
+
+	for _, p := range parts {
+		if part == "-" || num(p.ID) > num(part) {
+			part = p.ID
+		}
+	}
+
+	return IdlePrefix + step + "/" + part
+}
