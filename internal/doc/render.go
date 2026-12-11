@@ -44,6 +44,10 @@ type Page struct {
 	FontURL string
 	// Nav is the screen page's bar above the document (see NavHTML); trusted HTML.
 	Nav string
+	// Embed is a screen page framed in the board's Docs view: the board's colours under it, its bar one line.
+	Embed bool
+	// Fold leaves room at the left of an embedded bar for the board's button that opens its folded list.
+	Fold bool
 }
 
 // Rendered is a page and what was found while making it.
@@ -134,6 +138,14 @@ func HTML(body string, p Page) (Rendered, error) {
 	}
 
 	classes = append(classes, "t-"+meta.theme().Name)
+
+	if p.Mode == Screen && p.Embed {
+		classes = append(classes, "embed")
+
+		if p.Fold {
+			classes = append(classes, "fold")
+		}
+	}
 
 	fmt.Fprintf(&b, "<body class=\"%s\">\n", strings.Join(classes, " "))
 

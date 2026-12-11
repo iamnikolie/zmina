@@ -128,3 +128,17 @@ func TestAPageSaysWhatItShows(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &tabs))
 	assert.Len(t, tabs, 1, "pages quiet past screenKeep are dropped")
 }
+
+func TestTheScreenNamesTheOpenDocument(t *testing.T) {
+	v := ScreenView{View: "docs", Doc: &screenDoc{Crew: "acme", Name: "plan", Title: "The  plan", Rev: 2, Of: 3},
+		Selection: "this paragraph"}
+	head, rest := screenText(ScreenEntry{View: v, Seen: screenNow, Active: screenNow}, true, screenNow, time.UTC)
+
+	assert.Contains(t, head, "Where: Docs, all organizations")
+	assert.Contains(t, head, `Open document: "The plan" (zmina acme doc show plan, revision 2 of 3)`)
+	assert.Contains(t, rest, `Text he selected on the page: "this paragraph"`)
+
+	long := ScreenView{Tab: "t", Doc: &screenDoc{Crew: "acme", Name: "plan", Title: strings.Repeat("x", 500)}}
+	long.Tidy()
+	assert.LessOrEqual(t, len([]rune(long.Doc.Title)), screenTitleMax+1)
+}

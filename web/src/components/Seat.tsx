@@ -1,11 +1,13 @@
-// The session: the owner's own Claude Code session, one a machine, in a terminal beside the board. It keeps running when
-// the column closes or the page goes; opening it attaches again. A file dropped on it is kept beside the session and its
+// The sessions: the owner's own Claude Code sessions in a terminal beside the board, one at first and more as he opens
+// them (+), each a tab of the column and a name of its own on his phone (zmina-ui, zmina-ui-2). Each keeps running when
+// the column closes, the page goes or another tab is in front; opening it attaches again. × ends one (the last stays). A file dropped on it is kept beside the session and its
 // path typed in; a card dropped on it, or the open card's chip, types the card's id and crew.
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type DragEvent, type Ref } from "react";
-import { errText, post } from "../api";
+import { errText, get, post } from "../api";
 import { subject } from "../format";
+import { docRef, type DocInfo } from "../hooks/useDocs";
 import type { Card } from "../types";
 import css from "./Seat.module.css";
 
@@ -34,15 +36,68 @@ interface Props {
   narrow: boolean;
   onOpen: (open: boolean) => void;
   named?: Card; // the open card, which the chip names in the session
+  namedDoc?: DocInfo; // the document open on Docs, which its chip names
 }
 
 type Status = { text: string; tone?: "on" | "bad" };
+type SeatInfo = { n: number; remote: string };
 
-export function Seat({ ref, open, narrow, onOpen, named }: Props) {
+// The session in front is kept between visits.
+const PICKED = "zmina.seat";
+const picked = () => {
+  try {
+    return Number(localStorage.getItem(PICKED)) || 1;
+  } catch {
+    return 1;
+  }
+};
+
+export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
   const termBox = useRef<HTMLDivElement>(null);
   const s = useRef<{ term?: Terminal; fit?: FitAddon; ws: WebSocket | null; retry: number; timer: number }>({ ws: null, retry: 0, timer: 0 });
   const [status, setStatus] = useState<Status>({ text: "starting" });
   const [dropping, setDropping] = useState(0);
+  const [seats, setSeats] = useState<SeatInfo[]>([{ n: 1, remote: "zmina-ui" }]);
+  const [n, setN] = useState(picked);
+  const pick = useCallback((m: number) => {
+    setN(m);
+    try {
+      localStorage.setItem(PICKED, String(m));
+    } catch {
+      // A browser that keeps nothing opens on the first.
+    }
+  }, []);
+  // The open list, read at the start and whenever the page comes back to the front: a session closed elsewhere goes.
+  useEffect(() => {
+    const read = () =>
+      get<{ open: SeatInfo[] }>("api/seats").then(
+        (r) => r.open.length && setSeats(r.open),
+        () => {},
+      );
+    read();
+    addEventListener("focus", read);
+    return () => removeEventListener("focus", read);
+  }, []);
+  const shown = seats.some((x) => x.n === n) ? n : seats[0].n;
+  const add = async () => {
+    try {
+      const x = await post<SeatInfo>("api/seats", {});
+      setSeats((all) => [...all, x].sort((a, b) => a.n - b.n));
+      pick(x.n);
+    } catch (err) {
+      setStatus({ text: errText(err), tone: "bad" });
+    }
+  };
+  const close = async (m: number) => {
+    try {
+      await post("api/seats/close", { n: m });
+      const left = seats.filter((x) => x.n !== m);
+      setSeats(left);
+      if (m === shown) pick((left.find((x) => x.n > m) || left[left.length - 1]).n);
+    } catch (err) {
+      setStatus({ text: errText(err), tone: "bad" });
+    }
+  };
 
   const ready = () => s.current.ws?.readyState === WebSocket.OPEN;
   const size = useCallback(() => {
@@ -100,6 +155,7 @@ export function Seat({ ref, open, narrow, onOpen, named }: Props) {
       me.fit?.fit();
       setStatus({ text: "connecting" });
       const q = new URLSearchParams(Object.entries(clampSize(term)).map(([k, v]) => [k, String(v)]));
+      q.set("n", String(shown));
       const base = location.pathname.replace(/[^/]*$/, "");
       const ws = new WebSocket((location.protocol === "https:" ? "wss:" : "ws:") + "//" + location.host + base + "api/seat/connect?" + q);
       ws.binaryType = "arraybuffer";
@@ -132,6 +188,8 @@ export function Seat({ ref, open, narrow, onOpen, named }: Props) {
         me.timer = window.setTimeout(connect, me.retry * 2000);
       };
     };
+    // Another session in front: the screen starts clean, tmux draws it again on attach.
+    me.term?.reset();
     const frame = requestAnimationFrame(connect);
     return () => {
       gone = true;
@@ -141,7 +199,7 @@ export function Seat({ ref, open, narrow, onOpen, named }: Props) {
       me.ws = null;
       w?.close();
     };
-  }, [open, size]);
+  }, [open, size, shown]);
 
   const drop = async (e: DragEvent) => {
     e.preventDefault();
@@ -166,7 +224,7 @@ export function Seat({ ref, open, narrow, onOpen, named }: Props) {
           r.onerror = () => no(r.error);
           r.readAsDataURL(f);
         });
-        const { path } = await post<{ path: string }>("api/seat/file", { name: f.name, data });
+        const { path } = await post<{ path: string }>("api/seat/file?n=" + shown, { name: f.name, data });
         type(path + " ");
         setStatus({ text: "connected", tone: "on" });
       } catch (err) {
@@ -193,11 +251,32 @@ export function Seat({ ref, open, narrow, onOpen, named }: Props) {
       onDrop={drop}
     >
       <header className={css.head}>
-        <b>Session</b>
+        <div className={css.tabs} role="tablist" aria-label="Sessions">
+          {seats.map((x) => (
+            <span key={x.n} className={css.tab} aria-selected={x.n === shown} role="tab">
+              <button type="button" title={"Session " + x.n + ", on the phone as " + x.remote} onClick={() => pick(x.n)}>
+                {seats.length > 1 ? "Session " + x.n : "Session"}
+              </button>
+              {x.n === shown && seats.length > 1 && (
+                <button type="button" className={css.end} aria-label={"End session " + x.n} title={"End session " + x.n + " (its conversation is kept)"} onClick={() => close(x.n)}>
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+          <button type="button" className={css.add} aria-label="Open another session" title="Open another session" onClick={add}>
+            +
+          </button>
+        </div>
         <span className={`${css.status} ${status.tone ? css[status.tone] : ""}`}>{status.text}</span>
         {chip && (
           <button type="button" className={css.ref} title={"Name " + chip.id + " in the session"} onClick={() => type(cardRef(chip))}>
-            + {chip.id}
+            @ {chip.id}
+          </button>
+        )}
+        {namedDoc && (
+          <button type="button" className={css.ref} title={"Name " + namedDoc.name + " in the session"} onClick={() => type(docRef(namedDoc))}>
+            @ {namedDoc.name}
           </button>
         )}
         {narrow && (
@@ -207,7 +286,7 @@ export function Seat({ ref, open, narrow, onOpen, named }: Props) {
         )}
       </header>
       <div className={css.term} ref={termBox} />
-      {dropping > 0 && <div className={css.drop}>Drop a file to hand it to the session, or a card to name it</div>}
+      {dropping > 0 && <div className={css.drop}>Drop a file to hand it to the session, or a card or a document to name it</div>}
     </aside>
   );
 }

@@ -24,3 +24,20 @@
   border: 1.5px dashed var(--work); border-radius: 10px; background: color-mix(in srgb, var(--bg) 82%, transparent);
   color: var(--work); font-size: 14px; pointer-events: none;
 }
+/* The sessions as tabs: the one in front plain ink, the others muted; + opens one more. */
+.tabs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tab { display: inline-flex; align-items: center; border-radius: 6px; }
+.tab button {
+  padding: .3rem .55rem; border: 0; border-radius: 6px; background: none; color: var(--muted); font: 600 14px var(--sans);
+  cursor: pointer; white-space: nowrap;
+}
+.tab button:hover { color: var(--ink); }
+.tab[aria-selected="true"] { background: var(--panel2); }
+.tab[aria-selected="true"] button { color: var(--ink); }
+.tab .end { padding: .3rem .45rem .3rem .1rem; font: 400 15px var(--sans); color: var(--faint); }
+.tab .end:hover { color: var(--bad); }
+.add {
+  flex: none; width: 1.7rem; height: 1.7rem; margin-left: .2rem; border: 1px solid var(--line2); border-radius: 6px;
+  background: none; color: var(--muted); font: 400 15px var(--sans); cursor: pointer;
+}
+.add:hover { color: var(--ink); border-color: var(--muted); }
