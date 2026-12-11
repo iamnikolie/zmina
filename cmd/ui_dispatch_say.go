@@ -99,12 +99,7 @@ func (y *dispatchSayer) say(c *crew.Crew, d *uiDispatch) {
 		return
 	}
 
-	sum := c.Sum()
-	if sum == "" {
-		sum = plain.Print("texts", texts...)
-	}
-
-	print := plain.Print(dispatchSayVersion+lang, sum)
+	print := dispatchSayPrint(lang, c.Sum(), texts)
 	ps := plainStore(c)
 
 	if r, ok := ps.FreshRules(lang, print); ok {
@@ -118,7 +113,15 @@ func (y *dispatchSayer) say(c *crew.Crew, d *uiDispatch) {
 	y.start(ps, crew.ExpandHome(c.Namespace), lang, print, texts)
 }
 
-// start runs the model in the background unless the cap is spent, a run for this version is going, or one failed lately.
+// dispatchSayPrint is the version the rules are made from: the crew file's sum, the language, and the texts themselves,
+// some of which the code words (the routes' rows, an order's line), so that a zmina that words one differently says it
+// again.
+func dispatchSayPrint(lang, sum string, texts []string) string {
+	return plain.Print(dispatchSayVersion+lang, sum, plain.Print("texts", texts...))
+}
+
+// start runs the model in the background unless the cap is spent, the rules of this version are kept (made or failed),
+// a run for it is going, or one that gave no answer failed lately.
 func (y *dispatchSayer) start(ps *plain.Store, namespace, lang, print string, texts []string) {
 	if dayCapReached() {
 		return
@@ -127,7 +130,9 @@ func (y *dispatchSayer) start(ps *plain.Store, namespace, lang, print string, te
 	key := ps.Dir + "\x00" + print
 
 	y.mu.Lock()
-	if y.busy[key] || time.Since(y.failed[key]) < dispatchSayRetry {
+
+	// A run that finished since the look read the rules has kept them before it let go of the lock: not paid for twice.
+	if _, made := ps.FreshRules(lang, print); made || y.busy[key] || time.Since(y.failed[key]) < dispatchSayRetry {
 		y.mu.Unlock()
 
 		return
@@ -186,7 +191,7 @@ func dispatchSayAsk(namespace, prompt string) ([]string, float64, error) {
 
 	var a lesson.Answer
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return nil, 0, fmt.Errorf("the model's answer does not read: %w", err)
+		return nil, a.Cost, fmt.Errorf("the model's answer does not read: %w", err)
 	}
 
 	if a.IsError || len(a.Plan) == 0 {
@@ -217,20 +222,22 @@ func dispatchSayProblem(src, got string) string {
 	return ""
 }
 
-// dispatchSayMake says the texts: the model once, and once more told what was wrong. The texts that pass are kept and
-// those that do not stay English; when none passes the rules are kept as failed (not tried again until the crew file
-// changes). The model's cost is spent in the day's ledger as it is incurred. A run that gives no answer is an error.
+// dispatchSayMake says the texts: the model once, and once more for the texts that did not pass, told what was wrong.
+// The texts that pass are kept across the tries and those that never do stay English; when none passes the rules are
+// kept as failed (not tried again until the crew file changes). The model's cost is spent in the day's ledger as it is
+// incurred. A run that gave no answer and cost nothing is an error, tried again later; one that cost money and gave no
+// answer is kept as failed, so that it is not paid for again and again.
 func dispatchSayMake(namespace, lang string, texts []string) (plain.Rules, error) {
-	ledger, prompt := plainLedger(), dispatchSayPrompt(lang, texts)
+	ledger := plainLedger()
+	said, missing := map[string]string{}, texts
 
 	var (
-		got      []string
 		problems []string
 		cost     float64
 	)
 
-	for try := 0; try < 2; try++ {
-		ask := prompt
+	for try := 0; try < 2 && len(missing) > 0; try++ {
+		ask := dispatchSayPrompt(lang, missing)
 		if try > 0 {
 			if dayCapReached() {
 				break
@@ -244,43 +251,42 @@ func dispatchSayMake(namespace, lang string, texts []string) (plain.Rules, error
 		_ = ledger.Spend(time.Now().Format("2006-01-02"), c)
 
 		if err != nil {
-			if try == 0 {
+			if c == 0 && try == 0 {
 				return plain.Rules{}, err
 			}
+
+			problems = []string{err.Error()}
 
 			break
 		}
 
-		got, problems = out, nil
+		problems = nil
 
-		if len(got) != len(texts) {
-			problems = []string{fmt.Sprintf("%d texts, not %d", len(got), len(texts))}
+		if len(out) != len(missing) {
+			problems = []string{fmt.Sprintf("%d texts, not %d", len(out), len(missing))}
 
 			continue
 		}
 
-		for i, src := range texts {
-			if p := dispatchSayProblem(src, got[i]); p != "" {
-				problems = append(problems, fmt.Sprintf("text %d: %s", i+1, p))
+		var still []string
+
+		for i, src := range missing {
+			if p := dispatchSayProblem(src, out[i]); p != "" {
+				problems = append(problems, fmt.Sprintf("%q: %s", txt.ClipRunes(src, 60), p))
+				still = append(still, src)
+
+				continue
 			}
+
+			said[src] = strings.TrimSpace(out[i])
 		}
 
-		if len(problems) == 0 {
-			break
-		}
+		missing = still
 	}
 
-	r := plain.Rules{Lang: lang, Cost: cost, Said: map[string]string{}}
+	r := plain.Rules{Lang: lang, Cost: cost, Said: said}
 
-	if len(got) == len(texts) {
-		for i, src := range texts {
-			if dispatchSayProblem(src, got[i]) == "" {
-				r.Said[src] = strings.TrimSpace(got[i])
-			}
-		}
-	}
-
-	if len(r.Said) == 0 {
+	if len(said) == 0 {
 		r.Said, r.Failed = nil, txt.ClipRunes(cmpOr(strings.Join(problems, "; "), "no text was said"), 300)
 	}
 

@@ -104,6 +104,8 @@ type fakeSay struct {
 	mu      sync.Mutex
 	prompts []string
 	reply   func(call int, texts []string) ([]string, error)
+	// raw, when it answers a call with bytes, is the model's whole output for it.
+	raw func(call int) []byte
 }
 
 func (f *fakeSay) calls() int {
@@ -144,6 +146,12 @@ func fakeSaySeat(t *testing.T) *fakeSay {
 				var err error
 				if out, err = f.reply(n, texts); err != nil {
 					return nil, err
+				}
+			}
+
+			if f.raw != nil {
+				if b := f.raw(n); b != nil {
+					return b, nil
 				}
 			}
 
@@ -226,11 +234,13 @@ func TestTheDispatchRulesAreSaidOnceForEachVersionOfTheCrewFileAndLanguage(t *te
 	assert.Equal(t, 3, seat.calls())
 
 	c := sp.crew(t)
+	english := dispatchOf("default", c, time.Now())
+	texts := dispatchTexts(&english)
 
 	for _, l := range []string{"ru", "de"} {
 		r, ok := plainStore(c).GetRules(l)
 		require.True(t, ok, l)
-		assert.Equal(t, plain.Print(dispatchSayVersion+l, c.Sum()), r.Print, "kept with the version of the file and the language")
+		assert.Equal(t, dispatchSayPrint(l, c.Sum(), texts), r.Print, "kept with the version of the file, the language and the texts")
 	}
 }
 
@@ -383,7 +393,8 @@ func TestATranslationWithoutItsArrowIsAskedAgainAndAFailedOneIsNotTriedAgain(t *
 	sp.look(t, y)
 	y.wg.Wait()
 	require.Equal(t, 2, seat.calls())
-	assert.Contains(t, seat.prompts[1], "Your last answer was refused: text 3: it has 0 of")
+	assert.Contains(t, seat.prompts[1], `Your last answer was refused: "notice idle-holding → tell the role": it has 0 of`)
+	assert.NotContains(t, seat.prompts[1], "design work", "the second try is asked only for the texts still missing")
 	assert.InDelta(t, 0.02, plainLedger().Spent(time.Now().Format("2006-01-02")), 1e-9, "both runs are counted")
 	assert.Equal(t, "по-русски: notice idle-holding → по-русски: tell the role", sp.look(t, y).Orders[0].Says)
 
@@ -463,4 +474,144 @@ func TestTheDispatchViewWithNoSayerStaysInTheCrewFilesWords(t *testing.T) {
 	d := sp.look(t, nil)
 	assert.Equal(t, "notice idle-holding → tell the role", d.Orders[0].Says)
 	assert.Zero(t, seat.calls())
+}
+
+// The texts that passed in the first try are kept when the second one gives too few or too many: the missing text stays
+// English and the rest are said.
+func TestATryThatAnswersShortKeepsWhatTheFirstOneSaid(t *testing.T) {
+	sp := newSaySpace(t)
+	require.NoError(t, writeUISettings(uiSettings{Lang: "ru"}))
+
+	seat := fakeSaySeat(t)
+	seat.reply = func(call int, texts []string) ([]string, error) {
+		if call == 2 {
+			return []string{"раз", "два", "три"}, nil
+		}
+
+		out := make([]string, len(texts))
+		for i, s := range texts {
+			out[i] = sayHow(s)
+			if strings.Contains(s, dispatchArrow) {
+				out[i] = "без стрелки"
+			}
+		}
+
+		return out, nil
+	}
+
+	y := &dispatchSayer{}
+
+	sp.look(t, y)
+	y.wg.Wait()
+	require.Equal(t, 2, seat.calls())
+
+	d := sp.look(t, y)
+	assert.Equal(t, "ru", d.Lang, "not failed: what passed is shown")
+	assert.Equal(t, "notice idle-holding → tell the role", d.Orders[0].Says, "the line that never passed stays English")
+	assert.Equal(t, "по-русски: design work", d.Routes[0].What)
+	assert.Equal(t, "по-русски: owner, 1 Dec", d.Orders[0].Why)
+
+	y.wg.Wait()
+	assert.Equal(t, 2, seat.calls())
+}
+
+// A run that cost money and ended in an error is kept as failed for this version of the file, so it is not paid for again
+// at every try; one that cost nothing is tried again.
+func TestARunThatCostMoneyAndEndedInAnErrorIsKeptAsFailed(t *testing.T) {
+	for name, raw := range map[string]string{
+		"an error answer": `{"is_error":true,"subtype":"error_max_turns","total_cost_usd":0.02}`,
+		"no texts":        `{"total_cost_usd":0.02,"structured_output":{"texts":"x"}}`,
+		"an empty answer": `{"total_cost_usd":0.02}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			sp := newSaySpace(t)
+			require.NoError(t, writeUISettings(uiSettings{Lang: "ru"}))
+
+			seat := fakeSaySeat(t)
+			seat.raw = func(int) []byte { return []byte(raw) }
+
+			y := &dispatchSayer{}
+
+			sp.look(t, y)
+			y.wg.Wait()
+			require.Equal(t, 1, seat.calls(), "no second try of an answer that cost money and gave nothing")
+			assert.InDelta(t, 0.02, plainLedger().Spent(time.Now().Format("2006-01-02")), 1e-9)
+
+			r, ok := plainStore(sp.crew(t)).GetRules("ru")
+			require.True(t, ok)
+			assert.False(t, r.OK())
+			assert.InDelta(t, 0.02, r.Cost, 1e-9)
+
+			y = &dispatchSayer{}
+
+			assert.Empty(t, sp.look(t, y).Lang)
+			y.wg.Wait()
+			assert.Equal(t, 1, seat.calls(), "not again, not even after the cockpit's restart, until the file changes")
+
+			sp.write(t, "A new note.")
+			sp.look(t, y)
+			y.wg.Wait()
+			assert.Equal(t, 2, seat.calls(), "a new version of the file is tried")
+		})
+	}
+}
+
+// A look whose read of the rules came before a run kept them does not start the run again: start looks once more under
+// its lock.
+func TestARunIsNotStartedForRulesAlreadyKept(t *testing.T) {
+	sp := newSaySpace(t)
+	require.NoError(t, writeUISettings(uiSettings{Lang: "ru"}))
+
+	seat := fakeSaySeat(t)
+	y := &dispatchSayer{}
+	c := sp.crew(t)
+	ps := plainStore(c)
+	texts := []string{"design work"}
+	print := dispatchSayPrint("ru", c.Sum(), texts)
+
+	require.NoError(t, ps.PutRules(plain.Rules{Lang: "ru", Print: print, Said: map[string]string{"design work": "работа по дизайну"}}))
+
+	y.start(ps, "", "ru", print, texts)
+	y.wg.Wait()
+	assert.Zero(t, seat.calls())
+
+	require.NoError(t, ps.PutRules(plain.Rules{Lang: "ru", Print: print, Failed: "no text passed"}))
+
+	y.start(ps, "", "ru", print, texts)
+	y.wg.Wait()
+	assert.Zero(t, seat.calls(), "a failed version is kept too")
+}
+
+// Some texts are worded by the code, not the crew file: when the code words one differently the version is another and it
+// is said again, with the crew file as it was.
+func TestARewordedTextIsSaidAgainWithTheCrewFileUnchanged(t *testing.T) {
+	sp := newSaySpace(t)
+	require.NoError(t, writeUISettings(uiSettings{Lang: "ru"}))
+
+	seat := fakeSaySeat(t)
+	y := &dispatchSayer{}
+	c := sp.crew(t)
+
+	d := dispatchOf("default", c, time.Now())
+	y.say(c, &d)
+	y.wg.Wait()
+	require.Equal(t, 1, seat.calls())
+
+	d = dispatchOf("default", c, time.Now())
+	y.say(c, &d)
+	y.wg.Wait()
+	assert.Equal(t, 1, seat.calls(), "the same wording: kept")
+	assert.Equal(t, "по-русски: design work", d.Routes[0].What)
+
+	d = dispatchOf("default", c, time.Now())
+	d.Routes[0].What = "design tasks"
+	y.say(c, &d)
+	y.wg.Wait()
+	require.Equal(t, 2, seat.calls(), "a new wording of a text with the same crew file")
+
+	d = dispatchOf("default", c, time.Now())
+	d.Routes[0].What = "design tasks"
+	y.say(c, &d)
+	assert.Equal(t, "по-русски: design tasks", d.Routes[0].What)
+	assert.Equal(t, "design tasks", d.Routes[0].WhatSaid)
 }
