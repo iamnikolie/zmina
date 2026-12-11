@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -82,7 +83,10 @@ func (a *app) printUnacked(list []shift.Ack, indent string, full bool) {
 		if !p.First.IsZero() {
 			when = "since " + p.First.Local().Format("Mon 15:04")
 			if p.Renotes > 0 {
-				when += fmt.Sprintf(", said %d more times", p.Renotes)
+				when += fmt.Sprintf(", %d %s scheduled", p.Renotes, txt.Plural(p.Renotes, "repeat", "repeats"))
+			}
+			if p.Capped() {
+				when += " (repeat limit reached)"
 			}
 		}
 
@@ -99,9 +103,9 @@ func (a *app) printUnacked(list []shift.Ack, indent string, full bool) {
 // pending --brief).
 func (a *app) unackedCommand() *cobra.Command {
 	var (
-		role         string
-		brief, every bool
-		asJSON       bool
+		role                 string
+		brief, every, capped bool
+		asJSON               bool
 	)
 
 	c := &cobra.Command{
@@ -146,17 +150,27 @@ func (a *app) unackedCommand() *cobra.Command {
 				}
 
 				list := s.Pending(role)
+				if capped {
+					list = slices.DeleteFunc(list, func(p shift.Ack) bool { return !p.Capped() })
+				}
 				if asJSON {
 					return a.printJSON(list)
 				}
 
 				if len(list) == 0 {
-					fmt.Fprintln(a.out, "nothing waits for an ack")
+					if capped {
+						fmt.Fprintln(a.out, "no unacked line has reached the repeat limit")
+					} else {
+						fmt.Fprintln(a.out, "nothing waits for an ack")
+					}
 
 					return nil
 				}
 
 				a.printUnacked(list, "", false)
+				if capped {
+					fmt.Fprintln(a.out, "Inspect each line with zmina lines show S-n. Check its answer or task and ack only handled IDs.")
+				}
 
 				return nil
 			})
@@ -166,6 +180,8 @@ func (a *app) unackedCommand() *cobra.Command {
 	c.Flags().StringVar(&role, "role", "", "this role's lines (default $ZMINA_ROLE)")
 	c.Flags().BoolVar(&every, "all", false, "every role's lines")
 	c.Flags().BoolVar(&brief, "brief", false, "one block for the role's context (the hook after a compaction)")
+	c.Flags().BoolVar(&capped, "capped", false, "only lines that reached the automatic repeat limit")
+	c.MarkFlagsMutuallyExclusive("brief", "capped")
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
 
 	return c

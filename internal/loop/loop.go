@@ -281,6 +281,15 @@ func Due(rec Record, tasks []task.Task, repo string, now time.Time, same func(a,
 	return false
 }
 
+// AcceptedHead returns the head accepted by the latest review since the
+// loop started, including a reject whose findings verification dismissed.
+func AcceptedHead(id string, tasks []task.Task, since time.Time) string {
+	if rev, ok := lastReview(id, tasks); ok && accepted(rev, since) {
+		return rev.Review.Head
+	}
+	return ""
+}
+
 // lastReview is the review of id in the highest round.
 func lastReview(id string, tasks []task.Task) (task.Task, bool) {
 	var (

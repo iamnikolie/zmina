@@ -678,8 +678,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 			}{items, parked, len(problems) == 0, problems})
 		}
 
-		// A decided item waits on nobody: it is no reason to say something does.
-		if !slices.ContainsFunc(items, func(it todolist.Item) bool { return !it.Decided() }) {
+		if !slices.ContainsFunc(items, todolist.Item.Waits) {
 			if to != "" {
 				fmt.Fprintln(a.out, "nothing waits on "+to)
 			} else {
@@ -751,6 +750,9 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 			}
 
 			kind := it.Kind
+			if it.Result() {
+				kind = "result"
+			}
 			if it.Decide {
 				kind += "!"
 			}

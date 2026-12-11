@@ -46,9 +46,9 @@ func LastMove(w Work, st Status) time.Time {
 }
 
 // StuckKey names a work's stall, "" when it cannot be stuck: it waits on the owner already, on a date or an answer whose
-// day is to come, or on another work. A new stall is a new key: the owner is asked once for each.
+// day is to come, on another work, or all remaining work is parked. A new stall is a new key: the owner is asked once for each.
 func StuckKey(w Work, st Status) string {
-	if !st.State.Open() || st.Ready || st.WaitsOn == OnOwner || w.Wait != nil {
+	if !st.State.Open() || st.Ready || st.ParkedOnly || st.WaitsOn == OnOwner || w.Wait != nil {
 		return ""
 	}
 

@@ -15,6 +15,8 @@ const (
 	BoardWork  = "work"
 	BoardQueue = "queue"
 	BoardDone  = "done"
+	// BoardResult is an informational receipt in Todo's Results list, independent of today's cards.
+	BoardResult = "result"
 )
 
 // Card is one piece of work on the board: a task, a talk (a role at work on a line that is about no task) or an
@@ -37,6 +39,8 @@ type Card struct {
 	Project string `json:"project,omitempty"`
 	// Decide marks an ask that wants a decision, not a look.
 	Decide bool `json:"decide,omitempty"`
+	// ResultOf links a completion notice to the work even after it leaves Done today.
+	ResultOf string `json:"result_of,omitempty"`
 	// A work's card says what is happening now (Now), how many of its steps and parts are done (Done of Of), and asks
 	// the owner (Asked) when it or a part of it waits on him.
 	Now   string `json:"now,omitempty"`
@@ -103,7 +107,7 @@ func WaitWord(on string) string {
 	switch on {
 	case "":
 		return "turn"
-	case work.OnOwner, work.OnOutside, "work", "date", "later", "pace":
+	case work.OnOwner, work.OnOutside, "work", "date", "later", "pace", "delivery":
 		return on
 	}
 

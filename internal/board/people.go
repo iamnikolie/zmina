@@ -160,7 +160,7 @@ func PeopleOf(sessions []cost.Session, ledgers map[string]cost.Ledger, prices co
 
 			parts, _ := prices.Parts(m)
 			usd := parts.Total()
-			a := l.Of(s.Role, m.Cwd, m.At)
+			a := l.Of(s.Role, m.Cwd, m.At, s.Former...)
 
 			p.Days[PeopleDays-1-back] += usd
 			if a.How == cost.ByCwd || a.How == cost.ByWindow {

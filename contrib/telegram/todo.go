@@ -32,6 +32,7 @@ type TodoItem struct {
 	Blocks   string    `json:"blocks"`
 	Security bool      `json:"security"`
 	Decide   bool      `json:"decide"`
+	Quiet    bool      `json:"quiet"`
 	Created  time.Time `json:"created"`
 }
 
@@ -252,6 +253,9 @@ func (s *state) todoList(ctx context.Context, labels []string) []string {
 		}
 
 		for _, it := range c.items {
+			if it.Quiet {
+				continue
+			}
 			title := it.Title
 			if title == "" {
 				title = it.Text
@@ -306,6 +310,21 @@ func (s *state) todoList(ctx context.Context, labels []string) []string {
 
 	if n == 0 && len(bad) == 0 {
 		line("Ничего не ждёт.")
+	}
+
+	for _, c := range lists {
+		header := false
+		for _, it := range c.items {
+			if !it.Quiet {
+				continue
+			}
+			if !header {
+				line("")
+				line(shortLabel(c.label) + " · результаты")
+				header = true
+			}
+			line(it.ID + "  " + cutRunes(cmp.Or(it.Title, it.Text), 100))
+		}
 	}
 
 	for _, c := range lists {

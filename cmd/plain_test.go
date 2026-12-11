@@ -15,6 +15,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/plain"
+	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/work"
 )
 
 // plainCrew is a crew for the plain text's tests, with the cockpit's settings and the day's ledger of its own.
@@ -174,13 +176,17 @@ func TestAClosedStepKeepsOnlyTheChecksItsWorkHas(t *testing.T) {
 
 // A work's page gathers the done-check lines its closed steps showed met, and the addresses they handed over, once each.
 func TestTheWorkPageGathersWhatTheStepsMetAndHandedOver(t *testing.T) {
+	w := &plain.Entry{Kind: plain.Work, ID: "W-1", Print: "v1", Checks: []plain.Check{{EARS: "a"}, {EARS: "b"}, {EARS: "c"}}}
 	p := board.WorkPage{Met: []int{}, Links: []string{},
-		Plain: &plain.Entry{Checks: []plain.Check{{EARS: "a"}, {EARS: "b"}, {EARS: "c"}}},
+		Work: work.Work{ID: w.ID}, Plain: w,
 		Steps: []board.WorkStep{
 			{Keys: []string{"artifacts"}, Handoff: map[string]string{"artifacts": "MR https://gitlab.com/x/y/-/merge_requests/7, then (https://example.org/page)."},
-				Plain: &plain.Entry{Met: []int{2, 9}}},
+				State: task.Done, Plain: &plain.Entry{WorkID: w.ID, Checklist: w.CheckRevision(), Met: []int{2, 9}}},
 			{Keys: []string{"summary", "artifacts"}, Handoff: map[string]string{"summary": "see https://gitlab.com/x/y/-/merge_requests/7.", "artifacts": "none"},
-				Plain: &plain.Entry{Met: []int{0, 2}}},
+				State: task.Done, Plain: &plain.Entry{WorkID: w.ID, Checklist: w.CheckRevision(), Met: []int{0, 2}}},
+			{State: task.Done, Plain: &plain.Entry{Met: []int{1}}},
+			{State: task.Done, Plain: &plain.Entry{WorkID: "W-2", Checklist: w.CheckRevision(), Met: []int{1}}},
+			{State: task.Done, Plain: &plain.Entry{WorkID: w.ID, Checklist: "old", Met: []int{1}}},
 		}}
 
 	p.MetAndLinks()

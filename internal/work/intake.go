@@ -52,6 +52,12 @@ func Check(w Work, asIs bool) error {
 		}
 	}
 
+	switch w.Delivery {
+	case "", Auto, Artifact, Merge, Out:
+	default:
+		errs = append(errs, errors.New("--delivery: auto, artifact, merge or out"))
+	}
+
 	for _, p := range w.Parents {
 		if _, err := ParseRef(p); err != nil {
 			errs = append(errs, err)

@@ -27,7 +27,7 @@ const HANDOFF_WORDS: Record<string, string> = {
 
 export function WorkPanel({ card: c, self, onClose }: { card: Card; self: string; onClose: () => void }) {
   const [round, setRound] = useState(0);
-  const { page, failed } = useWork(c.at, c.id || "", round);
+  const { page, failed } = useWork(c.at, c.id || "", round, c.column + "/" + c.now);
   const reload = useCallback(() => setRound((r) => r + 1), []);
   const st = page?.status;
   const role = roleOf(c);
@@ -61,7 +61,7 @@ export function WorkPanel({ card: c, self, onClose }: { card: Card; self: string
 }
 
 // useWork reads a work's page; round asks again.
-function useWork(at: string, id: string, round = 0) {
+function useWork(at: string, id: string, round = 0, progress = "") {
   const [page, setPage] = useState<WorkPage | null>(null);
   const [failed, setFailed] = useState("");
   useEffect(() => {
@@ -74,13 +74,16 @@ function useWork(at: string, id: string, round = 0) {
     return () => {
       gone = true;
     };
-  }, [at, id, round]);
+  }, [at, id, round, progress]);
   return { page, failed };
 }
 
 // total is a work's totals with its parts: 9 steps · 34m · $21.75.
-const total = (p: WorkPage) =>
-  [p.totals.steps + " steps", took(p.totals.took), p.totals.cost ? money(p.totals.cost) : "cost not known"].join(" · ");
+function total(p: WorkPage) {
+  const elapsed = p.work.created && p.work.closed ? (Date.parse(p.work.closed.at) - Date.parse(p.work.created)) / 1000 : NaN;
+  const time = elapsed >= 0 ? took(Math.round(elapsed)) + " elapsed" : took(p.totals.took);
+  return [p.totals.steps + " steps", time, p.totals.cost ? money(p.totals.cost) : "cost not known"].join(" · ");
+}
 
 // nowOf is what the work is doing now, plainly: its newest open step's line; the roles' now line when no step says, and
 // none for a work whose parts say it.
@@ -104,9 +107,19 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
     <>
       {part && pl?.gets && <Said name="Gets" text={pl.gets} />}
       {/* What is going on now is said once: by the going cards in Done so far when there are any, else here. */}
-      {!closed && !legs.some((l) => !l.to) && <Said name="Now" text={nowOf(page)} />}
+      {!closed && (st.waits_on === "delivery"
+        ? <Said name="Delivery" text={st.waits_what || st.now} />
+        : !legs.some((l) => !l.to) && <Said name="Now" text={nowOf(page)} />)}
       {closed && (
         <Said name="Closed" text={(closed.state === "done" ? "Done " : "Dropped ") + when(closed.at) + (closed.note ? " — " + closed.note : "")} />
+      )}
+      {!!closed?.proof?.length && (
+        <Said name="Delivery evidence" text={closed.proof.map((row) => {
+          const result = row.revision ? "result " + row.revision.slice(0, 12) : "";
+          const merge = row.commit ? [row.into, row.commit.slice(0, 12)].filter(Boolean).join(" ") : "";
+          const review = row.review_of ? [row.verdict, "review of", row.review_of].filter(Boolean).join(" ") : "";
+          return [row.task, review, result, merge].filter(Boolean).join(" · ");
+        }).join("\n")} />
       )}
       {page.needs.length > 0 && (
         <section className={`${css.sec} ${css.need}`}>
@@ -278,6 +291,15 @@ export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; relo
     }
   };
   const answer = () => text.trim() && send("answer", text.trim());
+  if (n.quiet && n.kind === "check") return (
+    <div className={w.need}>
+      <p className={w.needX}>{n.text}</p>
+      <div className={w.needA}>
+        <button type="button" disabled={busy} onClick={() => send("done")}>Mark as seen</button>
+        <span className={w.needS}>{said}</span>
+      </div>
+    </div>
+  );
   return (
     <div className={w.need}>
       {!bare && <p className={w.needT}>{n.plain?.question || n.title || n.text}</p>}

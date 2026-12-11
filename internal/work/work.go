@@ -87,15 +87,28 @@ type Outward struct {
 
 // Closure is how a work was closed: by whom (a role, "hand" for the owner, "zmina" for the sweep), when, as what, and why.
 type Closure struct {
-	By    string    `json:"by"`
-	At    time.Time `json:"at"`
-	State State     `json:"state"`
-	Note  string    `json:"note,omitempty"`
+	// Proof is the record of an automatic completion. Receipt identifies one
+	// top-level close across retries. Notice is set after its ask is durable.
+	Proof   []StepProof `json:"proof,omitempty"`
+	Receipt string      `json:"receipt,omitempty"`
+	Notice  string      `json:"notice,omitempty"`
+	OutYes  string      `json:"out_yes,omitempty"`
+	By      string      `json:"by"`
+	At      time.Time   `json:"at"`
+	State   State       `json:"state"`
+	Note    string      `json:"note,omitempty"`
 	// From is the node the owner closed it from, when he did so from another node over the mesh (work/act); Yes the ask of that
 	// node whose yes a role closed it on, Answer the owner's words on it. All optional: a closure made here has none.
 	From   string `json:"from,omitempty"`
 	Yes    string `json:"yes,omitempty"`
 	Answer string `json:"answer,omitempty"`
+}
+
+// Retraction is the outstanding correction to a previous automatic close.
+// The work reopens first. Its old result is retired on the same or a later beat.
+type Retraction struct {
+	Receipt string `json:"receipt,omitempty"`
+	Why     string `json:"why"`
 }
 
 // Work is one outcome the owner receives.
@@ -106,6 +119,11 @@ type Work struct {
 	Title    string `json:"title"`
 	Why      string `json:"why"`
 	DoneWhen string `json:"done_when"`
+	// Delivery is the evidence required before the beat can close the work.
+	// PriorOut prevents a previous opening's approval from satisfying a new one.
+	Delivery string      `json:"delivery,omitempty"`
+	PriorOut string      `json:"prior_out,omitempty"`
+	Retract  *Retraction `json:"retract,omitempty"`
 	// Parents are the works this one is a part of: W-<n> in this crew, <node>/<crew>/W-<n> or <crew>/W-<n> in another.
 	Parents []string `json:"parents,omitempty"`
 	State   State    `json:"state"`
@@ -179,6 +197,9 @@ func (w Work) Stays() bool {
 func (w *Work) Reopen(now time.Time) {
 	w.State, w.Closed, w.Updated = Going, nil, now
 	w.Trees, w.TreesAt = nil, time.Time{}
+	if len(w.Out) > 0 {
+		w.PriorOut = w.Out[len(w.Out)-1].Yes
+	}
 
 	// An idle stretch told before the close is not this one: the dispatcher hears again of the work opened again.
 	w.Told = slices.DeleteFunc(w.Told, func(k string) bool { return strings.HasPrefix(k, IdlePrefix) || strings.HasPrefix(k, HeldPrefix) })

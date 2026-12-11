@@ -139,6 +139,7 @@ func Sessions(crews []Crew, node string, since time.Time, fills *time.Time, loc 
 
 		evs, _ := (&events.Log{Path: c.Layout().Events()}).Read(events.Filter{})
 		ledgers[key] = cost.NewLedger(tasks, evs)
+		former := formerHolds(c, node, tasks, ledgers[key])
 		noticeOnly := noticeReplies(c)
 		// A bridge's turns (Codex, Antigravity) come from its own usage journal, one reply each.
 		bridged := func(engine, role, group string, m registry.Message) {
@@ -217,7 +218,7 @@ func Sessions(crews []Crew, node string, since time.Time, fills *time.Time, loc 
 				}
 			}
 
-			sessions = append(sessions, cost.Session{Node: node, Crew: key, Role: who[0], Group: who[1],
+			sessions = append(sessions, cost.Session{Node: node, Crew: key, Role: who[0], Group: who[1], Former: former[formerKey{who[1], t.ID}],
 				Dispatcher: dispatcherSession(c), Loc: clock, Messages: ms})
 		}
 	}

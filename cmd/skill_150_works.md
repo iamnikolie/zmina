@@ -14,7 +14,7 @@ out from its steps and parts with no model:
   until it comes), on `later` when its only steps left are parked; a part's wait when every part left waits;
 - `going` while a step is open or a part goes; a step closed as done whose review is due and not made yet still goes (its
   review task, which the loop makes a step of the same works, is the next step);
-- **ready** when every step and part is done or dropped and at least one step of its own is done (the last one hands the
+- **ready** when the promised delivery is evidenced and every step and part is done or dropped and at least one step of its own is done (the last one hands the
   result to the owner: a release, an install, a letter sent): zmina's sweep closes it as done. A work whose parts are done and
   that has no step of its own done goes on, saying its last step is to come; it is closed by that step, or by hand. A work with
   no step yet goes, and says it waits for its first step.
@@ -24,12 +24,34 @@ what was done, what was checked, what is left, where the result is), so the work
 with its verdict and a verify with its findings; the owner's hand, the dispatcher and zmina close a step without one;
 `--force` closes it anyway.
 
+Choose the evidence for **automatic completion** with `work new … --delivery <kind>` or
+`work set W-3 --delivery <kind>`. The done check is the human-readable goal. Select the corresponding requirement
+when filing a work. The beat does not guess it from prose.
+
+- `auto` (default, including existing works) follows the steps. When the crew's merge loop has an accepted revision
+  to integrate, wait for that revision on main. A failed gate invalidates an automatic completion for that revision.
+  The affected work and its automatically closed local parents reopen. A deliberate manual close stands.
+- `merge` needs at least one branch-bearing author step. Each such completed step must have reached its target line.
+  The beat checks the landing against the branch, including rebases, stacked branches and recorded squashes.
+- `artifact` needs a saved author result with a nonempty `artifacts` field. Use it for a draft or a file. This checks
+  the saved reference. Verify access to the actual output separately.
+- `out` needs the record of a delivery made on the owner's approval (`work out`). An answer alone leaves the work
+  waiting. After reopening, record a fresh delivery on an unused approval.
+
+While evidence is missing, `work show` says what delivery is outstanding. An explicit `work done` records a manual
+close. The beat keeps the task IDs and result revisions of completed steps in `closed.proof` in `work show --json`.
+A result for a top-level work appears under **Todo → Results** and in `todo ls`. Each author's handoff is listed
+separately from review verdicts. Long notices are abbreviated. Open the full revisions with the listed
+`zmina task result T-n --revision <hash> --full` commands or find their IDs in `work show W-n --json`. A retry of the same close cannot add another result. Reopening retires an open
+completion notice while preserving owner decisions and answers.
+
 A decision for the owner about a work (`todo add --decide --work W-3`, or `--task` of a step of one work) holds the work waiting on him
 until he answers. The ticker's **work beat** (each beat, on a node that runs the crew) moves the works with no model:
 
-- a work that is ready is closed as done, by zmina, and a work of no parent here puts a look before the owner (`Done: <title>`: the done check, and the summary and artifacts of the last step's handoff);
+- a ready work closes automatically. A work with no local parent gets a quiet result with the done check and its handoffs.
 - a date waited on that came is cleared, and the work goes on; so is a wait on another work of this crew (`work wait W-1
-  work --what W-2`) once that one is done or dropped, and the dispatcher hears of it;
+  work --what W-2`) once that one is done or dropped, and the dispatcher hears of it. Local targets must exist. A wait or
+  parent link that would create a local cycle is refused with its path. Remote references stay distinct.
 - a step parked as an item of the later list (`later`) whose item is closed — done, dropped (by `later done`/`drop`, or the
   owner's answer on his todo), or taken as a task (`later take`, which makes the new task a step of the same works) — is
   dropped (`L-n it was parked as was …`), so the work waits on it no more; the dispatcher hears which work, what became of
@@ -47,7 +69,8 @@ until he answers. The ticker's **work beat** (each beat, on a node that runs the
 - a work past its `--budget` (what its steps cost, read every 30 min) goes to the owner, once;
 - the last review round that did not agree puts each work of the task before the owner;
 - a work with nothing moving for 3 days (no step made or changed, nothing said of it, not waiting on anything) goes to the
-  owner, once for each stall: every work that turns stuck in one beat goes in **one** question, a look for his digest (never
+  owner, once for each stall. Work whose only unfinished steps and parts are parked stays in Later. Dated waits, outside
+  follow-ups and explicit questions still apply. Every work that turns stuck in one beat goes in **one** question, a look for his digest (never
   his phone at once), listing each (id, title, how long, what it waits on or is at), with `Keep all` (the recommendation,
   which a lapse takes) and `Drop all`; an answer by id (`drop W-3 W-5`, `drop all except W-2`, `keep W-2, drop the rest`,
   `keep all but W-3`) drops those and keeps the rest. zmina drops what the answer names itself, and only on these forms: any
@@ -156,12 +179,12 @@ the task a failed check after merge makes are steps of the works of the task the
 
 | Command | Does |
 |---|---|
-| `zmina work new --title "<what changes>" --why "<why, who asked>" --done-when "<check>" [--parent <ref>]... [--project p] [--budget $] [--lang ru] [--as-is] [--json]` | file a work; prints `W-3 · <title>`. Refused without a title, a why or a done check, with a field of more than one line, a title over 120 characters, or one that names the doing (`review`, `audit`, `investigate`, `check`, `проверка` …) or starts with an id, a branch or a path: say what changes for the owner, the doing is the steps. `--as-is` keeps the owner's own words. A parent here must exist and not make a loop. |
+| `zmina work new --title "<what changes>" --why "<why, who asked>" --done-when "<check>" [--delivery <kind>] [--parent <ref>]... [--project p] [--budget $] [--lang ru] [--as-is] [--json]` | file a work; prints `W-3 · <title>`. Refused without a title, a why or a done check, with a field of more than one line, a title over 120 characters, or one that names the doing (`review`, `audit`, `investigate`, `check`, `проверка` …) or starts with an id, a branch or a path: say what changes for the owner, the doing is the steps. `--as-is` keeps the owner's own words. A parent here must exist and not make a loop. |
 | `zmina work ls [<node>/<crew>] [--all] [--top] [--json]` | open works (`--all`: closed too; `--top`: no part of another work of this crew): id, state, steps done/all, parts done/all, age, title, now line. |
 | `zmina work show [<node>/<crew>] <id> [--json]` | one work: title, why, done check, now line, what it waits on, its parents, budget, since when; the branches and worktrees it adopted (`owns`); its parts and its steps; its branches (below), and once it closed as done what its close did with each (`branches (on its close)`). |
 | `zmina work add <work> <task>... [--remove]` | make tasks steps of a work (any reference; a local one must exist), or take them out. |
 | `zmina work part <work> <parent> [--remove]` | make a work a part of another, or not. |
-| `zmina work set <id> [--title] [--why] [--done-when] [--project] [--budget] [--now "<line>"] [--as-is]` | change what it says. `--now` is the now line: what is happening and what comes next; it stands until a step changes after it. |
+| `zmina work set <id> [--title] [--why] [--done-when] [--delivery <kind>] [--project] [--budget] [--now "<line>"] [--as-is]` | change what it says. `--now` is the now line: what is happening and what comes next; it stands until a step changes after it. |
 | `zmina work wait <id> owner\|outside\|work\|date [--what "<who or W-n>"] [--until <date or 3d>]` / `work wait <id> -` | what the work waits on; `outside` and `date` need `--until` (an answer from outside: when to follow up). `-` clears it. |
 | `zmina work done <id> [--note]` / `work drop <id> [--note]` / `work reopen <id>` | close it as done (the owner has the result) or dropped, or open it again. Done removes its steps' landed, clean branches and worktrees at once and prints `W-n branches: …`. |
 | `zmina work done <node>/<crew>/W-n [--note] [--yes A-n]` / `work drop …` / `work reopen <node>/<crew>/W-n [--yes A-n]` (or `<node>/<crew> W-n`) | the same on a work of another node's crew: a request the owner's key signs, over the mesh session to that node (never a zmina command line there); that node checks it, writes the work and its `work` event with who asked and from where (`done, by the owner from acme-mac (seat ui)`), and signs a receipt. Prints `acme-box/ops/W-3 · done · <title> (receipt from acme-box)` (`done already`: it was, a retry is safe) and logs `work-far` here. This node's own name, or `<crew>/W-n` of a crew here, is the local verb. Only on the owner's node, and only from his own console (a plain terminal, the cockpit seat: no `$ZMINA_ROLE`, no `$ZMINA_CREW`) or with `--yes A-n`: an ask of the caller's own crew about that work (`todo add --decide --work acme-box/ops/W-3`, or of a step of it), answered yes or in words by the owner himself (not by a role, not entered by a session of another crew), and not spent: one yes, one write. Each refusal comes before anything is sent and says why. No receipt (the link died): `sent to acme-box, no receipt: see zmina work show acme-box/ops W-3; running it again is safe`. A node that takes no work writes over the mesh is named (`update zmina there`). |

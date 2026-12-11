@@ -209,7 +209,22 @@ func (c *PeerCache) Nodes() (string, []Node, map[string]*Snapshot, map[string]*C
 func MergePeer(snap *Snapshot, p Snapshot, node string, stale bool) {
 	key := func(k string) string { return node + "/" + k }
 
+	// Older peers counted unread results as requests. Recount only crews with
+	// receipts so a partial snapshot cannot erase other crews' waiting counts.
+	waiting := map[string]int{}
+	receipts := map[string]bool{}
+	for _, it := range p.Todo {
+		if it.Result() {
+			receipts[it.Crew] = true
+		} else if it.Waits() {
+			waiting[it.Crew]++
+		}
+	}
+
 	for _, cv := range p.Crews {
+		if receipts[cv.Key] {
+			cv.Waiting = waiting[cv.Key]
+		}
 		cv.Key, cv.Node, cv.Remote, cv.Stale = key(cv.Key), node, true, stale
 		// A session of a peer's crew is not started from here yet: its roles offer none (a copy of the slice, the peer's is cached).
 		cv.Roles = slices.Clone(cv.Roles)
@@ -240,6 +255,9 @@ func MergePeer(snap *Snapshot, p Snapshot, node string, stale bool) {
 
 	for _, t := range p.Todo {
 		t.Crew = key(t.Crew)
+		if t.Result() {
+			t.Overdue = false
+		}
 		snap.Todo = append(snap.Todo, t)
 	}
 

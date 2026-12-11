@@ -14,6 +14,7 @@ export const WAITS: { key: string; name: string }[] = [
   { key: "role", name: "A role" },
   { key: "pace", name: "Plan limits" },
   { key: "work", name: "Another work" },
+  { key: "delivery", name: "Delivery" },
   { key: "owner", name: "You" },
   { key: "outside", name: "Outside" },
   { key: "date", name: "A date" },
@@ -227,7 +228,7 @@ interface FilterProps {
 // Filters are the board's quick filters, in the header: the project, and for what is queued, what it waits on.
 export function Filters({ cards, filter, setFilter }: FilterProps) {
   const projects = new Map<string, number>();
-  for (const c of cards) if (c.project && c.column !== "done") projects.set(c.project, (projects.get(c.project) || 0) + 1);
+  for (const c of cards) if (c.project && c.column !== "done" && c.column !== "result") projects.set(c.project, (projects.get(c.project) || 0) + 1);
   const names = [...projects.keys()].sort();
   if (filter.project && !projects.has(filter.project)) names.unshift(filter.project);
 

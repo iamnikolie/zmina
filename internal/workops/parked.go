@@ -247,7 +247,7 @@ func hasOtherStep(b *work.Book, id, skip string) bool {
 // dropped: it has a step or a part done, and neither a wait of its own nor a question to the owner holds it (work.Derive's
 // Ready).
 func closesDone(b *work.Book, w work.Work, skip string) bool {
-	if w.Wait != nil || b.Owner[w.ID] != "" {
+	if w.Wait != nil || b.Incomplete || b.Owner[w.ID] != "" || b.Pending[w.ID] != "" {
 		return false
 	}
 

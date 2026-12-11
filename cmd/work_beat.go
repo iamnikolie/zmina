@@ -2,10 +2,10 @@ package cmd
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -33,10 +33,19 @@ func (a *app) workBeat(now time.Time) {
 	}
 
 	works, _, _ := workStore(c).Scan()
-	if work.HasOpenWork(works) {
+	open := work.HasOpenWork(works)
+	if open || slices.ContainsFunc(works, func(w work.Work) bool { return workops.ReceiptDue(w) || w.Retract != nil }) {
+		var checked workops.Landings
+		if open {
+			tasks, _, err := taskStore(c).Scan()
+			if err != nil {
+				return
+			}
+			checked = workops.CheckLandings(c, &work.Book{Node: nodeHere(), Crew: a.crewKey(), Works: works, Tasks: tasks}, now)
+		}
 		_ = a.withState(func(s *shift.Shift) error {
 			a.settleParked(s)
-			a.moveWorks(s, now)
+			a.moveWorks(s, now, checked)
 
 			return nil
 		})
@@ -58,30 +67,35 @@ func (a *app) settleParked(s *shift.Shift) {
 		return
 	}
 
-	b.Owner = workops.OwnerQuestions(s.Crew)
-
 	workops.SettleParked(s, b, items, func(id, note string) (task.Task, error) {
 		return a.ledger(s).Set(id, ledger.Change{State: task.Dropped, Note: note, By: "zmina", Force: true})
 	})
 }
 
 // moveWorks is one pass of the work beat, under the state lock.
-func (a *app) moveWorks(s *shift.Shift, now time.Time) {
+func (a *app) moveWorks(s *shift.Shift, now time.Time, checked workops.Landings) {
 	b, err := a.workBook(s)
 	if err != nil {
 		return
 	}
 
-	b.Owner = workops.OwnerQuestions(s.Crew)
+	workops.ApplyLandings(s, b, checked)
 	store := workStore(s.Crew)
 
-	var (
-		costs map[string]cost.Row
-		stuck []workops.Stuck
-	)
+	if slices.ContainsFunc(b.Works, func(w work.Work) bool { return w.State.Open() && w.Budget > 0 && !w.WasTold("budget") }) {
+		workops.CheckBudgets(s, b, workops.Costs(s, b, now, a.crewKey))
+	}
 
+	var stuck []workops.Stuck
 	for _, w := range b.Works {
+		if err := workops.RetireReceipt(s, &w); err != nil {
+			s.Log("", "work-failed", w.ID, "old result still pending: "+err.Error())
+			continue
+		}
 		if !w.State.Open() {
+			if err := workops.SendReceipt(s, w); err != nil {
+				s.Log("", "work-failed", w.ID, "done not told: "+err.Error())
+			}
 			continue
 		}
 
@@ -101,19 +115,6 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 			changed = true
 		}
 
-		if w.Budget > 0 && !w.WasTold("budget") {
-			if costs == nil {
-				costs = workops.Costs(s, b, now, a.crewKey)
-			}
-
-			if spent := costs[w.ID]; spent.Cost > w.Budget {
-				workops.LimitAskFor(s, w, "budget", fmt.Sprintf("%q has cost $%.2f, over its budget of $%.2f", w.Title, spent.Cost, w.Budget),
-					"go on (raise the budget with zmina work set "+w.ID+" --budget), or stop it (zmina work drop "+w.ID+")")
-				w.Tell("budget")
-				changed = true
-			}
-		}
-
 		st := b.Status(w.ID, now)
 
 		// A stuck work is told with the others of this beat, in one question, after the pass (tellStuck).
@@ -128,12 +129,10 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 
 		switch {
 		case st.Ready:
-			w.State, w.Wait = work.Done, nil
-			w.Closed = &work.Closure{By: "zmina", At: now, State: work.Done, Note: "every step and part is done"}
-			s.Log("", "work", w.ID, "done: every step and part is done")
-			workops.Delivered(s, b, w)
-
-			changed = true
+			if err := workops.Complete(s, b, w, now); err != nil {
+				s.Log("", "work-failed", w.ID, err.Error())
+			}
+			continue
 		case st.State != w.State && (st.State == work.Going || st.State == work.Waiting):
 			w.State, changed = st.State, true
 		}
@@ -200,18 +199,20 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 	what := txt.Or(wt.What, "the answer from outside")
 
 	if wt.Reminders >= work.RemindersMax {
-		workops.LimitAskFor(s, *w, "outside", fmt.Sprintf("No answer from %s after %d reminders: what now?", what, wt.Reminders),
-			fmt.Sprintf("%q has waited on %s since %s.", w.Title, what, at(s, wt.Since)))
-		w.Wait = nil // the open ask holds it waiting on the owner; his answer lets it go on
+		if workops.LimitAskFor(s, *w, "outside", fmt.Sprintf("No answer from %s after %d reminders: what now?", what, wt.Reminders),
+			fmt.Sprintf("%q has waited on %s since %s.", w.Title, what, at(s, wt.Since))) {
+			w.Wait = nil
+		}
 
 		return
 	}
 
 	role := work.LastRole(b.Steps(w.ID))
 	if _, err := s.Crew.Role(role); role == "" || err != nil {
-		workops.LimitAskFor(s, *w, "outside", fmt.Sprintf("No answer from %s by %s: remind, or wait longer?", what, at(s, wt.Until)),
-			fmt.Sprintf("%q waits on %s; no role worked on it to draft the reminder.", w.Title, what))
-		w.Wait = nil
+		if workops.LimitAskFor(s, *w, "outside", fmt.Sprintf("No answer from %s by %s: remind, or wait longer?", what, at(s, wt.Until)),
+			fmt.Sprintf("%q waits on %s; no role worked on it to draft the reminder.", w.Title, what)) {
+			w.Wait = nil
+		}
 
 		return
 	}

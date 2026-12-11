@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Requests and completion receipts</title>
+<link rel="stylesheet" href="../static/app/index.css">
+<div id="root"></div>
+<script type="module">
+  // Only the production board bundle is real. Never connect to a crew or send an answer.
+  const sent = [];
+  const card = { key: "office/A-1", at: "office", crew: "office", kind: "ask", column: "result",
+    result_of: "W-1", id: "A-1", title: "Published" };
+  const need = { id: card.id, kind: "check", quiet: true, text: "The release page is live." };
+  window.WebSocket = class { static OPEN = 1; readyState = 0; send() {} close() { this.readyState = 3; } };
+  window.EventSource = class extends EventTarget {
+    constructor() {
+      super();
+      queueMicrotask(() => this.dispatchEvent(new MessageEvent("state", {data: JSON.stringify({
+        version: "fixture", now: new Date().toISOString(), cards: [card], orgs: [], busy: [], seats: []
+      })})));
+    }
+    close() {}
+  };
+  window.fetch = async (url, opts = {}) => {
+    if (url.startsWith("api/board/card?")) return Response.json({ kind: "ask", needs: need });
+    if (url.startsWith("api/work?")) return Response.json({
+      crew: "office", work: { id: "W-1", title: "Ship release", created: "2026-01-02T10:00:00Z",
+        closed: { state: "done", at: "2026-01-02T12:00:00Z", proof: [{ task: "T-1", into: "main", commit: "abcdef123456789" }] } },
+      status: { state: "done" }, totals: { steps: 1, took: 600 }, needs: [], steps: [], parts: [], links: []
+    });
+    if (url === "api/todo") sent.push(JSON.parse(opts.body));
+    if (url === "api/seats") return Response.json({ open: [{ n: 1 }] });
+    if (url === "api/docs") return Response.json([]);
+    return Response.json({});
+  };
+  const find = text => Array.from(document.querySelectorAll("button")).find(b => b.textContent.trim() === text);
+  const wait = async text => {
+    for (let n = 0; n < 150; n++) {
+      if (document.body.innerText.includes(text)) return;
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    throw new Error("Missing " + text + " in " + document.body.innerText);
+  };
+  try {
+    location.hash = "view=todo";
+    await import("../static/app/board.js");
+    await wait("Nothing waits on you.");
+    find("Results 1").click();
+    await wait(need.text);
+    if (find("Yes") || find("No") || find("Answer") || !find("Open work")) throw new Error("Wrong result controls");
+    // The source work closed before today, so it has no card of its own.
+    find("Open work").click();
+    await wait("2h elapsed");
+    await wait("main abcdef123456");
+    location.hash = "view=todo";
+    await wait("Nothing waits on you.");
+    find("Results 1").click();
+    await wait(need.text);
+    find("Mark as seen").click();
+    await wait("No unread results.");
+    if (sent.length !== 1 || sent[0].action !== "done" || sent[0].id !== card.id || sent[0].crew !== card.at)
+      throw new Error("Unexpected actions " + JSON.stringify(sent));
+    window.todoReceiptsResults = { passed: true };
+  } catch (e) {
+    window.todoReceiptsResults = { passed: false, error: String(e) };
+  }
+</script>

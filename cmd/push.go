@@ -142,8 +142,7 @@ func pushDue(c *crew.Crew, st *shift.State, items []todolist.Item, now time.Time
 	var due []todolist.Item
 
 	for _, it := range items {
-		// A decided item waits on nobody: it is never pushed, whatever notify_on says.
-		if it.Decided() {
+		if !it.Waits() {
 			continue
 		}
 

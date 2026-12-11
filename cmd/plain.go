@@ -19,11 +19,11 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/plain"
-	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -91,6 +91,8 @@ type plainJob struct {
 	options, checks int
 	// doneWhen is a work's done check, kept with its entry.
 	doneWhen string
+	// workID scopes a closed step's cache, checklist names its exact check lines.
+	workID, checklist string
 	// closed: a step that closed (did, met), not one going (now).
 	closed bool
 	// order sorts the queue: works, steps going, asks, steps closed; newest first within each.
@@ -294,14 +296,14 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 
 	add := func(j plainJob) {
 		j.lang = lang
-		if _, ok := ps.Fresh(j.kind, j.id, j.print); !ok {
+		if _, ok := ps.ForWork(j.workID).Fresh(j.kind, j.id, j.print); !ok {
 			jobs = append(jobs, j)
 		}
 	}
 
 	if items, _, err := askStore(s.Crew).Scan(); err == nil {
 		for _, a := range items {
-			if a.Open() && a.ForOwner() {
+			if a.Open() && a.ForOwner() && !a.CompletionNotice() {
 				add(plainJob{kind: plain.Ask, id: a.ID, print: plain.Print(plainVersion+lang, a.Title, a.Text, a.Rec, a.Reason, strings.Join(a.Options, "\x1f")),
 					prompt: plainAskPrompt(lang, a), schema: plainAskSchema, options: len(a.Options), order: 3, at: a.Created})
 			}
@@ -325,62 +327,49 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 
 	tasks, _, _ := taskStore(s.Crew).Scan()
 	for _, t := range tasks {
-		var w work.Work
-
-		ok := false
+		parents := []work.Work{}
+		seen := map[string]bool{}
 		for _, ref := range t.Works {
-			if w, ok = live[ref]; ok {
-				break
+			if w, ok := live[ref]; ok && !seen[ref] {
+				parents = append(parents, w)
+				seen[ref] = true
 			}
 		}
-
-		if !ok {
+		if len(parents) == 0 {
 			continue
 		}
-
-		var checks []plain.Check
-		if e, ok := ps.Fresh(plain.Work, w.ID, plainWorkPrint(lang, w)); ok {
-			checks = e.Checks
-		}
-
-		j := plainJob{kind: plain.Step, id: t.ID, order: 1, at: t.Created, closed: !t.State.Active(), checks: len(checks)}
-
-		var (
-			handoff map[string]string
-			keys    []string
-			rev     string
-		)
+		j := plainJob{kind: plain.Step, id: t.ID, order: 1, at: t.Created, closed: !t.State.Active()}
 
 		if j.closed {
 			j.order = 4
-			if t.Result != nil {
-				rev = t.Result.Revision
-				if doc, err := record.Load(s.Crew.StateDir(), "result", t.ID, t.Result.Revision); err == nil {
-					handoff = doc.Values
-					for _, f := range doc.Shape.Sections {
-						keys = append(keys, f.Name)
-					}
-				}
-			}
-
 			j.schema = plainStepDidSchema
 		} else {
 			j.schema = plainStepNowSchema
 		}
 
-		var ears []string
-		for _, c := range checks {
-			ears = append(ears, c.EARS)
+		for _, w := range parents {
+			step, pinned := board.DeliveredStep(w, t)
+			var checks []plain.Check
+			var handoff map[string]string
+			var keys []string
+			if j.closed {
+				j.workID, j.checklist = w.ID, ""
+				if e, ok := ps.Fresh(plain.Work, w.ID, plainWorkPrint(lang, w)); ok && e.OK() {
+					checks, j.checklist = e.Checks, e.CheckRevision()
+				}
+				j.checks = len(checks)
+				handoff, keys = board.StepHandoff(s.Crew.StateDir(), step)
+				if pinned && step.Result != nil && handoff == nil {
+					continue // A missing revision cannot be recreated from the latest note.
+				}
+			}
+			j.print = plainStepPrint(lang, step, j.workID, j.checklist)
+			j.prompt = plainStepPrompt(lang, w, checks, step, handoff, keys)
+			add(j)
+			if !j.closed {
+				break // The activity line has no checklist and is shared by every parent.
+			}
 		}
-
-		j.print = plain.Print(plainVersion+lang, string(t.State), t.Headline(), t.Asked, rev, t.Note, strings.Join(ears, "\x1f"))
-		if !j.closed {
-			// A step going is said once: its note moves with every turn.
-			j.print = plain.Print(plainVersion+lang, "going", t.Headline(), t.Asked)
-		}
-
-		j.prompt = plainStepPrompt(lang, w, checks, t, handoff, keys)
-		add(j)
 	}
 
 	sort.SliceStable(jobs, func(i, k int) bool {
@@ -396,6 +385,17 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 
 func plainWorkPrint(lang string, w work.Work) string {
 	return plain.Print(plainVersion+lang, w.Title, w.Why, w.DoneWhen)
+}
+
+func plainStepPrint(lang string, t task.Task, workID, checklist string) string {
+	if t.State.Active() {
+		return plain.Print(plainVersion+lang, "going", t.Headline(), t.Asked)
+	}
+	var rev string
+	if t.Result != nil {
+		rev = t.Result.Revision
+	}
+	return plain.Print(plainVersion+lang, string(t.State), t.Headline(), t.Asked, rev, t.Note, workID, checklist)
 }
 
 // plainAsk runs the model once on a job, in an empty directory of its own: it is given everything it reads.
@@ -495,6 +495,7 @@ func plainMake(namespace string, j plainJob) (plain.Entry, float64, error) {
 	}
 
 	e.Cost = cost
+	e.WorkID, e.Checklist = j.workID, j.checklist
 	if j.kind == plain.Work {
 		e.DoneWhen = j.doneWhen
 	}
@@ -568,7 +569,7 @@ func (a *app) plainIndex(out io.Writer, max int, dry bool, only ...string) error
 		}
 
 		e.At = time.Now().UTC()
-		if err := ps.Put(e); err != nil {
+		if err := ps.ForWork(j.workID).Put(e); err != nil {
 			return err
 		}
 
@@ -708,8 +709,46 @@ func (a *app) plainIndexCommand() *cobra.Command {
 	return c
 }
 
+// plainShowStep keeps old text inspectable but never returns indexes for a
+// different checklist, even while the next index run is pending.
+func plainShowStep(c *crew.Crew, id, parent string) (plain.Entry, bool) {
+	ps := plainStore(c)
+	t, err := taskStore(c).Get(id)
+	allowLegacy := parent == ""
+	if err == nil && !t.State.Active() {
+		for _, ref := range t.Works {
+			if parent != "" && !strings.EqualFold(parent, ref) {
+				continue
+			}
+			w, err := workStore(c).Get(ref)
+			step, pinned := board.DeliveredStep(w, t)
+			allowLegacy = allowLegacy && !pinned
+			e, ok := ps.ForWork(ref).Get(plain.Step, id)
+			if !ok || e.WorkID != ref {
+				continue
+			}
+			lang := plainLang(c)
+			matches := e.Print == plainStepPrint(lang, step, ref, e.Checklist)
+			if pinned && !matches {
+				continue
+			}
+			p, fresh := ps.Fresh(plain.Work, ref, plainWorkPrint(lang, w))
+			if err != nil || !fresh || e.Checklist == "" || e.Checklist != p.CheckRevision() ||
+				step.State != task.Done || !matches {
+				e.Met = nil
+			}
+			return e, true
+		}
+	}
+
+	e, ok := ps.Get(plain.Step, id)
+	e.Met = nil // The old task-wide file names no checklist.
+	return e, allowLegacy && ok && (err != nil || t.State.Active() && e.Did == "" || !t.State.Active() && e.Now == "")
+}
+
 func (a *app) plainShowCommand() *cobra.Command {
-	return &cobra.Command{
+	var parent string
+	cmd := &cobra.Command{
 		Use:   "show <W-n|T-n|A-n>",
 		Short: "The plain text kept for a work, a step or an ask, as JSON",
 		Args:  cobra.ExactArgs(1),
@@ -726,7 +765,15 @@ func (a *app) plainShowCommand() *cobra.Command {
 
 			kind := map[byte]string{'W': plain.Work, 'T': plain.Step, 'A': plain.Ask}[id[0]]
 
-			e, ok := plainStore(c).Get(kind, id)
+			var e plain.Entry
+			var ok bool
+			if kind == plain.Step {
+				e, ok = plainShowStep(c, id, parent)
+			} else if parent != "" {
+				return errors.New("--work only applies to a closed step")
+			} else {
+				e, ok = plainStore(c).Get(kind, id)
+			}
 			if !ok {
 				return fmt.Errorf("%s has no plain text yet", id)
 			}
@@ -737,4 +784,6 @@ func (a *app) plainShowCommand() *cobra.Command {
 			return enc.Encode(e)
 		},
 	}
+	cmd.Flags().StringVar(&parent, "work", "", "the work whose checks a closed step was held to (default first available)")
+	return cmd
 }

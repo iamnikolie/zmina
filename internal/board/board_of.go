@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"sort"
@@ -119,7 +120,7 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 			c.Title = w.Plain.Gets
 		}
 
-		if w.PlainNow != "" && w.Status.State.Open() {
+		if w.PlainNow != "" && w.Status.State.Open() && w.Status.WaitsOn != "delivery" {
 			c.Now = w.PlainNow
 		}
 
@@ -180,6 +181,14 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 
 	// An ask no task carries is a card of its own; one about a task is that task's card, already on the
 	for _, t := range s.Todo {
+		if t.Result() {
+			if _, ok := crews[t.Crew]; ok {
+				c := card(t.Crew, "ask", t.ID, cmp.Or(t.Title, t.Text))
+				c.Column, c.Project, c.Since, c.ResultOf = BoardResult, t.Project, t.Created, t.Work
+				b.Cards = append(b.Cards, c)
+			}
+			continue
+		}
 		if t.Task != "" || (t.Kind != "decision" && t.Kind != "check") || t.Work != "" && folded[t.Crew+"/"+t.Work] {
 			continue
 		}
@@ -260,7 +269,7 @@ func treeQuestion(s Snapshot, w WorkItem, seen map[string]bool) string {
 	seen[w.Crew+"/"+w.ID] = true
 
 	for _, t := range s.Todo {
-		if t.Crew != w.Crew || t.Decided() || t.Plain == nil || t.Plain.Question == "" {
+		if t.Crew != w.Crew || !t.Waits() || t.Plain == nil || t.Plain.Question == "" {
 			continue
 		}
 

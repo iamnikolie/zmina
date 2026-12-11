@@ -65,6 +65,9 @@ A scheduled task (`by: schedule`) finished as done without a note sends no closu
 
 `zmina task result T-1 --file result.json` saves a worker-authored JSON object mapping every section in the role's handoff shape to a string (use "unknown" when needed; unknown names are rejected). `--file -` reads stdin, at most 1 MiB. `task done T-1 --result result.json` saves before closing. Same role/shape/content reuses the revision and original timestamp; changes create a new immutable file under `<crew>/results/T-1/<revision>.json`. No commit/test fields are imposed on non-developer roles.
 
+When a role resubmits the same result on a new hand-out, `result.gen` records the new hand-out.
+The revision keeps its original timestamp and the dispatcher receives one result notice per revision.
+
 Read the latest with `task result T-1 [--full] [--json]`, or a previous `--revision <hash>` (the hash or its first 8
 or more hex digits, as long as one record starts so among the task's own and those of the task its current one was
 carried from — a start two of them share is refused, never answered from the other task): the summary section

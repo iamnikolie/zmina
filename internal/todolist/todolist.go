@@ -80,11 +80,20 @@ type Item struct {
 // Decided reports whether the item is a decided one: a role took the decision itself, and nothing waits on the owner.
 func (it Item) Decided() bool { return it.Kind == string(asks.Decided) }
 
+// Result identifies a work receipt kept on the list for reading. A decision or
+// blocker always takes precedence, including on snapshots from older peers.
+func (it Item) Result() bool {
+	return it.Quiet && it.Kind == string(asks.Check) && !it.Decide && !it.Security && it.Blocks == "" && it.Action == nil
+}
+
+// Waits reports whether a person has anything to answer or do.
+func (it Item) Waits() bool { return !it.Decided() && !it.Result() }
+
 // AboutWork reports whether the item is about work id: the one it names, or one of the stuck works it lists.
 func (it Item) AboutWork(id string) bool { return it.Work == id || slices.Contains(it.Works, id) }
 
 // Todo is what waits on the owner, in the order it is shown: blocking first, then overdue, then the rest, oldest
-// first inside each group, and last the decided items (never overdue, never blocking), newest first. A waiting task
+// first inside each group. Receipts and previous decisions follow, newest first. A waiting task
 // blocks only while its role is up and idle (held up by it, not busy elsewhere or down); an ask blocks when it says
 // so. A decided item older than todoflow.DecidedKeep is left out. Files that do not read, and a store that does not, are returned
 // as problems: the list is then not all there is. An ask addressed to a role (a worker's question to its lead) is not on it.
@@ -137,14 +146,13 @@ func TodoFor(c *crew.Crew, now time.Time, views []shift.View, to string, withHid
 		}
 
 		if a.Open() {
-			if a.Task != "" {
-				asked[a.Task] = len(items)
-			}
-
 			it := Item{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
 				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Work: a.Work, Works: a.Stuck, Project: a.Project, Created: a.Created,
 				Security: a.Security, Decide: a.Decides(), ByAlarm: a.By == "alarm", Named: a.Title, Class: classOf(a), Action: a.Action,
-				Entered: a.Entered, Until: a.Until, Quiet: a.Quiet}
+				Entered: a.Entered, Until: a.Until, Quiet: a.CompletionNotice()}
+			if a.Task != "" && it.Waits() {
+				asked[a.Task] = len(items)
+			}
 			if todoflow.Lapses(a, c) {
 				it.Lapses = a.ShelfStart().Add(c.AskShelfD())
 			}
@@ -221,7 +229,7 @@ func TodoFor(c *crew.Crew, now time.Time, views []shift.View, to string, withHid
 // overdueSorted marks what is overdue and puts the items in the todo's order.
 func overdueSorted(items []Item, now time.Time) []Item {
 	for i := range items {
-		items[i].Overdue = !items[i].Decided() && now.Sub(items[i].Created) >= OverdueAfter
+		items[i].Overdue = items[i].Waits() && now.Sub(items[i].Created) >= OverdueAfter
 	}
 
 	SortTodo(items)
@@ -244,11 +252,13 @@ func classOf(a asks.Ask) string {
 
 // SortTodo puts blocking items first, then the decides (security first among them), then overdue ones, then the rest;
 // inside each group by kind (a decision, a task that waits on the owner, a check, a parked item back), then oldest first. The decided
-// items are the last group, newest first.
+// items come after the results, each group newest first.
 func SortTodo(items []Item) {
 	group := func(it Item) int {
 		switch {
 		case it.Decided():
+			return 5
+		case it.Result():
 			return 4
 		case it.Blocks != "":
 			return 0
@@ -269,7 +279,7 @@ func SortTodo(items []Item) {
 			return gi < gj
 		}
 
-		if gi == 4 {
+		if gi >= 4 {
 			return items[i].Created.After(items[j].Created)
 		}
 

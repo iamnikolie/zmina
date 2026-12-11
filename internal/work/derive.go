@@ -25,6 +25,9 @@ type Status struct {
 	StepsDone int `json:"steps_done"`
 	Parts     int `json:"parts"`
 	PartsDone int `json:"parts_done"`
+	// ParkedOnly means every remaining step and part is parked. A role
+	// called "later" and a mixed set of waiting parts are different cases.
+	ParkedOnly bool `json:"parked_only,omitempty"`
 	// Ready says every step and part is done and nothing is waited on: the sweep closes the work as done.
 	Ready bool `json:"ready,omitempty"`
 	// Idle says nothing holds the work and nothing moves it: no step at work or waiting, no part open, nothing waited on, and
@@ -130,11 +133,18 @@ func Derive(w Work, steps []task.Task, parts []Status, now time.Time) Status {
 		st.Now = fmt.Sprintf("%s waits on %s: %s", t.Role, t.On, firstLine(txt.Or(t.Note, t.Headline())))
 	case len(openParts) > 0:
 		st.State, st.Now = partsNow(openParts)
+		st.ParkedOnly = true
+		for _, p := range openParts {
+			if !p.ParkedOnly {
+				st.ParkedOnly = false
+				break
+			}
+		}
 		if st.State == Waiting {
 			st.WaitsOn, st.WaitsWhat, st.Asked = openParts[0].WaitsOn, openParts[0].WaitsWhat, openParts[0].Asked
 		}
 	case len(parked) > 0:
-		st.State, st.WaitsOn = Waiting, "later"
+		st.State, st.WaitsOn, st.ParkedOnly = Waiting, "later", true
 		st.WaitsWhat = parked[0].Later
 		st.Now = "parked for later: " + parked[0].Headline()
 	case st.StepsDone+st.PartsDone == 0:

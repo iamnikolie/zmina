@@ -162,6 +162,8 @@ type Ask struct {
 	// look, and his phone is kept for what needs an answer. Absent on every other ask, and on an older one, which read and
 	// behave as before.
 	Quiet bool `json:"quiet,omitempty"`
+	// Receipt identifies one automatic work completion, including after this look closes.
+	Receipt string `json:"receipt,omitempty"`
 	// Cond is the condition an item of zmina's own housekeeping stands for (By "zmina housekeeping"): a key that stays while the
 	// same thing lasts, never its words or a count. One open item holds each condition; zmina updates its words, and closes it
 	// when the condition clears. Absent on every other ask, and on an older one, which read and behave as before.

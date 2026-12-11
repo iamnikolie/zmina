@@ -95,7 +95,7 @@ func ReadItemIndex(s *shift.Shift) *ItemIndex {
 	for _, it := range todos {
 		// An ask about a task is that task's question; a task waiting on the owner is its own item. A decided item
 		// is no question of the task's.
-		if it.Task != "" && !it.Decided() {
+		if it.Task != "" && it.Waits() {
 			if _, ok := x.todo[it.Task]; !ok || it.Kind != "waiting" {
 				x.todo[it.Task] = it
 			}
@@ -207,7 +207,7 @@ func (x *ItemIndex) Card(id string) ItemCard {
 		case a.Open():
 			c.State, c.Decision = "need", AskDecision(a)
 			// A decided item waits on nobody, so it is never late.
-			c.Overdue = a.Kind != asks.Decided && x.Now.Sub(a.Created) > todolist.OverdueAfter
+			c.Overdue = a.Kind != asks.Decided && !a.CompletionNotice() && x.Now.Sub(a.Created) > todolist.OverdueAfter
 		case a.State == asks.Parked:
 			c.State, c.Since = "parked", a.Updated
 		default:

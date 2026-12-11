@@ -2,12 +2,12 @@
 // day by day. It is a pure function over events: no crew file, no state, no clock (the caller gives the window and the time
 // zone), so a table of events in is a table of days out.
 //
-// A task lands when the merge loop merged it (loop-merged) or the ticker found its work on the base branch (reached); its
+// A task lands when the merge loop merged it (loop-merged) or the ticker found its work on the base branch (reached). Its
 // first landing is the one counted, on the day it happened in the zone given; more than burstMax reached records in one minute
 // are old landings recorded at once, not counted. Its work is the time from the first seat
-// taking it (accepted) to the first result; its wait is the time from the author's last close (a task event whose detail
-// is done) before the landing to the landing: how long finished work sat before it reached main. A task missing one end
-// of either is counted as landed and measured by the other alone.
+// taking it (accepted) to the first result. Its wait is the time from the author's last close before the landing to the
+// landing. The interval between the two includes checks and rework. Lead time runs from the task's creation to its first
+// landing, including time in the queue. Each span uses only tasks with both ends recorded.
 package flow
 
 import (
@@ -41,23 +41,28 @@ type Day struct {
 	Landed int
 	// WorkN of them had a work to measure, WaitN a wait; Work and Wait are the medians of those, WaitP90 the wait's 90th
 	// percentile (nearest rank).
-	WorkN, WaitN int
-	Work, Wait   time.Duration
-	WaitP90      time.Duration
+	WorkN, WaitN   int
+	Work, Wait     time.Duration
+	WaitP90        time.Duration
+	ResultToCloseN int
+	ResultToClose  time.Duration
+	LeadN          int
+	Lead, LeadP90  time.Duration
 	// Gates is how many times the merge loop's gates failed that day (loop-gate events).
 	Gates int
+	// RepeatReviews are counted on the day filed, including tasks that have yet to land.
+	RepeatReviews []RepeatReview
 }
 
 // taskTimes are the moments of one task's life the flow needs.
 type taskTimes struct {
-	accepted, result time.Time // the first of each
-	landed           time.Time // the first landing
-	dones            []time.Time
+	created, accepted, result time.Time // the first of each
+	landed                    time.Time // the first landing
+	dones                     []time.Time
 }
 
-// Compute is the days of the events whose landings and gate failures fall in [from, to), oldest first; a day with neither
-// is not in it. evs are the events in time order, and carry the whole life of the tasks that landed: one whose start is
-// before the first event is measured by what is there.
+// Compute returns days with landings, gate failures or repeat reviews in [from, to), oldest first.
+// evs are in time order and may include the start of a task before the window.
 func Compute(evs []events.Event, from, to time.Time, loc *time.Location) []Day {
 	tasks := map[string]*taskTimes{}
 	gates := map[string]int{}
@@ -88,13 +93,19 @@ func Compute(evs []events.Event, from, to time.Time, loc *time.Location) []Day {
 		}
 
 		switch {
+		case e.Event == eventTask && (e.Detail == "new" || strings.HasPrefix(e.Detail, "new: ")):
+			if t.created.IsZero() {
+				t.created = e.TS
+			}
 		case e.Event == eventAccepted:
-			if t.accepted.IsZero() {
+			if t.accepted.IsZero() && t.landed.IsZero() {
 				t.accepted = e.TS
+				// A result logged before the first acceptance belonged to an earlier hand.
+				t.result = time.Time{}
 			}
 		case e.Event == eventResult:
-			// The first result after the seat took the task; one logged before it (a result of an earlier hand) is not its work.
-			if t.result.IsZero() && !t.accepted.IsZero() && !e.TS.Before(t.accepted) {
+			// A missing acceptance still lets us measure result to close.
+			if t.result.IsZero() && !e.TS.Before(t.accepted) {
 				t.result = e.TS
 			}
 		case e.Event == eventReached && burst[e.TS.UTC().Format("2006-01-02T15:04")] > burstMax:
@@ -108,7 +119,7 @@ func Compute(evs []events.Event, from, to time.Time, loc *time.Location) []Day {
 		}
 	}
 
-	type samples struct{ work, wait []time.Duration }
+	type samples struct{ work, wait, resultToClose, lead []time.Duration }
 
 	byDay := map[string]*Day{}
 	got := map[string]*samples{}
@@ -126,6 +137,11 @@ func Compute(evs []events.Event, from, to time.Time, loc *time.Location) []Day {
 		d.Gates = gates[date]
 	}
 
+	for date, reviews := range repeatReviews(evs, from, to, loc) {
+		d, _ := day(date)
+		d.RepeatReviews = reviews
+	}
+
 	for _, t := range tasks {
 		if t.landed.IsZero() || t.landed.Before(from) || !t.landed.Before(to) {
 			continue
@@ -134,12 +150,19 @@ func Compute(evs []events.Event, from, to time.Time, loc *time.Location) []Day {
 		d, s := day(t.landed.In(loc).Format(time.DateOnly))
 		d.Landed++
 
-		if !t.result.IsZero() && !t.result.After(t.landed) {
+		if !t.created.IsZero() && !t.created.After(t.landed) {
+			s.lead = append(s.lead, t.landed.Sub(t.created))
+		}
+
+		if !t.accepted.IsZero() && !t.result.IsZero() && !t.result.After(t.landed) {
 			s.work = append(s.work, t.result.Sub(t.accepted))
 		}
 
 		if done, ok := lastBefore(t.dones, t.landed); ok {
 			s.wait = append(s.wait, t.landed.Sub(done))
+			if !t.result.IsZero() && !t.result.After(done) {
+				s.resultToClose = append(s.resultToClose, done.Sub(t.result))
+			}
 		}
 	}
 
@@ -149,6 +172,8 @@ func Compute(evs []events.Event, from, to time.Time, loc *time.Location) []Day {
 		s := got[date]
 		d.WorkN, d.WaitN = len(s.work), len(s.wait)
 		d.Work, d.Wait, d.WaitP90 = median(s.work), median(s.wait), percentile(s.wait, 90)
+		d.ResultToCloseN, d.ResultToClose = len(s.resultToClose), median(s.resultToClose)
+		d.LeadN, d.Lead, d.LeadP90 = len(s.lead), median(s.lead), percentile(s.lead, 90)
 		out = append(out, *d)
 	}
 
@@ -227,8 +252,8 @@ func Span(d time.Duration) string {
 	return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
 }
 
-// Words is the day as a line: `28 landed · work 22m · wait 44m (p90 3h21m) · 9 red gates`. What was not measured is a dash; a
-// part with nothing to say (no task landed, no gate failed) is left out.
+// Words keeps the original landing, work, wait and gate figures together. Additional measurements
+// follow when present, with their sample sizes when only part of the day could be measured.
 func (d Day) Words() string {
 	parts := []string{fmt.Sprintf("%d landed", d.Landed)}
 
@@ -253,5 +278,23 @@ func (d Day) Words() string {
 		parts = append(parts, fmt.Sprintf("%d red gates", d.Gates))
 	}
 
+	if d.ResultToCloseN > 0 {
+		parts = append(parts, "result to close "+Span(d.ResultToClose)+d.coverage(d.ResultToCloseN))
+	}
+	if d.LeadN > 0 {
+		parts = append(parts, "lead "+Span(d.Lead)+" (p90 "+Span(d.LeadP90)+")"+d.coverage(d.LeadN))
+	}
+	if len(d.RepeatReviews) > 0 {
+		parts = append(parts, d.reviewWords())
+	}
+
 	return strings.Join(parts, " · ")
+}
+
+func (d Day) coverage(n int) string {
+	if n == d.Landed {
+		return ""
+	}
+
+	return fmt.Sprintf(" [%d/%d]", n, d.Landed)
 }

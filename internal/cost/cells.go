@@ -118,6 +118,8 @@ type Session struct {
 	Node, Crew string
 	// Role is the role or instance (dev#2) the session runs; Group the row it is counted under (dev for dev#2).
 	Role, Group string
+	// Former is this conversation's task windows under a role name since folded into Group.
+	Former []Hold
 	// Dispatcher is the crew's dispatcher session: a peer message from it is a hand-off, not a peer's line.
 	Dispatcher string
 	// Loc is the clock the session's days are counted on (its crew's); nil: the one Cells is given.
@@ -150,7 +152,7 @@ func Cells(sessions []Session, ledgers map[string]Ledger, prices Table, loc *tim
 		}
 
 		for _, m := range s.Messages {
-			a := l.Of(s.Role, m.Cwd, m.At)
+			a := l.Of(s.Role, m.Cwd, m.At, s.Former...)
 
 			trigger := m.Trigger
 			if trigger == registry.TriggerPeer && m.From != "" && m.From == s.Dispatcher {

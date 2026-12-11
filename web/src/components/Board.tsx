@@ -111,7 +111,7 @@ interface ItemProps extends Props {
 function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) {
   const sel = c.key === openKey ? css.sel : "";
   const common = { draggable: true, onDragStart, onClick: () => onOpen(c), "data-card": c.key };
-  if (c.column === "done") {
+  if (c.column === "done" || c.column === "result") {
     return (
       <div className={`${css.line} ${sel}`} title={(c.id ? c.id + " · " : "") + c.title} {...common}>
         <span className={css.age}>{c.since ? clock(c.since) : ""}</span>

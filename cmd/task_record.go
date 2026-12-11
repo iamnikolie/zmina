@@ -203,7 +203,11 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 				ref.At = d.At
 			}
 		}
+		// Resubmitting a result on a new hand-out keeps its file and original time.
+		// The task's reference records which hand-out supplied it for this close.
+		sameResult := kind == "result" && previous != nil && previous.Revision == ref.Revision
 		if previous == nil || previous.Revision != ref.Revision || !slices.Equal(previous.Marks, ref.Marks) || briefNew ||
+			(sameResult && previous.Gen != ref.Gen) ||
 			(kind == "checkpoint" && (!t.CheckpointTaskUpdated.Equal(t.Updated) || t.HandoffIncomplete)) {
 			if kind == "result" {
 				t.Result = &ref
@@ -212,9 +216,9 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 				t.HandoffIncomplete = false
 				t.CheckpointTaskUpdated = d.At
 			}
-			// The same content was kept as a late report before: it is the task's now, and the dispatcher is told of it as of
-			// any result, which its late mark kept from.
-			if t.TakeLate(kind, ref.Revision) && kind == "result" {
+			// RecordLate suppresses the notice only for a revision that was not
+			// already the task's result. Keep an existing notice on resubmission.
+			if t.TakeLate(kind, ref.Revision) && kind == "result" && !sameResult {
 				delete(s.State.RecordNotified, "result/"+t.ID+"/"+ref.Revision)
 			}
 			t.Updated = d.At

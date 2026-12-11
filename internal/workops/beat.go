@@ -11,9 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
-	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -23,16 +21,17 @@ import (
 const workBudgetEvery = 30 * time.Minute
 
 // LimitAskFor asks the owner about work w: a decision of the work, which holds it waiting on him until answered.
-func LimitAskFor(s *shift.Shift, w work.Work, kind, title, text string) {
+func LimitAskFor(s *shift.Shift, w work.Work, kind, title, text string) bool {
 	ask, err := s.Asks.Add(asks.Ask{Kind: asks.Decision, Role: "zmina", By: "zmina work", Work: w.ID, Project: w.Project,
 		Title: title, Text: text + "\n\nWork " + w.ID + ": " + w.Title + " (zmina work show " + w.ID + ")", Class: asks.Decide}, s.Now())
 	if err != nil {
 		s.Log("", "work-failed", w.ID, "ask not made: "+err.Error())
 
-		return
+		return false
 	}
 
 	s.Log("", "work", w.ID, fmt.Sprintf("to the owner (%s): %s, %s", kind, title, ask.ID))
+	return true
 }
 
 // Costs is what each work with a budget cost so far: the turns of its steps, read once since the oldest of them; nil when
@@ -91,66 +90,9 @@ func Costs(s *shift.Shift, b *work.Book, now time.Time, crewKey func() string) m
 	return out
 }
 
-// Delivered tells the owner a work of his is done: a look in todo with the done check and what the last step handed over
-// (its summary and where the result is). A part of another work of this crew is told with that work, not on its own.
-func Delivered(s *shift.Shift, b *work.Book, w work.Work) {
-	if !b.Top(w) {
-		return
-	}
-
-	text := "Done check: " + w.DoneWhen
-
-	if last := LastHandoff(s, b.Steps(w.ID)); last != nil {
-		for _, k := range []string{"summary", "artifacts", "remaining"} {
-			if v := strings.TrimSpace(last.Values[k]); v != "" {
-				text += "\n" + k + ": " + v
-			}
-		}
-	}
-
-	text += "\n\nzmina work show " + w.ID
-
-	// A work done is a notice, not a question: it waits on the owner's list, and no plugin is told of it.
-	ask, err := s.Asks.Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work", Work: w.ID,
-		Project: w.Project, Title: "Done: " + w.Title, Text: text, Quiet: true}, s.Now())
-	if err != nil {
-		s.Log("", "work-failed", w.ID, "done not told: "+err.Error())
-
-		return
-	}
-
-	s.Log("", "work", w.ID, "told the owner it is done, "+ask.ID)
-}
-
-// LastHandoff is the result of the step closed last that saved one, nil when none did.
-func LastHandoff(s *shift.Shift, steps []task.Task) *record.Document {
-	var last *task.Task
-
-	for i, t := range steps {
-		if t.Result == nil || t.Closed == nil {
-			continue
-		}
-
-		if last == nil || t.Closed.At.After(last.Closed.At) {
-			last = &steps[i]
-		}
-	}
-
-	if last == nil {
-		return nil
-	}
-
-	d, err := record.Load(s.Crew.StateDir(), "result", last.ID, last.Result.Revision)
-	if err != nil {
-		return nil
-	}
-
-	return &d
-}
-
-// OwnerQuestions are the open asks to the owner that name a work, the first of each work's.
-func OwnerQuestions(c *crew.Crew) map[string]string {
-	all, _, _ := (&asks.Store{Dir: c.Layout().Asks(), Rename: c.Canonical}).Scan()
+// ownerQuestions reads open owner decisions and reports incomplete scans.
+func ownerQuestions(c *crew.Crew) (map[string]string, bool) {
+	all, problems, err := (&asks.Store{Dir: c.Layout().Asks(), Rename: c.Canonical}).Scan()
 	out := map[string]string{}
 
 	for _, it := range all {
@@ -163,7 +105,31 @@ func OwnerQuestions(c *crew.Crew) map[string]string {
 		}
 	}
 
-	return out
+	return out, err != nil || len(problems) > 0
+}
+
+// CheckBudgets puts all new decisions in the book before deriving any work,
+// so a parent cannot close in the same pass that a part runs out of budget.
+func CheckBudgets(s *shift.Shift, b *work.Book, costs map[string]cost.Row) {
+	store := &work.Store{Dir: s.Crew.Layout().Works()}
+	for i, w := range b.Works {
+		spent := costs[w.ID]
+		if !w.State.Open() || w.Budget <= 0 || w.WasTold("budget") || spent.Cost <= w.Budget {
+			continue
+		}
+		title := fmt.Sprintf("%q has cost $%.2f, over its budget of $%.2f", w.Title, spent.Cost, w.Budget)
+		b.Owner[w.ID] = title
+		if !LimitAskFor(s, w, "budget", title, "go on (raise the budget with zmina work set "+w.ID+" --budget), or stop it (zmina work drop "+w.ID+")") {
+			_ = os.Remove(filepath.Join(s.Crew.Layout().Works(), ".costs"))
+			continue
+		}
+		w.Tell("budget")
+		w.Updated = s.Now()
+		if err := store.Put(w); err != nil {
+			s.Log("", "work-failed", w.ID, err.Error())
+		}
+		b.Works[i] = w
+	}
 }
 
 // Stuck is a work the beat found stood still past its span, with what it is now, the key of its stall (work.StuckKey), when

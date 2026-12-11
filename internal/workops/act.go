@@ -32,8 +32,7 @@ func FarWorkAct(s *shift.Shift, call mesh.WorkCall) (mesh.WorkActResult, error) 
 			return res, nil
 		}
 
-		w.Reopen(s.Now())
-		if err := store.Put(w); err != nil {
+		if err := Reopen(s, &w, "work reopened"); err != nil {
 			return mesh.WorkActResult{}, err
 		}
 

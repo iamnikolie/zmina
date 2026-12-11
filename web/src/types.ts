@@ -1,6 +1,6 @@
 // The shapes zmina ui sends the board page (cmd/ui_board.go, ui_work.go).
 
-export type ColumnKey = "you" | "work" | "queue" | "done";
+export type ColumnKey = "you" | "work" | "queue" | "done" | "result";
 
 // Card is one piece of work on the board: a work, a task of no work, a talk (a role at work on a line about no task) or
 // an ask no task carries.
@@ -19,6 +19,7 @@ export interface Card {
   on?: string;
   project?: string;
   decide?: boolean;
+  result_of?: string;
   now?: string;
   done?: number;
   of?: number;
@@ -90,6 +91,7 @@ export interface Plain {
 
 export interface Need {
   id: string;
+  quiet?: boolean;
   kind?: string; // decision, check (a look), …
   title?: string;
   text: string;
@@ -162,7 +164,14 @@ export interface WorkPage {
     title: string;
     why?: string;
     done_when?: string;
-    closed?: { state: string; at: string; note?: string } | null;
+    created?: string;
+    delivery?: "auto" | "merge" | "artifact" | "out";
+    closed?: {
+      state: string;
+      at: string;
+      note?: string;
+      proof?: { task: string; revision?: string; head?: string; into?: string; commit?: string; review_of?: string; verdict?: string }[];
+    } | null;
     out?: { at: string; what: string; to: string; answer?: string }[];
     // trees are its steps' branches and what its close as done did with each: went, or stayed and why.
     trees?: { task: string; branch: string; state: "went" | "stayed"; why?: string }[];

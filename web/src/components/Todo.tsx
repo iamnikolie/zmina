@@ -25,7 +25,10 @@ const KIND_WORDS: Record<string, string> = { work: "work waits on you", task: "a
 export function Todo({ cards, ready, onAsk, onOpen, onDrag }: Props) {
   // Answered here: hidden at once, before the board drops them.
   const [gone, setGone] = useState<Set<string>>(new Set());
-  const list = useMemo(() => cards.filter((c) => c.column === "you" && !gone.has(c.key)), [cards, gone]);
+  const [results, setResults] = useState(false);
+  const requests = useMemo(() => cards.filter((c) => c.column === "you" && !gone.has(c.key)), [cards, gone]);
+  const receipts = useMemo(() => cards.filter((c) => c.column === "result" && !gone.has(c.key)), [cards, gone]);
+  const list = results ? receipts : requests;
   const [at, setAt] = useState("");
   const i = Math.max(0, list.findIndex((c) => c.key === at));
   const c = list[i];
@@ -67,7 +70,18 @@ export function Todo({ cards, ready, onAsk, onOpen, onDrag }: Props) {
         <Loading shape="card" />
       </div>
     );
-  if (!c) return <p className={t.empty}>Nothing waits on you.</p>;
+  const switcher = (
+    <div role="group" aria-label="Todo lists" className={t.tabs}>
+      <button type="button" aria-pressed={!results} onClick={() => setResults(false)}>Requests {requests.length}</button>
+      <button type="button" aria-pressed={results} onClick={() => setResults(true)}>Results {receipts.length}</button>
+    </div>
+  );
+  if (!c) return (
+    <div className={t.todo}>
+      {switcher}
+      <p className={t.empty}>{results ? "No unread results." : "Nothing waits on you."}</p>
+    </div>
+  );
 
   const drag = (e: DragEvent) => {
     e.dataTransfer.setData("application/x-zmina-card", c.key);
@@ -78,6 +92,7 @@ export function Todo({ cards, ready, onAsk, onOpen, onDrag }: Props) {
 
   return (
     <div className={t.todo}>
+      {switcher}
       <div className={t.bar}>
         <button type="button" onClick={() => move(-1)} aria-label="Previous">
           ←
@@ -100,9 +115,11 @@ export function Todo({ cards, ready, onAsk, onOpen, onDrag }: Props) {
           <button type="button" onClick={() => onAsk(c)} title="Name it in the session, to ask about it">
             Ask in the session
           </button>
-          <button type="button" onClick={() => onOpen(c)}>
-            Open on the board
-          </button>
+          {c.result_of ? (
+            <button type="button" onClick={() => onOpen({ ...c, key: c.at + "/" + c.result_of, id: c.result_of, kind: "work", column: "done" })}>
+              Open work
+            </button>
+          ) : c.column !== "result" && <button type="button" onClick={() => onOpen(c)}>Open on the board</button>}
           <span className={t.hint}>or drag the card to the session · ← → to move</span>
         </div>
       </article>
@@ -152,13 +169,14 @@ function TodoCard({ c, onDone }: { c: Card; onDone: () => void }) {
     };
   }, [c.at, c.id, c.kind, c.asked]);
 
-  const q = need?.plain?.question || need?.title || need?.text || (c.kind === "ask" ? c.title : c.asked) || subject(c.title);
+  const result = c.column === "result";
+  const q = result ? c.title : need?.plain?.question || need?.title || need?.text || (c.kind === "ask" ? c.title : c.asked) || subject(c.title);
   // No plain text yet: the role's words stand open under the title.
   const raw = need && !need.plain?.question && need.text && need.text !== q ? need.note || need.text : "";
   return (
     <>
       <div className={t.meta}>
-        <span className={c.decide || c.kind !== "ask" ? t.decide : ""}>{c.kind === "ask" ? (c.decide ? "decide" : "look") : KIND_WORDS[c.kind]}</span>
+        <span className={c.decide || c.kind !== "ask" ? t.decide : ""}>{result ? "result" : c.kind === "ask" ? (c.decide ? "decide" : "look") : KIND_WORDS[c.kind]}</span>
         <span>{crewLine(c.org, c.crew)}</span>
         {c.role && <span>{c.role}</span>}
       </div>
@@ -170,7 +188,7 @@ function TodoCard({ c, onDone }: { c: Card; onDone: () => void }) {
         <Loading shape="card" />
       ) : need ? (
         <>
-          {raw && <p className={t.note}>{raw}</p>}
+          {!result && raw && <p className={t.note}>{raw}</p>}
           <NeedBox n={need} crew={c.at} reload={onDone} bare />
         </>
       ) : (

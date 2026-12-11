@@ -63,42 +63,42 @@ func TestComputeDays(t *testing.T) {
 		{
 			"one task: work is accepted to the first result, wait the close to the merge", 0,
 			life("T-1", at(10, 0), at(10, 30), at(11, 0), at(11, 40), "loop-merged"),
-			[]Day{{Date: "2026-03-02", Landed: 1, WorkN: 1, Work: 30 * min, WaitN: 1, Wait: 40 * min, WaitP90: 40 * min}},
+			[]Day{{Date: "2026-03-02", Landed: 1, WorkN: 1, Work: 30 * min, ResultToCloseN: 1, ResultToClose: 30 * min, WaitN: 1, Wait: 40 * min, WaitP90: 40 * min}},
 		},
 		{
 			"two tasks: the median of an even number is the mean of the middle two", 0,
 			cat(life("T-1", at(10, 0), at(10, 20), at(11, 0), at(11, 30), "loop-merged"),
 				life("T-2", at(10, 0), at(10, 40), at(12, 0), at(13, 0), "loop-merged")),
-			[]Day{{Date: "2026-03-02", Landed: 2, WorkN: 2, Work: 30 * min, WaitN: 2, Wait: 45 * min, WaitP90: 60 * min}},
+			[]Day{{Date: "2026-03-02", Landed: 2, WorkN: 2, Work: 30 * min, ResultToCloseN: 2, ResultToClose: 60 * min, WaitN: 2, Wait: 45 * min, WaitP90: 60 * min}},
 		},
 		{
 			"reached counts as a landing; no accepted leaves the work out, no close the wait", 0,
 			cat(life("T-1", time.Time{}, at(10, 30), at(11, 0), at(11, 20), "reached"),
 				life("T-2", at(9, 0), at(9, 10), time.Time{}, at(9, 50), "reached")),
-			[]Day{{Date: "2026-03-02", Landed: 2, WorkN: 1, Work: 10 * min, WaitN: 1, Wait: 20 * min, WaitP90: 20 * min}},
+			[]Day{{Date: "2026-03-02", Landed: 2, WorkN: 1, Work: 10 * min, ResultToCloseN: 1, ResultToClose: 30 * min, WaitN: 1, Wait: 20 * min, WaitP90: 20 * min}},
 		},
 		{
 			"the last close before the merge, a close with a note too; one after it, and a drop, are not the wait's start", 0,
 			cat(life("T-1", at(8, 0), at(8, 30), at(9, 0), at(12, 0), "loop-merged"),
 				[]events.Event{ev(at(10, 0), "task", "T-1", "done, note: round two"), ev(at(11, 0), "task", "T-1", "dropped, note: no"),
 					ev(at(11, 30), "task", "T-1", "doneness"), ev(at(12, 30), "task", "T-1", "done")}),
-			[]Day{{Date: "2026-03-02", Landed: 1, WorkN: 1, Work: 30 * min, WaitN: 1, Wait: 120 * min, WaitP90: 120 * min}},
+			[]Day{{Date: "2026-03-02", Landed: 1, WorkN: 1, Work: 30 * min, ResultToCloseN: 1, ResultToClose: 90 * min, WaitN: 1, Wait: 120 * min, WaitP90: 120 * min}},
 		},
 		{
 			"a task that is merged and then reached lands once, at the first", 0,
 			cat(life("T-1", at(8, 0), at(8, 30), at(9, 0), at(9, 30), "loop-merged"),
 				[]events.Event{ev(at(9, 40), "reached", "T-1", "main 2 by merge")}),
-			[]Day{{Date: "2026-03-02", Landed: 1, WorkN: 1, Work: 30 * min, WaitN: 1, Wait: 30 * min, WaitP90: 30 * min}},
+			[]Day{{Date: "2026-03-02", Landed: 1, WorkN: 1, Work: 30 * min, ResultToCloseN: 1, ResultToClose: 30 * min, WaitN: 1, Wait: 30 * min, WaitP90: 30 * min}},
 		},
 		{
 			"a result before the seat took the task is not its work", 0,
 			[]events.Event{ev(at(8, 0), "result", "T-1", "old"), ev(at(9, 0), "accepted", "T-1", ""), ev(at(9, 20), "result", "T-1", "new"),
 				ev(at(9, 30), "task", "T-1", "done"), ev(at(10, 0), "loop-merged", "T-1", "")},
-			[]Day{{Date: "2026-03-02", Landed: 1, WorkN: 1, Work: 20 * min, WaitN: 1, Wait: 30 * min, WaitP90: 30 * min}},
+			[]Day{{Date: "2026-03-02", Landed: 1, WorkN: 1, Work: 20 * min, ResultToCloseN: 1, ResultToClose: 10 * min, WaitN: 1, Wait: 30 * min, WaitP90: 30 * min}},
 		},
 		{"23:30 UTC is 00:30 the next day an hour ahead: not the 2nd", 0, zoneEvs, []Day{}},
 		{"23:30 UTC is 00:30 the next day an hour ahead: the 3rd", 3, zoneEvs,
-			[]Day{{Date: "2026-03-03", Landed: 1, WorkN: 1, Work: 10 * min, WaitN: 1, Wait: 130 * min, WaitP90: 130 * min}}},
+			[]Day{{Date: "2026-03-03", Landed: 1, WorkN: 1, Work: 10 * min, ResultToCloseN: 1, ResultToClose: 10 * min, WaitN: 1, Wait: 130 * min, WaitP90: 130 * min}}},
 		{
 			"gate failures are counted by day, and a day of failures alone is a day", 0,
 			[]events.Event{ev(at(9, 0), "loop-gate", "T-1", "red"), ev(at(9, 5), "loop-gate", "T-2", "conflict"),
@@ -169,4 +169,86 @@ func TestABurstOfReachedIsNoLanding(t *testing.T) {
 		return
 	}
 	assert.Equal(t, 1, days[0].Landed, "the five in one minute are a backfill")
+}
+
+func TestComputeLeadAndResultToClose(t *testing.T) {
+	from := at(0, 0)
+	days := Compute([]events.Event{
+		ev(from.Add(-time.Hour), "task", "T-1", "new: first"),
+		ev(at(0, 5), "task", "T-2", "new"),
+		ev(at(0, 10), "accepted", "T-1", ""),
+		ev(at(0, 11), "accepted", "T-2", ""),
+		ev(at(0, 15), "result", "T-1", ""),
+		ev(at(0, 20), "task", "T-1", "done"),
+		ev(at(0, 21), "task", "T-1", "open"),
+		ev(at(0, 23), "task", "T-2", "done"),
+		ev(at(0, 24), "result", "T-2", "late result"),
+		ev(at(0, 25), "reached", "T-2", ""),
+		ev(at(0, 26), "accepted", "T-1", ""),
+		ev(at(0, 30), "result", "T-1", "fix"),
+		ev(at(0, 35), "task", "T-1", "done, note: fixed"),
+		ev(at(1, 0), "loop-merged", "T-1", ""),
+		ev(at(1, 1), "reached", "T-1", ""),
+		ev(at(1, 3), "loop-merged", "T-3", "no creation event"),
+		ev(at(1, 6), "task", "T-3", "new: after landing"),
+	}, from, from.AddDate(0, 0, 1), zone)
+
+	assert.Equal(t, []Day{{Date: "2026-03-02", Landed: 3,
+		WorkN: 2, Work: 9 * time.Minute, WaitN: 2, Wait: 13*time.Minute + 30*time.Second, WaitP90: 25 * time.Minute,
+		ResultToCloseN: 1, ResultToClose: 20 * time.Minute,
+		LeadN: 2, Lead: 70 * time.Minute, LeadP90: 120 * time.Minute,
+	}}, days)
+	if len(days) == 1 {
+		assert.Contains(t, days[0].Words(), "result to close 20m [1/3] · lead 1h10m (p90 2h) [2/3]")
+	}
+}
+
+func TestRepeatReviewsFollowTheirOwnTaskAndRound(t *testing.T) {
+	from := at(0, 0)
+	to := from.AddDate(0, 0, 1)
+	days := Compute([]events.Event{
+		ev(from.Add(-time.Hour), "review", "T-8", "round 1 of 3: T-8 of T-1 (rule 5: review)"),
+		ev(from.Add(-time.Minute), "review-reopened", "T-1", "T-8 rejected it (round 1 of 3)"),
+		ev(from, "loop-reopened", "T-2", ""),
+		ev(at(0, 1), "loop-gate", "T-2", "conflict: merge failed"),
+		ev(at(0, 2), "review", "T-9", "round 2 of 3: T-9 of T-1 (rule 5: review)"),
+		ev(at(0, 3), "review", "T-10", "round 2 of 2: T-10 of T-2 (rule 5: review)"),
+		ev(at(0, 4), "loop-reopened", "T-1", ""),
+		ev(at(0, 5), "loop-gate", "T-1", "red: check failed"),
+		ev(at(0, 6), "review", "T-9", "round 2 of 3: T-9 of T-1 (rule 5: duplicate)"),
+		ev(at(0, 7), "review", "T-6", "round 3 of 3: T-6 of T-1"),
+		ev(at(0, 8), "review", "T-12", "round 2 of 2: T-12 of T-3"),
+		ev(at(0, 9), "review", "T-7", "no review: branch"),
+		ev(at(0, 10), "review", "T-14", "round 2 of 3: T-15 of T-4"),
+		ev(to, "review", "T-15", "round 2 of 2: T-15 of T-5"),
+	}, from, to, zone)
+
+	assert.Equal(t, []Day{{Date: "2026-03-02", Gates: 2, RepeatReviews: []RepeatReview{
+		{Task: "T-1", Review: "T-9", Round: 2, Cause: "reject"},
+		{Task: "T-2", Review: "T-10", Round: 2, Cause: "conflict"},
+		{Task: "T-1", Review: "T-6", Round: 3, Cause: "red_gate"},
+		{Task: "T-3", Review: "T-12", Round: 2, Cause: "other"},
+	}}}, days)
+	if len(days) == 1 {
+		assert.Equal(t, "0 landed · 2 red gates · 4 repeat reviews (1 reject, 1 red gate, 1 conflict, 1 other)", days[0].Words())
+	}
+}
+
+func TestRepeatReviewsDoNotGuessFromARejectedVerdictOrAnOldGate(t *testing.T) {
+	from := at(0, 0)
+	days := Compute([]events.Event{
+		ev(from.Add(-2*time.Hour), "loop-reopened", "T-1", ""),
+		ev(from.Add(-time.Hour), "loop-gate", "T-1", "conflict: failed"),
+		ev(at(0, 1), "task-reopened", "T-1", "done -> open"),
+		ev(at(0, 2), "review-verdict", "T-2", "reject, round 1: held back by verify"),
+		ev(at(0, 3), "review", "T-3", "round 2 of 3: T-3 of T-1"),
+		ev(at(0, 4), "review", "T-4", "round 3 of 3: T-4 of T-1"),
+		ev(at(0, 5), "loop-reopened", "T-5", "no matching gate"),
+		ev(at(0, 6), "review", "T-6", "round 2 of 2: T-6 of T-5"),
+	}, from, from.AddDate(0, 0, 1), zone)
+	assert.Equal(t, []Day{{Date: "2026-03-02", RepeatReviews: []RepeatReview{
+		{Task: "T-1", Review: "T-3", Round: 2, Cause: "other"},
+		{Task: "T-1", Review: "T-4", Round: 3, Cause: "other"},
+		{Task: "T-5", Review: "T-6", Round: 2, Cause: "other"},
+	}}}, days)
 }

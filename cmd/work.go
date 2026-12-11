@@ -39,12 +39,14 @@ func (a *app) workBook(s *shift.Shift) (*work.Book, error) {
 		fmt.Fprintln(a.err, "zmina: warning:", p)
 	}
 
-	tasks, _, err := taskStore(s.Crew).Scan()
+	tasks, taskProblems, err := taskStore(s.Crew).Scan()
 	if err != nil {
 		return nil, err
 	}
 
-	return &work.Book{Node: nodeHere(), Crew: a.crewKey(), Works: works, Tasks: tasks, Owner: workops.OwnerQuestions(s.Crew)}, nil
+	b := workops.Book(s.Crew, nodeHere(), a.crewKey(), works, tasks)
+	b.Incomplete = b.Incomplete || len(problems) > 0 || len(taskProblems) > 0
+	return b, nil
 }
 
 func init() { register(groupSetup, (*app).workCommand) }
@@ -144,6 +146,7 @@ func (a *app) workNewCommand() *cobra.Command {
 
 	c.Flags().StringVar(&w.Title, "title", "", "what changes for the owner, in a short plain sentence in his language")
 	c.Flags().StringVar(&w.Why, "why", "", "why it is wanted, and who asked")
+	c.Flags().StringVar(&w.Delivery, "delivery", "", "evidence for automatic completion: auto, artifact, merge or out")
 	c.Flags().StringVar(&w.DoneWhen, "done-when", "", "a check anyone can run that says it is done")
 	c.Flags().StringArrayVar(&w.Parents, "parent", nil, "a work this one is a part of: W-<n>, <crew>/W-<n> or <node>/<crew>/W-<n> (repeatable)")
 	c.Flags().StringVar(&w.Project, "project", "", "the product or project it is for")
@@ -157,6 +160,16 @@ func (a *app) workNewCommand() *cobra.Command {
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
 
 	return c
+}
+
+// checkDependency reads the local graph under the same state lock as the write.
+func (a *app) checkDependency(s *shift.Shift, from, to string) error {
+	works, _, err := workStore(s.Crew).Scan()
+	if err != nil {
+		return err
+	}
+	b := work.Book{Node: nodeHere(), Crew: a.crewKey(), Works: works}
+	return b.CheckDependency(from, to)
 }
 
 // checkParents checks the parents a work names: each reads, a local one exists and is not the work itself, and none
@@ -182,41 +195,14 @@ func (a *app) checkParents(s *shift.Shift, self string, parents []string) error 
 			return err
 		}
 
-		if self != "" && a.isPartOf(s, r.ID, self, map[string]bool{}) {
-			return fmt.Errorf("%s is already a part of %s: it cannot be its parent too", r.ID, self)
+		if self != "" {
+			if err := a.checkDependency(s, r.ID, self); err != nil {
+				return fmt.Errorf("%s is already a part of or waiting on %s: %w", r.ID, self, err)
+			}
 		}
 	}
 
 	return nil
-}
-
-// isPartOf reports whether work id is a part of root, at any depth, among this crew's works.
-func (a *app) isPartOf(s *shift.Shift, id, root string, seen map[string]bool) bool {
-	if seen[id] {
-		return false
-	}
-
-	seen[id] = true
-
-	w, err := workStore(s.Crew).Get(id)
-	if err != nil {
-		return false
-	}
-
-	node, key := nodeHere(), a.crewKey()
-
-	for _, p := range w.Parents {
-		r, err := work.ParseRef(p)
-		if err != nil || !r.Local(node, key) {
-			continue
-		}
-
-		if r.ID == root || a.isPartOf(s, r.ID, root, seen) {
-			return true
-		}
-	}
-
-	return false
 }
 
 // workRow is one line of work ls --json: the work with what it is now.
@@ -361,6 +347,9 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 	fmt.Fprintf(a.out, "%s · %s · %s\n", w.ID, st.State, w.Title)
 	fmt.Fprintf(a.out, "why:       %s\n", w.Why)
 	fmt.Fprintf(a.out, "done when: %s\n", w.DoneWhen)
+	if w.Delivery != "" {
+		fmt.Fprintf(a.out, "delivery:  %s\n", w.Delivery)
+	}
 	fmt.Fprintf(a.out, "now:       %s\n", st.Now)
 
 	if st.State == work.Waiting {
@@ -590,9 +579,9 @@ func (a *app) workPartCommand() *cobra.Command {
 
 func (a *app) workSetCommand() *cobra.Command {
 	var (
-		title, why, doneWhen, now, project, review string
-		budget                                     float64
-		asIs                                       bool
+		title, why, doneWhen, now, project, review, delivery string
+		budget                                               float64
+		asIs                                                 bool
 	)
 
 	c := &cobra.Command{
@@ -617,6 +606,13 @@ func (a *app) workSetCommand() *cobra.Command {
 
 				if f.Changed("why") {
 					w.Why, changed = strings.TrimSpace(why), append(changed, "why")
+				}
+
+				if f.Changed("delivery") {
+					if !w.State.Open() {
+						return fmt.Errorf("%s is %s: reopen it first", w.ID, w.State)
+					}
+					w.Delivery, changed = delivery, append(changed, "delivery")
 				}
 
 				if f.Changed("done-when") {
@@ -652,7 +648,7 @@ func (a *app) workSetCommand() *cobra.Command {
 				}
 
 				if len(changed) == 0 {
-					return errors.New("nothing to change: --title, --why, --done-when, --project, --budget, --review or --now")
+					return errors.New("nothing to change: --title, --why, --done-when, --project, --budget, --delivery, --review or --now")
 				}
 
 				if err := work.Check(w, asIs || !f.Changed("title")); err != nil {
@@ -679,6 +675,7 @@ func (a *app) workSetCommand() *cobra.Command {
 
 	c.Flags().StringVar(&title, "title", "", "what changes for the owner")
 	c.Flags().StringVar(&why, "why", "", "why it is wanted, and who asked")
+	c.Flags().StringVar(&delivery, "delivery", "", "evidence for automatic completion: auto, artifact, merge or out")
 	c.Flags().StringVar(&doneWhen, "done-when", "", "a check that says it is done")
 	c.Flags().StringVar(&project, "project", "", "the product or project it is for")
 	c.Flags().Float64Var(&budget, "budget", 0, "what it may cost before it goes to the owner; 0: none")
@@ -765,8 +762,14 @@ func (a *app) workWaitCommand() *cobra.Command {
 
 					wt.Every = wt.Until.Sub(s.Now())
 				case work.OnWork:
-					if _, err := work.ParseRef(wt.What); err != nil {
+					r, err := work.ParseRef(wt.What)
+					if err != nil {
 						return fmt.Errorf("--what: the work it waits on: %w", err)
+					}
+					if r.Local(nodeHere(), a.crewKey()) {
+						if err := a.checkDependency(s, w.ID, r.ID); err != nil {
+							return err
+						}
 					}
 				}
 
@@ -907,8 +910,7 @@ func (a *app) workReopenCommand() *cobra.Command {
 					return nil
 				}
 
-				w.Reopen(s.Now())
-				if err := store.Put(w); err != nil {
+				if err := workops.Reopen(s, &w, "work reopened"); err != nil {
 					return err
 				}
 

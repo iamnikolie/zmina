@@ -27,6 +27,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/turn"
+	"github.com/iamnikolie/zmina/internal/workops"
 )
 
 // How long the loop's commands may run: make verify on the merge (the Makefile keeps it within 25m), and the git calls.
@@ -447,8 +448,10 @@ func (lc *loopCrew) Put(t task.Task) error {
 		}
 
 		loopTake(&cur, t)
-
-		return s.Tasks.Put(cur)
+		if err := s.Tasks.Put(cur); err != nil {
+			return err
+		}
+		return workops.GateFailed(s, nodeHere(), lc.a.crewKey(), cur)
 	})
 }
 
@@ -494,6 +497,19 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 	return lc.a.withState(func(s *shift.Shift) error {
 		s.By = "ticker"
 
+		// A journal written before a restart may already have recorded the
+		// gate. Check the current task before either kind of send-back.
+		cur, err := s.Tasks.Get(t.ID)
+		if err != nil {
+			return err
+		}
+		if cur.State != task.Done || t.Loop == nil || !cur.Loop.Took(t.Loop.Head) || cur.Loop.Merge != "" {
+			return nil
+		}
+		if err := workops.GateFailed(s, nodeHere(), lc.a.crewKey(), cur); err != nil {
+			return err
+		}
+		t = cur
 		if t.ClassOf() != task.Urgent {
 			if p := lc.a.pacedFor(s, t.Role, task.Background); p != nil {
 				return lc.paceBack(s, t, why, *p)

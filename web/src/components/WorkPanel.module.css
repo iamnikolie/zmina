@@ -5,7 +5,7 @@
 
 .need { margin: .4rem 0; padding: .7rem .8rem; border: 1px solid color-mix(in srgb, var(--you) 45%, transparent); border-radius: 8px; }
 .needT { margin: 0; font-size: 17px; line-height: 1.45; color: var(--ink); font-weight: 500; white-space: pre-wrap; }
-.needX { margin: .35rem 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); white-space: pre-wrap; }
+.needX { margin: .35rem 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .needR { margin: .35rem 0 0; font-size: 15px; color: var(--you); }
 .needA { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .6rem; }
 .needA button {

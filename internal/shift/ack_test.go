@@ -99,6 +99,11 @@ func TestAckRenotifiesUntilAcked(t *testing.T) {
 	}
 
 	assert.Equal(t, renotesMax, f.s.State.Acks["S-1"].Renotes, "said again at most renotesMax times")
+	assert.True(t, f.s.State.Acks["S-1"].Capped())
+	assert.Equal(t, 1+renotesMax, f.ev.count("dispatcher", "seen"), "each post reached the conversation")
+	assert.Empty(t, f.s.State.Signals)
+	assert.Empty(t, f.s.State.Role("dispatcher").Posted)
+	assert.False(t, f.ev.has("dispatcher", "acked"), "delivery alone never confirms handling")
 	assert.Len(t, f.s.Pending("dispatcher"), 1, "still listed")
 
 	acked, warn := f.s.AckLines([]string{"s-1"}, false, "dispatcher", "dispatcher")

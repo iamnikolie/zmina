@@ -19,6 +19,11 @@ type Book struct {
 	// Owner are the open questions to the owner about a work (asks that name it), keyed by its id: while one is open the
 	// work waits on the owner.
 	Owner map[string]string
+	// Pending holds a ready work open until its promised result is evidenced.
+	Pending map[string]string
+	// Incomplete means the reader had to omit a task, child or owner decision.
+	// A partial view cannot establish that all dependencies finished.
+	Incomplete bool
 
 	memo map[string]Status
 }
@@ -123,8 +128,16 @@ func (b *Book) status(id string, now time.Time, seen map[string]bool) Status {
 
 	st := Derive(w, b.Steps(id), parts, now)
 
+	if st.Ready && b.Incomplete {
+		st.State, st.Ready, st.WaitsOn, st.Now = Waiting, false, "ledger", "waiting for a complete ledger: check unreadable tasks, works and questions"
+	}
+	if why := b.Pending[id]; why != "" && st.Ready {
+		st.State, st.Ready, st.WaitsOn, st.WaitsWhat, st.Now = Waiting, false, "delivery", why, "waiting for delivery: "+why
+	}
+
 	if q := b.Owner[id]; q != "" && st.State.Open() {
 		st.State, st.WaitsOn, st.WaitsWhat, st.Asked, st.Ready, st.Idle, st.Held = Waiting, OnOwner, "", q, false, false, false
+		st.ParkedOnly = false
 		st.Now = "waiting on you: " + firstLine(q)
 	}
 

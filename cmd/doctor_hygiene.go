@@ -29,7 +29,7 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 	for _, it := range askStore(c).Pending() {
 		// A decided item waits on nobody, and the list stops showing it after a week.
 		// One addressed to a role (a worker's question to its lead) is not the owner's.
-		if it.Kind != asks.Decided && it.ForOwner() && now.Sub(it.Created) >= askAge {
+		if it.Kind != asks.Decided && !it.CompletionNotice() && it.ForOwner() && now.Sub(it.Created) >= askAge {
 			old = append(old, it.ID)
 		}
 	}

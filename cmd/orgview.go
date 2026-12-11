@@ -313,7 +313,7 @@ func openAsks(items []todolist.Item) []todolist.Item {
 	var out []todolist.Item
 
 	for _, it := range items {
-		if it.Kind == string(asks.Decision) || it.Kind == string(asks.Check) {
+		if it.Waits() && (it.Kind == string(asks.Decision) || it.Kind == string(asks.Check)) {
 			out = append(out, it)
 		}
 	}

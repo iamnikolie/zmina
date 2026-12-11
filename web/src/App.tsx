@@ -236,7 +236,10 @@ export function App() {
                   setSeatOpen(true);
                   seat.current?.type(cardRef(c));
                 }}
-                onOpen={(c) => go({ view: "board", card: c.key })}
+                onOpen={(c) => {
+                  setPicked(c);
+                  go({ view: "board", card: c.key });
+                }}
                 onDrag={() => setSeatOpen(true)}
               />
             )}

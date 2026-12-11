@@ -167,6 +167,8 @@ func (a *app) diagnose() []check {
 			doctor.CheckTagHolds(s.TagHolds(time.Now()), add)
 		}
 
+		doctor.CheckUnacked(st, add)
+
 		failed, attention := 0, 0
 		for _, r := range st.Roles {
 			for _, f := range r.Failed {

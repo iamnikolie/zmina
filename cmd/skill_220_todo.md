@@ -10,6 +10,11 @@ blocks its role while that role is up and idle; an ask with `--blocks`), then th
 security, `--security`, first among them), then the overdue ones (older than 24 h), then the rest; in each group by kind — a security ask, a decision, a task waiting on the
 owner, a check, a parked item back — then oldest first.
 
+Work completion notices appear as `result` after requests in `todo ls`, newest first. For JSON readers they remain
+`check` items with `quiet: true`. They stay readable in Todo under Results until seen or set aside. They add
+nothing to the waiting or overdue counts and trigger no push. The Telegram hub lists them separately in `/todo`.
+Use `todo done A-n` to acknowledge one. A manually raised check about the same work still counts as a request.
+
 **Two classes.** An ask is a **decide** (`todo add --decide`; one about security is one whatever it says) when only the
 owner may settle it, now: it cannot be taken back, it is about security, money, keys or access, or it leaves the crew. A
 decide reaches him at once (a plugin shows it as its own message with its answers to tap), is told again a day and three

@@ -31,6 +31,9 @@ const (
 	renotesMax = 3
 )
 
+// Capped reports that no further repeat will be scheduled. The last one may still be in flight.
+func (a Ack) Capped() bool { return a.Renotes >= renotesMax }
+
 var (
 	// signalID is the id at the head of a dispatcher's signal part: "S-12 mrs: …".
 	signalID = regexp.MustCompile(`^(S-[0-9]+) `)
@@ -200,7 +203,7 @@ func (s *Shift) renotify(now time.Time) {
 
 	for _, id := range slices.SortedFunc(maps.Keys(s.State.Acks), func(a, b string) int { return ackNum(a) - ackNum(b) }) {
 		a := s.State.Acks[id]
-		if a.Last.IsZero() || a.Renotes >= renotesMax || s.planHeld(a.Role, now) || !s.has(a.Role) || s.inFlight(a) {
+		if a.Last.IsZero() || a.Capped() || s.planHeld(a.Role, now) || !s.has(a.Role) || s.inFlight(a) {
 			continue
 		}
 

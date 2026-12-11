@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/flow"
 )
 
 // flowCrew is a crew whose log tells of two tasks landed today (in the crew's zone) and one red gate: T-1 worked 10m and waited 30m, T-2
@@ -29,8 +30,12 @@ func flowCrew(t *testing.T) string {
 	log := eventLog(c)
 
 	for _, e := range []events.Event{
+		{TS: at(0), Event: "task", Task: "T-1", Detail: "new: first"},
+		{TS: at(0), Event: "task", Task: "T-2", Detail: "new: second"},
 		{TS: at(1), Event: "accepted", Task: "T-1"}, {TS: at(11), Event: "result", Task: "T-1"}, {TS: at(20), Event: "task", Task: "T-1", Detail: "done"},
 		{TS: at(2), Event: "accepted", Task: "T-2"}, {TS: at(32), Event: "result", Task: "T-2"}, {TS: at(40), Event: "task", Task: "T-2", Detail: "done, note: ok"},
+		{TS: at(43), Event: "review-reopened", Task: "T-3", Detail: "T-4 rejected it (round 1 of 2)"},
+		{TS: at(44), Event: "review", Task: "T-5", Detail: "round 2 of 2: T-5 of T-3 (rule 5: review)"},
 		{TS: at(45), Event: "loop-gate", Task: "T-2", Detail: "red: make verify failed"},
 		{TS: at(50), Event: "loop-merged", Task: "T-1", Detail: "main 1 -> 2"}, {TS: at(130), Event: "reached", Task: "T-2", Detail: "main 3 by merge"},
 	} {
@@ -48,7 +53,7 @@ func TestFlowPrintsTheDayAndLsCarriesIt(t *testing.T) {
 	require.NoError(t, err)
 
 	today := dayStart(time.Now(), c.Location()).Format(time.DateOnly)
-	line := "2 landed · work 20m · wait 1h (p90 1h30m) · 1 red gate"
+	line := "2 landed · work 20m · wait 1h (p90 1h30m) · 1 red gate · result to close 9m · lead 1h30m (p90 2h10m) · 1 repeat review (1 reject)"
 
 	out, _, err := zm(t, file, "flow", "--since", "2d")
 	require.NoError(t, err)
@@ -60,7 +65,10 @@ func TestFlowPrintsTheDayAndLsCarriesIt(t *testing.T) {
 	var rows []flowRow
 
 	require.NoError(t, json.Unmarshal([]byte(out), &rows))
-	assert.Equal(t, []flowRow{{Date: today, Landed: 2, WorkN: 2, WorkMedianS: 1200, WaitN: 2, WaitMedianS: 3600, WaitP90S: 5400, RedGates: 1}}, rows)
+	assert.Equal(t, []flowRow{{Date: today, Landed: 2, WorkN: 2, WorkMedianS: 1200, WaitN: 2, WaitMedianS: 3600, WaitP90S: 5400, RedGates: 1,
+		ResultToCloseN: 2, ResultToCloseMedianS: 510, LeadN: 2, LeadMedianS: 5400, LeadP90S: 7800,
+		RepeatReviews: []flow.RepeatReview{{Task: "T-3", Review: "T-5", Round: 2, Cause: "reject"}},
+	}}, rows)
 
 	out, _, err = zm(t, file, "ls")
 	require.NoError(t, err)

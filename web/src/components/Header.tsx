@@ -97,7 +97,7 @@ export function Orgs({ board, place, go, className }: { board: BoardState; place
   const all = board.cards;
   const orgs = [...board.orgs];
   for (const c of all) if (c.org && !orgs.includes(c.org)) orgs.push(c.org);
-  const count = (org: string) => all.filter((c) => (!org || c.org === org) && c.column !== "done").length;
+  const count = (org: string) => all.filter((c) => (!org || c.org === org) && c.column !== "done" && c.column !== "result").length;
   return (
     <div className={`${css.seg} ${className || ""}`} role="toolbar" aria-label="Organization">
       {["", ...orgs].map((o) => (

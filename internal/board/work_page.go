@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -48,10 +49,25 @@ var linkRe = regexp.MustCompile(`https?://[^\s<>()\[\]"'` + "`" + `]+`)
 // MetAndLinks gathers what the closed steps showed: the done-check lines they met, while the work's lines are the ones
 // they were held to, and the addresses they handed over.
 func (p *WorkPage) MetAndLinks() {
+	p.Met = []int{}
+	p.Links = []string{}
 	met, seen := map[int]bool{}, map[string]bool{}
 
-	for _, st := range p.Steps {
-		if st.Plain != nil && p.Plain != nil {
+	checklist := ""
+	if p.Plain != nil && p.Plain.ID == p.Work.ID && p.Plain.DoneWhen == p.Work.DoneWhen {
+		checklist = p.Plain.CheckRevision()
+	}
+
+	for i := range p.Steps {
+		st := &p.Steps[i]
+		// Older peers read the task's latest result even for a delivered work.
+		// Drop unverified text and marks along with its links.
+		if rev, pinned := authorRevision(p.Work, st.ID); pinned && (st.ResultRevision != rev || rev == "" && st.Handoff != nil) {
+			st.Handoff, st.Keys, st.Plain, st.Note, st.ResultRevision = nil, nil, nil, "", ""
+			continue
+		}
+		if checklist != "" && st.State == task.Done && st.Plain != nil && st.Plain.OK() &&
+			st.Plain.WorkID == p.Work.ID && st.Plain.Checklist == checklist {
 			for _, i := range st.Plain.Met {
 				if i >= 0 && i < len(p.Plain.Checks) && !met[i] {
 					met[i] = true

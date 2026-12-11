@@ -48,6 +48,9 @@ paid for: `Of the cost: cache reads 60%, cache writes 17%, output 18%, input 5%.
   worktree (the owner's own, a headless `claude -p`) counts as `(outside)`. `task show` prints the task's line:
   `cost: $12.40 API-equivalent · 312 turns · opus-5.5 94% · haiku-5.5 6% · by cwd 80% · window 20%`, with what it
   shares with other tasks held at once.
+  After a `was:` rename, a counted Claude transcript can also match a closed task window under the old name.
+  The task must record that exact conversation in the crew and namespace during the window. A reused session
+  name alone never adds a match. Overlapping matches stay shared and a worktree match still comes first.
 - **Triggers** (`--by trigger`, with `--role dispatcher` the coordination bill): what started the turn —
   `owner` (typed at the prompt), `dispatcher` (a message from the crew's dispatcher session), `peer` (from any
   other session), `handoff` (`[zmina T-5] …` typed in), `schedule`, `notice` (zmina's own lines: health notes,

@@ -2,6 +2,8 @@ package doctor
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -9,6 +11,21 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
+
+// CheckUnacked includes lines no longer in any delivery queue. A missing ack leaves the action unknown.
+func CheckUnacked(st *shift.State, add func(name, level, format string, args ...any)) {
+	counts := map[string]int{}
+	for _, line := range st.Acks {
+		if line != nil && line.Capped() {
+			counts[line.Role]++
+		}
+	}
+	for _, role := range slices.Sorted(maps.Keys(counts)) {
+		n := counts[role]
+		add("state", "warn", "%s has %d unacked %s at the repeat limit. Inspect with zmina lines unacked --capped --role %s",
+			role, n, txt.Plural(n, "line", "lines"), role)
+	}
+}
 
 // FailureHolds are the roles whose queues are held for a failed turn at now, by the test the delivery and zmina ls use: only a
 // record of the role's live session that still stands counts (shift.Shift.FailureHolds), so a hold the owner's message went

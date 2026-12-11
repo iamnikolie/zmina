@@ -535,6 +535,16 @@ func TestTodoListsEverythingThatWaits(t *testing.T) {
 	}
 }
 
+func TestTodoKeepsQuietResultsOutOfWhatWaits(t *testing.T) {
+	w := newWorld(t)
+	w.run.todo[w.acme.Crew] = `{"complete":true,"items":[{"kind":"check","id":"A-1","quiet":true,"title":"Released"}]}`
+	w.run.todo[w.site.Crew] = todoJSON()
+	list := strings.Join(w.s.todoList(context.Background(), w.s.hub.order), "\n")
+	if !strings.Contains(list, "Ничего не ждёт.") || !strings.Contains(list, "результаты") || !strings.Contains(list, "A-1  Released") {
+		t.Fatalf("/todo %s", list)
+	}
+}
+
 type item struct {
 	id, title string
 	decide    bool

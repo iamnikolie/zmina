@@ -62,11 +62,26 @@ type Entry struct {
 	Now string `json:"now,omitempty"`
 	Did string `json:"did,omitempty"`
 	Met []int  `json:"met,omitempty"`
+	// A closed step is interpreted separately for each work. Indexes have meaning only
+	// within the exact ordered checklist that was supplied to the model.
+	WorkID    string `json:"work_id,omitempty"`
+	Checklist string `json:"checklist,omitempty"`
 
 	// An ask: the question, its options in the same order as the asker's, and the recommended answer.
 	Question string   `json:"question,omitempty"`
 	Options  []string `json:"options,omitempty"`
 	Rec      string   `json:"rec,omitempty"`
+}
+
+// CheckRevision identifies the source work and the generated lines. A new interpretation
+// of the same done check can split or reorder lines without changing the source print.
+func (e Entry) CheckRevision() string {
+	if e.Kind != Work || e.ID == "" || e.Print == "" || !e.OK() || len(e.Checks) == 0 {
+		return ""
+	}
+
+	raw, _ := json.Marshal(e.Checks)
+	return Print(e.ID, e.Print, e.DoneWhen, string(raw))
 }
 
 // ChecksFor is the work's done check as lines for the roles, while they were made from doneWhen as it reads now.
@@ -83,7 +98,16 @@ func (s *Store) ChecksFor(id, doneWhen string) []Check {
 func (e Entry) OK() bool { return e.Failed == "" }
 
 // Store keeps the entries of one crew.
-type Store struct{ Dir string }
+type Store struct {
+	Dir    string
+	workID string
+}
+
+// ForWork selects the cache of closed steps for one work. The empty ID keeps
+// the original task-wide cache for active steps.
+func (s *Store) ForWork(workID string) *Store {
+	return &Store{Dir: s.Dir, workID: workID}
+}
 
 // In is the store under a crew's state directory.
 func In(stateDir string) *Store { return &Store{Dir: filepath.Join(stateDir, "plain")} }
@@ -95,6 +119,12 @@ func (s *Store) path(kind, id string) (string, error) {
 		return "", fmt.Errorf("plain: no record %s %q", kind, id)
 	}
 
+	if s.workID != "" {
+		if kind != Step || !idRe.MatchString(s.workID) || !strings.HasPrefix(s.workID, "W-") {
+			return "", fmt.Errorf("plain: invalid step scope %q", s.workID)
+		}
+		id += "-" + s.workID
+	}
 	return filepath.Join(s.Dir, kind+"-"+id+".json"), nil
 }
 

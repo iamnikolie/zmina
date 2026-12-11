@@ -77,8 +77,8 @@ func ReadCrew(s *shift.Shift, key string, cv *CrewView, snap *Snapshot) {
 		it.Crew, it.Plain = key, PlainOf(ps, plain.Ask, it.ID)
 		snap.Todo = append(snap.Todo, it)
 
-		// A decided item waits on nobody: it is not counted as waiting, and is no work's need.
-		if it.Decided() {
+		// Receipts and previous decisions are available to read, with no action due.
+		if !it.Waits() {
 			continue
 		}
 
@@ -128,7 +128,7 @@ func ReadCrew(s *shift.Shift, key string, cv *CrewView, snap *Snapshot) {
 
 	// The owner holds what a waiting task stands on, and an ask that holds up a role; never a decided item.
 	for i := range snap.Todo {
-		if it := &snap.Todo[i]; it.Crew == key && !it.Decided() {
+		if it := &snap.Todo[i]; it.Crew == key && it.Waits() {
 			it.Holds = it.Blocks != "" || (it.Task != "" && byID[it.Task].State == task.Waiting && !s.Crew.OnOthers(byID[it.Task].On))
 		}
 	}

@@ -30,7 +30,7 @@ func (a *app) workPage(key, id string, far []board.WorkItem) (board.WorkPage, er
 		}
 
 		tasks, _, _ := taskStore(s.Crew).Scan()
-		b := &work.Book{Node: nodeHere(), Crew: key, Works: works, Tasks: tasks, Owner: workops.OwnerQuestions(s.Crew)}
+		b := workops.Book(s.Crew, nodeHere(), key, works, tasks)
 
 		w, ok := b.Get(id)
 		if !ok {
@@ -39,13 +39,24 @@ func (a *app) workPage(key, id string, far []board.WorkItem) (board.WorkPage, er
 
 		now := s.Now()
 		p.PS = plainStore(s.Crew)
-		p.Work, p.Status, p.Plain = w, b.Status(w.ID, now), board.PlainOf(p.PS, plain.Work, w.ID)
+		p.Work, p.Status = w, b.Status(w.ID, now)
+		lang, checklist := plainLang(s.Crew), ""
+		if e, ok := p.PS.Fresh(plain.Work, w.ID, plainWorkPrint(lang, w)); ok && e.OK() {
+			p.Plain, checklist = &e, e.CheckRevision()
+		}
 		p.Costs = board.TreeCosts(s, b, w.ID, a.crewKey)
 
 		own := b.Steps(w.ID)
-		for _, t := range own {
+		for _, current := range own {
+			t, _ := board.DeliveredStep(w, current)
 			st := board.StepOf(s, t, p.Costs[t.ID], now)
-			st.Plain = board.PlainOf(p.PS, plain.Step, t.ID)
+			scope := ""
+			if !t.State.Active() {
+				scope = w.ID
+			}
+			if e, ok := p.PS.ForWork(scope).Fresh(plain.Step, t.ID, plainStepPrint(lang, t, scope, checklist)); ok && e.OK() {
+				st.Plain = &e
+			}
 			p.Steps = append(p.Steps, st)
 		}
 
@@ -76,7 +87,7 @@ func (a *app) workPage(key, id string, far []board.WorkItem) (board.WorkPage, er
 
 		items, _ := todolist.Todo(s.Crew, now, s.Views())
 		for _, it := range items {
-			if !it.Decided() && (it.AboutWork(w.ID) || it.Task != "" && steps[it.Task]) {
+			if it.Waits() && (it.AboutWork(w.ID) || it.Task != "" && steps[it.Task]) {
 				it.Crew, it.Plain = key, board.PlainOf(p.PS, plain.Ask, it.ID)
 				p.Needs = append(p.Needs, it)
 			}
@@ -105,6 +116,8 @@ func (a *app) uiWorkRoute(mux *http.ServeMux, shared func() []byte) {
 					var p board.WorkPage
 					if json.Unmarshal(raw, &p) == nil {
 						p.Crew = key
+						// An older peer can send indexes with no work or checklist binding.
+						p.MetAndLinks()
 						writeJSON(w, p)
 
 						return

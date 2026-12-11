@@ -30,7 +30,8 @@ type Hold struct {
 	From, To   time.Time
 }
 
-func (h Hold) covers(at time.Time) bool {
+// Covers includes the hand-out and excludes the close or hand-over.
+func (h Hold) Covers(at time.Time) bool {
 	return !at.Before(h.From) && (h.To.IsZero() || at.Before(h.To))
 }
 
@@ -163,8 +164,9 @@ func (a Attribution) Key() string {
 	return a.Tasks[0]
 }
 
-// Of gives a reply of a role (or instance, dev#2), run in cwd at a time, to a task.
-func (l Ledger) Of(role, cwd string, at time.Time) Attribution {
+// Of gives a reply of a role (or instance, dev#2), run in cwd at a time, to a task. Former holds belong to
+// this exact conversation under an old role name. They count alongside current holds only while they cover at.
+func (l Ledger) Of(role, cwd string, at time.Time, former ...Hold) Attribution {
 	if cwd != "" {
 		cwd = filepath.Clean(cwd)
 		for _, t := range l.Trees {
@@ -177,7 +179,13 @@ func (l Ledger) Of(role, cwd string, at time.Time) Attribution {
 	var held []string
 
 	for _, h := range l.Holds {
-		if h.Role == role && h.covers(at) && !slices.Contains(held, h.Task) {
+		if h.Role == role && h.Covers(at) && !slices.Contains(held, h.Task) {
+			held = append(held, h.Task)
+		}
+	}
+
+	for _, h := range former {
+		if h.Covers(at) && !slices.Contains(held, h.Task) {
 			held = append(held, h.Task)
 		}
 	}

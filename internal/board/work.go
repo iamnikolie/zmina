@@ -7,7 +7,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/plain"
-	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -77,6 +76,8 @@ type WorkStep struct {
 	Note    string            `json:"note,omitempty"`
 	Handoff map[string]string `json:"handoff,omitempty"`
 	Keys    []string          `json:"keys,omitempty"`
+	// ResultRevision lets the receiving node verify a peer's handoff against the closure.
+	ResultRevision string `json:"result_revision,omitempty"`
 	// Plain is the step said for the owner: what it is doing, or what it did.
 	Plain *plain.Entry `json:"plain,omitempty"`
 }
@@ -135,13 +136,9 @@ func StepOf(s *shift.Shift, t task.Task, c cost.Row, now time.Time) WorkStep {
 
 	st.Took = int64(end.Sub(st.Start).Seconds())
 
-	if t.Result != nil {
-		if d, err := record.Load(s.Crew.StateDir(), "result", t.ID, t.Result.Revision); err == nil {
-			st.Handoff = d.Values
-			for _, f := range d.Shape.Sections {
-				st.Keys = append(st.Keys, f.Name)
-			}
-		}
+	st.Handoff, st.Keys = StepHandoff(s.Crew.StateDir(), t)
+	if st.Handoff != nil {
+		st.ResultRevision = t.Result.Revision
 	}
 
 	return st
@@ -206,7 +203,7 @@ func WorksOf(s *shift.Shift, key string, tasks []task.Task, now time.Time) []Wor
 		return nil
 	}
 
-	b := &work.Book{Node: mesh.NameIn(crew.ExpandHome("~/.zmina/mesh")), Crew: key, Works: works, Tasks: tasks, Owner: workops.OwnerQuestions(s.Crew)}
+	b := workops.Book(s.Crew, mesh.NameIn(crew.ExpandHome("~/.zmina/mesh")), key, works, tasks)
 	ps := plain.In(s.Crew.StateDir())
 
 	y, m, d := now.Date()

@@ -33,16 +33,33 @@ with none, and `zmina task reached` is refused while one is there.
 
 ### Flow — how long work waited
 
-`zmina flow [--since 7d] [--json]` prints a line for each day, from the start of the day `--since` ago (the crew's zone, default 7d) to today, of the
-tasks whose work reached main that day, with no model and from `events.jsonl` and its rotated files alone: `2026-12-09  28 landed · work 22m ·
-wait 44m (p90 3h21m) · 9 red gates`. A task **lands** on its first `loop-merged` or `reached` event, and it is counted on that event's day: for
-`reached` that is when the ticker saw the work in the line, not when git merged it (a first run of the look that catches up on the tasks closed in
-the last 14 days records them all at once, and that day reads long). **Work** is the time from the first `accepted` to the first `result` after it; **wait** is from the author's last
-close (a `task` event `done`, with or without a note) before the landing to the landing: how long finished work sat before it reached main. A task
-missing one end is counted as landed and measured by the other alone; `work -` and `wait -` say none could be. The figures are medians; `p90` is the
-nearest-rank 90th percentile of the waits. `red gates` is the day's `loop-gate` events (a red gate or a conflict of the merge loop, Loop), also on a day
-nothing landed (`0 landed · 2 red gates`); none, and the part is left out. Nothing landed in the window: `no task landed since <day>`.
-`--json` is a list of `{date, landed, work_n, work_median_s, wait_n, wait_median_s, wait_p90_s, red_gates}` (seconds; `_n` is how many tasks each
-figure is of). The log is read from 7 days before the window, for the start of a task that landed in it. `zmina ls` carries today's line as
-`flow today: …` and says nothing on a day nothing landed. The sums are `internal/flow`, a pure function of the events, the window and the zone.
+`zmina flow [--since 7d] [--json]` reports landings, failed gates and repeat reviews per day in the crew's time zone.
+The window starts at midnight on the day `--since` ago and includes today. The command uses only the event log and
+its rotated files, including seven days before the window for earlier steps. `zmina ls` carries today's line as
+`flow today: …` when at least one task landed today.
 
+A task **lands** once, on its first `loop-merged` or `reached` event. For `reached`, the timestamp records when the
+ticker confirmed integration. The merge itself can be earlier. More than three `reached` entries in one minute count
+as a backfill and are skipped. The task contributes to the day of its landing.
+
+- **Lead** runs from task creation (the `task` event marked `new`) to confirmed integration, including queue time.
+- **Work** runs from the first `accepted` to the first `result` after that acceptance.
+- **Result to close** runs from that result to the author's last `done` before landing. This includes checks, fixes and
+  waiting between rounds. A task missing an acceptance uses its first recorded result for this interval alone.
+  Later results and reopens keep the original start.
+- **Wait** runs from that last close to integration.
+
+Each duration is a median of individual intervals with both ends recorded in order. Daily medians need not add up.
+Lead and wait also show the nearest-rank 90th percentile. A dash means no sample for work or wait. Lead and result
+to close appear when measured, with coverage such as `[3/5]` when only three of five landed tasks qualified.
+
+**Red gates** counts `loop-gate` events, including conflicts. **Repeat reviews** counts each automatic review filed
+in round two or later on its filing day, even for a task still open. A reviewer's send-back (`review-reopened`)
+counts as `reject`. A merge send-back (`loop-reopened`) with its gate counts as `red_gate` or `conflict`. A verdict
+alone proves no send-back. A manual reopen or missing evidence counts as `other`. A day with only gates or reviews
+has zero landings. An empty window prints `no task landed since <day>`.
+
+`--json` returns a list of days. Each keeps `date`, `landed`, `work_n`, `work_median_s`, `wait_n`, `wait_median_s`,
+`wait_p90_s`, `red_gates` and adds `lead_n`, `lead_median_s`, `lead_p90_s`, `result_to_close_n`,
+`result_to_close_median_s`. Durations are seconds and each `_n` counts measured tasks. When present,
+`repeat_reviews` lists the original `task`, the `review` task, `round` and `cause` for each repeat.

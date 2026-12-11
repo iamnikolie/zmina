@@ -11,8 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/flow"
 )
 
-// flowLookback is how far before a window the flow reads the log: the accept, the result and the close of a task that landed in
-// the window may be days older than its landing.
+// flowLookback includes earlier task creation, handoff and send-back events in the measurements.
 const flowLookback = 7 * 24 * time.Hour
 
 // flowDays is the flow of the days from the start of `from` (a day of the crew's zone) to the end of today.
@@ -36,8 +35,7 @@ func dayStart(t time.Time, loc *time.Location) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
 }
 
-// flowLine is what ls says of today's flow: `flow today: 28 landed · work 22m · wait 44m (p90 3h21m) · 9 red gates`. Empty
-// when nothing landed today (or the log does not read: ls does not fail for it).
+// flowLine carries today's measures in ls. It stays empty when nothing landed today or the log is unavailable.
 func flowLine(c *crew.Crew, now time.Time) string {
 	days, err := flowDays(c, now, now)
 	if err != nil {
@@ -55,14 +53,20 @@ func flowLine(c *crew.Crew, now time.Time) string {
 
 // flowRow is a day of the flow in JSON: durations in seconds, with how many tasks each was measured on.
 type flowRow struct {
-	Date        string `json:"date"`
-	Landed      int    `json:"landed"`
-	WorkN       int    `json:"work_n"`
-	WorkMedianS int64  `json:"work_median_s"`
-	WaitN       int    `json:"wait_n"`
-	WaitMedianS int64  `json:"wait_median_s"`
-	WaitP90S    int64  `json:"wait_p90_s"`
-	RedGates    int    `json:"red_gates"`
+	Date                 string              `json:"date"`
+	Landed               int                 `json:"landed"`
+	WorkN                int                 `json:"work_n"`
+	WorkMedianS          int64               `json:"work_median_s"`
+	WaitN                int                 `json:"wait_n"`
+	WaitMedianS          int64               `json:"wait_median_s"`
+	WaitP90S             int64               `json:"wait_p90_s"`
+	RedGates             int                 `json:"red_gates"`
+	ResultToCloseN       int                 `json:"result_to_close_n"`
+	ResultToCloseMedianS int64               `json:"result_to_close_median_s"`
+	LeadN                int                 `json:"lead_n"`
+	LeadMedianS          int64               `json:"lead_median_s"`
+	LeadP90S             int64               `json:"lead_p90_s"`
+	RepeatReviews        []flow.RepeatReview `json:"repeat_reviews,omitempty"`
 }
 
 func init() { register(groupOwner, (*app).flowCommand) }
@@ -75,7 +79,7 @@ func (a *app) flowCommand() *cobra.Command {
 
 	c := &cobra.Command{
 		Use:   "flow",
-		Short: "How long tasks worked and waited before they reached main, a line for each day (--since 7d, --json)",
+		Short: "Time from task creation to integration, checks and repeat reviews by cause, a line per day (--since 7d, --json)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			d, err := parseAge(since)
@@ -99,8 +103,13 @@ func (a *app) flowCommand() *cobra.Command {
 				rows := make([]flowRow, 0, len(days))
 
 				for _, d := range days {
-					rows = append(rows, flowRow{Date: d.Date, Landed: d.Landed, WorkN: d.WorkN, WorkMedianS: int64(d.Work.Seconds()),
-						WaitN: d.WaitN, WaitMedianS: int64(d.Wait.Seconds()), WaitP90S: int64(d.WaitP90.Seconds()), RedGates: d.Gates})
+					rows = append(rows, flowRow{
+						Date: d.Date, Landed: d.Landed, WorkN: d.WorkN, WorkMedianS: int64(d.Work.Seconds()),
+						WaitN: d.WaitN, WaitMedianS: int64(d.Wait.Seconds()), WaitP90S: int64(d.WaitP90.Seconds()), RedGates: d.Gates,
+						ResultToCloseN: d.ResultToCloseN, ResultToCloseMedianS: int64(d.ResultToClose.Seconds()),
+						LeadN: d.LeadN, LeadMedianS: int64(d.Lead.Seconds()), LeadP90S: int64(d.LeadP90.Seconds()),
+						RepeatReviews: d.RepeatReviews,
+					})
 				}
 
 				return a.printJSON(rows)

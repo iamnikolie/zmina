@@ -45,6 +45,64 @@ func TestRoleResultSavedShownAndNotifiedOnce(t *testing.T) {
 	assert.Contains(t, out, "Revised response")
 }
 
+func TestResultResubmittedOnNewHandout(t *testing.T) {
+	file := testCrew(t, "  dev:\n    handoff:\n      sections:\n        - name: artifacts\n")
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+	run := func(args ...string) string {
+		t.Helper()
+		out, _, err := zm(t, file, args...)
+		require.NoError(t, err)
+		return out
+	}
+	read := func() task.Task {
+		t.Helper()
+		got, err := taskStore(c).Get("T-1")
+		require.NoError(t, err)
+		return got
+	}
+	body := filepath.Join(t.TempDir(), "result.json")
+	require.NoError(t, os.WriteFile(body, []byte(`{"artifacts":"report.pdf"}`), 0o600))
+	run("task", "new", "dev", "Prepare report")
+	run("task", "handoff", "1", "--queue")
+	first := read().Delivery
+	require.NotNil(t, first)
+	require.Positive(t, first.Gen)
+
+	asSession(t, "dev", "")
+	run("task", "done", "1", "--result", body, "--handoff", first.ID)
+	before := read().Result
+	require.NotNil(t, before)
+	require.Equal(t, first.Gen, before.Gen)
+
+	asSession(t, "", "")
+	run("task", "set", "1", "open", "--note", "Check the report again")
+	run("task", "handoff", "1", "--queue")
+	next := read().Delivery
+	require.NotNil(t, next)
+	require.Greater(t, next.Gen, first.Gen)
+	require.NotEqual(t, first.ID, next.ID)
+	asSession(t, "dev", "")
+	_, _, err = zm(t, file, "task", "result", "1", "--file", body, "--handoff", first.ID)
+	require.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Equal(t, before, read().Result)
+
+	run("task", "done", "1", "--result", body, "--handoff", next.ID)
+	closed := read()
+	require.NotNil(t, closed.Closed)
+	require.NotNil(t, closed.Result)
+	assert.Equal(t, next.Gen, closed.Closed.Gen)
+	assert.Equal(t, closed.Closed.Gen, closed.Result.Gen)
+	assert.Equal(t, before.Revision, closed.Result.Revision)
+	assert.Equal(t, before.At, closed.Result.At)
+	require.Len(t, closed.Late, 1)
+	assert.True(t, closed.Late[0].Taken)
+	run("task", "result", "1", "--file", body, "--handoff", next.ID)
+	assert.Equal(t, closed, read())
+	asSession(t, "", "")
+	assert.Equal(t, 1, strings.Count(run("queue", "ls"), "T-1 result ready (worker-reported)"))
+}
+
 // A result that does not fit the role's shape is refused once, naming every section wrong and the ones the role has, in order.
 func TestRoleResultShapeErrorNamesEverySectionAtOnce(t *testing.T) {
 	file := testCrew(t, "  support:\n    handoff:\n      sections:\n        - name: draft\n          guidance: Proposed response\n        - name: sources\n          guidance: Where it came from\n        - name: risk\n          guidance: What could go wrong\n")

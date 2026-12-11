@@ -174,7 +174,7 @@ func TalkPrompt(in TalkIn, s Snapshot, open *WorkPage, lang string) string {
 	m := 0
 
 	for _, t := range s.Todo {
-		if t.Decided() {
+		if !t.Waits() {
 			continue
 		}
 
