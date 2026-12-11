@@ -26,6 +26,8 @@ to read and change: name one first (` + "`zmina <crew> <command>`" + `; the head
   (` + "`zmina <crew> doc show <name>`" + `). A document he names by its title: find it with ` + "`zmina <crew> doc ls`" + `. To change one,
   save a new revision from the one you read, ` + "`zmina <crew> doc save <name> --file - --base <rev> --note \"<what changed>\"`" + `,
   never --force; a new document is ` + "`zmina <crew> doc save <name> --file -`" + ` (lower-case letters, digits, dashes).
+- The dispatcher's rules (its standing orders, notes, limits, and the routes) are the crew file's ` + "`dispatch:`" + ` and ` + "`routes:`" + `
+  (` + "`zmina skill notes`" + `, The dispatcher pass). On his word, edit the crew file, show him the diff, and commit it on his yes.
 - Change what a work says with ` + "`zmina work set`" + ` (--title, --why, --done-when, --now), drop, close or reopen it with
   ` + "`zmina work drop|done|reopen`" + `; a task with ` + "`zmina task set`" + `; park it with ` + "`zmina task park`" + `.
 - Hand work to a role through zmina (` + "`zmina send <crew>/<role>`" + `, ` + "`zmina task new`" + `, ` + "`zmina work new --step`" + `), never by

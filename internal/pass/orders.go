@@ -419,7 +419,7 @@ func (r Rules) rulesText() string {
 		b.WriteString("Standing orders code applies before you are called (the lines they take are not in your batch):\n")
 
 		for _, o := range r.Dispatch.Orders {
-			fmt.Fprintf(&b, "- %s: %s\n", o.ID, orderLine(o))
+			fmt.Fprintf(&b, "- %s: %s\n", o.ID, OrderLine(o))
 		}
 
 		b.WriteString("If a kind of line keeps coming that an order could take, say so in your summary as a proposed " +
@@ -429,8 +429,8 @@ func (r Rules) rulesText() string {
 	return b.String()
 }
 
-// orderLine is an order in a few words: when, then what.
-func orderLine(o crew.Order) string {
+// OrderLine is an order in a few words: when, then what.
+func OrderLine(o crew.Order) string {
 	var when string
 
 	switch w := o.When; {

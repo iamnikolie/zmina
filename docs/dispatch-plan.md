@@ -56,27 +56,28 @@ dispatch:
   limits: {nudges: 2, owner_questions: 4, window: 4h, budget: 10}
 ```
 
-- [ ] 1. The events an order can name, a closed list: a watch's note, a role idle holding a task, a role busy past a
+- [x] 1. (Done as `watch:`, `notice:` with `role:`, and `from:`, each narrowed by `has:`; a task with no move and a zmina
+  alarm are not events yet.) The events an order can name, a closed list: a watch's note, a role idle holding a task, a role busy past a
   time, a role ended, a task with no move for a time, a question from a role, a line from another crew, a zmina
   alarm. Each with the fields its `do:` may use (`{role}`, `{task}`, `{subject}`, `{url}`).
-- [ ] 2. The steps, a closed list: `task` (to a seat, or `route: <kind>`), `tell`, `restart`, `owner` (the owner's
+- [x] 2. The steps, a closed list: `task` (to a seat, or `route: <kind>`), `tell`, `restart`, `owner` (the owner's
   todo), `none` (seen, nothing to do). `once_per:` keeps a step from being taken twice for the same subject.
   The ladder and the limits hold for every step, an order's too.
-- [ ] 3. The crew file check: an order that names no known event, an unknown seat, a field its event does not have,
+- [x] 3. The crew file check: an order that names no known event, an unknown seat, a field its event does not have,
   or two orders on the same event that can both match, is refused with the line that says why.
-- [ ] 4. The pass applies orders first, in code. What is left goes to the model run with routes, orders, notes and
+- [x] 4. The pass applies orders first, in code. What is left goes to the model run with routes, orders, notes and
   limits in its prompt; it no longer runs on general rules alone.
-- [ ] 5. Every step is logged with what decided it: the order's id, or `model` with its one-line reason.
-- [ ] 6. The skill and the crew file reference describe the block, with the example above.
+- [x] 5. Every step is logged with what decided it: the order's id, or `model` with its one-line reason.
+- [x] 6. The skill and the crew file reference describe the block, with the example above.
 
 ## 2. The rules and the day on the UI
 
-- [ ] 7. A "Dispatch" view of an organization: for each crew, where work goes (routes as a table), the orders (when,
+- [x] 7. (Done per D-26 as the dispatcher's own page in People, one crew at a time, not a view of its own.) A "Dispatch" view of an organization: for each crew, where work goes (routes as a table), the orders (when,
   do, why, how often each fired this week), the notes, the limits.
-- [ ] 8. Under it, the day: each step with the order or the model's line that took it, and what the model runs cost.
-- [ ] 9. In the owner's language: the rules are said plainly once for each version of the crew file (as works are),
+- [x] 8. Under it, the day: each step with the order or the model's line that took it, and what the model runs cost.
+- [ ] 9. (Not yet: the page shows the rules in English.) In the owner's language: the rules are said plainly once for each version of the crew file (as works are),
   never translated on each look.
-- [ ] 10. Changing a rule: the owner tells the UI seat; it edits the crew file, shows the diff, and commits on his
+- [x] 10. Changing a rule: the owner tells the UI seat; it edits the crew file, shows the diff, and commits on his
   yes. The page is read-only.
 
 ## 3. One dispatcher for an organization
@@ -137,11 +138,12 @@ dispatch:
 A model run only for what no order covers: a few runs a day for an organization, cents each. Against about $8 a day
 of four dispatcher sessions today.
 
-## Open questions for the owner
+## Decided
 
-- The rules in the crew file (proposed: one source, in git, as everything else) or a file of their own beside it.
-- May the model propose a new order when it sees the same case twice (proposed: yes, as a question to the owner;
-  never written by itself).
-- Takeover after 5 minutes without home, or another time.
+The owner left these to the session (11 Dec), and each was taken as proposed:
+
+- The rules live in the crew file: one source, in git, like everything else.
+- The model may propose a new order, in its summary, as a question to the owner; it never writes one itself.
+- Takeover happens after 5 minutes without home.
 
 ## Log
