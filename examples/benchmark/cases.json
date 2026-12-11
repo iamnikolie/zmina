@@ -1,0 +1,12 @@
+{
+  "variants": [
+    {"name":"one","role":"editor","model":"offline","strategy":"literal","team":["editor"]},
+    {"name":"checked","role":"editor","model":"offline","strategy":"normalize","team":["editor","reviewer"]}
+  ],
+  "cases":[
+    {"id":"a","workload":"copy","input":"a","expected":"a"},
+    {"id":"b","workload":"copy","input":"b","expected":"b"},
+    {"id":"c","workload":"cleanup","input":"   c","expected":"c"},
+    {"id":"d","workload":"cleanup","input":"d   ","expected":"d"}
+  ]
+}

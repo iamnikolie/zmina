@@ -14,9 +14,15 @@ import (
 // is a command. An adapter can return its provider's receipt on stdout and
 // deduplicate using the token, which survives a confirmed-absent retry.
 func Run(ctx context.Context, args []string, op Operation, original string) (string, error) {
-	var buf bounded
 	c := exec.CommandContext(ctx, args[0], args[1:]...)
 	c.Env = append(os.Environ(), "ZMINA_OPERATION_ID="+op.ID, "ZMINA_UNDO_OF="+original)
+	return Capture(c)
+}
+
+// Capture bounds a caller-supplied adapter's output and stops the entire
+// process group on cancellation. The command must use exec.CommandContext.
+func Capture(c *exec.Cmd) (string, error) {
+	var buf bounded
 	c.Stdout = &buf
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
