@@ -1195,7 +1195,7 @@ func (o *taskChange) flags(c *cobra.Command, withRole bool) {
 			"background (- its default)")
 		c.Flags().StringArrayVar(&o.criteria, "criteria", nil, "what must be true for the task to count as finished, "+
 			"one line, the flag repeated for each; it replaces the list (an empty value alone clears it)")
-		c.Flags().StringVar(&o.on, "on", "", "with waiting: who it waits on when not the owner — a role or a person "+
+		c.Flags().StringVar(&o.on, "on", "", "with waiting: a task ([[node/]crew/]T-n), a role or a person "+
 			"(- the owner again); it stays off the owner's todo")
 	}
 }
@@ -1497,6 +1497,9 @@ func checkExit(err error) error {
 // changeOf is the ledger's change that a close or set of a task with these flags is, made by whoever runs this command: it
 // is held to the task's current hand-out (ledger.Current).
 func (a *app) changeOf(s *shift.Shift, st task.State, o taskChange) ledger.Change {
+	if o.on != "" {
+		o.on = a.coordWait(o.on)
+	}
 	return ledger.Change{State: st, On: o.on, Note: o.note, Role: o.role, Force: o.force, Title: o.title,
 		Project: o.project, URL: o.url, Refs: o.refs, Unrefs: o.unrefs, Budget: o.budget, Class: o.class, Criteria: o.setCriteria, By: s.By, Check: o.check,
 		ClearCheck: o.clearCheck, Verdict: o.verdict, Findings: o.findings, NoReview: o.noReview, Caller: a.closer(s, o.handoff, st)}
