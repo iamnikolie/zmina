@@ -475,6 +475,8 @@ type Crew struct {
 	// it a look is refused and the role decides itself or asks the dispatcher. A number, or off (the default). A role's
 	// own ask_budget overrides it; the dispatcher has only its own.
 	AskBudget string `yaml:"ask_budget"`
+	// AutonomyBudget bounds new autonomous tasks and execution operations per local day across this crew.
+	AutonomyBudget int `yaml:"autonomy_budget"`
 	// OwnerLang is the language the owner reads (ru, en, …): every role is told to write the titles, texts and answers
 	// of its questions to him in it. Empty: nothing is said of it.
 	OwnerLang string `yaml:"owner_lang"`
@@ -1606,6 +1608,9 @@ func (c *Crew) resolveTimings() error {
 
 // resolveOwnerFacing reads what concerns the owner: ask_budget, owner_lang, morning and the notify settings.
 func (c *Crew) resolveOwnerFacing() error {
+	if c.AutonomyBudget < 0 {
+		return fmt.Errorf("autonomy_budget must be zero or positive")
+	}
 	askBudget, err := parseAskBudget(c.AskBudget)
 	if err != nil {
 		return err

@@ -1,0 +1,5 @@
+## Autonomy
+
+Set top-level `autonomy_budget: 12` in the crew file to cap automatic admissions per calendar day in the crew timezone. The default 0 disables accounting. `zmina autonomy [--json]` shows the limit and today's reservations, including the actor and unit. This is a shared allowance for all roles, copies and scheduled tasks on this crew's local ledger. Each receiving node enforces its own allowance.
+
+One newly admitted automatic task costs one slot, including remote arrivals. A forward `execution run` started by a role costs one per stream and operation key on that day. Unchanged successful retries read the receipt at no cost. A reservation commits under the crew lock before admission. An interrupted write can hold a slot until midnight, and retrying the same reservation reuses its slot. A damaged ledger blocks new reservations. Finishing existing tasks, reading, reconciling, owner assignments by hand, manual external operations and transferring existing work do not spend this budget. This does not meter shell commands outside the execution protocol, chat messages, tokens or money.

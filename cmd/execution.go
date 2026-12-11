@@ -142,6 +142,11 @@ func (a *app) execWrite(id, handoff string, owner bool, fn execWrite) error {
 
 func recordExec(s *shift.Shift, stream string, e execution.Event) (execution.State, error) {
 	e.At, e.By = s.Now().UTC(), s.By
+	if e.Kind == execution.Start && s.By != "hand" && s.Crew.AutonomyBudget > 0 {
+		return execution.AppendGuarded(s.Crew.StateDir(), stream, e, func() error {
+			return reserveUnit(s.Crew, e.At, s.By, "effect/"+stream+"/"+e.Key)
+		})
+	}
 	return execution.Append(s.Crew.StateDir(), stream, e)
 }
 

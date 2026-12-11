@@ -760,7 +760,9 @@ var ErrExists = errors.New("task file already exists")
 
 // Store keeps the tasks of one crew. Callers hold zmina's state lock while they write.
 type Store struct {
-	Dir string
+	// BeforeAdd applies the admission policy under the caller's lock, once a new ID is known.
+	BeforeAdd func(Task) error
+	Dir       string
 	// Rename, when set, is the name a task's role is now (a role's old name, was:, is the role): a task of an old name
 	// is read as the role's, and saved so when it is written next. Nil: every task reads as it is.
 	Rename func(role string) string
@@ -931,6 +933,11 @@ func (s *Store) write(t Task, fresh bool) error {
 	path := filepath.Join(s.Dir, t.ID+".json")
 
 	if fresh {
+		if s.BeforeAdd != nil {
+			if err := s.BeforeAdd(t); err != nil {
+				return err
+			}
+		}
 		// A new task takes its name with its content, and only when the name is free.
 		if err := fsx.CreateFile(path, raw, 0o600); err != nil {
 			if errors.Is(err, os.ErrExist) {

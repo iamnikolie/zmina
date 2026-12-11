@@ -283,6 +283,11 @@ func Read(root, id string) (Journal, error) {
 // and its position commit in one synced replacement. No side effect can
 // begin until the matching Start is on disk.
 func Append(root, id string, e Event) (State, error) {
+	return AppendGuarded(root, id, e, nil)
+}
+
+// AppendGuarded admits a validated, new transition before persisting it.
+func AppendGuarded(root, id string, e Event, admit func() error) (State, error) {
 	j, err := Read(root, id)
 	if err != nil {
 		return State{}, err
@@ -319,6 +324,11 @@ func Append(root, id string, e Event) (State, error) {
 	file := location(root, id)
 	if err := fsx.MkdirAll(filepath.Dir(file), 0700); err != nil {
 		return State{}, err
+	}
+	if admit != nil {
+		if err := admit(); err != nil {
+			return State{}, err
+		}
 	}
 	if err := fsx.WriteFile(file, raw, 0600); err != nil {
 		return State{}, err

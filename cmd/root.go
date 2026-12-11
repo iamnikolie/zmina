@@ -489,7 +489,7 @@ func (a *app) holdState(s *shift.Shift) func(fn func() error) error {
 // ledger is the crew's task ledger over git.
 func (a *app) ledger(s *shift.Shift) *ledger.Ledger {
 	return &ledger.Ledger{
-		Store:          taskStore(s.Crew),
+		Store:          a.filingStore(s),
 		CheckExecution: func(t task.Task) error { _, err := s.ExecutionReview(t); return err },
 		Trees:          ledger.Git{},
 		Dir:            s.Crew.Dir,
@@ -513,7 +513,16 @@ func (a *app) ledger(s *shift.Shift) *ledger.Ledger {
 }
 
 func taskStore(c *crew.Crew) *task.Store {
-	return &task.Store{Dir: c.Layout().Tasks(), Rename: c.Canonical}
+	store := &task.Store{Dir: c.Layout().Tasks(), Rename: c.Canonical}
+	if c.AutonomyBudget > 0 {
+		store.BeforeAdd = func(t task.Task) error {
+			if t.Origin != "" {
+				return nil
+			}
+			return reserveUnit(c, t.Created, t.By, "task/"+t.ID)
+		}
+	}
+	return store
 }
 
 func eventLog(c *crew.Crew) *events.Log {
