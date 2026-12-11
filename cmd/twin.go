@@ -243,8 +243,18 @@ func (a *app) twinBeat() {
 		return
 	}
 
+	// A node with no address that calls in takes what waits for it on its call-in (callsFor): no push is started for it.
+	var book []mesh.Peer
+	if me, err := openNode(); err == nil {
+		book, _ = me.Peers()
+	}
+
 	for _, role := range cr.Twinned() {
 		for _, node := range cr.TwinPeers(cr.Roles[role]) {
+			if mesh.CallsIn(book, node) {
+				continue
+			}
+
 			if n, _, err := twin.Waiting(cr.Layout(), role, node); err == nil && n > 0 {
 				a.twinSpawnPush(role)
 
@@ -266,7 +276,7 @@ func (a *app) twinPushRole(ctx context.Context, role string) error {
 
 // twinPush sends what waits of role's stream on this node to each other node of its place, in requests under mesh.TwinMax, and
 // records each node's cursor once it answered. A node that did not say crew_sync, or that does not answer, keeps its cursor: what
-// waits goes at a later beat.
+// waits goes at a later beat. A node with no address that calls in is left to its call-in.
 func (a *app) twinPush(ctx context.Context, cr *crew.Crew, role string) error {
 	peers := cr.TwinPeers(cr.Roles[role])
 	if len(peers) == 0 {
@@ -280,7 +290,14 @@ func (a *app) twinPush(ctx context.Context, cr *crew.Crew, role string) error {
 
 	var errs []error
 
+	book, _ := me.Peers()
+
 	for _, node := range peers {
+		// What waits for a node with no address that calls in goes on its call-in (callsFor): no failure, no route to try.
+		if !me.Reaches(a.transport(), node) && mesh.CallsIn(book, node) {
+			continue
+		}
+
 		if why := crewSyncRefusal(peerOf(me, node)); why != "" {
 			errs = append(errs, errors.New(why))
 

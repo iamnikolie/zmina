@@ -91,6 +91,11 @@ func (w *moveWorld) callInCut(cut bool) error {
 
 			return
 		},
+		Twin: func(c mesh.TwinCall) (res mesh.TwinResult, err error) {
+			w.as("beta", func() { res, err = pa.localTwin(c) })
+
+			return
+		},
 	}
 
 	_, _, _, err := beta.Hold(left, "alpha", nopDeliver, time.Now, time.Time{})

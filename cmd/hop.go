@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/twin"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -246,10 +247,11 @@ func (a *app) hopBeat() {
 	}
 }
 
-// callsFor is the live work this node keeps for peer, a node it has no route to, to run while peer calls in (mesh/callback.go): the
-// hops of roaming roles to it that are open here and ready to go there, each taken on by hopStep over the call as the ticker would over
-// an address. nil when nothing waits for it, and for a node this one has a route to. It runs in the process that serves peer's session
-// (zmina node serve), beside the ticker: the move's lock keeps the two from stepping into one hop together.
+// callsFor is the live work this node keeps for peer, a node it has no route to, to run while peer calls in (mesh/callback.go): first
+// the hops of roaming roles to it that are open here and ready to go there, each taken on by hopStep over the call as the ticker would
+// over an address; then the entries of twin roles' streams that wait for it, sent from its cursor as twinPushTo sends them. nil when
+// nothing waits for it, and for a node this one has a route to. It runs in the process that serves peer's session (zmina node serve),
+// beside the ticker: the move's lock keeps the two from stepping into one hop together, and a twin's cursor only goes forward.
 func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 	// A node this one reaches by itself is reached so by the ticker: its call-in carries nothing.
 	if me, err := openNode(); err != nil || me.Reaches(a.transport(), peer) {
@@ -258,7 +260,7 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 
 	type waiting struct{ key, role string }
 
-	var hops []waiting
+	var hops, twins []waiting
 
 	for _, c := range uiCrews(a.extraCrew()) {
 		cr, err := crew.Load(c.Path)
@@ -271,9 +273,19 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 				hops = append(hops, waiting{key: c.Key, role: role})
 			}
 		}
+
+		for _, role := range cr.Twinned() {
+			if !slices.Contains(cr.TwinPeers(cr.Roles[role]), peer) {
+				continue
+			}
+
+			if n, _, err := twin.Waiting(cr.Layout(), role, peer); err == nil && n > 0 {
+				twins = append(twins, waiting{key: c.Key, role: role})
+			}
+		}
 	}
 
-	if len(hops) == 0 {
+	if len(hops)+len(twins) == 0 {
 		return nil
 	}
 
@@ -294,6 +306,28 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 
 			line, err := c.hopStep(ctx, h.role, "")
 			c.hopTell(crew.Layout{Dir: filepath.Dir(c.crewPath())}, h.role, line, err)
+		}
+
+		for _, tw := range twins {
+			if ctx.Err() != nil {
+				return
+			}
+
+			c, err := a.moveApp(tw.key)
+			if err != nil {
+				continue
+			}
+
+			c.pushTransport = t
+
+			cr, err := crew.Load(c.crewPath())
+			if err != nil {
+				continue
+			}
+
+			if me, err := openNode(); err == nil {
+				_ = c.twinPushTo(ctx, me, cr, tw.role, peer)
+			}
 		}
 	}
 }

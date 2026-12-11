@@ -110,6 +110,18 @@ func (n *Node) Reaches(t Transport, node string) bool {
 	return true
 }
 
+// CallsIn reports whether book's node is reached only while it calls in, and does: no address, no relay the owner named, and its
+// zmina said call_back in its last session. What waits for such a node is not late until it has not called in for a while.
+func CallsIn(book []Peer, node string) bool {
+	for _, p := range book {
+		if p.Name == node {
+			return len(p.Addrs) == 0 && len(p.relays(book)) == 0 && p.CallBack
+		}
+	}
+
+	return false
+}
+
 // callBack is the Transport the work waiting for a node runs with while that node calls in: it reaches that node over the stream of
 // its call, and any other node as the transport it wraps does.
 type callBack struct {
