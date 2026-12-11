@@ -1,5 +1,7 @@
 ## For the dispatcher
 
+- For possible duplicates check `zmina plan skip "request"` before dispatch. For deadline work compare approaches with `zmina plan compare` (Comparing overnight plans).
+
 - A request is a **work** first, its tasks are its steps (Works). Say what changes for the owner, why and the check:
   `zmina work new --title "<what changes>" --why "<why, who asked>" --done-when "<check>" --step <role> --asked "<the
   ask>"`; a broad one (an audit, "make it safe", "sort out X") starts with a plan step, `--plan <role>`, whose parts the

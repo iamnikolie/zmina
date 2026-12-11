@@ -1,0 +1,18 @@
+{
+  "goal":"Publish an accessible field guide",
+  "capacity":{"editor":1,"reviewer":1},
+  "acceptance":{"read":"Visitor can read the entire guide","links":"All references resolve"},
+  "steps":[
+    {"id":"draft","choices":[
+      {"method":"Revise existing guide","role":"editor","minutes":100,"risk":3,"reversible":true,"cost_cents":1200},
+      {"method":"Build new edition","role":"editor","minutes":210,"risk":1,"reversible":true,"cost_cents":1800}
+    ]},
+    {"id":"verify","after":["draft"],"choices":[
+      {"method":"Check readability and links","role":"reviewer","minutes":60,"risk":1,"reversible":true,"cost_cents":600,"evidence":{"read":"Fresh reader trace","links":"Reference report"}},
+      {"method":"Check links only","role":"reviewer","minutes":15,"risk":3,"reversible":true,"cost_cents":150,"evidence":{"links":"Reference report"}}
+    ]},
+    {"id":"release","after":["verify"],"choices":[
+      {"method":"Switch published revision","role":"editor","minutes":10,"risk":1,"reversible":true,"cost_cents":100}
+    ]}
+  ]
+}

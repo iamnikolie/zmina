@@ -583,6 +583,9 @@ func TestSkillOtherFormsAreAsBefore(t *testing.T) {
 	_, _, err = skill(t, "planner", "tasks")
 	require.ErrorContains(t, err, `no topic "planner"`)
 
-	_, _, err = skill(t, "plan")
-	require.ErrorContains(t, err, `no topic "plan"`)
+	// The overnight comparison is a distinct topic from the planner prompt.
+	out, _, err = skill(t, "plan")
+	require.NoError(t, err)
+	require.Contains(t, out, "## Comparing overnight plans")
+	require.NotContains(t, out, "You are the planner.")
 }
