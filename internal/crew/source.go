@@ -53,6 +53,9 @@ type Source struct {
 	Head string
 	// Ahead and Behind count the commits between Head and Upstream, as of the last fetch.
 	Ahead, Behind int
+	// AheadSince is when the oldest of the Ahead commits was made (zero when none, or not read): zmina pushes them itself, so
+	// only commits that stay unpushed a while are anybody's news.
+	AheadSince time.Time
 	// Err is why the state could not be read (State is SourceUnread).
 	Err error
 	// Folders are the other folders the crew's settings come from (agents, kit_from), each as it stands in git: read by
@@ -343,6 +346,14 @@ func (s *Source) parseStatus(out []byte) {
 	// A repository with no commit yet holds nothing committed, whatever the file's line says.
 	if s.Head == "" && s.State == SourceClean {
 		s.State = SourceUntracked
+	}
+
+	if s.Ahead > 0 {
+		if out, err := gitRun(SourceTimeout, s.Repo, "log", "--reverse", "--format=%ct", "@{upstream}..HEAD"); err == nil {
+			if sec, err := strconv.ParseInt(strings.TrimSpace(firstLine(string(out))), 10, 64); err == nil {
+				s.AheadSince = time.Unix(sec, 0)
+			}
+		}
 	}
 }
 
