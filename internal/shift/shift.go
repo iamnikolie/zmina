@@ -1386,6 +1386,9 @@ func (s *Shift) start(name string, o UpOptions) error {
 		}
 	}
 
+	// A twin's first start here fills its memory folder from the project memory it had before (twin.Seed).
+	s.seedTwinMemory(name, r)
+
 	argv, err := s.commandIn(r, resume, dir)
 	if err != nil {
 		return fmt.Errorf("%s: not started: %w", name, err)

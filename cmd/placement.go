@@ -214,6 +214,10 @@ func twinNotes(c *crew.Crew, peers []mesh.Peer, now time.Time) []placementNote {
 
 		out = append(out, placementNote{Level: "ok", Text: line})
 
+		if len(c.TwinPeers(r)) > 0 {
+			out = append(out, twinSeedNote(c, r))
+		}
+
 		for _, node := range c.TwinPeers(r) {
 			n, oldest, err := twin.Waiting(c.Layout(), name, node)
 
