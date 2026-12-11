@@ -1,11 +1,28 @@
 /* Terminal bytes stay bytes: xterm renders output; nothing from a role becomes HTML. */
 (() => {
   "use strict";
-  if (new URLSearchParams(location.search).get("view") !== "terminal") { location.replace("chat.html" + location.search); return; }
+  const params = new URLSearchParams(location.search);
+  // Embedded (the cockpit's Workspace frames it): the page has no header of its own, takes the cockpit's colours and
+  // attaches to the role the address names, again whenever the connection drops. ?embed=1&node=<node>&target=<role>,
+  // with &crew=<crew> when the role's name is in more than one crew.
+  const embed = params.get("embed") === "1";
+  if (!embed && params.get("view") !== "terminal") { location.replace("chat.html" + location.search); return; }
   const byId = id => document.getElementById(id);
   const node = byId("node"), target = byId("target"), status = byId("status");
   const connect = byId("connect"), disconnect = byId("disconnect");
-  const params = new URLSearchParams(location.search);
+  document.body.classList.toggle("term-embed", embed);
+  // The cockpit's tokens (they follow its colour scheme), so the terminal and the page are one surface with the pane.
+  const wear = () => {
+    if (!embed || window.parent === window) return;
+    try {
+      const from = window.parent.getComputedStyle(window.parent.document.documentElement);
+      for (const name of ["--bg", "--panel", "--panel2", "--line", "--line2", "--ink", "--muted", "--faint", "--work", "--you", "--bad"]) {
+        const value = from.getPropertyValue(name).trim();
+        if (value) document.documentElement.style.setProperty(name, value);
+      }
+    } catch (_) { /* not the cockpit's page */ }
+  };
+  wear();
   const historyView = byId("history-view"), historyText = byId("history-text"), historyToggle = byId("history-toggle");
   let historyRequest = null, historyReady = false, liveTarget = null, touchY = null, touchX = null;
   const settings = byId("session-settings"), title = byId("session-title");
@@ -16,8 +33,16 @@
   let recognition = null, listening = false, draftSession = "", draftLabel = "", baseDraft = "", clearedDraft = null;
   try { language.value = localStorage.getItem("zmina-speech-language") || "ru-RU"; } catch (_) { /* storage may be disabled */ }
   language.addEventListener("change", () => { try { localStorage.setItem("zmina-speech-language", language.value); } catch (_) { /* optional */ } });
-  const theme = () => { const css = getComputedStyle(document.documentElement); return {background: css.getPropertyValue("--bg").trim(), foreground: css.getPropertyValue("--ink").trim(), cursor: css.getPropertyValue("--ink").trim()}; };
-  const terminal = new Terminal({fontSize: 16, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", theme: theme(), scrollback: 5000, allowProposedApi: false});
+  // The terminal's colours are the page's: the ANSI green, red, yellow, blue and cyan are the tokens (work, bad, you, muted),
+  // so a tmux status line is in the system and not lime. Where the page has no such token (the standalone one) xterm's own stay.
+  const ANSI = {green: "--work", brightGreen: "--work", red: "--bad", brightRed: "--bad", yellow: "--you", brightYellow: "--you", blue: "--muted", brightBlue: "--muted", cyan: "--muted", brightCyan: "--muted"};
+  const theme = () => {
+    const css = getComputedStyle(document.documentElement), token = name => css.getPropertyValue(name).trim();
+    const colours = {background: token("--bg"), foreground: token("--ink"), cursor: token("--ink")};
+    for (const [colour, name] of Object.entries(ANSI)) if (token(name)) colours[colour] = token(name);
+    return colours;
+  };
+  const terminal = new Terminal({fontSize: embed ? 13 : 16, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", theme: theme(), scrollback: 5000, allowProposedApi: false});
   const fit = new FitAddon.FitAddon(); terminal.loadAddon(fit); terminal.open(byId("terminal"));
   let socket = null, targets = [], loading = 0;
   const encoder = new TextEncoder();
@@ -59,7 +84,7 @@
   function size() { fit.fit(); if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({type: "resize", cols: Math.max(2, Math.min(terminal.cols, 500)), rows: Math.max(2, Math.min(terminal.rows, 300))})); }
   new ResizeObserver(size).observe(byId("terminal"));
   window.visualViewport?.addEventListener("resize", () => { document.body.style.height = window.visualViewport.height + "px"; size(); });
-  matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { terminal.options.theme = theme(); });
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { wear(); terminal.options.theme = theme(); });
   terminal.onData(data => { if (socket?.readyState === WebSocket.OPEN) socket.send(encoder.encode(data)); });
   terminal.onBinary(data => { if (socket?.readyState === WebSocket.OPEN) socket.send(Uint8Array.from(data, char => char.charCodeAt(0))); });
   function save() { const chosen = targets[Number(target.value)]; const state = new URLSearchParams({view: "terminal"}); if (node.value) state.set("node", node.value); if (chosen) { state.set("crew", chosen.crew); state.set("role", chosen.role); } history.replaceState(null, "", location.pathname + "?" + state); const chatState = new URLSearchParams(state); chatState.delete("view"); byId("chat-link").href = "chat.html?" + chatState; }
@@ -71,12 +96,31 @@
       const rows = await response.json(); if (generation !== loading) return;
       targets = rows; target.replaceChildren(new Option("Choose a role", ""));
       rows.forEach((row, index) => { const option = new Option(`${row.crew} / ${row.role} · ${row.state}`, String(index)); option.disabled = row.state !== "up"; target.add(option); });
-      const wanted = rows.findIndex(row => row.crew === params.get("crew") && row.role === params.get("role") && row.state === "up");
+      const wantRole = params.get("role") || (embed ? params.get("target") : null);
+      const wanted = rows.findIndex(row => (row.crew === params.get("crew") || (embed && !params.get("crew"))) && row.role === wantRole && row.state === "up");
       if (wanted >= 0) target.value = String(wanted);
       connect.disabled = !target.value; report(rows.some(row => row.state === "up") ? "Choose a role, then connect." : "No running roles. Start a role, then refresh.");
     } catch (error) { if (generation !== loading) return; target.replaceChildren(new Option("Roles unavailable", "")); report(error.message, true); }
   }
+  // Embedded there is no Connect button to press: the role is attached as soon as it is up (looked for again every few
+  // seconds while it is not), and a dropped connection is made again, a little later each time.
+  async function embedStart() {
+    if (target.value) { connect.click(); return; }
+    const role = params.get("role") || params.get("target");
+    if (role) report(role + " is not running. Waiting for it.", true);
+    retryTimer = setTimeout(async () => { await loadTargets(); embedStart(); }, 5000);
+  }
+  // A dropped connection is made again, a little later each time.
+  let retries = 0, retryTimer = 0;
+  function again(why) {
+    clearTimeout(retryTimer);
+    if (!embed || !target.value) return;
+    retries = Math.min(retries + 1, 6);
+    report((why || "Disconnected") + ", again in " + retries * 2 + "s", true);
+    retryTimer = setTimeout(() => { if (!socket && target.value) connect.click(); }, retries * 2000);
+  }
   connect.addEventListener("click", () => {
+    clearTimeout(retryTimer);
     const chosen = targets[Number(target.value)]; if (!chosen) return;
     stop(); save(); terminal.reset(); fit.fit(); report("Connecting…"); connect.disabled = true;
     currentSession = JSON.stringify([node.value, chosen.crew, chosen.role]);
@@ -93,9 +137,9 @@
       if (typeof event.data !== "string") { terminal.write(new Uint8Array(event.data)); return; }
       const message = JSON.parse(event.data);
       if (message.error) { lastError = message.error; report(message.error, true); }
-      if (message.status === "connected") { keys(true); disconnect.disabled = false; report(`Connected · ${chosen.crew} / ${chosen.role}`); size(); settings.open = false; if (keyboard) terminal.focus(); }
+      if (message.status === "connected") { retries = 0; keys(true); disconnect.disabled = false; report(`Connected · ${chosen.crew} / ${chosen.role}`); size(); settings.open = false; if (keyboard) terminal.focus(); }
     };
-    ws.onclose = () => { if (socket !== ws) return; stop(); report(lastError || "Disconnected. Reconnect to the same role; it keeps running.", true); };
+    ws.onclose = () => { if (socket !== ws) return; stop(); report(lastError || "Disconnected. Reconnect to the same role; it keeps running.", true); again(lastError); };
     ws.onerror = () => { if (socket === ws) report("Connection failed. Check this node’s connection, then reconnect.", true); };
   });
   disconnect.addEventListener("click", () => { stop(); report("Disconnected. The role keeps running."); });
@@ -205,6 +249,7 @@
       nodes.forEach(row => node.add(new Option(row.local ? `${row.name || "This node"} · local` : row.name, row.local ? "" : row.name)));
       if ([...node.options].some(option => option.value === params.get("node"))) node.value = params.get("node");
       await loadTargets();
+      if (embed) embedStart();
     } catch (error) { report(error.message, true); }
   })();
 })();

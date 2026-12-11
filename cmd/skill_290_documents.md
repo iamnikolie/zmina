@@ -38,6 +38,15 @@ in order, so a document of thousands of blocks costs memory in proportion to its
 roughly`, as the marks may be more than what changed. A page is made from one read of the revisions: one saved or
 opened while it is made leaves it as of that read. Opening the latest marks it read (under a lock, so an older
 revision opened at the same moment never moves the mark back) and the marks are gone.
+
+**Docs on the board.** The board's **Docs** view (`#view=docs&doc=<crew>/<name>`) lists every document of this
+machine's crews, newest first, under the organization chosen, a dot on the ones not read and their count on the tab
+(`GET /api/docs`: crew, `say` — the crew as a command line names it, `acme office` — organization, name, title, latest
+revision, author, time, the revision read, unread). The one picked is the page above, framed beside the list (only the
+cockpit may frame it). The session beside it is told which document is open and which revision (`Open document: "…"
+(zmina <crew> doc show <name>, revision 2 of 3)` in its `<owner-screen>`) and the text he selects in it; its head has a
+chip that types `[doc <name> · <crew>] «title»`, and a row dragged onto the session types the same. The session reads
+the document with `zmina <crew> doc show` and saves an edit as a new revision with `--base`, never `--force`.
 The crew is `default` for `~/.zmina/crew.yaml`, else its directory's name. The pages are behind the cockpit's
 sign-in, carry no script and load nothing from elsewhere.
 

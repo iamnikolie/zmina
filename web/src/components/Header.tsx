@@ -1,14 +1,15 @@
-// The header line, across the whole page: the mark, Board | Todo, the organizations, whether the page is live, the
-// other pages.
-import { useEffect, useState, type ReactNode } from "react";
+// The header line, across the whole page: the mark, Board | Todo | People | Docs | Workspace, the organizations, whether the page is
+// live, the other pages.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { get } from "../api";
 import type { Place } from "../hooks/useHashState";
 import type { BoardState } from "../types";
 import css from "./Header.module.css";
 
 interface Props {
-  // waiting is how many cards wait on the owner, shown on the Todo tab.
+  // waiting is how many cards wait on the owner, shown on the Todo tab; unread how many documents he has not read.
   waiting: number;
+  unread: number;
   place: Place;
   go: (c: Partial<Place>) => void;
   board: BoardState | null;
@@ -18,12 +19,25 @@ interface Props {
   children?: ReactNode;
 }
 
-export function Header({ place, go, board, waiting, lost, newer, children }: Props) {
+const NAMES = { board: "Board", todo: "Todo", people: "People", docs: "Docs", workspace: "Workspace" } as const;
+
+export function Header({ place, go, board, waiting, unread, lost, newer, children }: Props) {
   // The Settings link says the language work is explained in, so the choice is in sight.
   const [lang, setLang] = useState("");
   useEffect(() => {
     get<{ lang?: string }>("api/settings").then((s) => setLang((s.lang || "auto").toUpperCase()), () => {});
   }, []);
+
+  // The views scroll sideways on a phone: the one in front stays in sight.
+  const views = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = views.current;
+    const el = box?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!box || !el) return;
+    if (el.offsetLeft < box.scrollLeft) box.scrollLeft = el.offsetLeft;
+    else if (el.offsetLeft + el.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = el.offsetLeft + el.offsetWidth - box.clientWidth;
+  }, [place.view, waiting, unread]);
+  const liveWord = lost ? "connection lost" : board ? "live" : "reading crews";
 
   return (
     <header className={css.top}>
@@ -35,18 +49,21 @@ export function Header({ place, go, board, waiting, lost, newer, children }: Pro
         </svg>
         <span>zmina</span>
       </a>
-      <h1>{place.view === "people" ? "People" : place.view === "todo" ? "Todo" : "Board"}</h1>
-      <div className={css.seg} role="tablist" aria-label="View">
-        {(["board", "todo", "people"] as const).map((v) => (
+      <h1>{NAMES[place.view]}</h1>
+      <div className={`${css.seg} ${css.views}`} role="tablist" aria-label="View" ref={views}>
+        {(["board", "todo", "people", "docs", "workspace"] as const).map((v) => (
           <button
             key={v}
             type="button"
             role="tab"
             aria-selected={place.view === v}
-            onClick={() => go(v === "board" ? { view: v } : v === "people" ? { view: v, card: "", crew: "", seat: "" } : { view: v, card: "" })}
+            onClick={() =>
+              go(v === "board" ? { view: v } : v === "people" ? { view: v, card: "", crew: "", seat: "" } : v === "docs" ? { view: v, doc: place.view === "docs" ? "" : place.doc } : { view: v, card: "" })
+            }
           >
-            {v === "board" ? "Board" : v === "todo" ? "Todo" : "People"}
+            {NAMES[v]}
             {v === "todo" && waiting > 0 && <b className={css.waiting}>{waiting}</b>}
+            {v === "docs" && unread > 0 && <b className={css.waiting}>{unread}</b>}
           </button>
         ))}
       </div>
@@ -57,9 +74,9 @@ export function Header({ place, go, board, waiting, lost, newer, children }: Pro
           <Orgs board={board} place={place} go={go} className={css.filter} />
         </div>
       )}
-      <div className={`${css.live} ${lost ? css.lost : board ? css.on : ""}`}>
+      <div className={`${css.live} ${lost ? css.lost : board ? css.on : ""}`} role="status" title={liveWord} aria-label={liveWord}>
         <span className={css.dot} />
-        <span>{lost ? "connection lost" : board ? "live" : "reading crews"}</span>
+        <span>{liveWord}</span>
       </div>
       <nav className={css.links}>
         <a href="settings.html" title="Settings">

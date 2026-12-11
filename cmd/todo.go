@@ -257,6 +257,11 @@ func (a *app) todoAddCommand() *cobra.Command {
 						return err
 					}
 
+					// A role's question goes in a shape the owner answers by picking, not by writing (todoflow.ShapeAsk).
+					if err := todoflow.ShapeAsk(s, ask); err != nil {
+						return err
+					}
+
 					budgetSaid = said
 				}
 

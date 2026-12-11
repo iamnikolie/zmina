@@ -186,7 +186,7 @@ func TestWorkersSecurityQuestionGoesStraightToTheOwner(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "researcher")
 
-	out, err := leadUp(t, file, "todo", "add", "--security", "A key in the log?")
+	out, err := leadUp(t, file, "todo", "add", "--security", "--option", "yes", "--option", "no", "A key in the log?")
 	require.NoError(t, err)
 
 	id := strings.TrimSpace(out)
@@ -207,7 +207,7 @@ func TestAskWithoutALeadIsTheOwners(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "dev")
 
-	out, errOut, err := zm(t, file, "todo", "add", "Which region?")
+	out, errOut, err := zm(t, file, "todo", "add", "--option", "eu", "--option", "us", "Which region?")
 	require.NoError(t, err)
 	assert.Empty(t, errOut)
 

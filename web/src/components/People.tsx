@@ -3,6 +3,7 @@
 // what it finished and what it cost. A breadcrumb and Esc go back up.
 import { useState, type ReactNode } from "react";
 import { ago, clock, money, subject } from "../format";
+import { useDispatch, type DispatchInfo } from "../hooks/useDispatch";
 import type { Place } from "../hooks/useHashState";
 import type { BoardState, Busy, Card, CostState, Finished, PeopleState, Person, Seat, SeatState, Span } from "../types";
 import { Loading } from "./Bar";
@@ -10,6 +11,7 @@ import bar from "./Bar.module.css";
 import { CardView } from "./Board";
 import { Face, useSeat } from "./Face";
 import css from "./People.module.css";
+import { SessionRow, useSession } from "./SessionBar";
 
 interface Props {
   board: BoardState | null;
@@ -20,6 +22,8 @@ interface Props {
   now: number;
   // onCard opens a card's panel here, a finished one the board no longer shows included.
   onCard: (c: Card) => void;
+  // dispatch is the local crews' dispatchers (read by People itself).
+  dispatch?: DispatchInfo[];
 }
 
 // The order seats show in: waiting on the owner first, then at work, then idle; off ones fold into a count.
@@ -59,7 +63,10 @@ export const short = (t: string) => t.replace(/(^|[\s(«"'`=:])(?:~|\/)[^\s/]*(?
 // hm is minutes as «6h 10m».
 const hm = (min: number) => (min < 60 ? min + "m" : Math.floor(min / 60) + "h" + (min % 60 ? " " + (min % 60) + "m" : ""));
 
-export function People(p: Props) {
+export function People(props: Props) {
+  // The crews' dispatchers are read while a crew or a seat is open: the crew level links to its dispatcher's page.
+  const dispatch = useDispatch(!!props.place.crew);
+  const p = { ...props, dispatch };
   const { board, place } = p;
   // Before the first board, the shapes of its people shimmer where they will be.
   if (!board)
@@ -201,12 +208,12 @@ function Lane({ spans, from, to, height, ticks, onTask, label }: { spans: Span[]
   );
 }
 
-// spanOf is the day the lanes share: from the earliest reply to now.
+// spanOf is the day the lanes share: from the earliest reply to now, and never less than six hours, so that one short run
+// is a block on a day and not the whole bar.
 function spanOf(persons: (Person | undefined)[], now: number): [number, number] {
   let from = now;
   for (const p of persons) for (const s of p?.lane || []) from = Math.min(from, new Date(s.from).getTime());
-  if (from === now) from = now - 3600_000;
-  return [from, now];
+  return [Math.min(from, now - 6 * 3600_000), now];
 }
 
 // openTask opens a task's panel: the board's own card, else one made from what People knows (a finished task the board no
@@ -424,6 +431,7 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
   const you = p.seats.filter((s) => s.state === "you").length;
   const doneToday = doneOf(p.people, at).filter((d) => isToday(d.closed, p.now));
   const usd = p.cost?.crews?.[at]?.today || 0;
+  const disp = p.dispatch?.find((d) => d.crew === at);
 
   const tile = (s: Seat) => {
     const b = busyOf(board, at, s.role);
@@ -455,6 +463,11 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
           <Readout value={p.cost?.ready ? money(usd) : "–"} label="today" zero={!usd} />
         </div>
       </header>
+      {disp && (
+        <button type="button" className={css.routed} onClick={() => p.go({ seat: disp.dispatcher })}>
+          How work is routed ›
+        </button>
+      )}
       <div className={css.crewTiles}>
         {on.map(tile)}
         {offOpen && off.map(tile)}
@@ -482,7 +495,7 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
 
 // ---- level 3: one agent, or a role's family ----
 
-function Head({ face, name, line, sub, readouts }: { face: ReactNode; name: ReactNode; line: ReactNode; sub: ReactNode; readouts: ReactNode }) {
+function Head({ face, name, line, sub, readouts, actions }: { face: ReactNode; name: ReactNode; line: ReactNode; sub: ReactNode; readouts: ReactNode; actions?: ReactNode }) {
   return (
     <header className={css.head}>
       <div className={css.headFace}>{face}</div>
@@ -490,14 +503,228 @@ function Head({ face, name, line, sub, readouts }: { face: ReactNode; name: Reac
         <h2>{name}</h2>
         <p className={css.state}>{line}</p>
         <p className={css.faint}>{sub}</p>
+        {actions}
       </div>
       <div className={css.readouts}>{readouts}</div>
     </header>
   );
 }
 
+// remote is a seat on another node: this page cannot start or stop it yet.
+const remote = (board: BoardState, at: string) => at.includes("/") && at.split("/")[0] !== board.self;
+
+// said is a head's state line: what a session button has to say (the countdown, the answer) over the line itself.
+const said = (s: { status: { text: string; tone: string } | null }, line: ReactNode): ReactNode =>
+  s.status ? <span className={s.status.tone}>{s.status.text}</span> : line;
+
 function AgentLevel(p: Props & { seat: Seat | undefined }) {
+  const disp = p.dispatch?.find((d) => d.crew === p.place.crew && d.dispatcher === p.place.seat);
+  return disp ? <DispatcherLevel {...p} d={disp} /> : <SeatLevel {...p} />;
+}
+
+// nowSection is what a seat does now: its card, its line, or idle since when with the last thing it finished.
+function nowSection(p: Props, s: Seat | undefined, done: Finished[]) {
+  const b = busyOf(p.board!, p.place.crew, p.place.seat);
+  const card: Card | undefined = b?.card ? p.board!.cards.find((c) => c.key === b.card) : undefined;
+  return (
+    <section className={css.section}>
+      <h3>Now</h3>
+      {card ? (
+        <div className={css.now}>
+          <CardView c={card} now={p.now} onOpen={p.onCard} />
+        </div>
+      ) : b ? (
+        <p className={css.nowLine}>{short(subject(b.title))}</p>
+      ) : (
+        <p className={css.nowLine}>
+          {s?.state === "off" ? "Off" : "Idle" + (s?.since ? " since " + clock(s.since) : "")}
+          {done[0] && <span className={css.faint}> · last: {subject(done[0].title)}</span>}
+        </p>
+      )}
+    </section>
+  );
+}
+
+// ROUTE_GROUPS are the groups the routes show under, in this order (D-26 q3).
+const ROUTE_GROUPS = ["by repo", "by project", "by kind", "review", "everything else"];
+
+// DispatcherLevel is the dispatcher's own page (D-26): its state, Now while it works, then its day and the rules it
+// works by (where work goes, the standing orders, the owner's notes, the limits used of allowed), side by side on a
+// wide page and stacked, the day first, on a narrow one. Read-only: a rule changes by his word to the session.
+function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo }) {
+  const { d, seat: s } = p;
+  const at = p.place.crew;
+  const role = p.place.seat;
+  const [flash, setFlash] = useState("");
+  const [open, setOpen] = useState(-1);
+  const [allRoutes, setAllRoutes] = useState(false);
+  const seatOf = (r: string) => (p.board!.seats || []).find((x) => x.at === at && x.role === r);
+  const show = (id: string) => {
+    document.getElementById("order-" + id)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    setFlash(id);
+    window.setTimeout(() => setFlash(""), 1000);
+  };
+  const ordered = new Set(d.orders.map((o) => o.id));
+  const day = [...d.day].reverse();
+  const working = s?.state === "work" || s?.state === "you";
+
+  const today = (
+    <section className={css.section}>
+      <h3>
+        Today <b className={day.length ? "" : css.zeroN}>{day.length}</b>
+      </h3>
+      {day.length === 0 && <p className={css.empty}>Nothing done today.</p>}
+      {day.map((x, i) => {
+        const byOrder = ordered.has(x.by);
+        const who = byOrder ? (
+          <span
+            role="link"
+            tabIndex={0}
+            className={css.chip}
+            onClick={(e) => {
+              e.stopPropagation();
+              show(x.by);
+            }}
+            title="Show the order"
+          >
+            {x.by}
+          </span>
+        ) : null;
+        return (
+          <button key={i} type="button" className={`${css.step} ${open === i ? css.stepOpen : ""}`} onClick={() => setOpen(open === i ? -1 : i)} aria-expanded={open === i}>
+            <span className={css.stepTime}>{clock(x.at)}</span>
+            <span className={css.stepText}>{x.text}</span>
+            <span className={css.stepWho}>
+              {who}
+              {x.cost ? <span className={css.stepCost}>{money(x.cost)}</span> : null}
+            </span>
+          </button>
+        );
+      })}
+      {d.runs > 0 && (
+        <p className={css.dayCost}>
+          model today: {d.runs} {d.runs === 1 ? "run" : "runs"}, {money(d.cost)}
+        </p>
+      )}
+    </section>
+  );
+
+  // q8: the routes that sent work today come first in each group; the rest fold into one line at the end.
+  const quiet = d.routes.filter((r) => !r.today).length;
+  const groups = ROUTE_GROUPS.map(
+    (g) =>
+      [
+        g,
+        d.routes.filter((r) => r.group === g && (allRoutes || r.today)).sort((a, b) => (b.today || 0) - (a.today || 0)),
+      ] as const,
+  ).filter(([, rs]) => rs.length);
+
+  const rules = (
+    <section className={css.section}>
+      <h3>Rules</h3>
+      <p className={css.rulesHint}>Change a rule by telling your session.</p>
+      {!d.applies && <p className={css.empty}>This dispatcher is a {d.runtime} session: it does not apply the standing orders below by itself.</p>}
+      <h4 className={css.sub}>Where work goes</h4>
+      {d.routes.length === 0 ? (
+        <p className={css.empty}>No routes: the dispatcher picks the seat.</p>
+      ) : (
+        <div className={css.routes}>
+          {groups.map(([g, rs]) => (
+            <div key={g} className={css.routeGroup}>
+              <span className={css.groupLabel}>{g}</span>
+              {rs.map((r, i) => (
+                <div key={i} className={css.route}>
+                  <span>{r.what}</span>
+                  <span className={css.routeTo}>
+                    {r.roles.map((x) => (
+                      <span key={x} className={css.routeRole}>
+                        {seatOf(x) && <Face seat={seatOf(x)!} size={16} still />}
+                        {x}
+                      </span>
+                    ))}
+                  </span>
+                  <span className={css.mono}>{r.today ? "×" + r.today + " today" : ""}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+          {quiet > 0 && (
+            <button type="button" className={css.moreRoutes} onClick={() => setAllRoutes(!allRoutes)} aria-expanded={allRoutes}>
+              {allRoutes ? "Fold the routes with no hits today" : (groups.length ? quiet + " more routes" : quiet + " routes") + ", no hits today"}
+            </button>
+          )}
+        </div>
+      )}
+      <h4 className={css.sub}>Standing orders</h4>
+      {d.orders.length === 0 ? (
+        <p className={css.empty}>None yet: the model decides every line.</p>
+      ) : (
+        d.orders.map((o) => {
+          const [when, does] = o.says.split(" → ");
+          return (
+            <div key={o.id} id={"order-" + o.id} className={`${css.order} ${o.week ? "" : css.quiet} ${flash === o.id ? css.flash : ""}`}>
+              <span className={css.chip}>{o.id}</span>
+              <span className={css.orderText}>
+                <span>
+                  {when} <i>→</i> {does}
+                </span>
+                {o.why && <small>{o.why}</small>}
+              </span>
+              <span className={css.mono}>×{o.week} this week</span>
+            </div>
+          );
+        })
+      )}
+      {d.notes.length > 0 && (
+        <>
+          <h4 className={css.sub}>Your notes</h4>
+          {d.notes.map((n, i) => (
+            <p key={i} className={css.note}>
+              {n}
+            </p>
+          ))}
+        </>
+      )}
+      <p className={css.limits}>
+        asks to you <b>{d.asks_today}</b> of {d.limits.owner} today · nudges <b>{d.nudged}</b> of {d.limits.nudges} per {d.limits.window}
+      </p>
+    </section>
+  );
+
+  return (
+    <div className={`${css.page} ${css.dispPage}`}>
+      <Head
+        face={<Face seat={s || { role }} size={72} state={s?.state} breath still />}
+        name={role}
+        line={stateLine(s, busyOf(p.board!, at, role), p.now)}
+        sub={[s?.crew || at, nodeOf(p.board!, at), d.runtime === "pass" ? "built-in dispatcher" : d.runtime].filter(Boolean).join(" · ")}
+        readouts={
+          <>
+            <Readout value={money(d.cost)} label="today" zero={!d.cost} />
+            <Readout value={day.length} label="steps today" zero={!day.length} />
+            <div className={css.split}>
+              <i aria-hidden="true">
+                <b style={{ width: (day.length ? (d.by_order / day.length) * 100 : 0) + "%" }} />
+              </i>
+              <span>
+                {d.by_order} by order · {d.by_model} by model
+              </span>
+            </div>
+          </>
+        }
+      />
+      {working && nowSection(p, s, doneOf(p.people, at, [role]))}
+      <div className={css.zones}>
+        {today}
+        {rules}
+      </div>
+    </div>
+  );
+}
+
+function SeatLevel(p: Props & { seat: Seat | undefined }) {
   const board = p.board!;
+  const session = useSession();
   const at = p.place.crew;
   const role = p.place.seat;
   const s = p.seat;
@@ -515,8 +742,9 @@ function AgentLevel(p: Props & { seat: Seat | undefined }) {
       <Head
         face={<Face seat={s || { role }} size={72} state={s?.state} breath still />}
         name={role}
-        line={stateLine(s, b, p.now)}
+        line={said(session, stateLine(s, b, p.now))}
         sub={[s?.crew || at, nodeOf(board, at), me?.model].filter(Boolean).join(" · ")}
+        actions={s && <SessionRow seat={s} session={session} remote={remote(board, s.at)} />}
         readouts={
           <>
             <Readout value={dayIn(p) || p.cost?.ready ? money(usd) : "–"} label="spent today" zero={!usd} />
@@ -543,7 +771,7 @@ function AgentLevel(p: Props & { seat: Seat | undefined }) {
       <section className={css.section}>
         <h3>Today</h3>
         {me?.lane.length ? (
-          <Lane spans={me.lane} from={from} to={to} height={28} ticks onTask={(t) => openTask(p, at, t)} />
+          <Lane spans={me.lane} from={from} to={to} height={10} ticks onTask={(t) => openTask(p, at, t)} />
         ) : (
           <p className={css.empty}>{!dayIn(p) ? "Reading the day…" : me ? "No replies today." : "This crew's machine does not send its day yet."}</p>
         )}
@@ -556,6 +784,7 @@ function AgentLevel(p: Props & { seat: Seat | undefined }) {
 
 function FamilyLevel(p: Props & { seats: Seat[] }) {
   const board = p.board!;
+  const session = useSession();
   const at = p.place.crew;
   const fam = p.place.seat.slice(0, -1);
   const seats = [...p.seats].sort((a, b) => copyOf(a.role) - copyOf(b.role));
@@ -580,11 +809,13 @@ function FamilyLevel(p: Props & { seats: Seat[] }) {
         }
         name={
           <>
-            {fam} <em className={css.times}>×{seats.length}</em>
+            {fam}
+            {seats.length > 1 && <em className={css.times}> ×{seats.length}</em>}
           </>
         }
-        line={<span className={work ? css.work : css.faint}>{work ? work + " at work" : "none at work"}</span>}
+        line={said(session, <span className={work ? css.work : css.faint}>{work ? work + " at work" : "none at work"}</span>)}
         sub={[seats[0].crew, nodeOf(board, at)].join(" · ")}
+        actions={seats[0] && copyOf(seats[0].role) === 0 && <SessionRow seat={seats[0]} session={session} family remote={remote(board, seats[0].at)} />}
         readouts={
           <>
             <Readout value={dayIn(p) || p.cost?.ready ? money(usd) : "–"} label="spent today" zero={!usd} />

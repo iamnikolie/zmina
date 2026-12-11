@@ -197,6 +197,7 @@ html.chat-document { height: 100%; overflow: hidden; }
 /* Inside the cockpit's side panel: its head names the role and holds the picker, so Chat's own header goes. */
 .chat-page.embed .term-head { display: none; }
 .chat-page.embed { background: var(--panel); }
+.chat-page.embed.flat { background: var(--bg); }
 /* D-22 p2 · in the card panel the talk keeps the panel's left edge: its column is 760px between gutters of 2.5rem, as the
    card's text above it (the frame is 760px + 5rem). The phone layout keeps its own. */
 .chat-page.embed:not(.phone) #conversation { padding-inline: 2.5rem; }

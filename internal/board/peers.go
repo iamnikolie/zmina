@@ -3,6 +3,7 @@ package board
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -24,6 +25,10 @@ const (
 	// Dormant is how long a crew's ticker may be silent before the page marks the crew silent.
 	Dormant = time.Hour
 )
+
+// NotHereYet is what a call to start, stop or restart a session of another node's crew answers, and a peer's role offers as
+// the reason it cannot be started from this page.
+const NotHereYet = "not on this machine yet"
 
 // uiPeerState is what the cache holds of one peer.
 type uiPeerState struct {
@@ -206,6 +211,14 @@ func MergePeer(snap *Snapshot, p Snapshot, node string, stale bool) {
 
 	for _, cv := range p.Crews {
 		cv.Key, cv.Node, cv.Remote, cv.Stale = key(cv.Key), node, true, stale
+		// A session of a peer's crew is not started from here yet: its roles offer none (a copy of the slice, the peer's is cached).
+		cv.Roles = slices.Clone(cv.Roles)
+		for i := range cv.Roles {
+			if cv.Roles[i].Instances > 0 {
+				cv.Roles[i].NextCopy, cv.Roles[i].CanUp = "", NotHereYet
+			}
+		}
+
 		snap.Crews = append(snap.Crews, cv)
 	}
 
