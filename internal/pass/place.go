@@ -12,12 +12,15 @@ import (
 // only: any other step is refused, and left for home. A dispatcher of its own (ModeOwn) is held to nothing new.
 
 // localize is a part home's dispatcher got from another node of the crew (<source>@<node>, Homed) with its node apart.
+// Only a role, a watch or another crew's line is: any other source (zmina@beta, owner@beta) stays as it came, and so is
+// never one of home's own sources (zmina, the owner) to its orders.
 func (r Rules) localize(p Part) Part {
-	if p.Remote {
+	src, node, ok := strings.Cut(p.Source, "@")
+	if !ok || !slices.Contains(r.Nodes, node) {
 		return p
 	}
 
-	if src, node, ok := strings.Cut(p.Source, "@"); ok && slices.Contains(r.Nodes, node) {
+	if p.Remote || r.isRole(src) || slices.Contains(r.Watches, src) {
 		p.Source, p.Node = src, node
 	}
 
@@ -91,6 +94,8 @@ func placeRefusal(st Stand, r Rules, a Action, known func(string) bool) (why str
 	seats := []string{subjectOf(a), a.Role}
 
 	switch st.Mode {
+	case ModeOwn:
+		return "", false
 	case ModeHome:
 		if a.Op != OpRestart && a.Op != OpReassign {
 			return "", false
@@ -118,6 +123,11 @@ func placeRefusal(st Stand, r Rules, a Action, known func(string) bool) (why str
 					clip(cmp(a.Title, a.Text), 60), st.Home), true
 			}
 		}
+	default:
+		// A member, or a stand not known: home acts, and this node takes no step at all.
+		if a.Op != OpNone && a.Op != "" {
+			return fmt.Sprintf("%s: this node is not home %s and does not stand in for it: it takes no step", a.Op, st.Home), true
+		}
 	}
 
 	return "", false
@@ -139,9 +149,9 @@ func (st Stand) prompt(r Rules) string {
 			}
 		}
 
-		return fmt.Sprintf("\n\n## Where you act\nHome %s is out of reach: you stand in on %s until it answers. Act only on the "+
+		return fmt.Sprintf("\n\n## Where you act\nHome %s does not act on this now (%s): you stand in on %s. Act only on the "+
 			"seats placed here (%s). Any step about another seat, and a task with no seat of this node named, is refused and "+
-			"left for home.\n", st.Home, st.Node, strings.Join(mine, ", "))
+			"left for home.\n", st.Home, cmp(st.Why, "out of reach"), st.Node, strings.Join(mine, ", "))
 	}
 
 	return ""

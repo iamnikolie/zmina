@@ -196,3 +196,17 @@ The owner left these to the session (11 Dec), and each was taken as proposed:
   questions, the cost and the ladder's steps, which home keeps once by its id (`pass/backs.json`, under the crew's lock) and
   counts from when it took them. `zmina ls` and the dispatcher's page say `home alpha` or `standing in on beta since 14:05,
   home unreachable`.
+- 11 Dec: items 11–16, after review. Ground rule: a line the member acked is never lost silently; when in doubt it acts on it
+  itself, on its own seats, and says so. A home is sent a batch only when it said `org_dispatch` in its last session (signed in
+  the hello like `org_space`); an older home leaves the node its own dispatcher, with one housekeeping item for the owner
+  (`dispatch/older/<home>`). Home's rejected receipt for a batch is kept for the pass (`pass/refused.json`); a batch that left is
+  kept an hour for it, and a refused one is acted on here under the stand-in's limits. A batch still queued for home past 5
+  minutes is home not reached (`Why: stuck`), whatever `Peer.OK` says. The hand-back is bounded (20 steps in words, the rest
+  counted; 32 seats; its JSON under 6000 bytes); the steps left for home go as batches of their own; a failed send stops no
+  other. A stand that cannot be read (`ModeUnknown`) changes nothing for 5 minutes, then the node stands in; when home moves
+  here what waited for the old home is taken back and acted on here. The stand is read once per batch and passed to it; a
+  member takes no step. Home files every part under `<source>@<sender>` and never takes one as its own zmina or owner; a
+  hand-back's counts are clamped (owner questions to the daily cap, cost to the day's budget, at most 300 ladder steps). A
+  relay is not home: reaching home through one counts as not reached, since the relay holding a batch says nothing of home
+  acting on it, and standing in for one's own seats is the narrower way. carry.json is bounded: past 200 waiting batches the
+  oldest go to the owner's todo as one item, their lines in `pass/set-aside/`.

@@ -38,7 +38,10 @@ func (w *linesWorld) passOn(node string, fn func(p passOrg)) {
 	w.t.Helper()
 
 	w.as(node, func(file string) {
-		fn(passOrg{a: &app{crew: file, out: io.Discard, err: io.Discard}})
+		c, err := crew.LoadFor(file, node)
+		require.NoError(w.t, err)
+
+		fn(passOrg{a: &app{crew: file, out: io.Discard, err: io.Discard}, dir: filepath.Join(c.StateDir(), "pass")})
 	})
 }
 
@@ -104,7 +107,7 @@ func TestDispatchGoesHomeOverTheMesh(t *testing.T) {
 		assert.False(t, p.Waits("k1"), "home holds it")
 
 		back := &mesh.HandBack{ID: "beta-s1", Span: "10:00–10:10", Owner: 2, Cost: 0.5,
-			Steps: map[string][]string{"dev@beta": {"tell"}}, Done: []string{"tell dev: go on (idle)"}}
+			Steps: map[string]map[string]int{"dev@beta": {"tell": 1}}, Done: []string{"tell dev: go on (idle)"}}
 		require.NoError(t, p.Send(ctx, "back-1", mesh.Dispatch{Back: back,
 			Lines: []string{"[zmina] zmina@beta: left for home by the stand-in: tell lead: look (x)"}}))
 		// The same hand-back again, under another key: home takes it once.
@@ -161,6 +164,116 @@ func TestDispatchGoesHomeOverTheMesh(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "standing in on beta since "+last.Add(pass.Takeover).Format("15:04")+", home unreachable",
 			dispatchOf("acme", c, time.Now()).Dispatches)
+	})
+}
+
+// betaSees sets what beta's address book says of alpha: its last session, and whether alpha said org_dispatch in it.
+func (w *linesWorld) betaSees(ok time.Time, takes bool) {
+	w.t.Helper()
+
+	b, err := mesh.Open(filepath.Join(w.homeB, ".zmina", "mesh"))
+	require.NoError(w.t, err)
+	require.NoError(w.t, b.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+		for i := range ps {
+			if ps[i].Name == "alpha" {
+				ps[i].OK, ps[i].OrgDispatch = ok, takes
+			}
+		}
+
+		return ps
+	}))
+}
+
+// Review 1a: a home that did not say org_dispatch (an older zmina) is sent nothing: beta dispatches for itself, says so on
+// zmina ls, and puts it on the owner's todo once, closed once home takes batches again.
+func TestOlderHomeKeepsTheMembersOwnDispatcher(t *testing.T) {
+	w := newOrgDispatchWorld(t)
+
+	_, err := w.on("alpha", "", "node", "sync")
+	require.NoError(t, err)
+
+	w.passOn("beta", func(p passOrg) { require.Equal(t, pass.ModeMember, p.Stand().Mode, "a home of this zmina says it") })
+
+	w.betaSees(time.Now(), false)
+
+	out, err := w.on("beta", "", "ls")
+	require.NoError(t, err)
+	assert.Contains(t, out, "\ndispatch: its own on beta: home alpha runs an older zmina\n")
+
+	w.passOn("beta", func(p passOrg) {
+		assert.Equal(t, pass.ModeOwn, p.Stand().Mode)
+		assert.Error(t, p.Send(context.Background(), "k1", mesh.Dispatch{Lines: []string{"[zmina] S-1 dev: idle"}}),
+			"nothing is sent to a home that takes none")
+		assert.False(t, p.Waits("k1"))
+	})
+
+	beat := func() {
+		w.as("beta", func(file string) { (&app{crew: file, out: io.Discard, err: io.Discard}).dispatchBeat(time.Now()) })
+	}
+
+	beat()
+	beat()
+
+	var items []string
+	w.as("beta", func(file string) {
+		for _, it := range zminaItems(t, file) {
+			items = append(items, it.Title)
+		}
+	})
+	assert.Equal(t, []string{"home alpha runs an older zmina: this node dispatches for itself"}, items)
+
+	w.betaSees(time.Now(), true)
+	beat()
+
+	w.as("beta", func(file string) { assert.Empty(t, zminaItems(t, file), "closed once home takes batches") })
+}
+
+// Review 1b and 1c: home's refusal of a batch comes back to beta's pass (never dropped as an unknown receipt); a batch for
+// home still queued past Takeover is home not reached, however fresh beta's last session with it.
+func TestRefusedAndStuckBatchesComeBackToTheMember(t *testing.T) {
+	w := newOrgDispatchWorld(t)
+	ctx := context.Background()
+
+	_, err := w.on("alpha", "", "node", "sync")
+	require.NoError(t, err)
+
+	// A body alpha refuses: it is not from the dispatcher.
+	w.as("beta", func(string) {
+		me, err := openNode()
+		require.NoError(t, err)
+
+		_, err = me.QueueDispatch("acme", "dev", mesh.Address{Node: "alpha", Crew: "acme"}, "k9",
+			mesh.Dispatch{Lines: []string{"[zmina] S-1 dev: idle"}}, time.Now())
+		require.NoError(t, err)
+	})
+
+	_, err = w.on("alpha", "", "node", "sync") // alpha takes it, and refuses it
+	require.NoError(t, err)
+	_, err = w.on("alpha", "", "node", "sync") // the refusal goes back to beta
+	require.NoError(t, err)
+
+	w.passOn("beta", func(p passOrg) {
+		assert.Contains(t, p.Refused("k9"), "from the dispatcher to the dispatcher")
+		assert.Empty(t, p.Refused("k1"))
+	})
+
+	// beta cannot reach alpha; what it sends waits. Six minutes on, with a session with alpha a minute old, beta stands in.
+	w.passOn("beta", func(p passOrg) {
+		require.NoError(t, p.Send(ctx, "k1", mesh.Dispatch{Lines: []string{"[zmina] S-2 dev: busy"}}))
+		require.True(t, p.Waits("k1"))
+	})
+
+	later := time.Now().Add(6 * time.Minute)
+	w.betaSees(later.Add(-time.Minute), true)
+
+	c, err := crew.LoadFor(w.fileB, "beta")
+	require.NoError(t, err)
+
+	w.as("beta", func(string) {
+		st := dispatchStandOf(c, "acme", later)
+		assert.Equal(t, pass.ModeStandby, st.Mode)
+		assert.Equal(t, pass.WhyStuck, st.Why)
+		assert.Equal(t, pass.ModeMember, dispatchStandOf(c, "acme", time.Now().Add(time.Minute)).Mode)
 	})
 }
 

@@ -1,14 +1,17 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/pass"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -19,34 +22,59 @@ import (
 // what a node hands it.
 
 // dispatchStandOf is how crew c, named key, stands in its organization's dispatch on this node now: its declaration as this
-// node holds it, and this node's last exchange with home as its own address book has it. A crew in no organization, a
-// declaration that does not read and a machine with no node are a dispatcher of its own.
+// node holds it, and what this node's own mesh says of home (its last session with it, whether home takes a batch, the
+// oldest batch for home still queued here). A crew in no organization, a machine with no node and an organization this node
+// holds no declaration of are a dispatcher of its own; anything else that cannot be read now is a stand not known
+// (pass.ModeUnknown), on which nothing changes.
 func dispatchStandOf(c *crew.Crew, key string, now time.Time) pass.Stand {
 	if c == nil || c.Org == "" || !c.Spread() {
 		return pass.Stand{}
 	}
 
 	me, err := openNode()
-	if err != nil {
+	if errors.Is(err, mesh.ErrNoNode) {
 		return pass.Stand{}
+	} else if err != nil {
+		return pass.Unknown(err)
 	}
 
 	d, err := orgStore().Load(c.Org, me.Owner)
-	if err != nil {
+	if errors.Is(err, org.ErrNone) {
 		return pass.Stand{}
+	} else if err != nil {
+		return pass.Unknown(err)
 	}
 
-	var reached time.Time
+	ps, err := me.Peers()
+	if err != nil {
+		return pass.Unknown(err)
+	}
 
-	if ps, err := me.Peers(); err == nil {
-		for _, p := range ps {
-			if p.Name == d.Home {
-				reached = p.OK
+	var seen pass.Seen
+
+	for _, p := range ps {
+		if p.Name == d.Home {
+			// A session with home itself, either way: a relay that took a batch for home is no proof home has it.
+			seen.Reached, seen.Takes = p.OK, p.OrgDispatch
+		}
+	}
+
+	out, err := me.Outbox()
+	if err != nil {
+		return pass.Unknown(err)
+	}
+
+	to := mesh.Address{Node: d.Home, Crew: key}.String()
+
+	for _, e := range out {
+		if e.To == to && strings.HasPrefix(e.ID, me.Name+"-dsp-") {
+			if at := e.SentAt(); !at.IsZero() && (seen.Waiting.IsZero() || at.Before(seen.Waiting)) {
+				seen.Waiting = at
 			}
 		}
 	}
 
-	return pass.StandOf(c, key, &d, reached, now)
+	return pass.StandOf(c, key, &d, seen, now)
 }
 
 // dispatchLine is the line zmina ls shows of who dispatches the crew now, "" for a dispatcher of its own.
@@ -59,12 +87,15 @@ func dispatchLine(c *crew.Crew, key string, now time.Time) string {
 }
 
 // passOrg is the pass's way to its organization's home, for the crew a runs for.
-type passOrg struct{ a *app }
+type passOrg struct {
+	a   *app
+	dir string // the pass's state directory
+}
 
 func (p passOrg) Stand() pass.Stand {
 	c, err := p.a.loadCrew()
 	if err != nil {
-		return pass.Stand{}
+		return pass.Unknown(err)
 	}
 
 	return dispatchStandOf(c, p.a.crewKey(), time.Now())
@@ -74,8 +105,8 @@ func (p passOrg) Stand() pass.Stand {
 // one carries it otherwise).
 func (p passOrg) Send(ctx context.Context, key string, d mesh.Dispatch) error {
 	st := p.Stand()
-	if st.Home == "" || st.Mode == pass.ModeHome {
-		return errors.New("this node has no other home to send to")
+	if st.Mode != pass.ModeMember {
+		return fmt.Errorf("home %s takes no batch from this node now", cmp.Or(st.Home, "(none)"))
 	}
 
 	c, err := p.a.loadCrew()
@@ -137,6 +168,26 @@ func (p passOrg) Reclaim(key string) (bool, error) {
 	return true, nil
 }
 
+// Refused is why home refused the body sent under key, as its rejected receipt said (takeCrewReceipt kept it).
+func (p passOrg) Refused(key string) string {
+	me, err := openNode()
+	if err != nil {
+		return ""
+	}
+
+	return pass.RefusedWhy(p.dir, mesh.DispatchEnvelopeID(me.Name, p.a.crewKey(), key))
+}
+
+// takeDispatchRefusal keeps home's refusal of a dispatch body this node sent, for its pass: the pass then acts on what the
+// body held itself, on this node's seats, and says so. Under the crew's state lock (takeCrewReceipt).
+func takeDispatchRefusal(s *shift.Shift, me string, r mesh.Receipt) (bool, error) {
+	if r.Stage != "rejected" || !strings.HasPrefix(r.Envelope, me+"-dsp-") {
+		return false, nil
+	}
+
+	return true, pass.MarkRefused(s.PassDir(), r.Envelope, r.Reason, s.Now())
+}
+
 // takeDispatch is home's taking of what a node of the crew handed its dispatcher: each line noted for the dispatcher here,
 // under its source on that node (dev@beta), and a stand-in's hand-back kept once (its counts join this node's) and told as
 // info. Under the crew's lock, in one save; a body handed again is not noted twice (the mesh's seen list, the hand-back's id,
@@ -187,7 +238,8 @@ func (a *app) takeDispatch(key string, from mesh.Address, b mesh.CrewBody) error
 		}
 
 		if p.Back != nil {
-			taken, err := pass.TakeBack(s.PassDir(), from.Node, *p.Back, s.Now())
+			caps := pass.Caps{Owner: pass.OwnerMax, Budget: d.Budget}
+			taken, err := pass.TakeBack(s.PassDir(), from.Node, *p.Back, caps, s.Now())
 			if err != nil {
 				return err
 			}
@@ -201,4 +253,47 @@ func (a *app) takeDispatch(key string, from mesh.Address, b mesh.CrewBody) error
 
 		return nil
 	})
+}
+
+// dispatchOlderKey is the housekeeping condition of a home that takes no batch (pass.WhyOlder): "dispatch/older/<home>".
+const dispatchOlderKey = "dispatch/older/"
+
+// dispatchBeat puts on the owner's todo, once while it lasts, a home that runs an older zmina: the crew's dispatcher here
+// acts for this node itself, as before an organization, and says so; the item closes once home takes batches again.
+func (a *app) dispatchBeat(now time.Time) {
+	c, err := a.loadCrew()
+	if err != nil || c.Org == "" {
+		return
+	}
+
+	st := dispatchStandOf(c, a.crewKey(), now)
+	if st.Mode == pass.ModeUnknown {
+		return
+	}
+
+	older := st.Why == pass.WhyOlder
+	key := dispatchOlderKey + st.Home
+
+	var told string
+
+	_ = a.withState(func(s *shift.Shift) error {
+		if older {
+			cond := shift.Condition{Key: key, Title: "home " + st.Home + " runs an older zmina: this node dispatches for itself",
+				Text: fmt.Sprintf("Crew %s's dispatcher on %s does not hand its batches to home %s: %s's zmina takes none. "+
+					"Until it is updated, this node's dispatcher acts for this node itself, and the two keep their own counts.",
+					a.crewKey(), st.Node, st.Home, st.Home),
+				Fix: "update zmina on " + st.Home}
+			if made, _ := s.Raise(cond); made {
+				told = cond.Title
+			}
+		}
+
+		s.Settle(dispatchOlderKey, func(k string) bool { return older && k == key }, "home takes the dispatcher's batches again")
+
+		return nil
+	})
+
+	if told != "" {
+		a.printTick([]string{told + ": on the owner's todo"})
+	}
 }

@@ -183,7 +183,7 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 			if o.Org != nil {
 				// A node that is not home acts on none of what it takes while home is reached: it holds it for home.
 				if text != "" {
-					if m := o.Org.Stand().Mode; m == ModeMember || m == ModeStandby {
+					if m := o.Org.Stand().Mode; m == ModeMember || m == ModeStandby || m == ModeUnknown {
 						if err := Hold(ctx, o, text); err != nil {
 							fmt.Fprintln(out, "[zmina pass] "+err.Error())
 						}
@@ -195,7 +195,7 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 				if now := o.now(); !now.Before(carryAt) {
 					carryAt = now.Add(carryEvery)
 
-					if loadCarry(o.Dir).busy() {
+					if c, err := loadCarry(o.Dir); err != nil || c.busy() {
 						if err := save("busy"); err != nil {
 							return err
 						}

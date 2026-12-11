@@ -159,13 +159,17 @@ func IDs(text string) []string {
 // the rest it reads the crew, asks the model, does what it may of what the model asked, and acks the batch's lines.
 // Each step is logged with who decided it, an order or the model. A batch the budget cannot pay for goes to the owner's todo as it came, once a day at most, and is
 // acked too: the lines say again what still stands.
-func Handle(ctx context.Context, o Options, text string) (res Result) {
+func Handle(ctx context.Context, o Options, text string) Result {
+	return handle(ctx, o, text, o.stand())
+}
+
+// handle is Handle where this node stands as st: decided once by its caller (Carry), never read again on the way.
+func handle(ctx context.Context, o Options, text string, st Stand) (res Result) {
 	now := o.now()
 	res = Result{At: now, Batch: text}
 
 	body := dropRecovery(text)
 	ids := IDs(text)
-	st := o.stand()
 
 	// retry leaves the batch unanswered: its lines are not acked, so that they are given again.
 	retry := func() {

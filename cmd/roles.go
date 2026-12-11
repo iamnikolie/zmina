@@ -1820,6 +1820,7 @@ func (a *app) tickCommand() *cobra.Command {
 				a.reviewBeat()
 				a.workBeat(time.Now())
 				a.loginBeat(time.Now())
+				a.dispatchBeat(time.Now())
 			}
 
 			a.retentionBeat(time.Now())

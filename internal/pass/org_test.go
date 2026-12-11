@@ -2,7 +2,9 @@ package pass
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,26 +43,45 @@ func corp(home string) *org.Declaration {
 }
 
 // Where a crew dispatches: home on its home, a member that reached home within Takeover, standing in past it (from the
-// last exchange, on this node's clock), and its own whenever no organization's home applies to it.
+// last exchange, on this node's clock) or while its batches wait for home past it, its own beside a home that takes no
+// batch, and its own whenever no organization's home applies to it.
 func TestStandOf(t *testing.T) {
 	now := now0
 	onA, onB := acmeOn(t, acmeFile, "alpha"), acmeOn(t, acmeFile, "beta")
+	fresh := Seen{Reached: now.Add(-4 * time.Minute), Takes: true}
 
-	st := StandOf(onA, "acme", corp("alpha"), time.Time{}, now)
+	st := StandOf(onA, "acme", corp("alpha"), Seen{}, now)
 	assert.Equal(t, ModeHome, st.Mode)
 	assert.Equal(t, "home alpha", st.Line(time.UTC))
 
-	st = StandOf(onB, "acme", corp("alpha"), now.Add(-4*time.Minute), now)
+	st = StandOf(onB, "acme", corp("alpha"), fresh, now)
 	assert.Equal(t, ModeMember, st.Mode)
 	assert.Equal(t, "home alpha", st.Line(time.UTC))
 
 	reached := time.Date(2026, 1, 1, 9, 50, 0, 0, time.UTC)
-	st = StandOf(onB, "acme", corp("alpha"), reached, now)
+	st = StandOf(onB, "acme", corp("alpha"), Seen{Reached: reached, Takes: true}, now)
 	assert.Equal(t, ModeStandby, st.Mode)
 	assert.Equal(t, reached.Add(Takeover), st.Since)
 	assert.Equal(t, "standing in on beta since 09:55, home unreachable", st.Line(time.UTC))
 
-	assert.Equal(t, "standing in on beta, home alpha never reached", StandOf(onB, "acme", corp("alpha"), time.Time{}, now).Line(time.UTC))
+	assert.Equal(t, "standing in on beta, home alpha never reached", StandOf(onB, "acme", corp("alpha"), Seen{}, now).Line(time.UTC))
+
+	// Review 1a: a home that does not say org_dispatch runs an older zmina and takes no batch: this node dispatches for
+	// itself, as before, and says why.
+	older := StandOf(onB, "acme", corp("alpha"), Seen{Reached: fresh.Reached}, now)
+	assert.Equal(t, ModeOwn, older.Mode)
+	assert.Equal(t, WhyOlder, older.Why)
+	assert.Equal(t, "its own on beta: home alpha runs an older zmina", older.Line(time.UTC))
+
+	// Review 1c: a batch still queued for home past Takeover is home not reached, however fresh the last session.
+	waiting := fresh
+	waiting.Waiting = now.Add(-Takeover + time.Second)
+	assert.Equal(t, ModeMember, StandOf(onB, "acme", corp("alpha"), waiting, now).Mode)
+
+	waiting.Waiting = time.Date(2026, 1, 1, 9, 54, 0, 0, time.UTC)
+	stuck := StandOf(onB, "acme", corp("alpha"), waiting, now)
+	assert.Equal(t, ModeStandby, stuck.Mode)
+	assert.Equal(t, "standing in on beta since 09:59, home alpha takes no batch", stuck.Line(time.UTC))
 
 	// Its own dispatcher, as before: no organization, none held, a home that runs no dispatcher of acme, a crew the
 	// declaration does not bind, a dispatcher that is a model session, a crew on one node.
@@ -69,33 +90,51 @@ func TestStandOf(t *testing.T) {
 	lone := acmeOn(t, "org: corp\nnamespace: ~/ns\ndir: ~\nroles:\n  dispatcher: {runtime: pass}\n  dev: {}\n", "beta")
 
 	for name, st := range map[string]Stand{
-		"no organization":    StandOf(noOrg, "acme", corp("alpha"), now, now),
-		"no declaration":     StandOf(onB, "acme", nil, now, now),
-		"home is not acme's": StandOf(onB, "acme", corp("gamma"), now, now),
-		"not bound":          StandOf(onB, "other", corp("alpha"), now, now),
-		"claude dispatcher":  StandOf(claude, "acme", corp("alpha"), now, now),
-		"one node":           StandOf(lone, "acme", corp("alpha"), now, now),
+		"no organization":    StandOf(noOrg, "acme", corp("alpha"), fresh, now),
+		"no declaration":     StandOf(onB, "acme", nil, fresh, now),
+		"home is not acme's": StandOf(onB, "acme", corp("gamma"), fresh, now),
+		"not bound":          StandOf(onB, "other", corp("alpha"), fresh, now),
+		"claude dispatcher":  StandOf(claude, "acme", corp("alpha"), fresh, now),
+		"one node":           StandOf(lone, "acme", corp("alpha"), fresh, now),
 	} {
 		assert.Equal(t, ModeOwn, st.Mode, name)
 		assert.Empty(t, st.Line(time.UTC), name)
 	}
+
+	assert.Equal(t, "not known now (no node)", Unknown(errors.New("no node")).Line(time.UTC))
 }
 
-// fakeOrg is home as a test has it: the stand it gives, what was sent under each key and whether it still waits.
+// fakeOrg is home as a test has it: the stand it gives (then, once given, then), what was sent under each key and whether
+// it still waits, and what home refused.
 type fakeOrg struct {
 	st        Stand
+	then      *Stand
 	sent      map[string]mesh.Dispatch
 	waits     map[string]bool
+	refused   map[string]string
 	reclaimed []string
 	syncing   bool
-	sendErr   error
+	sendErr   func(key string) error
 }
 
-func (f *fakeOrg) Stand() Stand { return f.st }
+func (f *fakeOrg) Stand() Stand {
+	st := f.st
+	if f.then != nil {
+		f.st, f.then = *f.then, nil
+	}
+
+	return st
+}
 
 func (f *fakeOrg) Send(_ context.Context, key string, p mesh.Dispatch) error {
 	if f.sendErr != nil {
-		return f.sendErr
+		if err := f.sendErr(key); err != nil {
+			return err
+		}
+	}
+
+	if err := (mesh.Dispatch{Lines: p.Lines, Back: p.Back}).Validate(); err != nil {
+		return err
 	}
 
 	if f.sent == nil {
@@ -121,6 +160,15 @@ func (f *fakeOrg) Reclaim(key string) (bool, error) {
 	return there, nil
 }
 
+func (f *fakeOrg) Refused(key string) string { return f.refused[key] }
+
+// leave is every body sent so far leaving the outbox.
+func (f *fakeOrg) leave() {
+	for k := range f.waits {
+		f.waits[k] = false
+	}
+}
+
 // orgOptions are options for acme's pass on node, standing as mode.
 func orgOptions(t *testing.T, z *fakeZmina, ans Answer, node, mode string) (Options, *fakeOrg, *int) {
 	t.Helper()
@@ -143,14 +191,35 @@ func orgOptions(t *testing.T, z *fakeZmina, ans Answer, node, mode string) (Opti
 	return o, f, &runs
 }
 
-func held0(t *testing.T, dir string) []held {
+func carry0(t *testing.T, dir string) *carry {
 	t.Helper()
 
-	return loadCarry(dir).Held
+	c, err := loadCarry(dir)
+	require.NoError(t, err)
+
+	return c
 }
 
-// Item 11: a node whose home is reached acts on nothing it takes. It keeps the batch, acks it, sends it home and lets it go
-// once it left; a line said again under an id already taken is not kept twice.
+// live are the batches not yet home's: not left for it.
+func live(t *testing.T, dir string) []held {
+	t.Helper()
+
+	var out []held
+
+	for _, h := range carry0(t, dir).Held {
+		if h.Gone.IsZero() {
+			out = append(out, h)
+		}
+	}
+
+	return out
+}
+
+// at moves the pass's clock to now0 + d.
+func at(o *Options, d time.Duration) { o.Now = func() time.Time { return now0.Add(d) } }
+
+// Item 11: a node whose home is reached acts on nothing it takes. It keeps the batch, acks it, sends it home, and keeps it
+// for goneKeep once it left (a refusal may still come back); a line said again under an id already taken is not kept twice.
 func TestMemberSendsHomeAndActsOnNothing(t *testing.T) {
 	z := &fakeZmina{}
 	o, f, runs := orgOptions(t, z, Answer{Actions: []Action{{Op: OpTell, Role: "dev", Text: "go on", Why: "x"}}}, "beta", ModeMember)
@@ -161,7 +230,7 @@ func TestMemberSendsHomeAndActsOnNothing(t *testing.T) {
 	require.NoError(t, Hold(ctx, o, "[zmina] S-4 (still pending since 10:00) dev: idle for 25m, holding T-1 open, waiting on nothing (zmina S-4)"))
 
 	assert.Len(t, z.called("ack", "S-4"), 2, "acked each time it came")
-	require.Len(t, held0(t, o.Dir), 1, "said again, it is kept once")
+	require.Len(t, live(t, o.Dir), 1, "said again, it is kept once")
 
 	Carry(ctx, o)
 
@@ -173,14 +242,17 @@ func TestMemberSendsHomeAndActsOnNothing(t *testing.T) {
 
 	assert.Zero(t, *runs, "no model run on a node that is not home")
 	assert.Empty(t, z.called("send"), "no step on a node that is not home")
-	require.Len(t, held0(t, o.Dir), 1, "kept while it waits in the outbox")
+	require.Len(t, live(t, o.Dir), 1, "kept while it waits in the outbox")
 
-	for k := range f.waits {
-		f.waits[k] = false
-	}
-
+	f.leave()
 	Carry(ctx, o)
-	assert.Empty(t, held0(t, o.Dir), "let go once home holds it")
+	assert.Empty(t, live(t, o.Dir), "home holds it")
+	assert.Len(t, carry0(t, o.Dir).Held, 1, "kept a while for a refusal")
+
+	at(&o, goneKeep+time.Minute)
+	Carry(ctx, o)
+	assert.Empty(t, carry0(t, o.Dir).Held, "then let go")
+	assert.Zero(t, *runs)
 }
 
 // Item 13: standing in, the pass acts on the seats placed on its node only. A step about another node's seat, and a task
@@ -214,13 +286,18 @@ func TestStandbyActsOnItsOwnSeatsOnly(t *testing.T) {
 	assert.Len(t, res[0].Deferred, 3)
 	assert.Contains(t, strings.Join(res[0].Refused, "\n"), "this node acts on its own seats only")
 
-	c := loadCarry(o.Dir)
+	c := carry0(t, o.Dir)
 	require.NotNil(t, c.Open)
-	assert.Empty(t, c.Held)
 	assert.Equal(t, 1, c.Open.Owner)
 	assert.InDelta(t, 0.02, c.Open.Cost, 1e-9)
-	assert.Equal(t, map[string][]string{"dev@beta": {OpTell}}, c.Open.Steps)
-	assert.Len(t, c.Open.Left, 3)
+	assert.Equal(t, map[string]map[string]int{"dev@beta": {OpTell: 1}}, c.Open.Steps)
+
+	require.Len(t, c.Held, 1, "the steps left for home wait for it, never acted on here")
+	assert.True(t, c.Held[0].Home)
+	assert.Len(t, c.Held[0].Lines, 3)
+
+	Carry(ctx, o)
+	assert.Equal(t, 1, *runs)
 }
 
 // Item 12: what was sent home and still waits in the outbox when home went out of reach is taken back and acted on here
@@ -235,14 +312,14 @@ func TestStandbyTakesBackWhatWaitsForHome(t *testing.T) {
 	Carry(ctx, o)
 	require.Len(t, f.sent, 2)
 
-	keys := []string{held0(t, o.Dir)[0].Key, held0(t, o.Dir)[1].Key}
+	keys := []string{live(t, o.Dir)[0].Key, live(t, o.Dir)[1].Key}
 	f.waits[keys[0]] = false // the first left before home went out of reach
 
 	f.st.Mode = ModeStandby
 	f.syncing = true
 	Carry(ctx, o)
 	assert.Zero(t, *runs, "nothing is told while a sync could hand it over")
-	assert.Len(t, held0(t, o.Dir), 2)
+	assert.Len(t, live(t, o.Dir), 1, "the one that left is home's")
 
 	f.syncing = false
 	res := Carry(ctx, o)
@@ -250,15 +327,15 @@ func TestStandbyTakesBackWhatWaitsForHome(t *testing.T) {
 	require.Len(t, res, 1)
 	assert.Equal(t, 1, *runs, "the one that waited is acted on here, once")
 	assert.Contains(t, res[0].Batch, "busy for 3h")
-	assert.Equal(t, keys, f.reclaimed)
-	assert.Empty(t, held0(t, o.Dir))
+	assert.Equal(t, keys[1:], f.reclaimed)
+	assert.Empty(t, live(t, o.Dir))
 
 	Carry(ctx, o)
 	assert.Equal(t, 1, *runs, "and never again")
 }
 
-// Items 12 and 14: when home answers again the stand-in hands back what it did, with the steps it left for home, before any
-// new batch goes; it is kept until it left.
+// Items 12 and 14: when home answers again the stand-in hands back what it did, and the steps it left for home go as a
+// batch of their own; each is kept until it left.
 func TestHandBackOnceHomeAnswers(t *testing.T) {
 	z := &fakeZmina{}
 	ans := Answer{Actions: []Action{
@@ -275,7 +352,7 @@ func TestHandBackOnceHomeAnswers(t *testing.T) {
 	f.st.Mode = ModeMember
 	require.NoError(t, Hold(ctx, o, "[zmina] S-2 dev: busy for 3h (zmina S-2)"))
 	res := Carry(ctx, o)
-	require.Len(t, res, 2)
+	require.Len(t, res, 3)
 	assert.Contains(t, res[0].Summary, "handed back to home alpha")
 
 	var back *mesh.HandBack
@@ -283,32 +360,276 @@ func TestHandBackOnceHomeAnswers(t *testing.T) {
 	var left []string
 
 	for k, p := range f.sent {
-		if strings.HasPrefix(k, "back-") {
-			back, left = p.Back, p.Lines
+		switch {
+		case strings.HasPrefix(k, "back-"):
+			back = p.Back
+		case strings.HasPrefix(k, "left-"):
+			left = p.Lines
 		}
 	}
 
 	require.NotNil(t, back)
 	assert.Equal(t, 1, back.Owner)
 	assert.InDelta(t, 0.02, back.Cost, 1e-9)
-	assert.Equal(t, map[string][]string{"dev@beta": {OpTell}}, back.Steps)
+	assert.Equal(t, map[string]map[string]int{"dev@beta": {OpTell: 1}}, back.Steps)
 	require.Len(t, left, 1)
 	assert.Contains(t, left[0], "left for home by the stand-in: tell lead")
 
-	c := loadCarry(o.Dir)
+	c := carry0(t, o.Dir)
 	assert.Nil(t, c.Open)
 	require.Len(t, c.Sent, 1)
 
-	for k := range f.waits {
-		f.waits[k] = false
+	f.leave()
+	Carry(ctx, o)
+	at(&o, goneKeep+time.Minute)
+	Carry(ctx, o)
+	assert.Empty(t, carry0(t, o.Dir).Sent)
+	assert.Empty(t, carry0(t, o.Dir).Held)
+}
+
+// Review 2: an outage of hundreds of steps hands back in one bounded body, and every step left for home goes, in batches
+// under the body's size; a hand-back that cannot be sent holds up no batch.
+func TestLongOutageHandsBackBounded(t *testing.T) {
+	z := &fakeZmina{}
+	ans := Answer{Actions: []Action{
+		{Op: OpTell, Role: "dev", Text: strings.Repeat("go on with it ", 40), Why: strings.Repeat("idle ", 200)},
+		{Op: OpTell, Role: "lead", Text: strings.Repeat("look at it ", 40), Why: strings.Repeat("far ", 200)},
+	}}
+	o, f, runs := orgOptions(t, z, ans, "beta", ModeStandby)
+	ctx := context.Background()
+
+	const n = 200
+	for i := range n {
+		at(&o, time.Duration(i)*time.Hour) // the ladder lets one nudge an hour
+		require.NoError(t, Hold(ctx, o, fmt.Sprintf("[zmina] S-%d dev: idle for 25m (zmina S-%d)", i+1, i+1)))
+		Carry(ctx, o)
+	}
+
+	require.Equal(t, n, *runs)
+
+	c := carry0(t, o.Dir)
+	require.NotNil(t, c.Open)
+	assert.LessOrEqual(t, len(c.Open.Done), doneKeep, "its steps in words are bounded")
+	assert.Positive(t, c.Open.More)
+	steps := len(c.Open.Done) + c.Open.More
+
+	var leftLines int
+	for _, h := range c.Held {
+		assert.True(t, h.Home)
+		leftLines += len(h.Lines)
+	}
+
+	assert.Equal(t, n, leftLines, "every step about lead waits for home, none dropped")
+	assert.Less(t, len(c.Held), heldMax)
+
+	// Home answers; its hand-back fails once, and the batches go anyway.
+	f.st.Mode = ModeMember
+	f.sendErr = func(key string) error {
+		if strings.HasPrefix(key, "back-") {
+			return errors.New("body too long")
+		}
+
+		return nil
+	}
+
+	res := Carry(ctx, o)
+	assert.Equal(t, n, *runs, "a member acts on nothing")
+	assert.Contains(t, res[0].Err.Error(), "hand-back to alpha")
+
+	sent := 0
+	for _, p := range f.sent {
+		raw, err := json.Marshal(p)
+		require.NoError(t, err)
+		assert.Less(t, len(raw), mesh.BodyMax/2)
+
+		sent += len(p.Lines)
+	}
+
+	assert.Equal(t, n, sent)
+
+	f.sendErr = nil
+	Carry(ctx, o)
+
+	var back *mesh.HandBack
+	for k, p := range f.sent {
+		if strings.HasPrefix(k, "back-") {
+			back = p.Back
+		}
+	}
+
+	require.NotNil(t, back)
+	raw, err := json.Marshal(mesh.Dispatch{Back: back})
+	require.NoError(t, err)
+	assert.LessOrEqual(t, len(raw), backBytes+64)
+	assert.Equal(t, steps, len(back.Done)+back.More, "every step counted, in words or not")
+}
+
+// Review 1b: a batch home refused (an older home, a crew file it reads otherwise) is acted on here, on this node's seats,
+// and said loudly; what it leaves for home goes again, and if home refuses that too it goes to the owner's todo. A
+// hand-back home refused is said.
+func TestRefusedBatchIsActedOnHere(t *testing.T) {
+	z := &fakeZmina{}
+	ans := Answer{Actions: []Action{
+		{Op: OpTell, Role: "dev", Text: "go on", Why: "idle"},
+		{Op: OpTell, Role: "lead", Text: "look", Why: "x"},
+	}}
+	o, f, runs := orgOptions(t, z, ans, "beta", ModeMember)
+	ctx := context.Background()
+
+	var logged []string
+	o.Log = func(_, detail string) { logged = append(logged, detail) }
+
+	require.NoError(t, Hold(ctx, o, "[zmina] S-1 dev: idle for 25m (zmina S-1)"))
+	Carry(ctx, o)
+	key := live(t, o.Dir)[0].Key
+	f.leave()
+	Carry(ctx, o)
+	require.Empty(t, live(t, o.Dir))
+
+	f.refused = map[string]string{key: "crew_lines: unknown kind dispatch"}
+	res := Carry(ctx, o)
+
+	assert.Equal(t, 1, *runs, "acted on here, once")
+	assert.Len(t, z.called("send", "dev", "--when-idle"), 1)
+	assert.Empty(t, z.called("send", "lead"), "never a seat of another node")
+	assert.Contains(t, strings.Join(logged, "\n"), "home refused a batch (crew_lines: unknown kind dispatch)")
+	assert.NotEmpty(t, res)
+
+	var left string
+	for k, p := range f.sent {
+		if strings.HasPrefix(k, "left-") {
+			left = k
+			assert.Contains(t, p.Lines[0], "tell lead")
+		}
+	}
+
+	require.NotEmpty(t, left, "the step about lead goes to home")
+
+	f.leave()
+	Carry(ctx, o) // the hand-back of the refused batch goes
+	f.leave()
+	f.refused[left] = "crew_lines: unknown kind dispatch"
+	Carry(ctx, o)
+
+	todo := z.called("todo", "add")
+	require.Len(t, todo, 1, "what can go nowhere goes to the owner, once")
+	assert.Contains(t, strings.Join(todo[0], " "), "tell lead")
+	assert.Equal(t, 1, *runs)
+
+	for k := range f.sent {
+		if strings.HasPrefix(k, "back-") {
+			f.refused[k] = "no crew acme here"
+		}
 	}
 
 	Carry(ctx, o)
-	assert.Empty(t, loadCarry(o.Dir).Sent)
+	assert.Contains(t, strings.Join(logged, "\n"), "home refused the hand-back")
 }
 
-// Item 14: home counts what the stand-ins did with its own: a hand-back is kept once; its owner's questions fill the day's,
-// its cost the day's budget, its steps the seat's ladder.
+// Review 3: a stand that cannot be read changes nothing for Takeover: no hand-back is dropped, no batch is acted on or
+// sent. Past it the node stands in for its own seats.
+func TestUnknownStandChangesNothing(t *testing.T) {
+	z := &fakeZmina{}
+	o, f, runs := orgOptions(t, z, Answer{Actions: []Action{{Op: OpTell, Role: "dev", Text: "go on", Why: "x"}}}, "beta", ModeStandby)
+	ctx := context.Background()
+
+	require.NoError(t, Hold(ctx, o, "[zmina] S-1 dev: idle for 25m (zmina S-1)"))
+	Carry(ctx, o)
+	require.NotNil(t, carry0(t, o.Dir).Open)
+
+	f.st = Unknown(errors.New("node.json: busy"))
+	require.NoError(t, Hold(ctx, o, "[zmina] S-2 dev: busy for 3h (zmina S-2)"))
+	res := Carry(ctx, o)
+
+	require.Len(t, res, 1)
+	assert.Contains(t, res[0].Err.Error(), "not known now (node.json: busy)")
+	assert.NotNil(t, carry0(t, o.Dir).Open, "the stand-in is kept")
+	assert.Len(t, live(t, o.Dir), 1, "the new batch waits")
+	assert.Equal(t, 1, *runs)
+	assert.Empty(t, f.sent)
+
+	at(&o, Takeover+time.Second)
+	Carry(ctx, o)
+	assert.Equal(t, 2, *runs, "past Takeover it stands in")
+	assert.Empty(t, live(t, o.Dir))
+}
+
+// Review 3: when home moves to this node, what it sent the old home and still waits is taken back and acted on here.
+func TestHomeMovedHereActsOnWhatWaited(t *testing.T) {
+	z := &fakeZmina{}
+	o, f, runs := orgOptions(t, z, Answer{Actions: []Action{{Op: OpTell, Role: "dev", Text: "go on", Why: "x"}}}, "beta", ModeMember)
+	ctx := context.Background()
+
+	require.NoError(t, Hold(ctx, o, "[zmina] S-1 dev: idle for 25m (zmina S-1)"))
+	Carry(ctx, o)
+	require.Len(t, f.sent, 1)
+
+	f.st = Stand{Mode: ModeHome, Node: "beta", Home: "beta"}
+	Carry(ctx, o)
+
+	assert.Equal(t, 1, *runs)
+	assert.Len(t, z.called("send", "dev", "--when-idle"), 1)
+	assert.Len(t, f.reclaimed, 1)
+	assert.Empty(t, carry0(t, o.Dir).Held)
+}
+
+// Review 4: the stand Carry decided holds for the whole batch: the seat limits do not lift (or tighten) mid-batch when the
+// stand is read again. A member that comes to Handle anyway takes no step.
+func TestStandDecidedOncePerBatch(t *testing.T) {
+	z := &fakeZmina{}
+	o, f, _ := orgOptions(t, z, Answer{Actions: []Action{
+		{Op: OpTell, Role: "dev", Text: "go on", Why: "x"},
+		{Op: OpTell, Role: "lead", Text: "look", Why: "x"},
+	}}, "beta", ModeStandby)
+	ctx := context.Background()
+
+	f.then = &Stand{Mode: ModeHome, Node: "beta", Home: "beta"}
+
+	require.NoError(t, Hold(ctx, o, "[zmina] S-1 dev: idle for 25m (zmina S-1)"))
+	res := Carry(ctx, o)
+	require.Len(t, res, 1)
+	assert.Len(t, z.called("send", "dev"), 1)
+	assert.Empty(t, z.called("send", "lead"), "still standing in for this batch")
+
+	z2 := &fakeZmina{}
+	o2, _, _ := orgOptions(t, z2, Answer{Actions: []Action{{Op: OpTell, Role: "dev", Text: "go on", Why: "x"}}}, "beta", ModeMember)
+	one := Handle(ctx, o2, "[zmina] S-1 dev: idle for 25m (zmina S-1)")
+	assert.Empty(t, z2.called("send"))
+	assert.Contains(t, strings.Join(one.Refused, "\n"), "does not stand in")
+}
+
+// Review 6: past heldMax the oldest batches go to the owner's todo as one item, their lines whole in a file; none is
+// dropped unsaid.
+func TestTooManyHeldGoToTheOwner(t *testing.T) {
+	z := &fakeZmina{}
+	o, f, _ := orgOptions(t, z, Answer{}, "beta", ModeMember)
+	f.sendErr = func(string) error { return errors.New("offline") }
+	ctx := context.Background()
+
+	for i := range heldMax + 5 {
+		require.NoError(t, Hold(ctx, o, fmt.Sprintf("[zmina] S-%d dev: idle (zmina S-%d)", i+1, i+1)))
+	}
+
+	res := Carry(ctx, o)
+	assert.NotEmpty(t, res)
+
+	todo := z.called("todo", "add")
+	require.Len(t, todo, 1)
+	assert.Contains(t, strings.Join(todo[0], " "), "holds 5 lines")
+	assert.Len(t, live(t, o.Dir), heldMax)
+	assert.Equal(t, "[zmina] S-6 dev: idle", live(t, o.Dir)[0].Lines[0], "the oldest went")
+
+	files, err := filepath.Glob(filepath.Join(o.Dir, "set-aside", "*.txt"))
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+
+	raw, err := os.ReadFile(files[0])
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "S-1 dev: idle")
+}
+
+// Item 14 and review 5: home counts what the stand-ins did with its own: a hand-back is kept once; its owner's questions fill
+// the day's, its cost the day's budget, its steps the seat's ladder; each count clamped to what one day holds.
 func TestHomeCountsHandBacks(t *testing.T) {
 	z := &fakeZmina{}
 	ans := Answer{Actions: []Action{
@@ -318,12 +639,12 @@ func TestHomeCountsHandBacks(t *testing.T) {
 	o, _, runs := orgOptions(t, z, ans, "alpha", ModeHome)
 	ctx := context.Background()
 
-	b := mesh.HandBack{ID: "beta-1", Owner: OwnerMax, Cost: 1, Steps: map[string][]string{"dev@beta": {OpTell, OpTell}}}
-	taken, err := TakeBack(o.Dir, "beta", b, now0)
+	b := mesh.HandBack{ID: "beta-1", Owner: OwnerMax, Cost: 1, Steps: map[string]map[string]int{"dev@beta": {OpTell: 2}}}
+	taken, err := TakeBack(o.Dir, "beta", b, Caps{}, now0)
 	require.NoError(t, err)
 	assert.True(t, taken)
 
-	taken, err = TakeBack(o.Dir, "beta", b, now0)
+	taken, err = TakeBack(o.Dir, "beta", b, Caps{}, now0)
 	require.NoError(t, err)
 	assert.False(t, taken, "a hand-back given again is taken once")
 
@@ -338,6 +659,29 @@ func TestHomeCountsHandBacks(t *testing.T) {
 	res = Handle(ctx, o, "[zmina] S-10 lead: idle for 25m (zmina S-10)")
 	assert.True(t, res.Retry)
 	assert.Equal(t, 1, *runs, "no run over the budget the stand-in spent")
+
+	// A hand-back that says too much is clamped.
+	huge := mesh.HandBack{ID: "beta-2", Owner: 1 << 30, Cost: 1e9,
+		Steps: map[string]map[string]int{"dev@beta": {OpTell: 1 << 30, "owner": 1 << 30}, "lead@alpha": {OpRestart: 1 << 30}}}
+	_, err = TakeBack(o.Dir, "beta", huge, Caps{Owner: OwnerMax, Budget: 2}, now0)
+	require.NoError(t, err)
+
+	bs := loadBacks(o.Dir)
+	require.Len(t, bs, 2)
+	assert.Equal(t, OwnerMax, bs[1].Owner)
+	assert.InDelta(t, 2.0, bs[1].Cost, 1e-9)
+
+	steps := 0
+	for _, ops := range bs[1].Steps {
+		assert.NotContains(t, ops, "owner")
+
+		for _, n := range ops {
+			steps += n
+		}
+	}
+
+	assert.Equal(t, backStepsMax, steps)
+	assert.Len(t, backSteps(bs)[ownerKey], 2*OwnerMax)
 }
 
 // Items 11 and 13: home acts on another node's seat only by what zmina carries there: an order's nudge and a task go to
@@ -379,6 +723,20 @@ func TestHomeActsOnFarSeatsByCarriedStepsOnly(t *testing.T) {
 	assert.Empty(t, res.Deferred, "home leaves nothing for anyone")
 }
 
+// Review 5: a line another node handed home is never home's own zmina or owner to its orders: zmina@beta stays as it came.
+func TestHomeOrdersDoNotTakeAFarZminaAsItsOwn(t *testing.T) {
+	r := RulesOf(acmeOn(t, acmeFile, "alpha"))
+
+	p, ok := parsePart("S-1 zmina@beta: T-2 result ready")
+	require.True(t, ok)
+	assert.Equal(t, "zmina@beta", r.localize(p).Source)
+
+	p, ok = parsePart("S-2 dev@beta: idle")
+	require.True(t, ok)
+	assert.Equal(t, "dev", r.localize(p).Source)
+	assert.Equal(t, "beta", r.localize(p).Node)
+}
+
 // Item 15: a dispatcher of its own is held to nothing new. Over the same crew over nodes, a step about a far seat goes as it
 // went before (zmina refuses or carries it), role@node is no seat it knows, and no carry file is kept.
 func TestOwnDispatcherAsBefore(t *testing.T) {
@@ -408,16 +766,20 @@ func TestOwnDispatcherAsBefore(t *testing.T) {
 	}
 }
 
-// Homed are the lines another node handed home, as home's dispatcher is given them: each part under its source there.
+// Homed are the lines another node handed home, as home's dispatcher is given them: each part under its source on that
+// node, whatever node or name the body claims.
 func TestHomed(t *testing.T) {
-	got := Homed("[zmina] S-1 dev: idle for 5m · FYI zmina: T-2 result ready · S-3 remote gamma/web: hi https://x.example/1 (zmina S-1 S-3)", "beta")
+	got := Homed("[zmina] S-1 dev: idle for 5m · FYI zmina: T-2 result ready · S-3 remote gamma/web: hi https://x.example/1 · "+
+		"S-4 owner@alpha: do it · S-5 lead@alpha: done (zmina S-1 S-3 S-4 S-5)", "beta")
 	assert.Equal(t, []HomeNote{
 		{From: "dev@beta", Text: "idle for 5m"},
 		{From: "zmina@beta", Text: "T-2 result ready", Info: true},
-		{From: "remote gamma/web", Text: "hi https://x.example/1"},
+		{From: "remote gamma/web@beta", Text: "hi https://x.example/1"},
+		{From: "owner@beta", Text: "do it"},
+		{From: "lead@beta", Text: "done"},
 	}, got)
 
-	assert.Equal(t, []HomeNote{{From: "beta", Text: "lead: hi"}}, Homed("lead: hi", "beta"))
+	assert.Equal(t, []HomeNote{{From: "zmina@beta", Text: "lead: hi"}}, Homed("lead: hi", "beta"))
 }
 
 // A held batch the stand-in could not answer (no model, no crew, no budget) is kept, and tried again after retryAfter, not
@@ -443,14 +805,14 @@ func TestStandbyRetriesAHeldBatchLater(t *testing.T) {
 	res := Carry(ctx, o)
 	require.Len(t, res, 1)
 	assert.True(t, res[0].Retry)
-	assert.Len(t, held0(t, o.Dir), 1, "kept")
+	assert.Len(t, live(t, o.Dir), 1, "kept")
 
 	Carry(ctx, o)
 	assert.Equal(t, 1, *runs, "not tried again on the next beat")
 
 	fail = false
-	o.Now = func() time.Time { return now0.Add(retryAfter) }
+	at(&o, retryAfter)
 	Carry(ctx, o)
 	assert.Equal(t, 2, *runs)
-	assert.Empty(t, held0(t, o.Dir))
+	assert.Empty(t, live(t, o.Dir))
 }
