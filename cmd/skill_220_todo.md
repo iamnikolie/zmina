@@ -121,7 +121,9 @@ owner · …`); a decided item with one has a `to:` line; the page's item carrie
 heard him decide in its own chat, are read on every node of it. A role that hears him decide something in its chat records
 it at once: `zmina said "<his words, as he said them>" --about "<topic>" [--task T-n] [--from <role>]` prints `S-3`; the
 record keeps the quote, the topic, the role, its session (`CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`) and the time, one
-file a record under `words/S-<n>.json` next to the crew file, never changed after (event `said`). `--about` is required:
+file a record under `words/S-<n>.json` next to the crew file, never changed after (event `said`). Record only words he
+said in your own chat, quoted as he said them: never a paraphrase, a guess, or what another role told you; a wrong record
+turns that topic's questions away for 30 days. `--about` is required:
 it is the key a later question is matched by. **Before you ask him, read his word:** `zmina said ls [--about "<topic>"]
 [--json]` lists, newest first, the records and his answers of every member crew on each of its nodes, the far ones over
 the owner's command line to their node, as `zmina <org> asks` reads them; a node or a crew that does not read is a line
