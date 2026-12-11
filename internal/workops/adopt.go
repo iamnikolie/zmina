@@ -46,6 +46,13 @@ func KeepingWork(s *shift.Shift) (work.Work, error) {
 
 	s.Log("", "work", made.ID, "new, to keep the ownerless: "+made.Title)
 
+	// zmina made it, and no role holds it: the dispatcher hears of it now, not when it has sat idle (work_idle_after).
+	if _, err := s.Note("zmina", fmt.Sprintf("zmina made %s to keep the branches and worktrees no task or work owns (zmina work "+
+		"show %s); it has no step: give it one (zmina task new <role> --work %s \"give each its work, or remove it\"), or close "+
+		"it once they are sorted.", made.ID, made.ID, made.ID), false); err != nil {
+		s.Log("", "work-failed", made.ID, "the dispatcher not told of it: "+err.Error())
+	}
+
 	return made, nil
 }
 

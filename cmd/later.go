@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -15,8 +16,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/iamnikolie/zmina/internal/work"
 )
 
 func init() { register(groupOwner, (*app).laterCommand) }
@@ -270,6 +273,11 @@ func (a *app) laterTakeCommand() *cobra.Command {
 				// A review put away is taken up as the same review again, and the task it is of follows it.
 				reviewed, isReview := continueReview(s, &n, it, role)
 
+				// The works a parked step held go on with the task it is taken as (the beat drops the parked one).
+				if len(n.Works) == 0 {
+					n.Works = a.parkedWorks(s, it.ID)
+				}
+
 				t, err := a.ledger(s).New(n)
 				if err != nil {
 					// A task dropped because its worktree failed is on the ledger; the item stays parked.
@@ -389,6 +397,38 @@ func canResume(s *shift.Shift, it later.Item, role string) error {
 	}
 
 	return nil
+}
+
+// parkedWorks is the open works of this crew, and those of other crews, that the tasks parked as item id are steps of.
+func (a *app) parkedWorks(s *shift.Shift, id string) []string {
+	all, err := s.Tasks.All()
+	if err != nil {
+		return nil
+	}
+
+	var out []string
+
+	for _, t := range all {
+		if t.State != task.Parked || later.Normalize(t.Later) != id {
+			continue
+		}
+
+		for _, ref := range t.Works {
+			if slices.ContainsFunc(out, func(o string) bool { return work.SameRef(o, ref) }) {
+				continue
+			}
+
+			if r, err := work.ParseRef(ref); err == nil && r.Local(nodeHere(), a.crewKey()) {
+				if w, err := workStore(s.Crew).Get(r.ID); err != nil || !w.State.Open() {
+					continue
+				}
+			}
+
+			out = append(out, ref)
+		}
+	}
+
+	return out
 }
 
 func laterStore(c *crew.Crew) *later.Store {

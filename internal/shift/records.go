@@ -179,6 +179,19 @@ func (s *Shift) NoteOnce(key, from, text string, quiet bool) (bool, error) {
 	return true, nil
 }
 
+// closedKey is the key a task's closure is noted under (NotifyClosed): one for each closing.
+func closedKey(t task.Task) string {
+	return "closed/" + t.ID + "/" + t.Closed.At.UTC().Format(time.RFC3339Nano)
+}
+
+// MarkClosedNoted records that t's closure needs no line of NotifyClosed: whoever closed it told the dispatcher of it in a
+// line of its own. A task not closed is left alone.
+func (s *Shift) MarkClosedNoted(t task.Task) {
+	if t.Closed != nil && !t.State.Active() {
+		s.MarkNoted(closedKey(t))
+	}
+}
+
 // MarkNoted records that the line for key needs no telling: what it is about was dealt with another way (NoteOnce).
 func (s *Shift) MarkNoted(key string) {
 	if s.State.RecordNotified == nil {
@@ -239,7 +252,7 @@ func (s *Shift) NotifyClosed() {
 			continue
 		}
 
-		key := "closed/" + t.ID + "/" + c.At.UTC().Format(time.RFC3339Nano)
+		key := closedKey(t)
 		if s.State.RecordNotified[key] {
 			continue
 		}

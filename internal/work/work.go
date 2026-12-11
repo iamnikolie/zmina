@@ -127,7 +127,8 @@ type Work struct {
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
 	Closed  *Closure  `json:"closed,omitempty"`
-	// Told are the things the owner was told of the work once (budget, stuck, reminders), so a sweep tells each once.
+	// Told are the things told of the work once, so a sweep tells each once: to the owner (budget, stuck, reminders) or to the
+	// dispatcher (idle: and held: stretches, IdleKey).
 	Told []string `json:"told,omitempty"`
 	// Out is what went outside for the work (sent, published, paid), each with the owner's yes it went on.
 	Out []Outward `json:"out,omitempty"`
@@ -173,14 +174,17 @@ func (w Work) Stays() bool {
 	return false
 }
 
-// Reopen opens a closed work again, as every reopen does (here or from another node): going, no closure, and its branches not
-// looked at since a close, so the next close as done looks at them again.
+// Reopen opens a closed work again, as every reopen does (here or from another node): going, no closure, its branches not
+// looked at since a close, so the next close as done looks at them again, and no idle stretch told (IdleKey).
 func (w *Work) Reopen(now time.Time) {
 	w.State, w.Closed, w.Updated = Going, nil, now
 	w.Trees, w.TreesAt = nil, time.Time{}
+
+	// An idle stretch told before the close is not this one: the dispatcher hears again of the work opened again.
+	w.Told = slices.DeleteFunc(w.Told, func(k string) bool { return strings.HasPrefix(k, IdlePrefix) || strings.HasPrefix(k, HeldPrefix) })
 }
 
-// WasTold reports whether the owner was told of what.
+// WasTold reports whether what was told (Told).
 func (w Work) WasTold(what string) bool { return slices.Contains(w.Told, what) }
 
 // Tell marks what as told; it reports whether it was new.

@@ -161,6 +161,8 @@ func TestWorkOwnerlessListsAndAdoptsThePile(t *testing.T) {
 	assert.Contains(t, out, "W-1 adopted branch next-t-1 (its name names T-1)")
 	assert.Contains(t, out, "W-2 keeps branch ui/board")
 	assert.Contains(t, out, "W-2: 3 unsure, kept by W-2; the owner is asked once, A-1")
+	assert.Equal(t, 1, linesWith(t, file, "zmina made W-2 to keep the branches and worktrees no task or work owns"),
+		"the work zmina made is told at once, not left with no step")
 
 	assert.Equal(t, []string{"branch next-t-1 pile"}, ownedNames(adoptWork(t, file, "W-1")))
 	keep := adoptWork(t, file, "W-2")
