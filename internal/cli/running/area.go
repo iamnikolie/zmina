@@ -64,6 +64,8 @@ type World struct {
 	Items       map[string]todolist.Item
 	Dialogs     map[string]plugin.DialogFacts
 	DialogStill func(f plugin.DialogFacts) bool
+	// Plain is each ask's text for the owner, by key, where it is made.
+	Plain map[string]*plugin.PlainAsk
 }
 
 // Look is what the plugins' look sees of the crew now.
@@ -73,7 +75,7 @@ func Look(run *cli.App, c *crew.Crew, now time.Time) (*World, error) {
 		return nil, err
 	}
 
-	return &World{Things: w.things, Gaps: w.gaps, Items: w.items, Dialogs: w.dialogs, DialogStill: w.dialogStill}, nil
+	return &World{Things: w.things, Gaps: w.gaps, Items: w.items, Dialogs: w.dialogs, DialogStill: w.dialogStill, Plain: w.plain}, nil
 }
 
 // ItemOpen says whether a to-do item is still open (one it cannot read is: it is not held back).

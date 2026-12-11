@@ -72,6 +72,8 @@ type Entry struct {
 	Repeats int `json:"repeats,omitempty"`
 	// Class is the ask's class it was last told with (decide, look; "" for none, or told by an older zmina).
 	Class string `json:"class,omitempty"`
+	// Plain: it was told with its owner-language text.
+	Plain bool `json:"plain,omitempty"`
 	// Closed is when its answered went out (or was given up, or the plugin takes none); zero while it is open.
 	Closed time.Time `json:"closed,omitzero"`
 }
@@ -367,6 +369,9 @@ func (s *State) Fail(d Due, line string, now time.Time, reason string) (dropped 
 			case d.Entry.Class != prev.Class:
 				// Told again for its new class, and given up: it is not tried again for it.
 				prev.Class = d.Entry.Class
+			case d.Entry.Plain && !prev.Plain:
+				// Told again for its owner-language text, and given up: the card it has stands.
+				prev.Plain = true
 			default:
 				prev.Escalated = true
 			}

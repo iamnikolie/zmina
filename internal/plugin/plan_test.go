@@ -864,3 +864,48 @@ func keysOf(ds []Due) []string {
 
 	return out
 }
+
+// An ask told before its text for the owner was made is told once more when it is, at once and the same id; told with it,
+// it is not told again for it. A try that fails to the end is given up: the card it has stands.
+func TestPlanAnAskIsToldAgainWhenItsTextForTheOwnerComes(t *testing.T) {
+	st := started(t0)
+	things := []Thing{item("A-1", t0.Add(time.Minute), false)}
+	now := t0.Add(2 * time.Minute)
+
+	p := Make(Inputs{Plugin: plug(), State: st, Things: things, Now: now})
+	require.Len(t, p.Send, 1)
+	assert.False(t, p.Send[0].Entry.Plain)
+	st.Succeed(p.Send[0], now)
+
+	things[0].Plain = true
+	p = Make(Inputs{Plugin: plug(), State: st, Things: things, Now: now.Add(2 * time.Minute)})
+	require.Len(t, p.Send, 1, "told again with its text")
+	assert.Equal(t, ItemKey("A-1"), p.Send[0].Key)
+	assert.True(t, p.Send[0].Entry.Plain)
+	st.Succeed(p.Send[0], now.Add(2*time.Minute))
+	assert.Empty(t, Make(Inputs{Plugin: plug(), State: st, Things: things, Now: now.Add(time.Hour)}).Send, "told once")
+
+	st2 := started(t0)
+	things2 := []Thing{item("A-2", t0.Add(time.Minute), false)}
+	st2.Succeed(Make(Inputs{Plugin: plug(), State: st2, Things: things2, Now: now}).Send[0], now)
+	things2[0].Plain = true
+	d := Make(Inputs{Plugin: plug(), State: st2, Things: things2, Now: now.Add(time.Minute)}).Send[0]
+	for range MaxTries {
+		st2.Fail(d, "{}", now.Add(time.Minute), "down")
+	}
+
+	assert.True(t, st2.Told[ItemKey("A-2")].Plain)
+	assert.False(t, st2.Told[ItemKey("A-2")].Escalated, "given up for its text, not as a blocking")
+	assert.Empty(t, Make(Inputs{Plugin: plug(), State: st2, Things: things2, Now: now.Add(time.Hour)}).Send)
+}
+
+// An event carries the ask's text for the owner, cleaned and bounded, only when there is one.
+func TestItemEventCarriesTheTextForTheOwner(t *testing.T) {
+	b := Builder{Crew: "/c.yaml", Plugin: "tg", Clean: func(s string, n int) string { return s }}
+	ev := b.Item(Ask, Item{ID: "A-1", Options: []string{"a", "b"}, Plain: &PlainAsk{Question: "Удалить копии?", Options: []string{"да", "нет"}, Rec: "да: место"}})
+	require.NotNil(t, ev.Plain)
+	assert.Equal(t, "Удалить копии?", ev.Plain.Question)
+	assert.Equal(t, []string{"да", "нет"}, ev.Plain.Options)
+	assert.NotContains(t, string(b.Item(Ask, Item{ID: "A-2"}).Line()), `"plain"`)
+	assert.Nil(t, b.Item(Ask, Item{ID: "A-3", Plain: &PlainAsk{}}).Plain, "no question, no text")
+}

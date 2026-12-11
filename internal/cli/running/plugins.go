@@ -147,7 +147,7 @@ func (a *area) pluginTestCommand() *cobra.Command {
 				return fmt.Errorf("no plugin %q in the crew file (plugins: %s)", args[0], pluginNames(c))
 			}
 
-			b := plugin.Builder{Crew: c.Path, Plugin: pl.Name, Clean: shift.QuoteN}
+			b := plugin.Builder{Crew: c.Path, Plugin: pl.Name, Lang: cli.OwnerLang(c), Clean: shift.QuoteN}
 
 			ev, ok := b.Sample(event, time.Now())
 			if !ok {

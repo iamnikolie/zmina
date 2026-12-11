@@ -31,6 +31,13 @@ type Thing struct {
 	// told again: the owner's digest shows it), or "" (unclassed, a reminder, a task, a dialog). A thing told of whose
 	// class changes since is told once more at once, with its new class.
 	AskClass string
+	// Plain: the ask's owner-language text is made. One told before it was is told once more when it is, the same id.
+	Plain bool
+}
+
+// plainCame reports whether a thing told without its owner-language text has it now: it is told again at once.
+func plainCame(t Thing, e *Entry) bool {
+	return !e.Dropped && t.Plain && !e.Plain
 }
 
 // decides reports whether the thing is an ask of the class decide.
@@ -198,6 +205,9 @@ func Make(in Inputs) Plan {
 			case reclassed(t, e):
 				// Made a decide (or a look) since it was told: told again now, as what it is, with the repeats it had.
 				repeats = e.Repeats
+			case plainCame(t, e):
+				// Its text for the owner came: told again, the same id with the repeats it had.
+				repeats = e.Repeats
 			case repeatDue(t, e, in.Now):
 				// Unanswered for a day, or a week: told once more, the same id with its repeat.
 				repeats = e.Repeats + 1
@@ -234,7 +244,7 @@ func Make(in Inputs) Plan {
 		}
 
 		fresh = append(fresh, Due{Key: t.Key, Kind: kind, Entry: Entry{ID: t.ID, Kind: kind, Role: t.Role, Opened: t.Opened,
-			Revived: revived, Escalated: kind == Blocking && st.Told[t.Key] != nil, Repeats: repeats, Class: t.AskClass}})
+			Revived: revived, Escalated: kind == Blocking && st.Told[t.Key] != nil, Repeats: repeats, Class: t.AskClass, Plain: t.Plain}})
 	}
 
 	byKey := map[string]Thing{}

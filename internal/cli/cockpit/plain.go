@@ -1,6 +1,7 @@
 package cockpit
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -63,18 +64,8 @@ var plainLedger = func() plain.Ledger {
 
 func plainStore(c *crew.Crew) *plain.Store { return plain.In(c.StateDir()) }
 
-// plainLang is the language the layer is written in: the cockpit's choice, else the crew's owner_lang, else English.
-func plainLang(c *crew.Crew) string {
-	if l := readUISettings().Lang; l != "" {
-		return l
-	}
-
-	if c.OwnerLang != "" {
-		return c.OwnerLang
-	}
-
-	return "en"
-}
+// plainLang is the language the layer is written in: the owner's, else English.
+func plainLang(c *crew.Crew) string { return cmp.Or(cli.OwnerLang(c), "en") }
 
 // plainCap is the daily cap in dollars: the cockpit's setting, else the default; 0 turns the layer off.
 func plainCap() float64 {
@@ -103,8 +94,8 @@ type plainJob struct {
 	at    time.Time
 }
 
-// plainVersion is the prompts' version: a change to them that should remake what was made raises it.
-const plainVersion = "4:"
+// plainVersion is the prompts' version (cli.PlainVersion).
+const plainVersion = cli.PlainVersion
 
 const plainHead = "You write for the owner of an AI team: a busy person who does not read the team's internal notes. " +
 	"Write every field meant for him in the language with the code %q: everyday words, short, concrete. Never write task, " +
@@ -307,7 +298,7 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 	if items, _, err := cli.AskStore(s.Crew).Scan(); err == nil {
 		for _, a := range items {
 			if a.Open() && a.ForOwner() && !a.CompletionNotice() {
-				add(plainJob{kind: plain.Ask, id: a.ID, print: plain.Print(plainVersion+lang, a.Title, a.Text, a.Rec, a.Reason, strings.Join(a.Options, "\x1f")),
+				add(plainJob{kind: plain.Ask, id: a.ID, print: cli.PlainAskPrint(lang, a.Title, a.Text, a.Rec, a.Reason, a.Options),
 					prompt: plainAskPrompt(lang, a), schema: plainAskSchema, options: len(a.Options), order: 3, at: a.Created})
 			}
 		}

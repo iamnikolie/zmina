@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
+	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/screenview"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -55,6 +56,8 @@ type pluginWorld struct {
 	gaps    plugin.Gaps
 	items   map[string]todolist.Item
 	dialogs map[string]plugin.DialogFacts
+	// plain is each item's text for the owner, by key, where it is made.
+	plain map[string]*plugin.PlainAsk
 	// ownerActive is when the owner was last at the machine, read the first time it is asked.
 	ownerActive func() time.Time
 	// dialogStill reads a role's screen again and says whether the question the facts are of is still on it, in the same wait.
@@ -65,7 +68,8 @@ type pluginWorld struct {
 // command can answer (the one the screen shows, as chooseDialog reads it), and each question a role's last turn ended on in plain
 // words (standingTurn).
 func (a *area) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
-	w := &pluginWorld{crew: c, items: map[string]todolist.Item{}, dialogs: map[string]plugin.DialogFacts{}}
+	w := &pluginWorld{crew: c, items: map[string]todolist.Item{}, dialogs: map[string]plugin.DialogFacts{}, plain: map[string]*plugin.PlainAsk{}}
+	ps, lang := plain.In(c.StateDir()), cmp.Or(cli.OwnerLang(c), "en")
 
 	err := a.ReadState(func(s *shift.Shift) error {
 		views := s.Views()
@@ -80,8 +84,15 @@ func (a *area) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 
 			key := plugin.ItemKey(it.ID)
 			w.items[key] = it
+
+			if it.Action == nil {
+				if p := cli.PlainAskOf(ps, lang, it); p != nil {
+					w.plain[key] = p
+				}
+			}
+
 			w.things = append(w.things, plugin.Thing{Key: key, ID: it.ID, Class: plugin.ItemThing, Opened: it.Created, Role: it.Role,
-				Blocking: it.Blocks != "", Reminder: it.Kind == "later" || it.ByAlarm, AskClass: it.Class})
+				Blocking: it.Blocks != "", Reminder: it.Kind == "later" || it.ByAlarm, AskClass: it.Class, Plain: w.plain[key] != nil})
 		}
 
 		for _, v := range views {
@@ -689,7 +700,7 @@ func (a *area) pluginDeliverOne(c *crew.Crew, pl crew.Plugin, w *pluginWorld, no
 	}
 
 	prog, perr := plugin.Resolve(pl, c.Layout().Dir)
-	b := plugin.Builder{Crew: c.Path, Plugin: pl.Name, Clean: shift.QuoteN}
+	b := plugin.Builder{Crew: c.Path, Plugin: pl.Name, Lang: cli.OwnerLang(c), Clean: shift.QuoteN}
 
 	// A program that does not resolve is a mistake of the setup, not of an event: nothing is run, no try is spent and nothing is
 	// dropped; what waits goes once the program is there. It is said once, and doctor and plugin ls say it as long as it lasts.
@@ -844,6 +855,7 @@ func (w *pluginWorld) line(b plugin.Builder, d plugin.Due, now time.Time, armed 
 
 	facts := w.itemFacts(it)
 	facts.Repeat = d.Entry.Repeats
+	facts.Plain = w.plain[d.Key]
 
 	if act := it.Action; act != nil {
 		pl, _ := w.crew.PluginNamed(b.Plugin)

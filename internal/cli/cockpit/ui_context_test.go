@@ -22,11 +22,11 @@ import (
 // A card's context is made once for its state, in the owner's language, counted in the day's spend and refused past the cap.
 func TestACardsContextIsMadeOnceAndCountedInTheDaysSpend(t *testing.T) {
 	home := t.TempDir()
-	oldSettings, oldLedger, oldSeat := uiSettingsPath, plainLedger, contextSeat
-	uiSettingsPath = func() string { return filepath.Join(home, "ui-settings.json") }
+	oldSettings, oldLedger, oldSeat := cli.UISettingsPath, plainLedger, contextSeat
+	cli.UISettingsPath = func() string { return filepath.Join(home, "ui-settings.json") }
 	plainLedger = func() plain.Ledger { return plain.Ledger{Path: filepath.Join(home, "plain-spend.json")} }
 
-	t.Cleanup(func() { uiSettingsPath, plainLedger, contextSeat = oldSettings, oldLedger, oldSeat })
+	t.Cleanup(func() { cli.UISettingsPath, plainLedger, contextSeat = oldSettings, oldLedger, oldSeat })
 	require.NoError(t, writeUISettings(uiSettings{Lang: "ru"}))
 
 	calls := 0
