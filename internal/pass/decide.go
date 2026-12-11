@@ -163,7 +163,7 @@ func Handle(ctx context.Context, o Options, text string) Result {
 	return handle(ctx, o, text, o.stand())
 }
 
-// handle is Handle where this node stands as st: decided once by its caller (Carry), never read again on the way.
+// handle is Handle where this node stands as st: decided once by its caller (Run, Carry), never read again on the way.
 func handle(ctx context.Context, o Options, text string, st Stand) (res Result) {
 	now := o.now()
 	res = Result{At: now, Batch: text}
@@ -188,6 +188,15 @@ func handle(ctx context.Context, o Options, text string, st Stand) (res Result) 
 	}()
 
 	if strings.TrimSpace(body) == "" {
+		return res
+	}
+
+	// A node whose crew's home acts, or that cannot tell now where it stands, acts on nothing and acks nothing: its lines
+	// come again, to be held for home (Hold) or acted on once the stand is known.
+	if st.Mode == ModeMember || st.Mode == ModeUnknown {
+		retry()
+		res.Err = fmt.Errorf("not acted on here now (%s): its lines come again", cmp(st.Why, "home "+st.Home+" acts"))
+
 		return res
 	}
 

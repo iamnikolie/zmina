@@ -141,9 +141,5 @@ func orgDispatchCapabilityMessage(side string, nonce []byte) []byte {
 }
 
 func (n *Node) orgDispatchSig(side string, nonce []byte) []byte {
-	if n.CrewLines == nil {
-		return nil
-	}
-
 	return ed25519.Sign(n.Key, orgDispatchCapabilityMessage(side, nonce))
 }

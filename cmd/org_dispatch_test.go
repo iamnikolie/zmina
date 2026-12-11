@@ -253,8 +253,10 @@ func TestRefusedAndStuckBatchesComeBackToTheMember(t *testing.T) {
 	require.NoError(t, err)
 
 	w.passOn("beta", func(p passOrg) {
-		assert.Contains(t, p.Refused("k9"), "from the dispatcher to the dispatcher")
-		assert.Empty(t, p.Refused("k1"))
+		got := p.Refusals([]string{"k1", "k9"})
+		require.Len(t, got, 1)
+		assert.Equal(t, "k9", got[0].Key)
+		assert.Contains(t, got[0].Why, "from the dispatcher to the dispatcher")
 	})
 
 	// beta cannot reach alpha; what it sends waits. Six minutes on, with a session with alpha a minute old, beta stands in.
@@ -275,6 +277,61 @@ func TestRefusedAndStuckBatchesComeBackToTheMember(t *testing.T) {
 		assert.Equal(t, pass.WhyStuck, st.Why)
 		assert.Equal(t, pass.ModeMember, dispatchStandOf(c, "acme", time.Now().Add(time.Minute)).Mode)
 	})
+}
+
+// Review 2-2: a session from home that carries no crew line (an org push) tells beta nothing new of home: it still takes
+// batches, and beta stays a member.
+func TestHomesOtherSessionsLeaveTheMemberAMember(t *testing.T) {
+	w := newOrgDispatchWorld(t)
+
+	_, err := w.on("alpha", "", "node", "sync")
+	require.NoError(t, err)
+	w.passOn("beta", func(p passOrg) { require.Equal(t, pass.ModeMember, p.Stand().Mode) })
+
+	_, err = w.on("alpha", "", "org", "push", "beta", "--org", "corp")
+	require.NoError(t, err)
+
+	b, err := mesh.Open(filepath.Join(w.homeB, ".zmina", "mesh"))
+	require.NoError(t, err)
+
+	ps, err := b.Peers()
+	require.NoError(t, err)
+
+	for _, p := range ps {
+		if p.Name == "alpha" {
+			assert.True(t, p.OrgDispatch, "an org push says it too")
+		}
+	}
+
+	w.passOn("beta", func(p passOrg) { assert.Equal(t, pass.ModeMember, p.Stand().Mode) })
+}
+
+// Review 2-1: a crew of an organization the organization's dispatch does not apply to (here on one node) whose crew file
+// does not read for a moment stays its own dispatcher, as before organizations; only one that runs it gets a stand not known.
+func TestACrewFileMidRewriteKeepsAnOwnDispatcherOwn(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+
+	file := filepath.Join(dir, "crew.yaml")
+	require.NoError(t, os.WriteFile(file, []byte("org: corp\nnamespace: ~/ns\ndir: ~\nroles:\n  dispatcher: {runtime: pass}\n"+
+		"  dev: {}\n"), 0o600))
+
+	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	c, err := a.loadCrew()
+	require.NoError(t, err)
+
+	last := dispatchStandOf(c, "acme", time.Now())
+	require.Equal(t, pass.ModeOwn, last.Mode)
+
+	p := passOrg{a: a, dir: filepath.Join(dir, "pass"), last: &last}
+	assert.Equal(t, pass.Stand{}, p.Stand())
+
+	require.NoError(t, os.WriteFile(file, []byte("org: corp\nroles: [\n"), 0o600))
+	assert.Equal(t, pass.Stand{}, p.Stand(), "its own, as before")
+
+	member := pass.Stand{Mode: pass.ModeMember, Node: "beta", Home: "alpha"}
+	p.last = &member
+	assert.Equal(t, pass.ModeUnknown, p.Stand().Mode, "one that runs the organization's dispatch is not known")
 }
 
 // Item 15: a crew in no organization says nothing of who dispatches it, on zmina ls and its page; its dispatcher is its own.

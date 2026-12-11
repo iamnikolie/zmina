@@ -65,7 +65,8 @@ func (a *app) passCommand() *cobra.Command {
 			if c, err := a.loadCrew(); err == nil {
 				// A crew of an organization: home's dispatcher acts for it, or this one stands in (internal/pass, org.go).
 				if c.Org != "" {
-					o.Org = passOrg{a: a, dir: o.Dir}
+					last := dispatchStandOf(c, a.crewKey(), time.Now())
+					o.Org = passOrg{a: a, dir: o.Dir, last: &last}
 				}
 
 				log := eventLog(c)

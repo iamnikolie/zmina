@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -160,7 +161,20 @@ func (f *fakeOrg) Reclaim(key string) (bool, error) {
 	return there, nil
 }
 
-func (f *fakeOrg) Refused(key string) string { return f.refused[key] }
+func (f *fakeOrg) Refusals(keys []string) []Refusal {
+	var out []Refusal
+
+	for k, why := range f.refused {
+		r := Refusal{Env: "env-" + k, Why: why}
+		if slices.Contains(keys, k) {
+			r.Key = k
+		}
+
+		out = append(out, r)
+	}
+
+	return out
+}
 
 // leave is every body sent so far leaving the outbox.
 func (f *fakeOrg) leave() {
@@ -513,7 +527,11 @@ func TestRefusedBatchIsActedOnHere(t *testing.T) {
 
 	todo := z.called("todo", "add")
 	require.Len(t, todo, 1, "what can go nowhere goes to the owner, once")
-	assert.Contains(t, strings.Join(todo[0], " "), "tell lead")
+	assert.Contains(t, strings.Join(todo[0], " "), "1 dispatcher line set aside")
+
+	raw, err := os.ReadFile(asidePath(o.Dir))
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "tell lead")
 	assert.Equal(t, 1, *runs)
 
 	for k := range f.sent {
@@ -595,11 +613,22 @@ func TestStandDecidedOncePerBatch(t *testing.T) {
 	o2, _, _ := orgOptions(t, z2, Answer{Actions: []Action{{Op: OpTell, Role: "dev", Text: "go on", Why: "x"}}}, "beta", ModeMember)
 	one := Handle(ctx, o2, "[zmina] S-1 dev: idle for 25m (zmina S-1)")
 	assert.Empty(t, z2.called("send"))
-	assert.Contains(t, strings.Join(one.Refused, "\n"), "does not stand in")
+	assert.True(t, one.Retry)
+	assert.Empty(t, z2.called("ack"), "its lines come again: none is acked and dropped")
+
+	// Review 2-1: a stand not known acks nothing either.
+	z3 := &fakeZmina{}
+	o3, f3, runs := orgOptions(t, z3, Answer{Actions: []Action{{Op: OpTell, Role: "dev", Text: "go on", Why: "x"}}}, "beta", ModeOwn)
+	f3.st = Unknown(errors.New("crew.yaml: mid-rewrite"))
+	one = Handle(ctx, o3, "[zmina] S-1 dev: idle for 25m (zmina S-1)")
+	assert.True(t, one.Retry)
+	assert.Zero(t, *runs)
+	assert.Empty(t, z3.called("ack"))
+	assert.Empty(t, z3.called("send"))
 }
 
-// Review 6: past heldMax the oldest batches go to the owner's todo as one item, their lines whole in a file; none is
-// dropped unsaid.
+// Review 6 and 2-5: past heldMax the oldest batches not queued for home are set aside: their lines appended to one file,
+// one item on the owner's todo, edited as more come; a todo that cannot be told is tried again an hour on, with no new file.
 func TestTooManyHeldGoToTheOwner(t *testing.T) {
 	z := &fakeZmina{}
 	o, f, _ := orgOptions(t, z, Answer{}, "beta", ModeMember)
@@ -615,17 +644,118 @@ func TestTooManyHeldGoToTheOwner(t *testing.T) {
 
 	todo := z.called("todo", "add")
 	require.Len(t, todo, 1)
-	assert.Contains(t, strings.Join(todo[0], " "), "holds 5 lines")
+	assert.Contains(t, strings.Join(todo[0], " "), "5 dispatcher lines set aside")
 	assert.Len(t, live(t, o.Dir), heldMax)
 	assert.Equal(t, "[zmina] S-6 dev: idle", live(t, o.Dir)[0].Lines[0], "the oldest went")
 
-	files, err := filepath.Glob(filepath.Join(o.Dir, "set-aside", "*.txt"))
-	require.NoError(t, err)
-	require.Len(t, files, 1)
-
-	raw, err := os.ReadFile(files[0])
+	raw, err := os.ReadFile(asidePath(o.Dir))
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), "S-1 dev: idle")
+
+	// More come: the same item is edited, the same file grows.
+	for i := range 3 {
+		require.NoError(t, Hold(ctx, o, fmt.Sprintf("[zmina] S-%d dev: busy (zmina S-%d)", 900+i, 900+i)))
+	}
+
+	Carry(ctx, o)
+	assert.Len(t, z.called("todo", "add"), 1)
+	edits := z.called("todo", "edit", "A-3")
+	require.Len(t, edits, 1)
+	assert.Contains(t, strings.Join(edits[0], " "), "8 dispatcher lines set aside")
+
+	raw, err = os.ReadFile(asidePath(o.Dir))
+	require.NoError(t, err)
+	assert.Equal(t, 8, strings.Count(string(raw), "dev: idle"))
+
+	entries, err := os.ReadDir(o.Dir)
+	require.NoError(t, err)
+
+	for _, e := range entries {
+		assert.NotEqual(t, "set-aside", e.Name(), "one file, no folder of them")
+	}
+
+	// The owner closed it and the todo fails: no new item every beat, the lines wait in the file.
+	z.fail = map[string]error{"todo": errors.New("todo is locked")}
+	require.NoError(t, Hold(ctx, o, "[zmina] S-990 dev: late (zmina S-990)"))
+	Carry(ctx, o)
+	Carry(ctx, o)
+	assert.Len(t, z.called("todo", "add"), 2, "tried once, not every beat")
+	assert.Len(t, z.called("todo", "edit"), 2)
+
+	z.fail = nil
+	at(&o, time.Hour+time.Minute)
+	Carry(ctx, o)
+	assert.True(t, len(z.called("todo", "edit")) == 3 || len(z.called("todo", "add")) == 3, "told again an hour on")
+	assert.Zero(t, carry0(t, o.Dir).Aside.Pending)
+}
+
+// Review 2-5: a batch queued for home is never set aside, however many wait: home may take it.
+func TestQueuedBatchIsNeverSetAside(t *testing.T) {
+	z := &fakeZmina{}
+	o, f, _ := orgOptions(t, z, Answer{}, "beta", ModeMember)
+	ctx := context.Background()
+
+	require.NoError(t, Hold(ctx, o, "[zmina] S-1 dev: idle (zmina S-1)"))
+	Carry(ctx, o)
+	require.True(t, live(t, o.Dir)[0].Sent)
+
+	f.sendErr = func(string) error { return errors.New("offline") }
+	for i := range heldMax + 1 {
+		require.NoError(t, Hold(ctx, o, fmt.Sprintf("[zmina] S-%d dev: busy (zmina S-%d)", i+2, i+2)))
+	}
+
+	Carry(ctx, o)
+	h := live(t, o.Dir)
+	assert.Len(t, h, heldMax)
+	assert.Equal(t, "[zmina] S-1 dev: idle", h[0].Lines[0], "the queued one stays")
+	assert.True(t, h[0].Sent)
+}
+
+// Review 2-4: a refusal that comes after this node let go of the batch is said on the owner's todo, once.
+func TestLateRefusalGoesToTheOwner(t *testing.T) {
+	z := &fakeZmina{}
+	o, f, _ := orgOptions(t, z, Answer{}, "beta", ModeMember)
+	ctx := context.Background()
+
+	require.NoError(t, Hold(ctx, o, "[zmina] S-1 dev: idle (zmina S-1)"))
+	Carry(ctx, o)
+	key := live(t, o.Dir)[0].Key
+	f.leave()
+	Carry(ctx, o)
+
+	at(&o, goneKeep+time.Minute)
+	Carry(ctx, o)
+	require.Empty(t, carry0(t, o.Dir).Held)
+
+	f.refused = map[string]string{key: "no crew acme here"}
+	require.NoError(t, Hold(ctx, o, "[zmina] S-2 dev: busy (zmina S-2)"))
+	Carry(ctx, o)
+	Carry(ctx, o)
+
+	todo := z.called("todo", "add")
+	require.Len(t, todo, 1)
+	assert.Contains(t, strings.Join(todo[0], " "), "env-"+key+": no crew acme here")
+}
+
+// Review 2-2: a hand-back owed when home turns out to take no batch is kept until it can go; on the node that is home now it
+// is this node's own.
+func TestOpenHandBackKeptBesideAnOlderHome(t *testing.T) {
+	z := &fakeZmina{}
+	o, f, _ := orgOptions(t, z, Answer{Actions: []Action{{Op: OpTell, Role: "dev", Text: "go on", Why: "x"}}}, "beta", ModeStandby)
+	ctx := context.Background()
+
+	require.NoError(t, Hold(ctx, o, "[zmina] S-1 dev: idle (zmina S-1)"))
+	Carry(ctx, o)
+	require.NotNil(t, carry0(t, o.Dir).Open)
+
+	f.st = Stand{Mode: ModeOwn, Node: "beta", Home: "alpha", Why: WhyOlder}
+	Carry(ctx, o)
+	assert.NotNil(t, carry0(t, o.Dir).Open, "kept")
+
+	f.st = Stand{Mode: ModeMember, Node: "beta", Home: "alpha"}
+	Carry(ctx, o)
+	assert.Nil(t, carry0(t, o.Dir).Open)
+	assert.Len(t, carry0(t, o.Dir).Sent, 1, "handed back")
 }
 
 // Item 14 and review 5: home counts what the stand-ins did with its own: a hand-back is kept once; its owner's questions fill

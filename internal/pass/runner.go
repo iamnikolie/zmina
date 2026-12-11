@@ -180,10 +180,14 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 
 			text := takeAll(inbox, out)
 
+			// Where this node stands is read once for the batch, and the batch is acted on as it stood then.
+			var st Stand
+
 			if o.Org != nil {
 				// A node that is not home acts on none of what it takes while home is reached: it holds it for home.
 				if text != "" {
-					if m := o.Org.Stand().Mode; m == ModeMember || m == ModeStandby || m == ModeUnknown {
+					st = o.Org.Stand()
+					if m := st.Mode; m == ModeMember || m == ModeStandby || m == ModeUnknown {
 						if err := Hold(ctx, o, text); err != nil {
 							fmt.Fprintln(out, "[zmina pass] "+err.Error())
 						}
@@ -222,7 +226,7 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 				return err
 			}
 
-			res := Handle(ctx, o, text)
+			res := handle(ctx, o, text, st)
 			fmt.Fprint(out, res.String())
 			said = res.Said()
 

@@ -210,3 +210,13 @@ The owner left these to the session (11 Dec), and each was taken as proposed:
   relay is not home: reaching home through one counts as not reached, since the relay holding a batch says nothing of home
   acting on it, and standing in for one's own seats is the narrower way. carry.json is bounded: past 200 waiting batches the
   oldest go to the owner's todo as one item, their lines in `pass/set-aside/`.
+- 11 Dec: items 11–16, second review. The stand is read once per batch, by the runner or the carry, and passed in; a member,
+  or a stand not known, acts on nothing and acks nothing (the lines come again). A crew the organization's dispatch does
+  not apply to stays its own dispatcher when its crew file does not read for a moment (`passOrg.last`). `org_dispatch`
+  tells of the build: every hello says it, so an org push or a terminal from home no longer tells a member that home takes
+  no batch; a stand-in owed is kept beside a home that takes none, until it can go. The older-home item is one for the node
+  (Claim). A batch that left is kept 48 hours (at most 200) for a refusal, and one that comes later is said on the owner's
+  todo. Lines set aside go to one file and one item, edited as more come; a todo that fails is tried an hour on; a batch
+  queued for home is never set aside. Left as is, bounded: a batch home took whose leaving this node never heard of may be
+  taken back and acted on here too (one nudge or task twice at worst); a note of the taking back would come after home
+  acted, and undo nothing.

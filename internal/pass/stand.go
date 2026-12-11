@@ -149,8 +149,15 @@ type Org interface {
 	// Reclaim takes what was sent under key back out of the outbox, so that no later round hands it over: true when it
 	// was there, false when it had left (home holds it), an error when that cannot be told now (a sync is under way).
 	Reclaim(key string) (bool, error)
-	// Refused is why home refused what was sent under key (its rejected receipt), "" when it did not.
-	Refused(key string) string
+	// Refusals are home's refusals of what this node sent it (its rejected receipts) that this node keeps: each with the key
+	// among keys it was sent under, "" when none of them.
+	Refusals(keys []string) []Refusal
+}
+
+// Refusal is home's refusal of a body this node sent: its envelope, the key it went under ("" when not among those asked
+// for), and why.
+type Refusal struct {
+	Env, Key, Why string
 }
 
 func (o *Options) stand() Stand {

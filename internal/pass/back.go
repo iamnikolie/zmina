@@ -229,12 +229,17 @@ func MarkRefused(dir, env, why string, now time.Time) error {
 	return writeJSON(dir, refusedPath(dir), m)
 }
 
-// RefusedWhy is why home refused the body env, "" when it did not (as far as dir says).
-func RefusedWhy(dir, env string) string {
+// RefusedIn are the refusals dir keeps (MarkRefused): why, by envelope.
+func RefusedIn(dir string) map[string]string {
 	m := map[string]refusal{}
 	if raw, err := os.ReadFile(refusedPath(dir)); err == nil {
 		_ = json.Unmarshal(raw, &m)
 	}
 
-	return m[env].Why
+	out := make(map[string]string, len(m))
+	for env, r := range m {
+		out[env] = r.Why
+	}
+
+	return out
 }

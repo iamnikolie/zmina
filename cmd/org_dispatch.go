@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,7 +28,11 @@ import (
 // holds no declaration of are a dispatcher of its own; anything else that cannot be read now is a stand not known
 // (pass.ModeUnknown), on which nothing changes.
 func dispatchStandOf(c *crew.Crew, key string, now time.Time) pass.Stand {
-	if c == nil || c.Org == "" || !c.Spread() {
+	if c == nil || c.Org == "" || !c.Spread() || !c.Runs() {
+		return pass.Stand{}
+	}
+
+	if r := c.Roles[c.Dispatcher]; r == nil || !r.IsPass() {
 		return pass.Stand{}
 	}
 
@@ -90,15 +95,38 @@ func dispatchLine(c *crew.Crew, key string, now time.Time) string {
 type passOrg struct {
 	a   *app
 	dir string // the pass's state directory
+	// last is the last stand read whole: a crew whose last stand was its own dispatcher stays its own when the crew file
+	// or the node cannot be read for a moment, as before organizations. Only one that runs the organization's dispatch
+	// gets a stand not known.
+	last *pass.Stand
 }
 
 func (p passOrg) Stand() pass.Stand {
 	c, err := p.a.loadCrew()
 	if err != nil {
-		return pass.Unknown(err)
+		return p.unknown(pass.Unknown(err))
 	}
 
-	return dispatchStandOf(c, p.a.crewKey(), time.Now())
+	st := dispatchStandOf(c, p.a.crewKey(), time.Now())
+	if st.Mode == pass.ModeUnknown {
+		return p.unknown(st)
+	}
+
+	if p.last != nil {
+		*p.last = st
+	}
+
+	return st
+}
+
+// unknown is st, a stand not read, as the pass takes it: its own dispatcher when that is what it last was (or it never
+// read one).
+func (p passOrg) unknown(st pass.Stand) pass.Stand {
+	if p.last == nil || p.last.Mode == pass.ModeOwn {
+		return pass.Stand{}
+	}
+
+	return st
 }
 
 // Send queues the body for home under key, then runs a round with home now when no other is under way (the ticker's next
@@ -168,14 +196,32 @@ func (p passOrg) Reclaim(key string) (bool, error) {
 	return true, nil
 }
 
-// Refused is why home refused the body sent under key, as its rejected receipt said (takeCrewReceipt kept it).
-func (p passOrg) Refused(key string) string {
-	me, err := openNode()
-	if err != nil {
-		return ""
+// Refusals are home's refusals of what this node sent it, as its rejected receipts said (takeCrewReceipt kept them), each
+// with the key among keys it went under.
+func (p passOrg) Refusals(keys []string) []pass.Refusal {
+	all := pass.RefusedIn(p.dir)
+	if len(all) == 0 {
+		return nil
 	}
 
-	return pass.RefusedWhy(p.dir, mesh.DispatchEnvelopeID(me.Name, p.a.crewKey(), key))
+	me, err := openNode()
+	if err != nil {
+		return nil
+	}
+
+	of := map[string]string{}
+	for _, k := range keys {
+		of[mesh.DispatchEnvelopeID(me.Name, p.a.crewKey(), k)] = k
+	}
+
+	out := make([]pass.Refusal, 0, len(all))
+	for env, why := range all {
+		out = append(out, pass.Refusal{Env: env, Key: of[env], Why: why})
+	}
+
+	slices.SortFunc(out, func(a, b pass.Refusal) int { return strings.Compare(a.Env, b.Env) })
+
+	return out
 }
 
 // takeDispatchRefusal keeps home's refusal of a dispatch body this node sent, for its pass: the pass then acts on what the
@@ -279,10 +325,12 @@ func (a *app) dispatchBeat(now time.Time) {
 	_ = a.withState(func(s *shift.Shift) error {
 		if older {
 			cond := shift.Condition{Key: key, Title: "home " + st.Home + " runs an older zmina: this node dispatches for itself",
-				Text: fmt.Sprintf("Crew %s's dispatcher on %s does not hand its batches to home %s: %s's zmina takes none. "+
-					"Until it is updated, this node's dispatcher acts for this node itself, and the two keep their own counts.",
-					a.crewKey(), st.Node, st.Home, st.Home),
-				Fix: "update zmina on " + st.Home}
+				Text: fmt.Sprintf("The dispatchers on %s do not hand their batches to home %s: %s's zmina takes none. "+
+					"Until it is updated, each crew's dispatcher on %s acts for this node itself, and keeps its own counts.",
+					st.Node, st.Home, st.Home, st.Node),
+				Fix: "update zmina on " + st.Home,
+				// One item for the node: every crew of it with this home sees the same.
+				Claim: key}
 			if made, _ := s.Raise(cond); made {
 				told = cond.Title
 			}
