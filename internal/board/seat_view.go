@@ -69,6 +69,16 @@ type screenTodo struct {
 	Card screenCard `json:"card"`
 }
 
+// screenDoc is the document open on the Docs view: its crew and name (zmina <crew> doc show <name>), its title, the
+// revision shown and how many there are.
+type screenDoc struct {
+	Crew  string `json:"crew"`
+	Name  string `json:"name"`
+	Title string `json:"title,omitempty"`
+	Rev   int    `json:"rev,omitempty"`
+	Of    int    `json:"of,omitempty"`
+}
+
 // screenStep is one place he went on the page: when (the page's clock, ms) and what.
 type screenStep struct {
 	T    int64  `json:"t"`
@@ -87,6 +97,7 @@ type ScreenView struct {
 	Open      *screenCard    `json:"open,omitempty"`
 	Parts     []screenCard   `json:"parts,omitempty"`
 	Todo      *screenTodo    `json:"todo,omitempty"`
+	Doc       *screenDoc     `json:"doc,omitempty"`
 	Columns   []screenColumn `json:"columns,omitempty"`
 	Selection string         `json:"selection,omitempty"`
 	Trail     []screenStep   `json:"trail,omitempty"`
@@ -164,6 +175,12 @@ func (s *Screens) Put(v ScreenView, now time.Time) error {
 func (v *ScreenView) Tidy() {
 	v.Tab = txt.ClipRunes(v.Tab, 64)
 	v.Selection = txt.ClipRunes(strings.TrimSpace(v.Selection), screenSelMax)
+
+	if v.Doc != nil {
+		v.Doc.Crew = txt.ClipRunes(v.Doc.Crew, 64)
+		v.Doc.Name = txt.ClipRunes(v.Doc.Name, 64)
+		v.Doc.Title = txt.ClipRunes(v.Doc.Title, screenTitleMax)
+	}
 
 	if len(v.Parts) > screenShownMax {
 		v.Parts = v.Parts[:screenShownMax]
@@ -245,7 +262,8 @@ func screenText(e ScreenEntry, live bool, now time.Time, loc *time.Location) (he
 		org = "organization " + v.Org
 	}
 
-	view := map[string]string{"board": "Board", "todo": "Todo", "today": "Today (the day's map)"}[v.View]
+	view := map[string]string{"board": "Board", "todo": "Todo", "today": "Today (the day's map)", "docs": "Docs",
+		"people": "People"}[v.View]
 	if view == "" {
 		view = v.View
 	}
@@ -263,6 +281,19 @@ func screenText(e ScreenEntry, live bool, now time.Time, loc *time.Location) (he
 		for _, p := range v.Parts {
 			fmt.Fprintf(&b, "  open part: %s\n", cardLine(p))
 		}
+	}
+
+	if d := v.Doc; d != nil {
+		rev := ""
+		if d.Rev > 0 {
+			rev = fmt.Sprintf(", revision %d", d.Rev)
+			if d.Of > 0 {
+				rev += fmt.Sprintf(" of %d", d.Of)
+			}
+		}
+
+		fmt.Fprintf(&b, "Open document: %q (zmina %s doc show %s%s)\n", strings.Join(strings.Fields(d.Title), " "), d.Crew,
+			d.Name, rev)
 	}
 
 	if v.Todo != nil {

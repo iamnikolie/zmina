@@ -34,7 +34,9 @@ func TestTheSeatContinuesOnlyAConversationItHas(t *testing.T) {
 // The owner's seat always takes remote control: it shows in his phone's session list.
 func TestSeatArgvTakesRemoteControl(t *testing.T) {
 	assert.Equal(t, []string{"claude", "--settings", "/s.json", "--name", "zmina-ui", "--remote-control", "zmina-ui"},
-		SeatArgv("/s.json", false))
+		SeatArgv("/s.json", false, 1))
 	assert.Equal(t, []string{"claude", "--settings", "/s.json", "--continue", "--name", "zmina-ui", "--remote-control", "zmina-ui"},
-		SeatArgv("/s.json", true))
+		SeatArgv("/s.json", true, 1))
+	assert.Equal(t, []string{"claude", "--settings", "/s.json", "--name", "zmina-ui-3", "--remote-control", "zmina-ui-3"},
+		SeatArgv("/s.json", false, 3), "each session of the cockpit has a name of its own on the phone")
 }
