@@ -219,7 +219,12 @@ var farPath = regexp.MustCompile(`^/[A-Za-z0-9._/-]+$`)
 // ~/.zmina/<crew>. A far zmina that names no files cannot be told its default crew apart from its $ZMINA_CREW or a
 // crew dir named default, so <node>/default is refused there, never guessed.
 func farCrew(addr mesh.Addr, ad mesh.Address) ([]string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), remoteLookup)
+	return farCrewCtx(context.Background(), addr, ad)
+}
+
+// farCrewCtx is farCrew within parent as well as zmina's own deadline for a lookup.
+func farCrewCtx(parent context.Context, addr mesh.Addr, ad mesh.Address) ([]string, error) {
+	ctx, cancel := context.WithTimeout(parent, remoteLookup)
 	defer cancel()
 
 	c, err := mesh.OwnerCommand(ctx, addr, false, "node", "ls", "--json")

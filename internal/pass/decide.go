@@ -14,6 +14,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/plain"
+	"github.com/iamnikolie/zmina/internal/word"
 )
 
 // Window is how long the steps taken about one role count toward its ladder when the crew file says nothing (dispatch:
@@ -520,7 +521,9 @@ func apply(ctx context.Context, o Options, rungs *Rungs, snap Snap, a Action, no
 
 		outp, err := o.Zmina(ctx, append(args, "--", a.Text)...)
 		if err != nil {
-			return "", fmt.Sprintf("owner: %v", err), true
+			// A question that repeats the owner's word is refused with it: a step refused, not a command that broke, so the
+			// batch is not kept to ask it again.
+			return "", fmt.Sprintf("owner: %v", err), !strings.Contains(err.Error(), word.Refused)
 		}
 
 		rungs.add(ownerKey, OpOwner, now)

@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/bridge"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/word"
 )
 
 func TestUnmark(t *testing.T) {
@@ -441,4 +442,22 @@ func TestRunEndsOnExitMidRun(t *testing.T) {
 
 	_ = w.Close()
 	assert.Empty(t, z.called("ack"), "a run cut short acks nothing")
+}
+
+// A question to the owner that zmina refuses because it repeats his word is a step refused, his word in the refusal, not a
+// command that broke: the batch is acked, not kept to be asked again.
+func TestHandleOwnerRepeatIsRefusedNotBroken(t *testing.T) {
+	z := &fakeZmina{fail: map[string]error{"todo": errors.New(word.Refused + " answered it (A-1 in acme on alpha, 2d ago, «Which region?»): «us-east»")}}
+	o, _ := options(t, z, Answer{Actions: []Action{{Op: OpOwner, Title: "Region", Text: "Which region?", Options: []string{"us-east", "eu-west"},
+		Why: "the lab needs one"}}}, 0.01, nil)
+
+	res := Handle(context.Background(), o, "[zmina] S-4 lead: which region (zmina S-4)")
+
+	if len(z.called("ack", "S-4")) != 1 {
+		t.Fatalf("a batch whose question repeated the owner's word was kept: %v", z.calls)
+	}
+
+	if len(res.Refused) != 1 || !strings.Contains(res.Refused[0], "«us-east»") {
+		t.Fatalf("refused = %v", res.Refused)
+	}
 }

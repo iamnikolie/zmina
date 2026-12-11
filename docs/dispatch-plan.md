@@ -103,11 +103,17 @@ dispatch:
 
 ## 5. The owner's word once
 
-- [ ] 20. Questions to the owner and his answers belong to the organization: one asked or answered on any node, or on
-  the UI, is seen on every node (as works are read from every node).
-- [ ] 21. A role that hears the owner in its own chat records his word with the quote, the place and the time; a role
-  on another node reads that record instead of asking again.
-- [ ] 22. A question that repeats one already answered is refused with the answer.
+- [x] 20. (Open asks were already read on every node: `zmina <org> asks`, and the UI's todo merges its peers' and sends
+  an answer to the node the ask lives on. What was missing were the answers: `zmina said ls` reads them, with the words
+  of item 21, from every member crew on each of its nodes, as `<org> asks` does.) Questions to the owner and his answers
+  belong to the organization: one asked or answered on any node, or on the UI, is seen on every node (as works are read
+  from every node).
+- [x] 21. (Done as `zmina said "<quote>" --about "<topic>"`, kept in the crew's `words/`, read by `zmina said ls`.) A role
+  that hears the owner in its own chat records his word with the quote, the place and the time; a role on another node
+  reads that record instead of asking again.
+- [x] 22. (Matched by the same `--about` topic, or the same words once case, punctuation and spacing are set aside; a
+  `--decide`, `--security` or typed question is never refused.) A question that repeats one already answered is refused
+  with the answer.
 
 ## 6. Housekeeping off the dispatcher
 
@@ -147,3 +153,6 @@ The owner left these to the session (11 Dec), and each was taken as proposed:
 - Takeover happens after 5 minutes without home.
 
 ## Log
+
+- 11 Dec: items 20–22, the owner's word once: `zmina said`, `said ls` across the organization, `todo add --about` and
+  the refusal of a repeat.
