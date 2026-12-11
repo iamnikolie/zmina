@@ -145,6 +145,8 @@ type Alarms interface {
 // Asks are what waits on the owner.
 type Asks interface {
 	Add(a asks.Ask, now time.Time) (asks.Ask, error)
+	// Put writes an ask over its file (housekeeping updates the words of an item that stays).
+	Put(a asks.Ask) error
 	// Close takes an open ask off the list (the hold of a plan closes the item it opened for the owner).
 	Close(id string, st asks.State, answer string, now time.Time) (asks.Ask, error)
 	// Pending is every ask still open (the beat closes the item of a hold that is gone).
@@ -261,6 +263,8 @@ type Shift struct {
 	// SourceOf reads how the crew file stands in its git work tree; nil reads nothing and lets every start go (tests, and
 	// looks that start nothing). The command layer sets it: a crew starts only from a committed crew file.
 	SourceOf func() crew.Source
+	// FastForward moves a clone behind its remote branch level with it when that loses nothing (selfFix); nil is crew.FastForward.
+	FastForward func(crew.Source) (done bool, now, why string)
 	// Admitted says, just before a role's queue is delivered, whether a line taken from a crew line (bound under CrewPrefix
 	// in MessageIDs) may still go: "" when it may, else why not, and the line is dropped then, never typed or posted
 	// (pruneAdmission); with hold, why it cannot be read now, and the line waits in the queue, neither dropped nor

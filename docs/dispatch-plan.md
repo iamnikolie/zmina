@@ -111,11 +111,14 @@ dispatch:
 
 ## 6. Housekeeping off the dispatcher
 
-- [ ] 23. zmina's own alarms (a login about to expire, a node about to reboot, hooks stale after an update, a clone
-  behind its origin) go to the owner's todo as zmina's items, each with the command that fixes it; what zmina can
-  fix safely itself (a clean clone behind its origin) it fixes and logs.
-- [ ] 24. The dispatcher has no step that changes the crew file. Its old role files lose the parts about seats, keys,
-  lessons and outside posting.
+- [x] 23. (Done for what zmina raises: the crew file's clone and its folders, a hook of an older zmina in a session, the Claude login
+  of the namespace, a mesh certificate; zmina has no reboot alarm of its own.) zmina's own alarms (a login about to expire, a node
+  about to reboot, hooks stale after an update, a clone behind its origin) go to the owner's todo as zmina's items, each with the
+  command that fixes it, one open item for each condition, closed by zmina when it clears; what zmina can fix safely itself (a clean
+  clone behind its origin) it fixes and logs. Commits not pushed stay a dispatcher line, which a crew's standing order matches.
+- [~] 24. The dispatcher has no step that changes the crew file (done and pinned by a test in `internal/pass`: six ops, each running
+  only commands that move work and words, and no crew function in the package). Its old role files lose the parts about seats, keys,
+  lessons and outside posting (the owner's: role files are not zmina's).
 
 ## 7. Moving the crews
 
@@ -147,3 +150,9 @@ The owner left these to the session (11 Dec), and each was taken as proposed:
 - Takeover happens after 5 minutes without home.
 
 ## Log
+
+- 11 Dec: item 23 (the housekeeping branch). The crew file's drifts (behind, no branch, no upstream, a folder not committed), stale
+  hooks, the Claude login and the mesh certificate go to the owner's todo as items from zmina, one open item for each condition
+  (`Ask.Cond`, `Shift.Raise` and `Settle`); a clean clone behind its remote is fast-forwarded by `git merge --ff-only` and logged
+  (`crew.FastForward`, event `source-ff`). Commits not pushed and "no role starts" stay dispatcher lines, their words unchanged. The
+  new path is the default; there is no key for the old one. Item 24: the pass's steps pinned (`closed_steps_test.go`).

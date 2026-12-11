@@ -27,22 +27,48 @@ func (s *Shift) startHooks(r *crew.Role) string {
 	return s.Self
 }
 
-// hooksNote is the one note for the dispatcher about a role whose session runs without working hooks of zmina's: none
+// hooksFinding is what is wrong with the hooks a role's session runs.
+type hooksFinding struct {
+	// problem names it; what says what it costs the role.
+	problem, what string
+	// stale: the session runs the hooks of an older zmina (none, or of one that is gone), which a restart on its conversation
+	// brings up to date. Not stale: its session-start hook did not tell it its start's tag, a delivery trouble of the moment.
+	stale bool
+}
+
+// note is the finding as one line for the dispatcher.
+func (f hooksFinding) note(name string) string {
+	return name + ": " + f.problem + ": " + f.what + "; restart it on its conversation to start it with this zmina's " +
+		"hooks: zmina restart " + name + " --continue (from its own session too: the restart then waits for that " +
+		"turn to end)"
+}
+
+// hooksNote is the one note for the dispatcher about a role whose session runs without working hooks of zmina's (hooksCheck).
+func (s *Shift) hooksNote(name string, r *crew.Role, now time.Time) string {
+	f, ok := s.hooksCheck(name, r, now)
+	if !ok {
+		return ""
+	}
+
+	return f.note(name)
+}
+
+// hooksCheck finds a role whose session runs without working hooks of zmina's: none
 // at all (started by a zmina without them), of a zmina whose executable is gone, or whose session-start hook did not
 // tell the session its start's tag by the end of its boot (missing, failed or not run yet: tagKnown). Without the tag
 // its lines are held, posted and typed alike, until the hook tells it (a hook late by a while lets them go then);
 // with it, a role without the turn-end hook has its lines wait for the beat after each turn instead of going a second
 // after it, and nothing is said again after a compaction. A role started by an earlier zmina that did not record its
 // hooks has its process asked (ProcArgs). Once per session.
-func (s *Shift) hooksNote(name string, r *crew.Role, now time.Time) string {
+func (s *Shift) hooksCheck(name string, r *crew.Role, now time.Time) (hooksFinding, bool) {
 	rs := s.State.Role(name)
 	if !rs.Inbound || r.IsBridge() || s.Self == "" {
-		return ""
+		return hooksFinding{}, false
 	}
 
 	sess := s.session(name)
 	if sess == nil || rs.HooksFlagged == sess.SessionID {
-		return ""
+		return hooksFinding{}, false
 	}
 
 	if rs.Hooks == "" && s.ProcArgs != nil {
@@ -63,15 +89,16 @@ func (s *Shift) hooksNote(name string, r *crew.Role, now time.Time) string {
 		}
 	}
 
+	stale := problem != ""
 	held := rs.Tag != "" && !s.tagKnown(name, r, sess)
 
 	switch {
 	case held && problem == "" && !s.booted(name, now):
-		return "" // its boot is not over: the hook may still tell it
+		return hooksFinding{}, false // its boot is not over: the hook may still tell it
 	case held && problem == "":
 		problem = "was not told its start's tag by its session-start hook (zmina pending --brief did not run or failed)"
 	case problem == "":
-		return ""
+		return hooksFinding{}, false
 	}
 
 	rs.HooksFlagged = sess.SessionID
@@ -83,9 +110,59 @@ func (s *Shift) hooksNote(name string, r *crew.Role, now time.Time) string {
 			"without the tag (" + strconv.Itoa(len(rs.Inbox)) + " waiting)"
 	}
 
-	return name + ": " + problem + ": " + what + "; restart it on its conversation to start it with this zmina's " +
-		"hooks: zmina restart " + name + " --continue (from its own session too: the restart then waits for that " +
-		"turn to end)"
+	return hooksFinding{problem: problem, what: what, stale: stale}, true
+}
+
+// hooksKey is the key of the owner's todo item for a role whose session runs the hooks of an older zmina.
+const hooksKey = "hooks/"
+
+// hooksStale says whether the hooks a role's session runs are an older zmina's, as recorded: true, false, or unknown (a start by a
+// zmina that did not record them, which the process could not be asked about).
+func (s *Shift) hooksStale(name string) (stale, known bool) {
+	switch h := s.State.Role(name).Hooks; h {
+	case "":
+		return false, false
+	case hooksNone:
+		return true, true
+	default:
+		_, err := os.Stat(h)
+
+		return err != nil, true
+	}
+}
+
+// hooksWatch is what the beat does about the hooks of a role it watches (its seat is here and tmux answered). A session running
+// the hooks of an older zmina goes once on the owner's todo with the command that restarts it up to date, and the item closes when
+// the session does not run them any more (restarted, or down); a todo-less shift tells the dispatcher. Any other finding stays
+// the dispatcher's: its lines are held until the hook tells the tag, which is not the owner's to fix.
+func (s *Shift) hooksWatch(b *tickBeat, name string, r *crew.Role, up bool) {
+	if up {
+		if f, ok := s.hooksCheck(name, r, b.now); ok {
+			raised := false
+
+			if f.stale && s.HasTodo() {
+				_, err := s.Raise(Condition{Key: hooksKey + name + "/stale", Title: name + " runs the hooks of an older zmina",
+					Text: name + " " + f.problem + ": " + f.what + ".",
+					Fix:  "zmina --crew " + shellWord(s.Crew.Path) + " restart " + shellWord(name) + " --continue"})
+				raised = err == nil
+			}
+
+			// A todo that could not be written leaves the finding to the dispatcher's note, as it was: said once a session.
+			if !raised {
+				b.notes = append(b.notes, f.note(name))
+			}
+		}
+	}
+
+	if !s.HasTodo() {
+		return
+	}
+
+	s.Settle(hooksKey+name+"/", func(string) bool {
+		stale, known := s.hooksStale(name)
+
+		return up && (stale || !known)
+	}, name+" runs no hooks of an older zmina any more")
 }
 
 // hooksIn reads the zmina a claude command line's --settings run as its turn-end hook, hooksNone when there is none.

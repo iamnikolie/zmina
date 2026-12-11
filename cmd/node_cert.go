@@ -302,44 +302,90 @@ func (a *app) nodeRevoke() *cobra.Command {
 	}
 }
 
-// certBeat says, at most once a day, that this node's certificate has run out or runs out within 30 days — and, on the
-// owner's node, the same of the certificates it holds for its peers, since only it can renew them. The words go to the
-// event log (zmina log) and, as a health note, to this crew's dispatcher; the ticker's line shows them too.
-func (a *app) certBeat(me *mesh.Node, now time.Time) {
-	var lines []string
+// certKey is the condition of the owner's todo item about a mesh certificate.
+const certKey = "cert/"
 
-	if state, _ := me.Cert.State(now); state == mesh.CertExpiring || state == mesh.CertExpired {
-		_, text := certLine(me.Cert, now)
-		lines = append(lines, "this node's certificate "+text)
+// certBeat keeps the owner's todo as the certificates say: one item for this node's certificate when it has run out or runs out within
+// 30 days, and, on the owner's node, one for each certificate it holds for a peer, since only it can renew them. Each carries the
+// command that renews it and closes once the certificate is fresh again. It goes to the owner and not the dispatcher, which cannot
+// renew anything; the event log (zmina log) has `node-cert` when an item is made, and the ticker's line shows it. It reads the
+// certificates and, only when there is something to raise or to close, takes the state lock.
+func (a *app) certBeat(me *mesh.Node, now time.Time) {
+	var conds []shift.Condition
+
+	add := func(who string, c mesh.Cert) {
+		name := c.Name
+
+		if state, _ := c.State(now); state != mesh.CertExpiring && state != mesh.CertExpired {
+			return
+		}
+
+		_, text := certLine(c, now)
+		conds = append(conds, shift.Condition{Key: certKey + name, Title: "The mesh certificate of " + name + " " + certHeadline(c, now),
+			Text: who + " " + text + ".", Fix: "zmina node renew " + name + "  (on the owner's node)"})
 	}
+
+	add("This node's certificate", me.Cert)
 
 	if me.IsOwner() {
 		book, _ := me.Peers()
 
 		for _, p := range book {
-			if p.Cert == nil {
-				continue
-			}
-
-			if state, _ := p.Cert.State(now); state == mesh.CertExpiring || state == mesh.CertExpired {
-				_, text := certLine(*p.Cert, now)
-				lines = append(lines, "the certificate of "+p.Name+" "+text)
+			if p.Cert != nil {
+				add("The certificate of "+p.Name, *p.Cert)
 			}
 		}
 	}
 
-	if len(lines) == 0 || !me.NoticeDue("cert-expiry", now, certDay) {
-		return
+	// A crew whose todo holds no item of its own for a certificate has nothing to close either.
+	if len(conds) == 0 {
+		var raised bool
+
+		if err := a.readState(func(s *shift.Shift) error {
+			for k := range s.State.RecordNotified {
+				raised = raised || strings.HasPrefix(k, "housekeeping/"+certKey)
+			}
+
+			return nil
+		}); err != nil || !raised {
+			return
+		}
 	}
 
-	note := "mesh: " + strings.Join(lines, "; ")
+	var told []string
 
 	_ = a.withState(func(s *shift.Shift) error {
-		s.Log("", "node-cert", "", strings.Join(lines, "; "))
-		s.AddNotes([]string{note})
+		still := map[string]bool{}
+
+		for _, c := range conds {
+			still[c.Key] = true
+
+			if made, _ := s.Raise(c); made {
+				s.Log("", "node-cert", "", c.Title)
+				told = append(told, c.Title+": on the owner's todo")
+			}
+		}
+
+		s.Settle(certKey, func(k string) bool { return still[k] }, "the certificate is fresh again")
 
 		return nil
 	})
 
-	a.printTick([]string{note})
+	if len(told) > 0 {
+		a.printTick(told)
+	}
+}
+
+// certHeadline is where a certificate stands in a title: "expires 2027-01-04" or "expired 2026-12-01".
+func certHeadline(c mesh.Cert, now time.Time) string {
+	state, at := c.State(now)
+	if at.IsZero() {
+		return "does not read"
+	}
+
+	if state == mesh.CertExpired {
+		return "expired " + at.UTC().Format(time.DateOnly)
+	}
+
+	return "expires " + at.UTC().Format(time.DateOnly)
 }

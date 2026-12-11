@@ -300,7 +300,8 @@ func mustReadlink(p string) string {
 }
 
 // sourceFetchBeat fetches, now and then, the remote of the clone the crew file is in, so that the beat after sees a clone behind
-// it (sourceBeat tells the dispatcher). It never pulls: what the clone holds changes only by a hand in it.
+// it (sourceBeat moves a clean one level, or tells the owner). The fetch changes no file of the work tree: only sourceBeat's
+// fast-forward of a clean clone does, and only a hand in it otherwise.
 func (a *app) sourceFetchBeat(now time.Time) {
 	if sourceOf == nil {
 		return

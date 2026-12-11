@@ -3,6 +3,7 @@ package doctor
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -19,22 +20,22 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// loginWarn is how close a Claude namespace's login expiry has to be before doctor warns.
-const loginWarn = 7 * 24 * time.Hour
+// LoginWarn is how close a Claude namespace's login expiry has to be before doctor warns, and the ticker puts it on the owner's todo.
+const LoginWarn = 7 * 24 * time.Hour
 
 // LoginTimeout is how long doctor waits for `claude auth status`; LoginWaitDelay is how long after that it waits
 // for the output pipes a child of claude still holds.
 var LoginTimeout, LoginWaitDelay = 10 * time.Second, 2 * time.Second
 
-// claudeAuth is what `claude auth status` prints.
-type claudeAuth struct {
+// Login is what `claude auth status` printed.
+type Login struct {
 	LoggedIn       bool      `json:"loggedIn"`
 	LoginExpiresAt time.Time `json:"loginExpiresAt"`
 }
 
-// CheckLogin asks the claude binary whether the crew's namespace is logged in: a role started in a namespace that is
-// not sits on the login screen and reads nothing.
-func CheckLogin(bin, namespace string, now time.Time, add func(name, level, format string, args ...any)) {
+// ReadLogin asks the claude binary whether the crew's namespace is logged in, and until when. An error is that it could not
+// tell: its output was not the JSON it prints.
+func ReadLogin(bin, namespace string) (Login, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), LoginTimeout)
 	defer cancel()
 
@@ -51,14 +52,25 @@ func CheckLogin(bin, namespace string, now time.Time, add func(name, level, form
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // what claude left running
 	}
 
-	var st claudeAuth
+	var st Login
 	if jerr := json.Unmarshal(raw, &st); jerr != nil {
 		why := "its output is not the JSON it prints"
 		if err != nil {
 			why = err.Error()
 		}
 
-		add("login", "warn", "%s: could not tell (claude auth status: %s)", namespace, why)
+		return Login{}, errors.New(why)
+	}
+
+	return st, nil
+}
+
+// CheckLogin asks the claude binary whether the crew's namespace is logged in: a role started in a namespace that is
+// not sits on the login screen and reads nothing.
+func CheckLogin(bin, namespace string, now time.Time, add func(name, level, format string, args ...any)) {
+	st, err := ReadLogin(bin, namespace)
+	if err != nil {
+		add("login", "warn", "%s: could not tell (claude auth status: %s)", namespace, err)
 
 		return
 	}
@@ -67,7 +79,7 @@ func CheckLogin(bin, namespace string, now time.Time, add func(name, level, form
 	case !st.LoggedIn:
 		add("login", "fail", "%s is not logged in: a role starts on the login screen (CLAUDE_CONFIG_DIR=%s claude, "+
 			"then /login)", namespace, namespace)
-	case !st.LoginExpiresAt.IsZero() && st.LoginExpiresAt.Sub(now) < loginWarn:
+	case !st.LoginExpiresAt.IsZero() && st.LoginExpiresAt.Sub(now) < LoginWarn:
 		add("login", "warn", "%s: the login expires %s", namespace, st.LoginExpiresAt.Local().Format("2006-01-02 15:04"))
 	case !st.LoginExpiresAt.IsZero():
 		add("login", "ok", "%s · expires %s", namespace, st.LoginExpiresAt.Local().Format("2006-01-02"))

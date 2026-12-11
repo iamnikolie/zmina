@@ -248,3 +248,140 @@ func TestCommitSourceWaitsOutAnIndexLock(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, committed)
 }
+
+// behindClone is a clone one commit behind its remote after a fetch: another clone pushed README.md again. It returns the clone,
+// the commit it is at, and what the file will say once it is pulled.
+func behindClone(t *testing.T) (clone, head string) {
+	t.Helper()
+
+	clone = newClone(t)
+	head = testgit.Run(t, clone, "rev-parse", "HEAD")
+
+	other := filepath.Join(t.TempDir(), "other")
+	testgit.Run(t, clone, "clone", "-q", testgit.Run(t, clone, "remote", "get-url", "origin"), other)
+	require.NoError(t, os.WriteFile(filepath.Join(other, "README.md"), []byte("office, changed\n"), 0o644))
+	testgit.Run(t, other, "commit", "-q", "-am", "change")
+	testgit.Run(t, other, "push", "-q")
+
+	require.NoError(t, FetchSource(ReadSource(filepath.Join(clone, "README.md")), SourceTimeout))
+
+	return clone, head
+}
+
+func readmeOf(t *testing.T, clone string) string {
+	t.Helper()
+
+	raw, err := os.ReadFile(filepath.Join(clone, "README.md"))
+	require.NoError(t, err)
+
+	return string(raw)
+}
+
+// A clone behind its remote with a clean tree and nothing of its own is moved by a fast-forward and nothing else: no commit of its
+// own, no push, the branch the same.
+func TestFastForwardMovesACleanCloneBehind(t *testing.T) {
+	clone, _ := behindClone(t)
+	remote := testgit.Run(t, clone, "rev-parse", "origin/main")
+
+	src := ReadSource(filepath.Join(clone, "README.md"))
+	require.Equal(t, 1, src.Behind)
+
+	done, now, why := FastForward(src)
+	require.True(t, done, why)
+	require.Empty(t, why)
+	require.Equal(t, remote[:8], now)
+
+	require.Equal(t, remote, testgit.Run(t, clone, "rev-parse", "HEAD"), "level with the remote branch")
+	require.Equal(t, "main", testgit.Run(t, clone, "branch", "--show-current"))
+	require.Equal(t, "office, changed\n", readmeOf(t, clone))
+	require.Equal(t, remote, testgit.Run(t, clone, "rev-parse", "origin/main"), "the remote is not touched")
+
+	again := ReadSource(filepath.Join(clone, "README.md"))
+	require.Zero(t, again.Behind)
+
+	done, _, why = FastForward(again)
+	require.False(t, done)
+	require.Empty(t, why, "nothing to do is not a refusal")
+}
+
+// Whatever would be lost stops it: a changed file, a new file, commits of its own, a merge half done; a clone on no branch follows
+// none, so it is behind nothing. The clone is left
+// exactly as it was.
+func TestFastForwardTouchesNothingThatHoldsAChange(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		setup func(t *testing.T, clone string)
+		why   string
+		file  string
+	}{
+		{"changed file", func(t *testing.T, clone string) {
+			require.NoError(t, os.WriteFile(filepath.Join(clone, "README.md"), []byte("mine\n"), 0o644))
+		}, "1 changed or new file", "mine\n"},
+		{"staged file", func(t *testing.T, clone string) {
+			require.NoError(t, os.WriteFile(filepath.Join(clone, "notes.txt"), []byte("n\n"), 0o644))
+			testgit.Run(t, clone, "add", "notes.txt")
+		}, "1 changed or new file", "office\n"},
+		{"untracked file", func(t *testing.T, clone string) {
+			require.NoError(t, os.WriteFile(filepath.Join(clone, "scratch.txt"), []byte("x\n"), 0o644))
+		}, "1 changed or new file", "office\n"},
+		{"commit of its own", func(t *testing.T, clone string) {
+			require.NoError(t, os.WriteFile(filepath.Join(clone, "own.txt"), []byte("own\n"), 0o644))
+			testgit.Run(t, clone, "add", "own.txt")
+			testgit.Run(t, clone, "commit", "-q", "-m", "own")
+		}, "of its own", "office\n"},
+		{"detached", func(t *testing.T, clone string) {
+			testgit.Run(t, clone, "checkout", "-q", "--detach")
+		}, "", "office\n"}, // behind nothing: a clone on no branch follows none
+		{"merge half done", func(t *testing.T, clone string) {
+			head := testgit.Run(t, clone, "rev-parse", "HEAD")
+			require.NoError(t, os.WriteFile(filepath.Join(clone, ".git", "MERGE_HEAD"), []byte(head+"\n"), 0o644))
+		}, "in the middle of a merge", "office\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			clone, _ := behindClone(t)
+			c.setup(t, clone)
+
+			head := testgit.Run(t, clone, "rev-parse", "HEAD")
+			status := testgit.Run(t, clone, "status", "--porcelain")
+
+			done, _, why := FastForward(ReadSource(filepath.Join(clone, "README.md")))
+			require.False(t, done)
+			require.Contains(t, why, c.why)
+
+			require.Equal(t, head, testgit.Run(t, clone, "rev-parse", "HEAD"), "HEAD stays")
+			require.Equal(t, status, testgit.Run(t, clone, "status", "--porcelain"), "the tree stays")
+			require.Equal(t, c.file, readmeOf(t, clone))
+		})
+	}
+}
+
+// The drifts carry what the owner's todo item says: a few words, a plain sentence and the command that fixes it; the commits not pushed
+// keep the words a standing order of a crew matches.
+func TestDriftsCarryTheirFixes(t *testing.T) {
+	src := Source{State: SourceClean, Repo: "/work/acme office", Branch: "main", Upstream: "origin/main", Head: "0123456789",
+		Behind: 2, Ahead: 1}
+
+	got := map[DriftKind]DriftItem{}
+	for _, d := range src.Drifts() {
+		got[d.Kind] = d
+	}
+
+	behind := got[DriftBehind]
+	require.Equal(t, "behind/origin/main", behind.Cond, "the condition has no count")
+	require.Equal(t, "behind/origin/main/2", behind.Key)
+	require.Contains(t, behind.Text, "2 commits behind origin/main")
+	require.Contains(t, behind.Text, "It also has 1 commit of its own.")
+	require.Equal(t, "git -C '/work/acme office' pull --rebase", behind.Fix, "a path with a space is quoted")
+
+	ahead := got[DriftAhead]
+	require.Equal(t, "the clone /work/acme office has 1 commit not pushed to origin/main: other nodes do not have them", ahead.Line)
+	require.Empty(t, ahead.Fix, "commits not pushed are told to the dispatcher, not fixed here")
+
+	src = Source{State: SourceClean, Repo: "/work/office", Branch: "main", Upstream: "origin/main", Behind: 1}
+	require.Equal(t, "git -C /work/office pull --ff-only", src.Drifts()[0].Fix)
+
+	src = Source{State: SourceClean, Repo: "/work/office", Branch: "dev", Head: "0123456789"}
+	d := src.Drifts()[0]
+	require.Equal(t, DriftNoUpstream, d.Kind)
+	require.Equal(t, "git -C /work/office branch --set-upstream-to=origin/dev dev", d.Fix)
+}

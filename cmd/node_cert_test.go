@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -393,34 +394,36 @@ func TestNodeRevoke(t *testing.T) {
 	assert.Contains(t, seen, "revocation list version 1: 1 keys revoked")
 }
 
-// The ticker says, at most once a day, that a certificate is near its end or past it: an event and a health note on
-// this crew; nothing while it is fine. On the owner's node the peers' certificates are said too.
-func TestCertBeatSaysItOncePerDay(t *testing.T) {
+// A certificate near its end or past it is one item on the owner's todo, from zmina, with the command that renews it: made once
+// however many beats, closed once it is fresh, and never a note to the dispatcher. On the owner's node the peers' certificates
+// get theirs.
+func TestCertBeatPutsAnExpiringCertificateOnTheOwnersTodo(t *testing.T) {
 	def, _ := nodeHome(t)
 	a := &app{crew: def, out: io.Discard, err: io.Discard}
 	c, err := crew.Load(def)
 	require.NoError(t, err)
 
-	heard := func() ([]events.Event, []string) {
+	heard := func() (certEvents []events.Event, notes []string, open []asks.Ask) {
 		evs, err := eventLog(c).Read(events.Filter{})
 		require.NoError(t, err)
 
-		var notes []string
-
-		st, err := shift.Read(c.StateDir())
-		if err == nil {
-			notes = st.Notes
-		}
-
-		var certs []events.Event
-
 		for _, e := range evs {
 			if e.Event == "node-cert" {
-				certs = append(certs, e)
+				certEvents = append(certEvents, e)
 			}
 		}
 
-		return certs, notes
+		if st, err := shift.Read(c.StateDir()); err == nil {
+			notes = st.Notes
+		}
+
+		for _, it := range askStore(c).Pending() {
+			if it.By == "zmina housekeeping" {
+				open = append(open, it)
+			}
+		}
+
+		return certEvents, notes, open
 	}
 
 	me, err := mesh.Open(meshDir())
@@ -428,9 +431,10 @@ func TestCertBeatSaysItOncePerDay(t *testing.T) {
 	now := time.Now()
 
 	a.certBeat(me, now)
-	evs, notes := heard()
+	evs, notes, open := heard()
 	assert.Empty(t, evs, "a fresh certificate says nothing")
 	assert.Empty(t, notes)
+	assert.Empty(t, open)
 
 	// 25 days from its end.
 	certAs(t, 340*certTestDay, 365*certTestDay)
@@ -438,23 +442,24 @@ func TestCertBeatSaysItOncePerDay(t *testing.T) {
 	require.NoError(t, err)
 
 	a.certBeat(me, now)
-	evs, notes = heard()
+	evs, notes, open = heard()
 	require.Len(t, evs, 1)
-	assert.Contains(t, evs[0].Detail, "this node's certificate expires ")
-	assert.Contains(t, evs[0].Detail, "(in 25 days): on the owner's node run zmina node renew laptop")
-	require.Len(t, notes, 1)
-	assert.True(t, strings.HasPrefix(notes[0], "mesh: this node's certificate expires "), notes[0])
+	require.Len(t, open, 1)
+	assert.Equal(t, "zmina", open[0].Role, "the item says it is zmina's")
+	assert.Equal(t, "cert/laptop", open[0].Cond)
+	assert.Contains(t, open[0].Title, "The mesh certificate of laptop expires ")
+	assert.Contains(t, open[0].Text, "This node's certificate expires ")
+	assert.Contains(t, open[0].Text, "(in 25 days)")
+	assert.Contains(t, open[0].Text, "To fix it, run: zmina node renew laptop")
+	assert.Empty(t, notes, "nothing goes to the dispatcher")
 
 	a.certBeat(me, now.Add(time.Hour))
-	a.certBeat(me, now.Add(23*time.Hour))
-	evs, _ = heard()
-	assert.Len(t, evs, 1, "once a day, however many beats")
+	a.certBeat(me, now.Add(50*time.Hour))
+	evs, _, open = heard()
+	assert.Len(t, evs, 1, "once, however many beats")
+	assert.Len(t, open, 1, "one open item for the condition")
 
-	a.certBeat(me, now.Add(25*time.Hour))
-	evs, _ = heard()
-	assert.Len(t, evs, 2, "tomorrow it is said again")
-
-	// A peer's certificate, past its end: the owner's node says so too.
+	// A peer's certificate, past its end: the owner's node raises that too.
 	far := t.TempDir()
 	r, err := mesh.Init(far, "box")
 	require.NoError(t, err)
@@ -464,11 +469,32 @@ func TestCertBeatSaysItOncePerDay(t *testing.T) {
 		return append(ps, mesh.Peer{Name: "box", Cert: &g.Cert, Source: "hand"})
 	}))
 
-	a.certBeat(me, now.Add(50*time.Hour))
-	evs, _ = heard()
-	require.Len(t, evs, 3)
-	assert.Contains(t, evs[2].Detail, "the certificate of box expired ")
-	assert.Contains(t, evs[2].Detail, "zmina node renew box")
+	a.certBeat(me, now.Add(51*time.Hour))
+	evs, _, open = heard()
+	require.Len(t, evs, 2)
+	require.Len(t, open, 2)
+	assert.Contains(t, open[1].Text, "The certificate of box expired ")
+	assert.Contains(t, open[1].Text, "To fix it, run: zmina node renew box")
+
+	// Renewed: both items close, by zmina.
+	certAs(t, 0, 365*certTestDay)
+	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+		for i := range ps {
+			if ps[i].Name == "box" {
+				fresh, err := mesh.SignRequestFor(meshDir(), r, now, 365*certTestDay)
+				require.NoError(t, err)
+				ps[i].Cert = &fresh.Cert
+			}
+		}
+
+		return ps
+	}))
+
+	me, err = mesh.Open(meshDir())
+	require.NoError(t, err)
+	a.certBeat(me, now.Add(52*time.Hour))
+	_, _, open = heard()
+	assert.Empty(t, open, "closed once the certificates are fresh")
 }
 
 // zmina doctor carries the node's lines on a machine that is a node, and none on one that is not.

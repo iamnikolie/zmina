@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/stretchr/testify/require"
 )
@@ -81,6 +83,11 @@ roles:
 	keepFree := diskFree
 	diskFree = func(string) (diskSpace, error) { return diskSpace{Free: 200 << 30, Total: 500 << 30, ID: "test"}, nil }
 	t.Cleanup(func() { diskFree = keepFree })
+
+	// Nor does the claude of the machine say whether its login holds: the ticker asks nothing of it unless a test says so.
+	keepLogin := loginRead
+	loginRead = func(string, string) (doctor.Login, error) { return doctor.Login{}, errors.New("not asked in tests") }
+	t.Cleanup(func() { loginRead = keepLogin })
 
 	return path
 }

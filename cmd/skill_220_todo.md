@@ -183,6 +183,30 @@ owner's own answer and one an agent entered for the owner are told apart. The ma
 owner said it; who acts is unchanged, but for the owner's own answer on the todo: a Codex session any crew of the node could
 own answers as `codex-thread` (`role codex-thread, entered by dev of crew default`), never as the owner.
 
+### zmina's own items (housekeeping)
+
+zmina's own housekeeping does not go to the dispatcher, whose model would decide the same thing again and again: it goes here, as
+**items from zmina** (role `zmina`, by `zmina housekeeping`, a check that never lapses), each with the plain command that fixes it
+(`To fix it, run: …`), or zmina fixes it itself.
+
+- **One open item for each condition.** The item's words are updated while the same thing lasts (a count that grows, a date), never
+  repeated; one the owner closes is not made again while the condition lasts; zmina closes it itself, with `zmina closed it` in its
+  answer and no closer, when the condition clears (event `housekeeping-closed`), and a condition that comes back is a new item.
+  A check that could not be made (a git or a claude that did not answer) opens and closes nothing.
+- **What goes here.** The crew file's clone behind its remote branch that zmina could not move, on no branch or following none, and a
+  folder of settings with files not committed (Crew file, Source); a hook of an older zmina in a role's session, with
+  `zmina restart <role> --continue` (a session that was not told its start's tag stays a dispatcher note: its lines are held now); a
+  Claude login of the crew's namespace that is gone or expires within 7 days, with `CLAUDE_CONFIG_DIR=<namespace> claude` and `/login`
+  (asked of `claude auth status` at most every 6 hours, in a crew with a Claude role, by the ticker of the node that runs the crew);
+  a mesh certificate of this node, or on the owner's node a peer's, that has run out or runs out within 30 days, with
+  `zmina node renew <n>` (Nodes).
+- **What zmina fixes by itself.** A clone behind its remote branch with a clean working tree, nothing of its own and git at rest is
+  fast-forwarded with `git merge --ff-only` and logged (`source-ff`). Never a push, a reset or a tree with a change in it.
+- **What stays the dispatcher's.** Why no role starts from the crew file (it is not committed), and commits not pushed, in the words
+  `crew file: the clone … has N commits not pushed to origin/main: other nodes do not have them`, source `zmina`, which a crew's
+  standing order can match (`when: {from: zmina, has: "not pushed to origin"}`). The dispatcher never changes the crew file: its steps
+  (`tell`, `restart`, `reassign`, `task`, `owner`, `none`) run only commands that move work and words (`internal/pass`, pinned by a test).
+
 ### Ask budget
 
 The crew's `ask_budget: <n>` is how many questions each role may put to the owner in 7 days, counted

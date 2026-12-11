@@ -508,11 +508,9 @@ func (s *Shift) tickRoleWatch(b *tickBeat, st *roleBeat) {
 
 	if up {
 		b.notes = append(b.notes, s.watchScreen(name, b.now)...)
-
-		if note := s.hooksNote(name, r, b.now); note != "" {
-			b.notes = append(b.notes, note)
-		}
 	}
+
+	s.hooksWatch(b, name, r, up)
 }
 
 // tickGapNote tells the gap between beats, with the seats that ended.
