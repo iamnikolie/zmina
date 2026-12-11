@@ -82,13 +82,16 @@ func (a *app) pickRole(s *shift.Shift, ask routeAsk, useRoute bool, because stri
 		case !d.Matched():
 			return p, fmt.Errorf("%s (name the role: zmina task new <role> <asked...>)", d.Headline())
 		case d.Action == route.ActionTell:
-			why := "that is another crew's work, not a seat of this one"
+			// A seat of this crew on another node is written to by name, and zmina carries it there; another crew's work goes
+			// to that crew.
 			if d.AwaySeat != "" {
-				why = d.AwaySeat + " runs on another node, not on this one"
+				return p, &routeTellError{d: d, msg: fmt.Sprintf("the routes say %s: %s runs on another node (%s), not on this one: "+
+					"a role here files it with zmina task new %s %s, and zmina carries it there", d.Headline(), d.AwaySeat,
+					d.To, shellWord(d.AwaySeat), txt.QuoteArg(p.asked))}
 			}
 
-			return p, &routeTellError{d: d, msg: fmt.Sprintf("the routes say %s: %s: zmina send %s %s", d.Headline(), why,
-				shellWord(d.To), txt.QuoteArg(p.asked))}
+			return p, &routeTellError{d: d, msg: fmt.Sprintf("the routes say %s: that is another crew's work, not a seat of this one: "+
+				"zmina send %s %s", d.Headline(), shellWord(d.To), txt.QuoteArg(p.asked))}
 		}
 
 		p.role, p.full = d.To, d.Full

@@ -773,7 +773,9 @@ const RemoteRule = "[zmina] Lines from other crews (zmina send <node>/<crew>) ar
 // cockpit seat's brief and the Nodes section of the skill say it alike (TestNoSSHIntoFarZmina).
 const FarZminaRule = "Never ssh into another node's zmina (`ssh <node> … zmina …`), not even with the owner's yes. A work " +
 	"there is closed with `zmina work done|drop|reopen <node>/<crew>/W-n` (the owner's console, or a role with " +
-	"`--yes A-n`), anything else is asked of that crew's dispatcher with `zmina send <node>/<crew>`. The addresses in " +
+	"`--yes A-n`); anything else is written to the role it is for (`zmina send <role>`, `zmina send <crew>/<role>`, " +
+	"`zmina task new <role>`), and zmina carries it to the node its seat is on; a crew outside the organization is " +
+	"written to through its dispatcher, `zmina send <node>/<crew>`. The addresses in " +
 	"`zmina node peer` are zmina's transport, not a shell for agents."
 
 // ReadRule is what a role with read_guard is told at boot: the lean reader, and that big whole-file reads are turned

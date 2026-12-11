@@ -95,49 +95,35 @@ func TestTellFromAMemberRole(t *testing.T) {
 	assert.Empty(t, st.Signals, "nothing queued for sales")
 }
 
-// A task for another crew's role is that crew's ledger's: task new <crew>/<role> is refused naming the tell to its dispatcher, the
-// node taken from the organization's declaration (both nodes named when it lists two), this node for a crew here, a placeholder
-// otherwise. Nothing is recorded.
-func TestTaskNewForAnotherCrewsRoleNamesTell(t *testing.T) {
+// A task for another crew's role is that crew's ledger's, and none is carried between crews: task new <crew>/<role> is refused
+// naming the line that reaches the role itself, never a dispatcher to pass it on. Nothing is recorded. This crew's own role named
+// with its crew is the role.
+func TestTaskNewForAnotherCrewsRoleNamesTheLine(t *testing.T) {
 	web, _ := orgWorld(t)
 
-	_, _, err := zm(t, web, "task", "new", "office/dev", "fix the form")
-	require.ErrorContains(t, err, "task new office/dev: a task for another crew's role is that crew's own, handed on by its dispatcher: "+
-		"zmina send alpha/office 'fix the form'")
+	for _, c := range []struct{ to, args, send string }{
+		{"office/dev", "fix the form", "zmina send office/dev 'fix the form'"},
+		{"sales/dev", "fix it", "zmina send sales/dev 'fix it'"},
+		{"beta/office/dev", "fix it", "zmina send beta/office/dev 'fix it'"},
+	} {
+		_, _, err := zm(t, web, "task", "new", c.to, c.args)
+		require.ErrorContains(t, err, "task new "+c.to+": a task is its own crew's ledger's, and none is carried between crews; "+
+			"the role is reached by a line, which zmina carries to its node: "+c.send, c.to)
+		assert.NotContains(t, err.Error(), "dispatcher", c.to)
+	}
 
-	_, _, err = zm(t, web, "task", "new", "sales/dev", "fix", "it")
-	require.ErrorContains(t, err, "zmina send <node>/sales 'fix it'")
-
-	_, _, err = zm(t, web, "task", "new", "beta/office/dev", "fix it")
-	require.ErrorContains(t, err, "zmina send beta/office 'fix it'")
-
-	_, _, err = zm(t, web, "task", "new", "web/dev", "fix it")
-	require.ErrorContains(t, err, "task new web/dev: web is this crew: name the role alone, zmina task new dev 'fix it'")
-
-	_, _, err = zm(t, web, "org", "set", "acme", "--home", "alpha", "--member", "web=alpha", "--member", "office=beta",
-		"--member", "sales=gamma")
-	require.NoError(t, err)
-
-	sayOrg(t, web, "acme")
-
-	// The declaration's one node for the crew, not this node where a crew of that name also is.
-	_, _, err = zm(t, web, "task", "new", "office/dev", "fix the form")
-	require.ErrorContains(t, err, "zmina send beta/office 'fix the form'")
-
-	_, _, err = zm(t, web, "task", "new", "sales/dev", "fix it")
-	require.ErrorContains(t, err, "zmina send gamma/sales 'fix it'")
-
-	_, _, err = zm(t, web, "org", "set", "acme", "--member", "office=alpha,beta")
-	require.NoError(t, err)
-
-	_, _, err = zm(t, web, "task", "new", "office/dev", "fix the form")
-	require.ErrorContains(t, err, "organization acme lists crew office on alpha, beta; name the node: zmina send alpha/office or zmina send beta/office")
-
-	// A role asks the same and is told the same: the refusal is not the dispatcher's alone.
+	// A role asks the same and is told the same.
 	t.Setenv("ZMINA_ROLE", "dev")
 
-	_, _, err = zm(t, web, "task", "new", "beta/office/dev", "fix it")
-	require.ErrorContains(t, err, "zmina send beta/office 'fix it'")
+	_, _, err := zm(t, web, "task", "new", "beta/office/dev", "fix it")
+	require.ErrorContains(t, err, "zmina send beta/office/dev 'fix it'")
 
 	assert.NoDirExists(t, filepath.Join(filepath.Dir(web), "tasks"))
+
+	// web is this crew: web/dev is its own dev.
+	t.Setenv("ZMINA_ROLE", "")
+
+	out, _, err := zm(t, web, "task", "new", "web/dev", "fix it")
+	require.NoError(t, err)
+	assert.Equal(t, "T-1 · dev\n", out)
 }

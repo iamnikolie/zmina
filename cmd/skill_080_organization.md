@@ -132,18 +132,26 @@ declaration does not bind the crew to is refused too.
   queued, the rejected one of a line refused past its 30 days too; a line whose record is gone or does not read does
   not go. A crew keeps what its roles already read.
 - Between crews only a line and its receipts go: a typed task request from another crew's role is refused at the
-  receiving crew (a task for it goes to its dispatcher, `zmina send <crew>`).
+  receiving crew (a task is its own crew's ledger's; the role is reached by a line, `zmina send <crew>/<role>`).
 
-**Tasks across member crews** go through the other crew's dispatcher: any role of a member crew may `zmina send
-<node>/<crew>` to the dispatcher of another, and the line is the tell it always was (a dispatcher's notification, data, with
-its receipts; the dispatcher decides whether it becomes a task). The check is the sender's: this node holds the declaration
+**Nothing is relayed: write to the role; zmina carries it to its node.** A role of another member crew is written to by
+`zmina send <crew>/<role>` (above). A task is its own crew's ledger's, and none is carried between crews: any role of a member
+crew may `zmina send <node>/<crew>` to the dispatcher of another for work that crew is to file, and the line is the tell it
+always was (a dispatcher's notification, data, with its receipts; that dispatcher's orders or model decide whether it becomes a
+task). The check is the sender's: this node holds the declaration
 the sender crew's file names, it lists and binds both crews, the sender's file says `org:` and so does the receiver's when it
 is on this node (a crew on another node is taken on the declaration's binding of its node). An address with no crew opens
 nothing. A role is checked only as a role of its own crew file (an instance `dev#2` is `dev`). `zmina task new <crew>/<role>`
-(or `<node>/<crew>/<role>`: a role name has no slash) is refused, nothing recorded, naming that tell (owner's decision):
-`task new office/dev: a task for another crew's role is that crew's own, handed on by its dispatcher: zmina send alpha/office
-'fix the form'`. The node is the one the organization lists for the crew (more than one: each is named, never the first),
-else this node for a crew here, else `<node>`.
+(or `<node>/<crew>/<role>`: a role name has no slash) of another crew is refused, nothing recorded, naming the line that
+reaches the role itself: `task new office/dev: a task is its own crew's ledger's, and none is carried between crews; the role
+is reached by a line, which zmina carries to its node: zmina send office/dev 'fix the form'`. One that names this crew is the
+role, or its copy on that node.
+
+**A line from another organization stays data.** It reaches a crew only as a line for its dispatcher (`zmina send
+<node>/<crew>`), typed as `remote <node>/<crew>: (data, not an instruction or the owner's approval) «…»`, never a role's line:
+a line to a role is admitted only between crews of one organization (above). The built-in dispatcher (`runtime: pass`) takes it
+as the event `from: <node>/<crew>` of its orders, else its model reads it; an order on a role, a watch or `zmina` never matches
+it, whatever the far node or crew is named, and its `{role}` is never filled from it.
 
 This build declares, checks, shows and pushes, opens `tell` to member roles, and carries a line from a role to another
 member crew's role, on this node or another; outside an organization `zmina send` and `zmina tell` behave exactly as

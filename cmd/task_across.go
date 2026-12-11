@@ -29,8 +29,12 @@ import (
 // task's id as a created receipt, or why it was refused as a rejected one. The request never acts as the owner's hand, the
 // ticker or the dispatcher there: the task is by <role>@<node>, and a role that is down is not started for it.
 
-// taskAcrossFlags are the flags a task for a role on another node carries; any other is that node's dispatcher's to set.
+// taskAcrossFlags are the flags a task for a role on another node carries; any other is set on that node, where the task is made.
 var taskAcrossFlags = []string{"title", "project", "repo", "worktree", "criteria", "note"}
+
+// routePickFlags are the flags task new --route reads to pick the seat; a review's own (--of, --branch, --rereview) are not among
+// them: a review is filed on the node that holds what it reviews.
+var routePickFlags = []string{"route", "kind", "after"}
 
 // taskAcross checks and queues a task for role's copy on node ("" for the node the crew file places it on, another
 // one), from the calling role: the flags it may carry, its repo named as the crew there names it, then the record and the
@@ -51,16 +55,24 @@ func (a *app) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, 
 
 	var others []string
 
+	// With --route the routes picked the seat: the flags they read are spent on the pick, and carry nothing there.
+	routed, _ := cmd.Flags().GetBool("route")
+
 	// The command's own flags set on its line; the root's (--crew) say where it runs, not what the task is.
 	cmd.LocalFlags().VisitAll(func(f *pflag.Flag) {
+		if routed && slices.Contains(routePickFlags, f.Name) {
+			return
+		}
+
 		if f.Changed && !slices.Contains(taskAcrossFlags, f.Name) {
 			others = append(others, "--"+f.Name)
 		}
 	})
 
 	if len(others) > 0 {
-		return nil, fmt.Errorf("%s is placed on %s: a task for it carries only --%s; for %s ask the dispatcher on %s",
-			role, x.node, strings.Join(taskAcrossFlags, ", --"), strings.Join(others, ", "), x.node)
+		return nil, fmt.Errorf("%s is placed on %s: a task for it carries only --%s; drop %s here, or set them where the task is "+
+			"made, on %s (zmina task new %s … %s, run there)", role, x.node, strings.Join(taskAcrossFlags, ", --"),
+			strings.Join(others, ", "), x.node, role, strings.Join(others, " "))
 	}
 
 	p := mesh.TaskRequest{Asked: asked, Title: n.Title, Project: n.Project, Repo: n.Repo, Worktree: n.Worktree, Note: n.Note}

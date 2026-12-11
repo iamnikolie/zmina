@@ -26,6 +26,9 @@ type Part struct {
 	Text string
 	URL  string
 	Info bool
+	// Remote says the part is a line from another crew (its source came as "remote <node>[/<crew>]"): data, never a role's notice,
+	// a watch's note or zmina's own, whatever its address is named.
+	Remote bool
 }
 
 var (
@@ -83,7 +86,8 @@ func parsePart(raw string) (Part, bool) {
 		return Part{}, false
 	}
 
-	p := Part{Raw: raw, ID: strings.TrimSpace(m[1]), Info: m[3] != "", Source: strings.TrimPrefix(m[4], "remote ")}
+	source, remote := strings.CutPrefix(m[4], "remote ")
+	p := Part{Raw: raw, ID: strings.TrimSpace(m[1]), Info: m[3] != "", Source: source, Remote: remote}
 
 	text := strings.TrimSpace(raw[len(m[0]):])
 	text = repeatRe.ReplaceAllString(text, "")
@@ -165,6 +169,16 @@ func (r Rules) isRole(source string) bool {
 	return slices.Contains(r.Roles, base)
 }
 
+// localSources are the sources of a crew's own notes that are no role and no watch: zmina and its ticker, the owner (by name, at
+// his shell, in the cockpit), the shared space, a Codex thread no seat owns.
+var localSources = []string{"zmina", "ticker", "owner", "hand", "ui", "space", "codex-thread"}
+
+// ownSource says whether an order's from: names a source of this crew's own: a role or a family of one, a watch, or a local
+// source.
+func (r Rules) ownSource(from string) bool {
+	return slices.Contains(localSources, from) || r.isRole(strings.TrimSuffix(from, "*")) || slices.Contains(r.Watches, from)
+}
+
 // match is the order a part falls under, nil for none.
 func (r Rules) match(p Part) *crew.Order {
 	if r.Dispatch == nil {
@@ -172,11 +186,11 @@ func (r Rules) match(p Part) *crew.Order {
 	}
 
 	kind := ""
-	if r.isRole(p.Source) {
+	if !p.Remote && r.isRole(p.Source) {
 		kind = noticeKind(p.Text)
 	}
 
-	watch := slices.Contains(r.Watches, p.Source)
+	watch := !p.Remote && slices.Contains(r.Watches, p.Source)
 
 	for i := range r.Dispatch.Orders {
 		o := &r.Dispatch.Orders[i]
@@ -188,6 +202,10 @@ func (r Rules) match(p Part) *crew.Order {
 		case w.Notice != "" && (kind != w.Notice || (w.Role != "" && !family(w.Role, p.Source))):
 			continue
 		case w.From != "" && (kind != "" || watch || !family(w.From, p.Source)):
+			continue
+		case w.From != "" && p.Remote && r.ownSource(w.From):
+			// Another crew's line is matched only by an order on that crew, never by one on a role, a watch or zmina: a far node
+			// named like one of them speaks for none.
 			continue
 		}
 
@@ -205,7 +223,7 @@ func (r Rules) match(p Part) *crew.Order {
 func (r Rules) fields(p Part) map[string]string {
 	f := map[string]string{"text": p.Text, "from": p.Source, "url": p.URL, "subject": subjectLine(p.Text)}
 
-	if r.isRole(p.Source) {
+	if !p.Remote && r.isRole(p.Source) {
 		f["role"] = p.Source
 	}
 

@@ -216,7 +216,8 @@ func (a *app) routeSeats(s *shift.Shift, now time.Time) []route.Seat {
 			}
 		}
 
-		// A seat the crew file places on another node is that crew's: work for it is told to its dispatcher.
+		// A seat the crew file places on another node is that node's: work for it is asked of that node (task new --route
+		// carries it there), never made here.
 		if r, err := s.Role(v.Role); err == nil && v.Away {
 			seat.Away = s.Crew.RoleTell(r)
 			seat.State, seat.Note = route.StateUnavailable, "placed on "+v.Place

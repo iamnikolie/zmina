@@ -78,6 +78,13 @@ func (a *app) acrossOf(s *shift.Shift, role, node, what string) (*acrossFrom, er
 		return nil, nil
 	}
 
+	// The owner's hand, or a role not placed here: refused with the command that does reach the seat there.
+	if fr, err := s.Role(s.By); err != nil || !s.Crew.PlacedHere(fr) {
+		return nil, fmt.Errorf("%s is placed on %s: %s goes from a role of this crew placed here, as itself ($ZMINA_ROLE), "+
+			"and %q is none; the owner reaches it with zmina attach %s %s", role, node, what, s.By,
+			mesh.Address{Node: node, Crew: a.crewKey()}, role)
+	}
+
 	return a.acrossFromHere(s, node, role+" is placed on "+node, what)
 }
 
@@ -317,10 +324,10 @@ func (a *app) crewLinesFrom() mesh.CrewDeliver {
 		case b.Kind == mesh.KindReceipt:
 			return a.takeCrewReceipt(key, from, b)
 		case from.Crew != key:
-			// Between the crews of an organization only lines and their receipts go: a task for another crew is its
-			// dispatcher's, by zmina tell, and is refused here whoever sent it.
-			return refusedf("a %s from crew %s to crew %s: between crews only a line and its receipts go, and a task for "+
-				"crew %s goes to its dispatcher: zmina send %s", b.Kind, from.Crew, key, key, key)
+			// Between the crews of an organization only lines and their receipts go: a task is its own crew's ledger's, and is
+			// refused here whoever sent it; the role is reached by a line.
+			return refusedf("a %s from crew %s to crew %s: between crews only a line and its receipts go, and a task is its own "+
+				"crew's ledger's; the role is reached by a line: zmina send %s/%s", b.Kind, from.Crew, key, key, b.ToRole)
 		case b.Kind == mesh.KindTaskRequest:
 			return a.takeTaskRequest(key, from, id, b)
 		case b.Kind == mesh.KindTaskOutcome:

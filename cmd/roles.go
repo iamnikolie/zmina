@@ -1261,6 +1261,11 @@ func (a *app) sendCommand() *cobra.Command {
 					return a.answerTurn(s, plug, dialog, args[0], text)
 				}
 
+				// A role of this crew named with its crew, or with its node and crew: the role, or its copy on that node, as below.
+				if own, ok := a.ownRoleTarget(s, args[0]); ok {
+					args[0] = own
+				}
+
 				// A role of another crew of this crew's organization (<crew>/<role>, or <node>/<crew>/<role>): a signed line
 				// from the calling role, queued for it, with or without --when-idle.
 				if isOrgTarget(args[0]) {

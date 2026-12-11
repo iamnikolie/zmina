@@ -385,6 +385,34 @@ func AskerOf(s *shift.Shift, ask asks.Ask, from string) string {
 	return asker
 }
 
+// AskerAway is the role that asked an ask and the <node>/<crew> the crew file places it on, when that is another node: the answer
+// is recorded where the ask lives, and is not carried from here (a line across goes from a role, as itself). "", "" when the asker
+// is none AskerOf would tell for another reason, or is placed here.
+func AskerAway(s *shift.Shift, ask asks.Ask, from string) (asker, where string) {
+	asker = ask.Role
+	if asker == "" {
+		asker = ask.By
+	}
+
+	asker = s.Crew.Canonical(asker)
+
+	base, _, _ := strings.Cut(asker, "#")
+	if asker == "" || asker == "hand" || asker == "ui" || base == s.Crew.Dispatcher || asker == from {
+		return "", ""
+	}
+
+	r, err := s.Role(asker)
+	if err != nil || s.PlacedAway(asker) == "" || s.MovingLine(asker) != "" {
+		return "", ""
+	}
+
+	if where = s.Crew.RoleTell(r); where == "" {
+		return "", ""
+	}
+
+	return asker, where
+}
+
 // AskerUp reports whether the role that asked is up, as send sees it: a line for one that is not would wait for a start
 // nobody makes, so the dispatcher sends it instead.
 func AskerUp(s *shift.Shift, asker string) bool {

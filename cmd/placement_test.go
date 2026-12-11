@@ -58,7 +58,8 @@ func TestUpStartsOnlyRolesPlacedHere(t *testing.T) {
 
 	_, _, err := zm(t, file, "up", "dev")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "dev is placed on beta, not on this node (alpha): run it there, or zmina send beta/")
+	assert.Contains(t, err.Error(), "dev is placed on beta, not on this node (alpha): write to it by name from a role here (zmina send dev ")
+	assert.Contains(t, err.Error(), "and zmina carries it there; the owner reaches it with zmina attach beta/")
 	assert.False(t, isUp(t, file, "dev"))
 
 	_, _, err = zm(t, file, "up", "--all")
@@ -73,14 +74,16 @@ func TestUpStartsOnlyRolesPlacedHere(t *testing.T) {
 	require.ErrorContains(t, err, "ops is placed on alpha")
 }
 
-// A task or a line for a role placed on another node is refused naming the dispatcher to tell, and writes nothing here.
+// A task or a line for a role placed on another node, from the owner's hand, is refused naming the command that reaches it, and
+// writes nothing here.
 func TestTaskNewAndSendRefuseARolePlacedElsewhere(t *testing.T) {
 	file := spreadCrew(t, "alpha")
 
 	_, _, err := zm(t, file, "task", "new", "dev", "fix the form")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "dev is placed on beta, not on this node (alpha)")
-	assert.Contains(t, err.Error(), "zmina send beta/")
+	assert.Contains(t, err.Error(), "the owner reaches it with zmina attach beta/")
+	assert.NotContains(t, err.Error(), "dispatcher")
 	assert.Zero(t, taskCount(t, file), "no task on this node's ledger")
 
 	_, _, err = zm(t, file, "send", "dev", "hello")

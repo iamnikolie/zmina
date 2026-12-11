@@ -53,10 +53,10 @@ func (a *app) orgTells(me *mesh.Node, cr *crew.Crew, who string, to mesh.Address
 	return org.Reaches(cr.Org, d, loadErr, from, dest)
 }
 
-// taskForAnotherCrew refuses task new <crew>/<role> or <node>/<crew>/<role>: a role name has no slash, so the first argument
-// names a role of another crew, whose work is that crew's ledger's. Its dispatcher hands it on: the refusal names the tell that
-// reaches it, the node taken from the organization's declaration when it lists the crew on one node, else this node when the
-// crew is here. Nil when arg names no other crew.
+// taskForAnotherCrew refuses task new <crew>/<role> or <node>/<crew>/<role> for another crew's role: a task is its own crew's
+// ledger's, and none is carried between crews. The role itself is reached by a line, which zmina carries to its node: the refusal
+// names that send, never a dispatcher to pass the task on. Nil when arg names no other crew: a role of this crew (with its crew,
+// or its node and crew, too: createTaskNew reads it as the role or its copy on that node).
 func (a *app) taskForAnotherCrew(arg, asked string) error {
 	if !strings.Contains(arg, "/") {
 		return nil
@@ -69,38 +69,23 @@ func (a *app) taskForAnotherCrew(arg, asked string) error {
 
 	parts := strings.Split(arg, "/")
 
-	var node, crewKey string
+	var crewKey string
 
 	switch len(parts) {
 	case 2:
 		crewKey = parts[0]
 	case 3:
-		node, crewKey = parts[0], parts[1]
+		crewKey = parts[1]
 	default:
-		return fmt.Errorf("task new %s: a role is a name of this crew; a task for another crew's role goes to that crew's dispatcher: "+
-			"zmina send <node>/<crew> %s", arg, text)
+		return fmt.Errorf("task new %s: a role is <role>, <crew>/<role> or <node>/<crew>/<role>", arg)
 	}
 
-	if node == "" && crewKey == a.crewKey() {
-		return fmt.Errorf("task new %s: %s is this crew: name the role alone, zmina task new %s %s", arg, crewKey, parts[1], text)
+	if crewKey == a.crewKey() {
+		return nil
 	}
 
-	me, _ := openNode()
-
-	if node == "" {
-		var err error
-		if node, err = a.tellNode(me, crewKey); err != nil {
-			return fmt.Errorf("task new %s: a task for another crew's role is that crew's own, handed on by its dispatcher: %w", arg, err)
-		}
-	}
-
-	dest := node + "/" + crewKey
-	if node != "<node>" {
-		dest = shellWord(dest)
-	}
-
-	return fmt.Errorf("task new %s: a task for another crew's role is that crew's own, handed on by its dispatcher: zmina send %s %s",
-		arg, dest, text)
+	return fmt.Errorf("task new %s: a task is its own crew's ledger's, and none is carried between crews; the role is reached by "+
+		"a line, which zmina carries to its node: zmina send %s %s", arg, shellWord(arg), text)
 }
 
 // tellNode is the node whose crewKey the refusal of task new names: the one node the declaration of this crew's organization lists

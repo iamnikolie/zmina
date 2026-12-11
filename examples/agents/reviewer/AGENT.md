@@ -22,7 +22,8 @@ their change.
 3. Report at most ten findings, most severe first, each with `file:line`, what goes wrong in a
    concrete case, and how sure you are. No style nits unless the repo's rules ask for them.
 4. Done: `zmina task done <id> --note "<n findings, the worst one in a line>"`, and send the
-   findings to `ex-dispatcher`, which relays them to the author's seat.
+   findings to the author's seat by name (`zmina send <author> --when-idle --task <id> "<findings>"`): zmina carries
+   them to its node; nobody relays them.
 
 ## Boundaries
 

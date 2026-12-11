@@ -34,8 +34,9 @@ func (s *Shift) PlacedAway(name string) string {
 			strings.Join(s.Crew.DispatcherNodes(), ", "), s.Crew.Here)
 	}
 
-	return fmt.Sprintf("%s is placed on %s, not on this node (%s): run it there, or zmina send %s \"<text>\" to its dispatcher",
-		name, s.Crew.WhereIs(r), s.Crew.Here, s.Crew.RoleTell(r))
+	return fmt.Sprintf("%s is placed on %s, not on this node (%s): write to it by name from a role here (zmina send %s \"<text>\", "+
+		"zmina task new %s \"<asked>\"), and zmina carries it there; the owner reaches it with zmina attach %s %s",
+		name, s.Crew.WhereIs(r), s.Crew.Here, name, name, s.Crew.RoleTell(r), name)
 }
 
 // CopyAt reads a role@node word, the address of one node's copy of a role: the role, and the node when that copy is
@@ -238,9 +239,9 @@ func (s *Shift) awayWork(name string, r *crew.Role) []string {
 	}
 
 	text := fmt.Sprintf("%s holds %s on this node (%s), but the crew file places it on %s, so nothing here works on it: park what it "+
-		"holds (zmina task park <id>) and give the work to %s (zmina send %s \"<what remains>\"). A role moved with zmina seat move takes its "+
-		"work along; that runs while the file still places the role on the node that holds it", name, strings.Join(what, " and "),
-		s.Crew.Here, s.Crew.WhereIs(r), s.Crew.WhereIs(r), s.Crew.RoleTell(r))
+		"holds (zmina task park <id>) and give the work to it on %s (zmina task new %s \"<what remains>\" from a role here: zmina carries "+
+		"it there). A role moved with zmina seat move takes its work along; that runs while the file still places the role on the node "+
+		"that holds it", name, strings.Join(what, " and "), s.Crew.Here, s.Crew.WhereIs(r), s.Crew.WhereIs(r), name)
 
 	if told, _ := s.NoteOnce(key, "zmina", text, false); told {
 		s.log(name, "placed-elsewhere-work", strings.Join(holds, ","), text)
