@@ -1,4 +1,4 @@
-// The header line, across the whole page: the mark, Board | Todo, the organizations, whether the page is live, the
+// The header line, across the whole page: the mark, Board | Todo | People | Workspace, the organizations, whether the page is live, the
 // other pages.
 import { useEffect, useState, type ReactNode } from "react";
 import { get } from "../api";
@@ -35,9 +35,9 @@ export function Header({ place, go, board, waiting, lost, newer, children }: Pro
         </svg>
         <span>zmina</span>
       </a>
-      <h1>{place.view === "people" ? "People" : place.view === "todo" ? "Todo" : "Board"}</h1>
+      <h1>{place.view === "people" ? "People" : place.view === "todo" ? "Todo" : place.view === "workspace" ? "Workspace" : "Board"}</h1>
       <div className={css.seg} role="tablist" aria-label="View">
-        {(["board", "todo", "people"] as const).map((v) => (
+        {(["board", "todo", "people", "workspace"] as const).map((v) => (
           <button
             key={v}
             type="button"
@@ -45,7 +45,7 @@ export function Header({ place, go, board, waiting, lost, newer, children }: Pro
             aria-selected={place.view === v}
             onClick={() => go(v === "board" ? { view: v } : v === "people" ? { view: v, card: "", crew: "", seat: "" } : { view: v, card: "" })}
           >
-            {v === "board" ? "Board" : v === "todo" ? "Todo" : "People"}
+            {v === "board" ? "Board" : v === "todo" ? "Todo" : v === "people" ? "People" : "Workspace"}
             {v === "todo" && waiting > 0 && <b className={css.waiting}>{waiting}</b>}
           </button>
         ))}

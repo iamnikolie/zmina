@@ -1,0 +1,104 @@
+/* The Workspace (D-24 w1-w8): two panes under the header, each a strip of tabs over a body. The strip sits on --panel, the
+   body on --bg, and the active tab is --bg too, so it opens into the body. */
+.ws { flex: 1; min-height: 0; min-width: 0; display: flex; background: var(--bg); }
+.panes { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.pane { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.pane:last-child { flex: 1 1 0; }
+
+/* The strip */
+.strip { position: relative; flex: none; height: 36px; display: flex; align-items: stretch; background: var(--panel); }
+.strip::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line); }
+.tabs { position: relative; z-index: 1; flex: 0 1 auto; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  position: relative; flex: none; max-width: 200px; height: 36px; display: flex; align-items: center; gap: .45rem; padding: 0 .7rem;
+  color: var(--muted); cursor: pointer; user-select: none; outline-offset: -2px;
+}
+.tab:hover { color: var(--ink); }
+.tab.active { background: var(--bg); color: var(--ink); box-shadow: inset 0 1px 0 var(--line), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
+.tab.active.focused { box-shadow: inset 0 2px 0 var(--ink), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
+.tab.dragging { opacity: .9; }
+.name { font: 500 13px var(--sans); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kind { flex: none; font: 11px var(--mono); color: var(--faint); }
+.mark { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.mark.you { background: var(--you); }
+.x {
+  flex: none; width: 14px; height: 14px; margin-right: -.2rem; padding: 0; display: grid; place-items: center; border: 0; border-radius: 3px;
+  background: none; color: var(--faint); font: 14px/1 var(--sans); cursor: pointer; opacity: 0;
+}
+.tab:hover .x, .tab.active .x, .x:focus-visible { opacity: 1; }
+.x:hover { color: var(--ink); }
+/* Where a dragged tab would land: a 2px line in the strip. */
+.drop { position: absolute; z-index: 2; top: 4px; bottom: 4px; width: 2px; background: var(--ink); pointer-events: none; }
+
+.plus, .toggle {
+  position: relative; z-index: 1; flex: none; align-self: center; width: 28px; height: 28px; margin: 0 .15rem; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 6px; background: none; color: var(--muted); font: 16px/1 var(--sans); cursor: pointer;
+}
+.plus:hover, .plus[aria-expanded="true"] { color: var(--ink); background: var(--panel2); }
+.toggle { color: var(--faint); margin-left: auto; margin-right: .4rem; font-size: 15px; }
+.toggle:hover { color: var(--ink); }
+.gap { flex: 1; min-width: 0; }
+
+/* The body */
+.body { position: relative; flex: 1; min-height: 0; min-width: 0; background: var(--bg); }
+.frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
+.off { display: none; }
+.layer { position: absolute; inset: 0; z-index: 3; }
+.hint { position: absolute; inset: 6px; border: 1.5px dashed var(--line2); border-radius: 6px; pointer-events: none; }
+.hint.right { left: 50%; }
+.hint.below { top: 50%; }
+
+/* Nothing open in a pane: the roles to choose from, in the middle. */
+.empty { height: 100%; overflow-y: auto; display: flex; flex-direction: column; align-items: center; padding: min(12vh, 5rem) 1rem 2rem; }
+.empty h2 { margin: 0 0 1rem; font: 400 14px var(--sans); color: var(--muted); }
+.empty .picker { width: 360px; max-width: 100%; flex: none; }
+
+/* The divider: 1px, with an 8px hit area. */
+.divider { position: relative; z-index: 2; flex: none; background: var(--line2); touch-action: none; outline: none; }
+.divider.vert { width: 1px; cursor: col-resize; }
+.divider.horiz { height: 1px; cursor: row-resize; }
+.divider::before { content: ""; position: absolute; }
+.divider.vert::before { top: 0; bottom: 0; left: -4px; right: -4px; }
+.divider.horiz::before { left: 0; right: 0; top: -4px; bottom: -4px; }
+.divider::after { content: ""; position: absolute; background: var(--muted); opacity: 0; transition: opacity .12s var(--ease); pointer-events: none; }
+.divider.vert::after { top: 0; bottom: 0; left: -.5px; width: 2px; }
+.divider.horiz::after { left: 0; right: 0; top: -.5px; height: 2px; }
+.divider:hover::after, .divider.on::after, .divider:focus-visible::after { opacity: 1; }
+/* While a divider is dragged the frames must not take the pointer from it. */
+.sizing .frame { pointer-events: none; }
+
+/* The picker: a filter field over the roles, waits on you first, then at work, then idle. */
+.picker { display: flex; flex-direction: column; min-height: 0; }
+.pop { position: fixed; z-index: 20; width: 300px; max-height: min(420px, calc(100dvh - 90px)); padding: .5rem; border: 1px solid var(--line2); border-radius: 10px; background: var(--panel2); box-shadow: 0 12px 32px rgba(0, 0, 0, .4); }
+.find {
+  flex: none; width: 100%; padding: .45rem .6rem; border: 1px solid var(--line2); border-radius: 6px; background: var(--bg); color: var(--ink);
+  font: 13px var(--sans); outline: none;
+}
+.find:focus { border-color: var(--muted); }
+.find::placeholder { color: var(--faint); }
+.list { list-style: none; margin: .4rem 0 0; padding: 0; overflow-y: auto; min-height: 0; scrollbar-width: thin; }
+.inline .list { max-height: 50vh; }
+.row { display: flex; align-items: center; gap: .6rem; padding: .35rem .4rem; border-radius: 8px; cursor: pointer; }
+.row.hi { background: var(--line); }
+.who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.who b { font: 500 13px var(--sans); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who b i { font-style: normal; font-weight: 400; color: var(--faint); }
+.who span { font-size: 12px; color: var(--faint); }
+.who span.you { color: var(--you); }
+.who span.work { color: var(--work); }
+.pick { display: flex; gap: .3rem; flex: none; }
+.pick button {
+  padding: .2rem .5rem; border: 1px solid var(--line2); border-radius: 6px; background: none; color: var(--muted); font: 500 12px var(--sans); cursor: pointer;
+}
+.pick button:hover { color: var(--ink); border-color: var(--muted); }
+.none { padding: .8rem .4rem; font-size: 13px; color: var(--faint); }
+
+/* A phone: one pane, tabs 44px, the strip scrolls sideways and the plus stays at the right. */
+.phone .strip { height: 44px; }
+.phone .tabs { flex: 1; }
+.phone .tab { height: 44px; max-width: 240px; padding: 0 .9rem; }
+.phone .x { opacity: 0; width: 24px; height: 24px; }
+.phone .tab.active .x { opacity: 1; }
+.phone .plus { width: 36px; height: 36px; margin: 0 .3rem; }
+.phone .pop { left: .5rem !important; right: .5rem; width: auto; }

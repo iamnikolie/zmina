@@ -1,5 +1,7 @@
 .top {
-  height: var(--head-h); flex: none; display: flex; align-items: center; gap: 1.75rem; padding: 0 1.75rem;
+  /* Four views and the board's filters fill a 1440 px line: the gap gives way a little before the filters wrap, and a header
+     whose filters wrap anyway grows instead of letting them spill out of it. */
+  min-height: var(--head-h); flex: none; display: flex; align-items: center; gap: clamp(1rem, 1.2vw, 1.75rem); padding: 0 1.75rem;
   border-bottom: 1px solid var(--line); white-space: nowrap;
 }
 .brand { display: flex; align-items: center; gap: .5rem; color: var(--ink); text-decoration: none; font-weight: 600; }

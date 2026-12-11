@@ -1,4 +1,5 @@
 // How times, sums and titles read on the board.
+import type { SeatState } from "./types";
 
 export function ago(t: string | number, now: number): string {
   const s = Math.max(0, Math.round((now - new Date(t).getTime()) / 1000));
@@ -43,3 +44,6 @@ export const crewLine = (org?: string, crew?: string) =>
 
 // STALE is how long an ask may wait before its age is marked.
 export const STALE = 3 * 86400 * 1000;
+
+// STATE_WORDS are what a role is doing, as the page says it.
+export const STATE_WORDS: Record<SeatState, string> = { work: "at work", you: "waits on you", idle: "idle", off: "off" };
