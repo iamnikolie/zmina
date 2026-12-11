@@ -11,6 +11,11 @@ systemd user timer on Linux) keeps it up, starts the other `keep: always` roles 
 scheduled roles and types health notes into it. Work handed to roles is kept in a task ledger
 (with a git worktree per code task), and everything that happens goes to an event log.
 
+Try `zmina demo` before setting up a crew. It takes a sample request through scripted review to a
+verified merge in a temporary local Git repository. It runs offline without a model or login.
+Add `--keep` to inspect the result. To start from an editable example, run `zmina template list`
+and `zmina template new software ./sample`. Open `sample/README.md` before starting any roles.
+
 ```
 zmina init                # ~/.zmina/crew.yaml
 zmina up dispatcher
