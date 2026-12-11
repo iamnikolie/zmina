@@ -200,8 +200,11 @@ html.chat-document { height: 100%; overflow: hidden; }
 .chat-page.embed.flat { background: var(--bg); }
 /* D-22 p2 · in the card panel the talk keeps the panel's left edge: its column is 760px between gutters of 2.5rem, as the
    card's text above it (the frame is 760px + 5rem). The phone layout keeps its own. */
-.chat-page.embed:not(.phone) #conversation { padding-inline: 2.5rem; }
-.chat-page.embed:not(.phone) .chat-composer { --side: 2.5rem; padding-inline: 2.5rem; }
+/* A narrow embedded pane can still use the desktop layout. Share the
+   available width with its attachment tray before adding wide gutters. */
+.chat-page.embed:not(.phone) { --gutter: clamp(8px, (100vw - 368px) / 2, 2.5rem); }
+.chat-page.embed:not(.phone) #conversation { padding-inline: var(--gutter); }
+.chat-page.embed:not(.phone) .chat-composer { --side: var(--gutter); padding-inline: var(--side); }
 .chat-page.embed:not(.phone) :is(#messages, .composer-box, .chat-question, .chat-working, #composer-status, #empty-chat) { max-width: 760px; }
 .chat-page.embed:not(.phone) #chat-latest { right: calc(var(--side) + max(0px, (100% - 2 * var(--side) - 760px) / 2) + 16px); }
 /* k5 · touch: 44 px targets; phone: 16 px gutters */

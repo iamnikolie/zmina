@@ -47,3 +47,11 @@ export const STALE = 3 * 86400 * 1000;
 
 // STATE_WORDS are what a role is doing, as the page says it.
 export const STATE_WORDS: Record<SeatState, string> = { work: "at work", you: "waits on you", idle: "idle", off: "off" };
+
+// Short previews only. The reader and the task panel keep the original text.
+export function headline(title: string): string {
+  const first = subject(title).trim().split("\n")[0].replace(/^waiting on you:\s*/i, "");
+  const line = first.replace(/^[A-Z]{1,2}-\d+:?\s+/, "").replace(/\s+(?:@ |commit )?[0-9a-f]{8,40}\b.*$/i, "").trim() || first;
+  if (line.length <= 94) return line;
+  return line.slice(0, 94).replace(/\s+\S*$/, "") + "…";
+}

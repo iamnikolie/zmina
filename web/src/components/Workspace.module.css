@@ -111,3 +111,10 @@
 .phone .tab.active .x { opacity: 1; }
 .phone .plus { width: 36px; height: 36px; margin: 0 .3rem; }
 .phone .pop { left: .5rem !important; right: .5rem; width: auto; }
+.openHere { padding: 12px 18px; font: 500 14px var(--sans); color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.openHere:hover { color: var(--ink); background: var(--panel2); }
+@media (max-width: 900px) {
+  .empty { padding: 16px; }
+  .row { padding: 4px; gap: 6px; }
+  .who { min-width: 0; }
+}
