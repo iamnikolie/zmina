@@ -3,7 +3,6 @@ package board
 import (
 	"cmp"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -28,7 +27,7 @@ func handedTask(s Snapshot, crewKey, head string) *Work {
 	return nil
 }
 
-// BoardOf lays the snapshot out as the  A task is at work when a role at work now is on it (the map's reading of
+// BoardOf lays the snapshot out as cards. A task is at work when a role at work now is on it (the map's reading of
 // the role, MapOf), else queued, unless it waits on the owner; a role at work on no task is a talk.
 func BoardOf(s Snapshot, orgs []MapOrg) Board {
 	b := Board{Version: s.Version, Now: s.Now, Self: s.Self, Orgs: []string{}, Cards: []Card{}, Busy: []Busy{}, Seats: []Seat{}}
@@ -37,12 +36,14 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 	}
 
 	m := MapOf(s, orgs)
+	screens := AskingOf(s)
 
 	type crewAt struct{ name, org, node string }
 
 	crews := map[string]crewAt{}
 	at := map[[2]string]time.Time{}  // crew key, task id → since its role is at it
 	atRole := map[[2]string]string{} // crew key, task id → the role at it
+	asks := map[[2]string]*Asking{}  // crew key, task id → the question its role stands at on its screen
 
 	for _, c := range m.Crews {
 		crews[c.Key] = crewAt{c.Name, c.Org, c.Node}
@@ -62,6 +63,38 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 			}
 
 			b.Seats = append(b.Seats, seat)
+
+			// A role stopped at a question on its screen is at its task still, not queued: the card stands at work, marked
+			// with the question. On no task, the question is a talk card of its own.
+			if q := screens[[2]string{c.Key, r.Role}]; q != nil && seat.State == "you" {
+				t := r.Task
+				if t == nil && r.On != nil {
+					if h := handedTask(s, c.Key, r.On.Head); h != nil {
+						t = &MapTask{ID: h.ID, Title: h.Title}
+					}
+				}
+
+				if t != nil {
+					k := [2]string{c.Key, t.ID}
+					at[k], atRole[k], asks[k] = q.Since, r.Role, q
+
+					continue
+				}
+
+				title := q.Question
+				if r.On != nil && r.On.Head != "" {
+					title = r.On.Head
+				}
+
+				if title == "" {
+					title = r.Role + " asks you"
+				}
+
+				b.Cards = append(b.Cards, Card{Key: c.Key + "/@" + r.Role, At: c.Key, ID: "@" + r.Role, Kind: "talk", Column: BoardWork, Title: title,
+					Org: c.Org, Crew: c.Name, Node: c.Node, Role: r.Role, From: fromOf(r.On), Since: q.Since, Asks: q})
+
+				continue
+			}
 
 			if seat.State != "work" {
 				continue
@@ -104,6 +137,7 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 		}
 	}
 
+	represented := map[string]bool{}
 	holder := map[string]string{} // crew key/task id → the key of the work card that holds it
 
 	for _, w := range s.Works {
@@ -125,8 +159,12 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 		}
 
 		asked := TreeAsked(s.Works, w, map[string]bool{})
-		if q := treeQuestion(s, w, map[string]bool{}); q != "" && asked != "" {
-			asked = q
+		if asked != "" || w.AnsweredWait {
+			c.setNeed(treeNeed(s, w, map[string]bool{}))
+			asked = cmp.Or(c.Asked, asked)
+			if w.AnsweredWait && asked == "" && c.NeedID != "" {
+				asked = w.Status.Now
+			}
 		}
 
 		switch {
@@ -137,11 +175,16 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 			}
 		case asked != "":
 			c.Column, c.Asked = BoardYou, asked
+			if c.NeedID != "" {
+				represented[c.NeedAt+"/"+c.NeedID] = true
+			}
 		case WorkAt(s.Works, w, at, map[string]bool{}):
 			c.Column = BoardWork
 		default:
 			c.Column, c.Waits = BoardQueue, WaitWord("")
-			if w.Status.State == "waiting" {
+			if w.AnsweredWait {
+				c.Waits, c.On, c.Now = "role", "team", "Answered · waiting for the team"
+			} else if w.Status.State == "waiting" {
 				c.On = strings.TrimSpace(w.Status.WaitsOn + " " + w.Status.WaitsWhat)
 				c.Waits = WaitWord(w.Status.WaitsOn)
 			}
@@ -153,6 +196,16 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 
 		for _, k := range WorkTasks(s.Works, w, map[string]bool{}) {
 			holder[k[0]+"/"+k[1]] = c.Key
+
+			if q := asks[k]; q != nil && c.Column != BoardDone && (c.Asks == nil || q.Since.Before(c.Asks.Since)) {
+				c.Asks = q
+			}
+		}
+
+		// A role of it stopped at a question on its screen: the work is at work, not queued (one that waits on the owner's
+		// list stays in his column; the board shows it at work, marked, all the same).
+		if c.Asks != nil && c.Column == BoardQueue {
+			c.Column, c.On, c.Waits = BoardWork, "", ""
 		}
 
 		b.Cards = append(b.Cards, c)
@@ -166,9 +219,12 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 		c := card(w.Crew, "task", w.ID, w.Title)
 		c.Role, c.Project, c.Since = w.Role, w.Project, w.Updated
 
+		c.Asks = asks[[2]string{w.Crew, w.ID}]
+
 		switch since, ok := at[[2]string{w.Crew, w.ID}]; {
 		case w.Lane == "you":
 			c.Column = BoardYou
+			c.setNeed(w.Needs)
 		case ok:
 			c.Column, c.Since = BoardWork, since
 			c.Roles = []string{atRole[[2]string{w.Crew, w.ID}]}
@@ -179,7 +235,7 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 		b.Cards = append(b.Cards, c)
 	}
 
-	// An ask no task carries is a card of its own; one about a task is that task's card, already on the
+	// An ask not already on a task or work is a card of its own.
 	for _, t := range s.Todo {
 		if t.Result() {
 			if _, ok := crews[t.Crew]; ok {
@@ -189,7 +245,7 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 			}
 			continue
 		}
-		if t.Task != "" || (t.Kind != "decision" && t.Kind != "check") || t.Work != "" && folded[t.Crew+"/"+t.Work] {
+		if represented[t.Crew+"/"+t.ID] || t.Task != "" || (t.Kind != "decision" && t.Kind != "check") || t.Work != "" && folded[t.Crew+"/"+t.Work] {
 			continue
 		}
 
@@ -207,6 +263,7 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 		}
 
 		c := card(t.Crew, "ask", t.ID, title)
+		c.setNeed(&t)
 		c.Column, c.Role, c.Project, c.Decide, c.Since = BoardYou, t.Role, t.Project, t.Decide, t.Created
 		b.Cards = append(b.Cards, c)
 	}
@@ -257,32 +314,4 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 	})
 
 	return b
-}
-
-// treeQuestion is an open ask to the owner about w, one of its steps or an open part of it, in its plain text; "" when
-// none has one.
-func treeQuestion(s Snapshot, w WorkItem, seen map[string]bool) string {
-	if seen[w.Crew+"/"+w.ID] || !w.Status.State.Open() {
-		return ""
-	}
-
-	seen[w.Crew+"/"+w.ID] = true
-
-	for _, t := range s.Todo {
-		if t.Crew != w.Crew || !t.Waits() || t.Plain == nil || t.Plain.Question == "" {
-			continue
-		}
-
-		if t.AboutWork(w.ID) || t.Task != "" && slices.Contains(w.Steps, t.Task) {
-			return t.Plain.Question
-		}
-	}
-
-	for _, p := range PartsOf(s.Works, w) {
-		if q := treeQuestion(s, p, seen); q != "" {
-			return q
-		}
-	}
-
-	return ""
 }

@@ -19,6 +19,10 @@ export interface Card {
   on?: string;
   project?: string;
   decide?: boolean;
+  need_kind?: string;
+  need_id?: string;
+  need_at?: string;
+  impact?: { score: number; revision: string; reasons: string[]; affected?: string[]; until?: string };
   result_of?: string;
   now?: string;
   done?: number;
@@ -29,6 +33,29 @@ export interface Card {
   roles?: string[];
   // waits is why a queued card waits: later, owner, outside, date, work, pace, role, turn.
   waits?: string;
+  // asks is a role of the card stopped at a question on its own screen: the card stands at work, marked.
+  asks?: Asking;
+}
+
+// Asking is a question on a role's screen (cmd board.Asking): where its talk is, the question and its choices as the
+// screen shows them, the dialog's id a choice is pressed by. kind: question, permission, or empty when not said.
+export interface Asking {
+  role: string;
+  node?: string;
+  crew: string;
+  kind?: string;
+  question?: string;
+  options?: string[];
+  id?: string;
+  subject?: string;
+  multi?: boolean;
+  since?: string;
+}
+
+// ChatQuestion is the AskUserQuestion a role put on its screen, whole, as the chat page reads it (chat.Question).
+export interface ChatQuestion {
+  id: string;
+  items: { question: string; header?: string; multi_select?: boolean; options: { label: string; description?: string }[] }[];
 }
 
 // Busy is one role at work now; card is the board card that holds what it is on.

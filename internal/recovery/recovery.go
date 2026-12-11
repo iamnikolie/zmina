@@ -13,6 +13,8 @@ import (
 )
 
 type Followup struct {
+	By       string    `json:"by,omitempty"`
+	Due      time.Time `json:"due,omitzero"`
 	ID       string    `json:"id"`
 	Text     string    `json:"text"`
 	Task     string    `json:"task,omitempty"`

@@ -349,7 +349,8 @@ function OrgLevel(p: Props & { seats: Seat[] }) {
     const ss = p.seats.filter((s) => s.at === at);
     const shown = groups(ss.filter((s) => s.state !== "off"));
     const off = ss.filter((s) => s.state === "off");
-    const work = ss.filter((s) => s.state === "work" || s.state === "you").length;
+    const work = ss.filter(s => s.state === "work").length;
+    const waiting = ss.filter(s => s.state === "you").length;
     const done = doneOf(p.people, at).filter((d) => isToday(d.closed, p.now)).length;
     const usd = p.cost?.crews?.[at]?.today || 0;
     return (
@@ -360,6 +361,7 @@ function OrgLevel(p: Props & { seats: Seat[] }) {
           </button>
           <span className={css.faint}>{nodeOf(board, at)}</span>
           <span className={css.line}>
+            {waiting > 0 && <span className={css.you}>{waiting} waiting · </span>}
             <span className={work ? "" : css.faint}>{work} at work</span>
             {dayIn(p) && (
               <>
@@ -389,7 +391,7 @@ function OrgLevel(p: Props & { seats: Seat[] }) {
                   {g.role}
                   {many && <em> ×{g.seats.length}</em>}
                 </b>
-                <span>{many ? g.seats.filter((s) => s.state === "work").length + " at work" : line}</span>
+                <span>{many ? g.state === "you" ? g.seats.filter(s => s.state === "you").length + " waiting" : g.seats.filter(s => s.state === "work").length + " at work" : line}</span>
               </button>
             );
           })}

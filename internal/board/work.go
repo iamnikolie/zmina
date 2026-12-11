@@ -3,6 +3,7 @@ package board
 import (
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -19,7 +20,8 @@ type WorkItem struct {
 
 	work.Work
 
-	Status work.Status `json:"status"`
+	Status       work.Status `json:"status"`
+	AnsweredWait bool        `json:"answered_wait,omitempty"`
 	// Steps are the ids of its steps, so that the board folds them into the work's card.
 	Steps []string `json:"steps"`
 	// Plain is the work said for the owner (zmina plain), PlainNow what its newest open step is doing, said alike.
@@ -209,6 +211,7 @@ func WorksOf(s *shift.Shift, key string, tasks []task.Task, now time.Time) []Wor
 	y, m, d := now.Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
 
+	store := &asks.Store{Dir: s.Crew.Layout().Asks(), Rename: s.Crew.Canonical}
 	var out []WorkItem
 
 	for _, w := range works {
@@ -220,6 +223,9 @@ func WorksOf(s *shift.Shift, key string, tasks []task.Task, now time.Time) []Wor
 		it := WorkItem{Crew: key, Work: w, Status: b.Status(w.ID, now), Steps: []string{}, Plain: PlainOf(ps, plain.Work, w.ID),
 			PlainNow: PlainNow(ps, steps)}
 
+		if it.Status.WaitsOn == work.OnOwner && b.Owner[w.ID] == "" {
+			it.AnsweredWait = ownerWaitAnswered(b, w, now, store, map[string]bool{})
+		}
 		for _, t := range steps {
 			it.Steps = append(it.Steps, t.ID)
 		}

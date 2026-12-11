@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Five-minute decisions</title>
+<link rel="stylesheet" href="../static/app/index.css">
+<div id="root"></div>
+<script type="module">
+  const clock = Date.now;
+  const make = (n, score) => ({
+    at:"office", crew:"office", kind:"ask", column:"you", key:"office/A-"+n, id:"A-"+n,
+    title:"Request "+n, need_at:"office", need_id:"A-"+n, need_kind:"decision",
+    impact:{score, revision:"r"+n, reasons:[n===6 ? "blocks reviewer" : "no recorded blocker"]}
+  });
+  const cards = [make(1,0),make(2,2),make(3,3),make(4,4),make(5,5),make(6,250)];
+  const key = c => JSON.stringify([c.at,c.key,c.need_at,c.need_id,c.column]);
+  const visit = Object.fromEntries(cards.slice(0,5).map(c=>[key(c),c.impact.revision]));
+  visit[key(cards[1])] = "older";
+  visit.gone = "removed";
+  localStorage.setItem("zmina.todo.visit.v1.",JSON.stringify(visit));
+  window.WebSocket=class { static OPEN=1;readyState=0;send(){}close(){} };
+  window.EventSource=class extends EventTarget {
+    constructor(){super();queueMicrotask(()=>this.dispatchEvent(new MessageEvent("state",{data:JSON.stringify({
+      version:"fixture",now:new Date().toISOString(),cards,orgs:[],busy:[],seats:[]
+    })})));}
+    close(){}
+  };
+  let actions=0;
+  window.fetch=async (url,opts={})=>{
+    if(url.startsWith("api/board/card?")){
+      const id=new URL(url,location.href).searchParams.get("id");
+      return Response.json({kind:"ask",needs:{id,kind:"decision",text:"Read "+id,options:["Allow","Wait"]}});
+    }
+    if(url==="api/todo")actions++;
+    if(url==="api/seats")return Response.json({open:[{n:1}]});
+    if(url==="api/docs")return Response.json([]);
+    return Response.json({});
+  };
+  const button=text=>Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()===text);
+  const wait=async text=>{
+    for(let i=0;i<150;i++){
+      if(document.body.innerText.includes(text))return;
+      await new Promise(resolve=>setTimeout(resolve,30));
+    }
+    throw new Error("Missing "+text+" in "+document.body.innerText);
+  };
+  try{
+    location.hash="view=todo&org=";
+    await import("../static/app/board.js");
+    await wait("1 new · 1 changed · 1 left");
+    button("Only updates").click();
+    await wait("1 of 2");
+    button("5 minutes").click();
+    await wait("1 of 5");
+    await wait("Read A-6");
+    await wait("blocks reviewer");
+    await wait("5:00");
+    Date.now=()=>clock()+301000;
+    await wait("Five minutes finished");
+    if(button("Allow")||actions!==0)throw new Error("Expired focus exposed or sent an answer");
+    Date.now=clock;
+    button("End focus").click();
+    await wait("of 6");
+    const saved=localStorage.getItem("zmina.todo.visit.v1.");
+    if(saved.includes("Request")||saved.includes("blocks reviewer")||saved.includes("older"))throw new Error("Visit leaked content or was not saved");
+    window.fiveMinutesResults={passed:true};
+  }catch(e){window.fiveMinutesResults={passed:false,error:String(e)};}
+  finally{Date.now=clock;}
+</script>

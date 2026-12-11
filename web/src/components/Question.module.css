@@ -1,0 +1,44 @@
+/* A role's question at the head of a card's panel: amber like what waits on the owner, its choices as buttons. */
+.box {
+  margin: .9rem 0 .4rem; padding: .9rem 1rem 1rem; border: 1px solid var(--you); border-radius: 10px;
+  background: color-mix(in srgb, var(--you) 8%, var(--panel));
+}
+.box.done { border-color: var(--line2); background: var(--panel2); }
+.head { display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem; font: 600 13px var(--sans); color: var(--you); }
+.done .head { color: var(--muted); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--you); animation: beat 1.6s ease-in-out infinite; }
+.done .dot { background: var(--faint); animation: none; }
+@keyframes beat { 50% { opacity: .35; } }
+
+.part + .part { margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+.hdr { margin: 0 0 .25rem; font-size: 12px; font-weight: 600; color: var(--muted); }
+.text { margin: 0 0 .7rem; font-size: 16px; line-height: 1.45; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.subject {
+  margin: 0 0 .7rem; padding: .5rem .65rem; border-radius: 6px; background: var(--panel2); font: 12px/1.45 var(--mono);
+  color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9rem; overflow-y: auto;
+}
+
+.opts { display: flex; flex-direction: column; gap: .4rem; }
+.opt {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; width: 100%; padding: .55rem .75rem;
+  border: 1px solid var(--line2); border-radius: 8px; background: var(--panel); color: var(--ink); font: 500 14px var(--sans);
+  text-align: left; cursor: pointer; transition: border-color .15s var(--ease), background .15s var(--ease);
+}
+.opt:hover:not(:disabled) { border-color: var(--muted); background: var(--panel2); }
+.opt.rec { border-color: var(--you); }
+.opt.on { border-color: var(--you); background: color-mix(in srgb, var(--you) 18%, var(--panel)); }
+.opt:disabled { opacity: .6; cursor: default; }
+.label { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.tag { padding: 0 .4rem; border-radius: 4px; background: var(--you); color: var(--bg); font: 600 11px/1.6 var(--sans); }
+.desc { font-size: 13px; font-weight: 400; color: var(--muted); line-height: 1.4; }
+
+.foot { display: flex; align-items: center; gap: .75rem; margin-top: .9rem; }
+.send {
+  padding: .45rem .9rem; border: 0; border-radius: 7px; background: var(--you); color: var(--bg); font: 600 13px var(--sans);
+  cursor: pointer;
+}
+.send:disabled { opacity: .45; cursor: default; }
+.hint { margin: .6rem 0 0; font-size: 12px; color: var(--faint); }
+.foot .hint { margin: 0; }
+.sent { margin: 0; font-size: 14px; color: var(--muted); }
+.fail { margin: .6rem 0 0; font-size: 13px; color: var(--bad); }

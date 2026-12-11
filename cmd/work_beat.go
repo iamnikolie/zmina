@@ -34,7 +34,8 @@ func (a *app) workBeat(now time.Time) {
 
 	works, _, _ := workStore(c).Scan()
 	open := work.HasOpenWork(works)
-	if open || slices.ContainsFunc(works, func(w work.Work) bool { return workops.ReceiptDue(w) || w.Retract != nil }) {
+	measure := workops.FollowUpsDue(c.StateDir(), works, now)
+	if open || measure || slices.ContainsFunc(works, func(w work.Work) bool { return workops.ReceiptDue(w) || w.Retract != nil }) {
 		var checked workops.Landings
 		if open {
 			tasks, _, err := taskStore(c).Scan()
@@ -46,6 +47,17 @@ func (a *app) workBeat(now time.Time) {
 		_ = a.withState(func(s *shift.Shift) error {
 			a.settleParked(s)
 			a.moveWorks(s, now, checked)
+			if measure {
+				current, _, err := workStore(s.Crew).Scan()
+				if err != nil {
+					return err
+				}
+				for _, w := range current {
+					if err := workops.FollowUp(s, w, now); err != nil {
+						s.Log("", "work-failed", w.ID, "measurement: "+err.Error())
+					}
+				}
+			}
 
 			return nil
 		})

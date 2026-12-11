@@ -25,7 +25,7 @@ const waitDelay = 2 * time.Second
 
 // gitCmd is git in ctx; bounded gives up its pipes waitDelay after ctx ends.
 func gitCmd(ctx context.Context, bounded bool, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := gitCommand(ctx, args...)
 
 	if bounded {
 		cmd.WaitDelay = waitDelay
@@ -433,7 +433,7 @@ func gitEnv(parent context.Context, dir string, env []string, args ...string) (s
 
 	cmd := gitCmd(ctx, parent.Done() != nil, append([]string{"-C", dir}, args...)...)
 	if env != nil {
-		cmd.Env = append(os.Environ(), env...)
+		cmd.Env = append(cmd.Environ(), env...)
 	}
 
 	out, err := cmd.CombinedOutput()

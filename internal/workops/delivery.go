@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/acceptance"
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/loop"
@@ -76,9 +77,13 @@ func failed(g *task.Loop) bool {
 type Landings map[string]landing
 
 type landing struct {
-	step   task.Task
-	record *task.Reached
-	stale  *task.Reached
+	// Work IDs (W-n) and task IDs (T-n) are disjoint. The acceptance
+	// observation is taken outside the lock and bound to the reviewed state.
+	acceptBinding string
+	acceptWhy     string
+	step          task.Task
+	record        *task.Reached
+	stale         *task.Reached
 }
 
 func (l landing) current(t task.Task) bool {
@@ -92,8 +97,14 @@ func (l landing) current(t task.Task) bool {
 // A rebase, a stacked branch and a hand-recorded squash use the same test as
 // the after-merge check. Failure to read git is never evidence of delivery.
 func CheckLandings(c *crew.Crew, b *work.Book, now time.Time) Landings {
+	return CheckLandingsContext(context.Background(), c, b, now)
+}
+
+// CheckLandingsContext also carries the caller's deadline and Git isolation
+// through the branch reads of a self-contained offline delivery.
+func CheckLandingsContext(parent context.Context, c *crew.Crew, b *work.Book, now time.Time) Landings {
 	found := Landings{}
-	ctx, cancel := context.WithTimeout(context.Background(), workBranchesFor)
+	ctx, cancel := context.WithTimeout(parent, workBranchesFor)
 	defer cancel()
 	rules := deliveryRules(c, b.Tasks)
 	var view *reached.View
@@ -107,6 +118,14 @@ func CheckLandings(c *crew.Crew, b *work.Book, now time.Time) Landings {
 		w := b.Works[(start+i)%len(b.Works)]
 		if !w.State.Open() || !b.Status(w.ID, now).Ready {
 			continue
+		}
+		if w.Acceptance != "" {
+			steps := b.Steps(w.ID)
+			l := landing{acceptBinding: acceptance.Binding(w, steps)}
+			if err := acceptance.CheckDelivery(c.StateDir(), c.Dir, w, steps); err != nil {
+				l.acceptWhy = err.Error()
+			}
+			found[w.ID] = l
 		}
 		for _, t := range b.Steps(w.ID) {
 			if ctx.Err() != nil {
@@ -153,6 +172,17 @@ func ApplyLandings(s *shift.Shift, b *work.Book, checks Landings) {
 		verified[t.ID] = true
 	}
 	assess(s.Crew, b, verified)
+	for _, w := range b.Works {
+		if !w.State.Open() || w.Acceptance == "" || b.Pending[w.ID] != "" {
+			continue
+		}
+		l := checks[w.ID]
+		if l.acceptBinding != acceptance.Binding(w, b.Steps(w.ID)) {
+			b.Pending[w.ID] = "fresh acceptance evidence"
+		} else if l.acceptWhy != "" {
+			b.Pending[w.ID] = l.acceptWhy
+		}
+	}
 }
 
 func assess(c *crew.Crew, b *work.Book, verified map[string]bool) {
@@ -176,6 +206,17 @@ func assess(c *crew.Crew, b *work.Book, verified map[string]bool) {
 			b.Pending[w.ID] = rules.missing(w, steps, verified)
 		default:
 			b.Pending[w.ID] = "unknown delivery requirement " + w.Delivery
+		}
+		if w.Acceptance != "" && b.Pending[w.ID] == "" {
+			r, err := acceptance.Load(c.StateDir(), w.ID, w.Acceptance)
+			if err == nil {
+				err = r.Approved(w, steps)
+			}
+			if err != nil {
+				b.Pending[w.ID] = "acceptance: " + err.Error()
+			} else if verified == nil {
+				b.Pending[w.ID] = "acceptance: verify the staged files again at delivery"
+			}
 		}
 	}
 }

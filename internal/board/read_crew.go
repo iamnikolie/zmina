@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todolist"
+	"github.com/iamnikolie/zmina/internal/work"
 )
 
 // ReadCrew adds one crew's roles to cv and its todo, tasks, parked list and log to snap.
@@ -21,7 +22,8 @@ func ReadCrew(s *shift.Shift, key string, cv *CrewView, snap *Snapshot) {
 	byID := map[string]task.Task{}
 	byAny := map[string]task.Task{}
 
-	snap.Works = append(snap.Works, WorksOf(s, key, tasks, now)...)
+	works := WorksOf(s, key, tasks, now)
+	snap.Works = append(snap.Works, works...)
 
 	for _, t := range tasks {
 		byAny[t.ID] = t
@@ -67,6 +69,11 @@ func ReadCrew(s *shift.Shift, key string, cv *CrewView, snap *Snapshot) {
 	}
 
 	items, _ := todolist.Todo(s.Crew, now, views)
+	current := make([]work.Work, 0, len(works))
+	for _, w := range works {
+		current = append(current, w.Work)
+	}
+	todolist.Rank(items, current, tasks, s.Crew.Here, key, now)
 	for i := range items {
 		items[i].Pushed = s.State.Pushed[items[i].ID]
 	}

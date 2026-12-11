@@ -1,6 +1,7 @@
 // The header line, across the whole page: the mark, Board | Todo | People | Docs | Workspace, the organizations, whether the page is
 // live, the other pages.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { WAITS, type Filter } from "./Bar";
 import { get } from "../api";
 import type { Place } from "../hooks/useHashState";
 import type { BoardState } from "../types";
@@ -9,6 +10,10 @@ import css from "./Header.module.css";
 interface Props {
   // waiting is how many cards wait on the owner, shown on the Todo tab; unread how many documents he has not read.
   waiting: number;
+  checks: number;
+  session: boolean;
+  toggleSession: () => void;
+  filter: Filter;
   unread: number;
   place: Place;
   go: (c: Partial<Place>) => void;
@@ -21,22 +26,22 @@ interface Props {
 
 const NAMES = { board: "Board", todo: "Todo", people: "People", docs: "Docs", workspace: "Workspace" } as const;
 
-export function Header({ place, go, board, waiting, unread, lost, newer, children }: Props) {
+export function Header({ place, go, board, waiting, checks, session, toggleSession, filter, unread, lost, newer, children }: Props) {
   // The Settings link says the language work is explained in, so the choice is in sight.
   const [lang, setLang] = useState("");
   useEffect(() => {
     get<{ lang?: string }>("api/settings").then((s) => setLang((s.lang || "auto").toUpperCase()), () => {});
   }, []);
 
-  // The views scroll sideways on a phone: the one in front stays in sight.
-  const views = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const box = views.current;
-    const el = box?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!box || !el) return;
-    if (el.offsetLeft < box.scrollLeft) box.scrollLeft = el.offsetLeft;
-    else if (el.offsetLeft + el.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = el.offsetLeft + el.offsetWidth - box.clientWidth;
-  }, [place.view, waiting, unread]);
+  const panel = useRef<HTMLDialogElement>(null);
+  const scope = [filter.project, WAITS.find(w => w.key === filter.waits)?.name].filter(Boolean).join(" · ");
+  const orgs = [...new Set([...(board?.orgs || []), ...(board?.cards || []).map(c => c.org), ...(board?.seats || []).map(s => s.org), place.org])].filter(Boolean);
+  const names = Object.keys(NAMES) as (keyof typeof NAMES)[];
+  const navigate = (view: Place["view"]) => {
+    if (view === place.view) return;
+    const firstCheck = view === "todo" && place.list === "requests" && !waiting && checks > 0;
+    go({ view, card: "", crew: "", seat: "", doc: "", ...(firstCheck ? { list: "checks", item: "" } : {}) });
+  };
   const liveWord = lost ? "connection lost" : board ? "live" : "reading crews";
 
   return (
@@ -50,61 +55,52 @@ export function Header({ place, go, board, waiting, unread, lost, newer, childre
         <span>zmina</span>
       </a>
       <h1>{NAMES[place.view]}</h1>
-      <div className={`${css.seg} ${css.views}`} role="tablist" aria-label="View" ref={views}>
-        {(["board", "todo", "people", "docs", "workspace"] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            role="tab"
-            aria-selected={place.view === v}
-            onClick={() =>
-              go(v === "board" ? { view: v } : v === "people" ? { view: v, card: "", crew: "", seat: "" } : v === "docs" ? { view: v, doc: place.view === "docs" ? "" : place.doc } : { view: v, card: "" })
-            }
-          >
+      <div className={css.views} role="tablist" aria-label="View" onKeyDown={e => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+        e.preventDefault();
+        const i = names.indexOf(place.view);
+        const j = e.key === "Home" ? 0 : e.key === "End" ? names.length - 1 :
+          (i + (e.key === "ArrowRight" ? 1 : -1) + names.length) % names.length;
+        navigate(names[j]);
+        e.currentTarget.querySelectorAll("button")[j].focus();
+      }}>
+        {names.map(v => (
+          <button key={v} type="button" role="tab" tabIndex={place.view === v ? 0 : -1} aria-selected={place.view === v}
+            onClick={() => navigate(v)} title={v === "todo" ? waiting + " requests · " + checks + " checks" : NAMES[v]}>
             {NAMES[v]}
             {v === "todo" && waiting > 0 && <b className={css.waiting}>{waiting}</b>}
-            {v === "docs" && unread > 0 && <b className={css.waiting}>{unread}</b>}
+            {v === "todo" && !waiting && checks > 0 && <b>{checks}</b>}
+            {v === "docs" && unread > 0 && <b>{unread}</b>}
           </button>
         ))}
       </div>
-      {/* A narrow screen keeps the mark, the views and the live dot here; the bar takes the filters and the organizations. */}
-      <div className={css.wide}>{children}</div>
-      {board && (
-        <div className={css.wide}>
-          <Orgs board={board} place={place} go={go} className={css.filter} />
+      <div className={css.tools}>
+        {board && <select aria-label="Organization" value={place.org}
+          onChange={e => go({ org: e.target.value, card: "", seat: "", crew: "", doc: "" })}>
+          {["", ...orgs].map(o => (
+            <option key={o} value={o}>{o || "All teams"}</option>
+          ))}
+        </select>}
+        <button type="button" className={children && scope ? css.filtered : ""} aria-haspopup="dialog"
+          title={children && scope ? scope : undefined} onClick={() => panel.current?.showModal()}>
+          {children ? scope || "Filters" : "Menu"}
+        </button>
+        {place.view !== "workspace" && <button type="button" aria-pressed={session} onClick={toggleSession}>Session</button>}
+      </div>
+      <dialog ref={panel} className={css.panel} aria-label="View settings">
+        <div className={css.panelHead}>
+          <strong>{children ? "Board filters" : "Settings"}</strong>
+          <button type="button" onClick={() => panel.current?.close()}>Close</button>
         </div>
-      )}
+        {children}
+        <a href="settings.html">Settings · {lang}</a>
+        {newer && <button type="button" onClick={() => location.reload()}>Reload new version</button>}
+      </dialog>
       <div className={`${css.live} ${lost ? css.lost : board ? css.on : ""}`} role="status" title={liveWord} aria-label={liveWord}>
         <span className={css.dot} />
         <span>{liveWord}</span>
       </div>
-      <nav className={css.links}>
-        <a href="settings.html" title="Settings">
-          Settings <b>{lang}</b>
-        </a>
-        {newer && (
-          <button type="button" className={css.reload} onClick={() => location.reload()}>
-            New version: reload
-          </button>
-        )}
-      </nav>
+      {newer && <button type="button" className={css.reload} onClick={() => location.reload()}>Reload</button>}
     </header>
-  );
-}
-
-// Orgs is the organization switch: All and each organization with how many of its cards are not done.
-export function Orgs({ board, place, go, className }: { board: BoardState; place: Place; go: (c: Partial<Place>) => void; className?: string }) {
-  const all = board.cards;
-  const orgs = [...board.orgs];
-  for (const c of all) if (c.org && !orgs.includes(c.org)) orgs.push(c.org);
-  const count = (org: string) => all.filter((c) => (!org || c.org === org) && c.column !== "done" && c.column !== "result").length;
-  return (
-    <div className={`${css.seg} ${className || ""}`} role="toolbar" aria-label="Organization">
-      {["", ...orgs].map((o) => (
-        <button key={o || "all"} type="button" aria-pressed={place.org === o} onClick={() => go({ org: o })}>
-          {o || "All"} <b>{count(o)}</b>
-        </button>
-      ))}
-    </div>
   );
 }
