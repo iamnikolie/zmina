@@ -158,6 +158,16 @@ func (s Stage) Finish(t Transfer, p Placed, now time.Time) (Done, error) {
 	return d, nil
 }
 
+// Receipt is the receipt of transfer id, nil when it was not placed (or its receipt was cleared as old): a hop's take resumes the role
+// only on a conversation this node placed.
+func (s Stage) Receipt(id string) (*Done, error) {
+	if !PlainTransfer(id) {
+		return nil, fmt.Errorf("transfer %q: tr- and twelve hex digits", id)
+	}
+
+	return s.receipt(id)
+}
+
 func (s Stage) receipt(id string) (*Done, error) {
 	raw, err := os.ReadFile(s.path(id, ".done.json"))
 	if errors.Is(err, fs.ErrNotExist) {

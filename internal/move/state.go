@@ -26,6 +26,8 @@ type Taking struct {
 	// move's id in the note, and an active state). Repos are the repositories, as this node's absolute paths, it keeps refs in.
 	Origins []string `json:"origins,omitempty"`
 	Repos   []string `json:"repos,omitempty"`
+	// Hop is that the take is a hop's: it may have started the role here before its receipt, so taking it away puts the role down.
+	Hop bool `json:"hop,omitempty"`
 }
 
 // OpenTaking reads the marker of a take of the role's move, false when there is none. A marker that does not read is an error: the

@@ -94,6 +94,10 @@ func (a *app) localRoleMoveCtx(ctx context.Context, call mesh.MoveCall) ([]byte,
 		return nil, move.NoCrewForMove(call.Crew, err)
 	}
 
+	if err := c.refuseHop(call); err != nil {
+		return nil, err
+	}
+
 	var out any
 
 	switch call.Action {
@@ -535,6 +539,14 @@ func (a *app) moveAdvanceLocked(ctx context.Context, role, id string) (move.Poll
 				return err
 			}
 
+			// A hop carries the conversation the role was on when it went down, from the directory it ran in.
+			if j.Hop != nil && j.Hop.Transfer == "" {
+				rs := s.State.Role(role)
+				if j.Hop.Session, j.Hop.Dir = rs.LastSession, rs.LastDir; j.Hop.Session != "" {
+					j.Hop.Transfer = newTransfer()
+				}
+			}
+
 			j.Phase = move.PhaseReleased
 
 			return move.Save(s.Crew.Layout(), j)
@@ -568,6 +580,10 @@ func (a *app) moveHandoff(ctx context.Context, j move.Journal) (move.PollAnswer,
 	layout := cr.Layout()
 	b := move.Bundle{Version: move.Version, Move: j.ID, Role: j.Role, From: j.From, To: j.To, Base: j.Base, After: j.After,
 		Dir: move.Portable(cr.Dir), Namespace: move.Portable(cr.Namespace)}
+
+	if j.Hop != nil {
+		b.Hop = &move.BundleHop{Session: j.Hop.Session, Transfer: j.Hop.Transfer, Epoch: j.Hop.Epoch}
+	}
 
 	store := taskStore(cr)
 
@@ -930,10 +946,28 @@ func (a *app) moveCancel(call mesh.MoveCall) (move.PollAnswer, error) {
 }
 
 // cleanupTake takes away what a take that did not get its receipt made: the tasks it imported (found by their origin, the role, the
-// move's id in their note and an active state) are dropped with their worktrees, its private refs go, and so does its marker. It runs
+// move's id in their note and an active state) are dropped with their worktrees, its private refs go, and so does its marker; a hop's
+// take puts down the role it may have started. It runs
 // under the state lock, and under the move's lock, so no take is running; it is the first thing the next take of the move does, and the
 // abort's.
 func (a *app) cleanupTake(s *shift.Shift, m move.Taking) error {
+	// A hop's take may have started the role here before its receipt: it goes down, held, and goes on on the node it came from. A
+	// role this node holds by its own record runs here rightly (the take was refused, or another hop brought it): it stays up.
+	if m.Hop {
+		h, roams, err := s.Holder(m.Role)
+		if err != nil {
+			return err
+		}
+
+		if p, perr := s.Tmux.Probe(m.Role); (!roams || h.Node != s.Crew.Here) && (perr != nil || p.State != tmux.Absent) {
+			if err := s.FinishDown(m.Role); err != nil {
+				return fmt.Errorf("%s, started here by a hop's take that was cut short, could not be put down: %w", m.Role, err)
+			}
+
+			s.State.Role(m.Role).Held = true
+		}
+	}
+
 	all, err := s.Tasks.All()
 	if err != nil {
 		return err

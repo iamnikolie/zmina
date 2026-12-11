@@ -39,6 +39,7 @@ var NodeKeys = []string{
 	"retired",
 	"moved_to",
 	"go_cache",
+	"has",
 }
 
 // nodeNameRe is what a node's name may be: the mesh's own rule (it goes into addresses and branch names).

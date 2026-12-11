@@ -74,7 +74,7 @@ func (w *moveWorld) sendAs(name, node string) (res mesh.TranscriptResult, err er
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 
-		res, err = a.sendTranscript(ctx, w.nodes["alpha"], cr, name, node, transcriptSID, newTransfer())
+		res, err = a.sendTranscript(ctx, w.nodes["alpha"], cr, name, node, transcriptSID, newTransfer(), "")
 	})
 
 	return res, err

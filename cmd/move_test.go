@@ -52,6 +52,8 @@ type moveWorld struct {
 	fired   bool
 	// reach makes the peer unreachable while set.
 	reach bool
+	// afterCrash, when set, runs as the crash fires (the hook's lock held).
+	afterCrash func()
 	// tamper, when set, changes what the peer's steps answer before the node signs it: a node that is certified and lies.
 	tamper func(c mesh.MoveCall, data []byte) []byte
 }
@@ -244,6 +246,10 @@ func (w *moveWorld) hook(phase string) error {
 	if w.crashAt == phase && !w.fired {
 		w.fired = true
 
+		if w.afterCrash != nil {
+			w.afterCrash()
+		}
+
 		return fmt.Errorf("%w (%s)", errCrash, phase)
 	}
 
@@ -262,7 +268,11 @@ func (w *moveWorld) peerApp() *app {
 
 // Dial serves the peer over a pipe: the node's own protocol, with the services that do its steps under its own home.
 func (w *moveWorld) Dial(ctx context.Context, a mesh.Addr) (io.ReadWriteCloser, error) {
-	if !w.reach {
+	w.mu.Lock()
+	reach := w.reach
+	w.mu.Unlock()
+
+	if !reach {
 		return nil, errors.New("beta is not reachable")
 	}
 
@@ -293,6 +303,11 @@ func (w *moveWorld) Dial(ctx context.Context, a mesh.Addr) (io.ReadWriteCloser, 
 				},
 				Transcript: func(c mesh.TranscriptCall) (res mesh.TranscriptResult, err error) {
 					w.as(w.peer, func() { res, err = pa.localTranscript(c) })
+
+					return
+				},
+				RoleHop: func(c mesh.HopCall) (data []byte, err error) {
+					w.as(w.peer, func() { data, err = pa.localRoleHop(c) })
 
 					return
 				},
