@@ -311,6 +311,11 @@ func (w *moveWorld) Dial(ctx context.Context, a mesh.Addr) (io.ReadWriteCloser, 
 
 					return
 				},
+				Twin: func(c mesh.TwinCall) (res mesh.TwinResult, err error) {
+					w.as(w.peer, func() { res, err = pa.localTwin(c) })
+
+					return
+				},
 			}, nil)
 	}()
 

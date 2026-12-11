@@ -11,6 +11,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/twin"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // placementNote is one thing placement has to say of a crew whose file declares nodes: for doctor (with its level) and
@@ -54,6 +56,7 @@ func placementNotes(c *crew.Crew, local mesh.CrewHealth, peers []mesh.Peer, up [
 	}
 
 	out = append(out, roamNotes(c, local.Crew, peers)...)
+	out = append(out, twinNotes(c, time.Now())...)
 
 	for _, name := range up {
 		if r, ok := c.Roles[name]; ok && !c.PlacedHere(r) {
@@ -184,6 +187,42 @@ func roamNotes(c *crew.Crew, key string, peers []mesh.Peer) []placementNote {
 							"this node says %s: the next hop settles it", p.Name, name, t.Holder, t.Epoch, h.Node)})
 					}
 				}
+			}
+		}
+	}
+
+	return out
+}
+
+// twinWaitWarn is how long an entry of a twin's stream may wait for a node before doctor warns of it: a node that answers takes
+// it at once, or at the next beat.
+const twinWaitWarn = 10 * time.Minute
+
+// twinNotes say, for each twin role, the nodes its copies run on, and for each other node of its place what of this node's stream
+// waits for it past twinWaitWarn: a node that is away, or whose zmina takes no twin's stream.
+func twinNotes(c *crew.Crew, now time.Time) []placementNote {
+	var out []placementNote
+
+	for _, name := range c.Twinned() {
+		r := c.Roles[name]
+		line := fmt.Sprintf("%s is a twin: a copy on each of %s, sharing their turns", name, strings.Join(c.PlacesOf(r), ", "))
+
+		if len(c.TwinPeers(r)) == 0 {
+			line += " (none on this node)"
+		}
+
+		out = append(out, placementNote{Level: "ok", Text: line})
+
+		for _, node := range c.TwinPeers(r) {
+			n, oldest, err := twin.Waiting(c.Layout(), name, node)
+
+			switch {
+			case err != nil:
+				out = append(out, placementNote{Level: "warn", Text: fmt.Sprintf("%s's stream for %s does not read: %v", name, node, err)})
+			case n > 0 && now.Sub(oldest) > twinWaitWarn:
+				out = append(out, placementNote{Level: "warn", Text: fmt.Sprintf("%s of %s's stream wait for %s since %s: it is away, "+
+					"or its zmina takes no twin's stream (update it); the ticker sends them when it answers",
+					txt.Plural(n, "1 entry", fmt.Sprintf("%d entries", n)), name, node, oldest.In(c.Location()).Format("Jan 2 15:04"))})
 			}
 		}
 	}

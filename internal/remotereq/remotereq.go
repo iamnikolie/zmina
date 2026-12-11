@@ -132,12 +132,14 @@ type Record struct {
 
 // Outcome is one revision of a track of what became of the request's task, fixed before it is queued so a copy queued
 // again after a crash says the same: its event (result-ready; done, parked or dropped), its revision on the track, what
-// it reports (Of: the result's revision, or the closure's state and time), its gist, and whether it is in the outbox.
+// it reports (Of: the result's revision, or the closure's state and time), its gist, its answer (a closure of a request that
+// waits on it: the task's result, or the note it was closed with) and whether it is in the outbox.
 type Outcome struct {
 	Event    string    `json:"event"`
 	Revision int       `json:"revision"`
 	Of       string    `json:"of"`
 	Gist     string    `json:"gist,omitempty"`
+	Answer   string    `json:"answer,omitempty"`
 	At       time.Time `json:"at"`
 	Queued   bool      `json:"queued,omitempty"`
 }

@@ -21,7 +21,8 @@ roles:
 - **`place`** is a node of `nodes:`, or a list of them. A list (`place: [alpha, beta]`) runs **one copy of the role on
   each node it names**: the same entry (boot, kit, model), each copy with its own conversation, tasks, ledger and state on
   its node; `place: beta` is a list of one and reads as it always did. With `roam: true` the list is one agent held
-  by one of its nodes at a time instead (Roaming). Where a line names the role's place it says the
+  by one of its nodes at a time instead (Roaming); with `twin: true` the copies stay, one on each node, and behave as one agent,
+  each told what the others did (Twins). Where a line names the role's place it says the
   list (`alpha, beta`). A line or a task for the role goes, as before, to the copy on this node when the list names it,
   else to the first node of the list; **`<role>@<node>`** names one node's copy (below, A line to a role placed elsewhere);
   `zmina seat move <role>@<node> <to>` moves the copy on one node (a bare name is refused for a list), and
@@ -281,7 +282,7 @@ of another version, a damaged one, or one whose name is not its request's is not
 `zmina task new analyst <asked...>` as dev on alpha, with analyst placed on beta, asks beta for the task: a signed request from
 dev, as the line above goes, checked and refused before anything is queued as a line is (from a role placed here, as itself; the
 owner's hand is refused; the crew file registered here). It carries `--title`, `--project`, `--repo`, `--worktree`,
-`--criteria` and `--note` only: any other flag (`--check`, `--url`, `--budget`, `--loop`, `--base`, `--json` …) is
+`--criteria`, `--note` and `--wait` (ask and wait: the request says it waits, and the closure's outcome carries the task's answer, see Ask and wait under Tasks) only: any other flag (`--check`, `--url`, `--budget`, `--loop`, `--base`, `--json` …) is
 refused, `drop --url here, or set them where the task is made, on beta`. `zmina task new --route` whose routes pick a seat placed
 on another node (`zmina route` answers `tell` for it) asks that node for the task the same way, the routes' own flags (`--route`,
 `--kind`, `--after`) spent on the pick; a review's (`--of`, `--branch`, `--rereview`) is filed on the node that holds what it reviews.

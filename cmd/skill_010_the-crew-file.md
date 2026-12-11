@@ -139,6 +139,8 @@ roles:
     instances: 6                         # a set of instances, it and dev#2 … dev#6 (1 to 9, keep: manual): a fresh one per task (Routes)
     lead: research-lead                  # the role it works under: another role, not the dispatcher, with no lead of its own (one level); its copies too; zmina ls and the ui list it under its lead; only the lead (or the owner) files and closes its tasks (Tasks: Work under a lead)
     place: beta                          # with nodes:, the node that runs it (default home), or a list ([alpha, beta]): each runs its copy; every other node keeps it in the file and never starts it
+    # roam: true                         # with a place of two nodes or more: one agent held by one node at a time, that hops (Roaming)
+    # twin: true                         # with a place of two nodes or more: a copy on each, one agent, each told what the others did (Twins)
     was: [dev-beta]                      # its old names (Old names): what was kept under one is the role's, a line or task to one reaches it
   scribe:
     schedule: "0 19 * * 1-5"             # cron: minute hour day-of-month month day-of-week, on timezone: (default: this machine's)
@@ -875,7 +877,7 @@ A role started by an earlier zmina has neither hook until its next start and sho
 
 A start also records the zmina version that made it. After an install the roles keep the hook command lines the
 earlier zmina wrote and run them with the new executable: the hidden commands and flags those lines name
-(`pending --brief`, `_turn-end`, `_permission-request`, `_stop-failure`, `_read-guard`, `_limits-tap`, `_context-check`, the `_codex`/`_agy` bridges' flags) stay valid across versions, a renamed one
+(`pending --brief`, `_turn-end`, `_permission-request`, `_stop-failure`, `_read-guard`, `_limits-tap`, `_context-check`, `_twin-feed`, the `_codex`/`_agy` bridges' flags) stay valid across versions, a renamed one
 keeps its old name. A Codex role's bridge and a running `zmina ui` keep the earlier zmina's code until they are started
 again. `zmina doctor` says which (`versions`): a cockpit or a Codex bridge of another version warns, Claude roles
 started by another version are listed without a warning; `zmina restart <role> --continue` starts one with this

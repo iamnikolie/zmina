@@ -82,12 +82,14 @@ type CrewLineOut struct {
 
 // OutcomeSeen is one outcome of a task request's task at its destination: its event, its revision on its track, its gist,
 // when the destination sent it and when it came here; Undelivered says why the role that asked was not told (gone from the
-// crew, or placed on another node now), empty when it was told or is still to be.
+// crew, or placed on another node now), empty when it was told or is still to be. Answer is the closure's answer of a task asked
+// with a wait (the result, or the note it was closed with), as the destination sent it.
 type OutcomeSeen struct {
 	TaskID      string    `json:"task_id"`
 	Event       string    `json:"event"`
 	Revision    int       `json:"revision"`
 	Gist        string    `json:"gist,omitempty"`
+	Answer      string    `json:"answer,omitempty"`
 	At          time.Time `json:"at"`
 	Seen        time.Time `json:"seen"`
 	Undelivered string    `json:"undelivered,omitempty"`
@@ -343,7 +345,7 @@ func (s CrewLineStore) PruneOut(now time.Time, keep time.Duration) error {
 }
 
 // KeepTask writes the record of a task request t as kept/ holds it, past its keep in out/: what it was, between which roles
-// of which nodes, the task made for it or its rejection, and the newest revision of each track, without the gists. It is
+// of which nodes, the task made for it or its rejection, and the newest revision of each track, without the gists and answers. It is
 // never dropped: an outcome of a task reopened years on is checked against it, never against the outcome itself. One brought
 // back to out/ by a newer outcome stays here as it was; out/ is read first, and the next prune writes it over.
 func (s CrewLineStore) KeepTask(t CrewLineOut) error {
@@ -356,7 +358,7 @@ func (s CrewLineStore) KeepTask(t CrewLineOut) error {
 
 	for _, o := range []*OutcomeSeen{t.Result, t.Closure} {
 		if o != nil {
-			o.Gist = ""
+			o.Gist, o.Answer = "", ""
 		}
 	}
 
@@ -520,7 +522,8 @@ func (s CrewLineStore) ApplyOutcome(from string, b mesh.CrewBody, p mesh.TaskOut
 		t.Created = &Creation{At: sent.UTC(), Seen: now.UTC(), TaskID: p.TaskID}
 	}
 
-	t.SetOutcome(track, OutcomeSeen{TaskID: p.TaskID, Event: p.Event, Revision: p.Revision, Gist: p.Gist, At: sent.UTC(), Seen: now.UTC()})
+	t.SetOutcome(track, OutcomeSeen{TaskID: p.TaskID, Event: p.Event, Revision: p.Revision, Gist: p.Gist, Answer: p.Answer, At: sent.UTC(),
+		Seen: now.UTC()})
 
 	return t, true, s.SaveOut(t)
 }

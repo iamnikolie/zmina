@@ -931,6 +931,11 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 
 		fmt.Fprintln(a.out)
 
+		// The answer of a task asked with --wait: what that closure carried, kept here for a wait that ran out.
+		if ans := strings.TrimSpace(mesh.PlainText(o.Answer)); ans != "" {
+			fmt.Fprintf(a.out, "answer of that closure:\n%s\n", ans)
+		}
+
 		if o.Undelivered != "" {
 			fmt.Fprintf(a.out, "undelivered here: %s was not told: %s\n", t.FromRole, o.Undelivered)
 		}

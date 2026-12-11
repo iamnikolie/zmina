@@ -157,6 +157,11 @@ type Role struct {
 	// Refused, with a load warning, for the dispatcher, a pool (instances over 1), a temporary role and a runtime that is
 	// not claude.
 	Roam bool `yaml:"roam"`
+	// Twin makes the copies of a role whose place lists two or more nodes behave as one agent: each still runs on its
+	// node, and each is told what the others did and are doing, a stream of their turns zmina carries between the nodes
+	// (twin.go). Refused, with a load warning, where roam is, for a role whose lines are typed (its hooks carry the stream),
+	// and beside roam: true.
+	Twin bool `yaml:"twin"`
 	// Instances, when set, makes the role a set of that many instances (the role itself and its copies #2 … #N): a task
 	// given to the role's name goes to a free instance, else a new one up to N, else queues at the least loaded; an
 	// instance goes down as soon as it holds no task after closing one, so an idle instance is always a fresh one. 0: an
@@ -551,7 +556,9 @@ type Crew struct {
 
 	sum string
 	// holders are the roaming roles' holders as this node's records say (roam.go): only roles whose roam is taken.
-	holders   map[string]Holder
+	holders map[string]Holder
+	// twins are the roles whose twin: true is taken (twin.go).
+	twins     map[string]bool
 	bootGrace time.Duration
 	renotify  time.Duration
 	askShelf  time.Duration
@@ -756,6 +763,10 @@ func build(path string, raw []byte, strict bool, node func() (name, why string),
 	c.complete()
 
 	for _, w := range c.roam() {
+		c.Warnings = append(c.Warnings, filepath.Base(path)+" "+w)
+	}
+
+	for _, w := range c.twin() {
 		c.Warnings = append(c.Warnings, filepath.Base(path)+" "+w)
 	}
 

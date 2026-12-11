@@ -88,6 +88,11 @@ type TerminalServices struct {
 	// has checked that the node of the session signed it for this node, its sequence, its names, its id and its sizes; the node
 	// checks that the sender is a place of the role, does the step, and answers in JSON the mesh does not read.
 	RoleHop func(HopCall) ([]byte, error)
+	// Twin takes entries of a twin role's stream that another node of the role's place sends (twin/entries). The mesh has checked
+	// that the node of the session signed them for this node, its sequence, its names and its size; the node checks that the sender
+	// and this node are both places of the role, that the role is a twin here too and that each entry is the sender's own, and
+	// keeps each it does not hold yet.
+	Twin func(TwinCall) (TwinResult, error)
 	// CallsFor is the live work this node keeps for a peer it cannot reach (no address, no relay), asked when that peer calls in and
 	// asks for it (call/back): nil when nothing waits for it. The work is run with a Transport that reaches the peer over its call,
 	// and its context ends when that call does.

@@ -114,6 +114,8 @@ type wire struct {
 	Transcript *TranscriptRequest `json:"transcript,omitempty"`
 	// Hop is a step of the hop of a role that one node of a crew sends another (role/hop), signed by the node that sends it.
 	Hop *HopRequest `json:"hop,omitempty"`
+	// Twin is entries of a twin role's stream one node of a crew sends another (twin/entries), signed by the node that sends them.
+	Twin *TwinRequest `json:"twin,omitempty"`
 	// ResultSig is the node's signature over its answer to an op of boundCaller (resultMessage): the session's challenge, the op, the
 	// status and a hash of what it carries, so that a relay cannot answer for the node or alter what it said.
 	ResultSig []byte `json:"result_sig,omitempty"`
@@ -139,6 +141,8 @@ type conn struct {
 	transcriptSeq int64
 	// hopSeq is, on the serving side, the sequence of the last step of a hop taken on this session.
 	hopSeq int64
+	// twinSeq is, on the serving side, the sequence of the last request of a twin's stream taken on this session.
+	twinSeq int64
 }
 
 func newConn(rw io.ReadWriter) *conn {
@@ -400,6 +404,11 @@ func (n *Node) serve(ctx context.Context, rw io.ReadWriter, deliver Deliver, now
 		case opCallBack:
 			// The node that calls in asks for the live calls that wait for it: the session goes on after them.
 			if err := n.serveCallBack(ctx, c, services, transport); err != nil {
+				return err
+			}
+		case opTwinEntries:
+			// A session may carry several requests of a twin's stream: it goes on after each answer.
+			if err := n.serveTwin(c, w, services); err != nil {
 				return err
 			}
 		case "terminal/tunnel":
