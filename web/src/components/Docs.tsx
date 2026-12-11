@@ -89,7 +89,7 @@ export function Docs({ docs, place, go, narrow, width, onDrag }: Props) {
   const list = (
     <nav className={css.list} aria-label="Documents">
       <header className={css.head}>
-        Docs{unread > 0 && <span> · {unread}</span>}
+        Documents
       </header>
       {docs === null ? (
         <p className={css.empty}>Reading documents…</p>

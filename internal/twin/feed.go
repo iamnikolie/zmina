@@ -282,9 +282,12 @@ func item(e Entry, now time.Time, loc *time.Location) string {
 
 	var b strings.Builder
 
-	if e.Kind == KindIdle {
+	switch {
+	case SeedEntry(e):
+		fmt.Fprintf(&b, "- %s its memory from before it was a twin, now shared", clock(e.At, now, loc))
+	case e.Kind == KindIdle:
 		fmt.Fprintf(&b, "- %s a short turn", clock(e.At, now, loc))
-	} else {
+	default:
 		fmt.Fprintf(&b, "- %s asked: %s", clock(e.At, now, loc), txt.ClipRunes(txt.IfEmpty(e.Asked, "(the start of the turn was not read)"), feedAsked))
 		fmt.Fprintf(&b, "\n  answered: %s", indent(txt.ClipRunes(e.Answered, feedAnswered)))
 	}

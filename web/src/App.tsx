@@ -4,14 +4,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import css from "./App.module.css";
 import { Bar, Filters, pass } from "./components/Bar";
-import { Board, COLUMNS } from "./components/Board";
+import { Board, colOf, COLUMNS } from "./components/Board";
 import { Docs } from "./components/Docs";
 import { Drawer } from "./components/Drawer";
 import { FaceSprite, PersonContext, seatKey, SeatsContext } from "./components/Face";
-import { Header, Orgs } from "./components/Header";
+import { Header } from "./components/Header";
 import { People } from "./components/People";
 import { Seat, type SeatHandle } from "./components/Seat";
-import { Todo } from "./components/Todo";
+import { Todo, listOf, questionKey } from "./components/Todo";
 import { Workspace } from "./components/Workspace";
 import { cardRef } from "./components/Seat";
 import { useBoard } from "./hooks/useBoard";
@@ -20,6 +20,7 @@ import { useHashState } from "./hooks/useHashState";
 import { usePeople } from "./hooks/usePeople";
 import { useStoredFilter } from "./hooks/useStoredFilter";
 import { useStoredSet } from "./hooks/useStoredSet";
+import { useSessionPane } from "./hooks/useSessionPane";
 import { useWidth } from "./hooks/useWidth";
 import { NARROW, split } from "./layout";
 import { PHONE, open as openTab, useWorkspace, WorkspaceContext, type Kind } from "./workspace";
@@ -46,9 +47,7 @@ export function App() {
     },
     [ws.update, go],
   );
-  // The session is open from the start; only a narrow screen folds it behind its button.
-  const [seatOpen, setSeatOpen] = useState(!narrow);
-  useEffect(() => setSeatOpen(!narrow), [narrow]);
+  const { open: seatOpen, setOpen: setSeatOpen, size, resize } = useSessionPane(width);
   const seat = useRef<SeatHandle>(null);
 
   // The open card, as the board last had it: a card that leaves the board keeps its panel until it is closed.
@@ -81,7 +80,7 @@ export function App() {
   const unread = (docs || []).filter((d) => d.unread && (!place.org || d.org === place.org)).length;
   const openPerson = useCallback((at: string, seat: string) => go({ view: "people", card: "", crew: at, seat }), [go]);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]") && close();
     // The talk inside a panel asks to close it.
     const msg = (e: MessageEvent) => e.origin === location.origin && e.data === "zmina:close" && close();
     addEventListener("keydown", key);
@@ -92,7 +91,17 @@ export function App() {
     };
   }, [close]);
 
-  const shown = (live.board?.cards || []).filter((c) => !place.org || c.org === place.org);
+  // Hide only the acknowledged question until the next authoritative snapshot.
+  const [sent, setSent] = useState<string[]>([]);
+  useEffect(() => {
+    const cards = live.board?.cards;
+    if (cards) setSent(prev => {
+      const remaining = prev.filter(k => cards.some(c => questionKey(c) === k));
+      return remaining.length === prev.length ? prev : remaining;
+    });
+  }, [live.board]);
+  const shown = (live.board?.cards || []).filter(c => (!place.org || c.org === place.org) && !sent.includes(questionKey(c)));
+  const visible = shown.filter(c => pass(c, filter));
   const busy = (live.board?.busy || []).filter((r) => !place.org || r.org === place.org);
   const seats = (live.board?.seats || []).filter((x) => !place.org || x.org === place.org);
   const allSeats = useMemo(() => new Map((live.board?.seats || []).map((x) => [seatKey(x.at, x.role), x])), [live.board?.seats]);
@@ -117,9 +126,9 @@ export function App() {
   }, [place.view, place.org, openId]);
 
   // The cards in sight: on the board with no panel over it, each column's cards inside the column's visible box.
-  const shownRef = useRef(shown);
-  shownRef.current = shown;
-  const boardKey = shown.map((c) => c.key + c.column).join(",");
+  const shownRef = useRef(visible);
+  shownRef.current = visible;
+  const boardKey = visible.map(c => c.key + colOf(c)).join(",");
   const foldKey = [...folded].join(",");
   useEffect(() => {
     if (place.view !== "board" || openId) {
@@ -129,7 +138,7 @@ export function App() {
     const scan = () => {
       const cards = shownRef.current;
       const columns: ScreenColumn[] = COLUMNS.map((col) => {
-        const mine = cards.filter((c) => c.column === col.key);
+        const mine = cards.filter((c) => colOf(c) === col.key);
         if (folded.has(col.key)) return { name: col.name, count: mine.length, folded: true };
         const box = document.querySelector(`[data-col="${col.key}"]`)?.getBoundingClientRect();
         if (!box) return { name: col.name, count: mine.length };
@@ -158,7 +167,7 @@ export function App() {
     };
   }, [place.view, openId, boardKey, foldKey, folded]);
   const openCols = COLUMNS.filter((c) => !folded.has(c.key)).length;
-  const s = split(width, place.view === "workspace" ? "todo" : place.view, seatOpen, openCols, COLUMNS.length - openCols);
+  const s = split(width, place.view === "workspace" ? "todo" : place.view, seatOpen, openCols, COLUMNS.length - openCols, size);
 
   return (
     <SeatsContext value={allSeats}>
@@ -170,7 +179,11 @@ export function App() {
           place={place}
           go={go}
           board={live.board}
-          waiting={shown.filter((c) => c.column === "you").length}
+          waiting={shown.filter(c => c.column === "you" && listOf(c) === "requests").length}
+          checks={shown.filter(c => c.column === "you" && listOf(c) === "checks").length}
+          session={seatOpen}
+          toggleSession={() => setSeatOpen(!seatOpen)}
+          filter={filter}
           unread={unread}
           lost={live.lost}
           newer={live.newer}
@@ -178,31 +191,25 @@ export function App() {
           {place.view === "board" && live.board && <Filters cards={shown} filter={filter} setFilter={setFilter} />}
         </Header>
         {inWorkspace && <Workspace layout={ws.layout} update={ws.update} phone={width <= PHONE} seats={allSeats} pickable={seats} ready={!!live.board} />}
-        <div className={`${css.stage} ${s.narrow && !seatOpen ? css.clear : ""}`} style={{ ...(s.narrow ? {} : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }), ...(inWorkspace ? { display: "none" } : {}) }}>
+        <div className={css.stage} style={{ ...(s.narrow ? {} : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }), ...(inWorkspace ? { display: "none" } : {}) }}>
           {place.view === "board" && (
             <Bar
               busy={busy}
-              seats={seats}
               cards={shown}
+              work={folded.has("work") ? [] : visible.filter(c => colOf(c) === "work")}
+              seats={seats}
               now={now}
               allOrgs={!place.org}
               openKey={open?.key || ""}
               onOpen={(key) => go({ card: key === place.card ? "" : key })}
               ready={!!live.board}
-              narrow={
-                live.board && (
-                  <>
-                    <Orgs board={live.board} place={place} go={go} />
-                    <Filters cards={shown} filter={filter} setFilter={setFilter} />
-                  </>
-                )
-              }
             />
           )}
           <div className={css.left}>
             {place.view === "board" ? (
               <Board
-                cards={shown.filter((c) => pass(c, filter))}
+                cards={visible}
+                queuedTotal={shown.filter(c => c.column === "queue").length}
                 ready={!!live.board}
                 now={now}
                 allOrgs={!place.org}
@@ -230,6 +237,10 @@ export function App() {
               <Docs docs={docs} place={place} go={go} narrow={s.narrow} width={width} onDrag={() => setSeatOpen(true)} />
             ) : (
               <Todo
+                place={place}
+                go={go}
+                now={now}
+                onAnswered={c => setSent(prev => [...prev, questionKey(c)])}
                 cards={shown}
                 ready={!!live.board}
                 onAsk={(c) => {
@@ -245,14 +256,22 @@ export function App() {
             )}
           </div>
           {open && <Drawer key={open.key} card={open} self={live.board?.self || ""} onClose={close} />}
-          {!s.narrow && <div className={css.gap} />}
+          {!s.narrow && seatOpen && (
+            <div className={css.grip} role="separator" aria-label="Resize session" aria-orientation="vertical"
+              aria-valuenow={Math.round(s.seat)} aria-valuemin={340} aria-valuemax={width - 480} tabIndex={0}
+              onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+              onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) resize(width - e.clientX, false); }}
+              onPointerUp={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) resize(width - e.clientX, true); }}
+              onDoubleClick={() => resize(0, true)}
+              onKeyDown={e => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  resize(s.seat + (e.key === "ArrowLeft" ? 24 : -24), true);
+                } else if (e.key === "Home") resize(0, true);
+              }} />
+          )}
           <Seat ref={seat} open={seatOpen && !inWorkspace} narrow={s.narrow} onOpen={setSeatOpen} named={open} namedDoc={openDoc} />
         </div>
-        {s.narrow && !seatOpen && !inWorkspace && (
-          <button type="button" className={css.seatOpen} onClick={() => setSeatOpen(true)}>
-            Session
-          </button>
-        )}
       </div>
       </WorkspaceContext>
       </PersonContext>
