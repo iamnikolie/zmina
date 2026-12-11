@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -297,7 +298,7 @@ func (a *app) hopTakeWork(ctx context.Context, b move.Bundle, repos []string, an
 		next := crew.Holder{Node: ans.Node, Epoch: b.Hop.Epoch + 1, Hop: b.Move}
 		s.Crew.SetHolder(role, next)
 
-		started, why, err := hopStart(s, role, b.Hop.Session, taken)
+		started, why, err := hopStart(s, role, b.Hop.Session, taken, hopArrival(s.Crew, b, taken, ans.Node))
 		if err != nil {
 			s.Crew.SetHolder(role, cur)
 
@@ -347,7 +348,7 @@ func (a *app) hopTakeWork(ctx context.Context, b move.Bundle, repos []string, an
 // it), with the tasks the take made handed to it; with no conversation, fresh on its tasks as a moved role starts. A role that brought
 // neither is not started (its keep policy says whether the ticker does). A start that fails is the take's failure: before the receipt,
 // the role goes on where it came from.
-func hopStart(s *shift.Shift, role, session string, taken []string) (bool, string, error) {
+func hopStart(s *shift.Shift, role, session string, taken []string, arrival string) (bool, string, error) {
 	rs := s.State.Role(role)
 	rs.Held, rs.Broken = false, false
 
@@ -362,6 +363,11 @@ func hopStart(s *shift.Shift, role, session string, taken []string) (bool, strin
 	case session != "":
 		if err := s.UpWith(role, shift.UpOptions{Resume: session, Dir: s.Crew.Roles[role].Dir}); err != nil {
 			return false, "", fmt.Errorf("%s was not resumed here on its conversation: %w", role, err)
+		}
+
+		// Its first line here says where it is: queued before its tasks' packets, so it reads it first.
+		if err := s.QueueFrom(role, arrival, shift.Facts{From: "zmina"}); err != nil {
+			s.Warn(fmt.Errorf("%s was not told where it hopped to: %w", role, err))
 		}
 
 		var rest []string
@@ -510,4 +516,49 @@ func (a *app) hopCancel(ctx context.Context, call mesh.HopCall) (move.PollAnswer
 	}
 
 	return a.moveCancel(mesh.MoveCall{Crew: call.Crew, Role: call.Role, Action: "cancel", Move: call.Move, By: "hop " + call.Node})
+}
+
+// hopArrival is the line a role resumed here by a hop reads first: where it is now and where it came from, its directory here, what
+// the crew file says this node has, what of its kit does not resolve here, the tasks it brought under their ids here, and the way back.
+func hopArrival(cr *crew.Crew, b move.Bundle, taken []string, here string) string {
+	r := cr.Roles[b.Role]
+
+	var out strings.Builder
+
+	fmt.Fprintf(&out, "[zmina] You hopped here from %s (hop %s): you are on %s now, and this conversation goes on here. Your directory "+
+		"here is %s; a path of %s in this conversation may not be here.", b.From, b.Move, here, r.Dir, b.From)
+
+	if has := cr.HasOf(here); has != "" {
+		fmt.Fprintf(&out, " %s has: %s.", here, has)
+	}
+
+	if r.Kit != nil {
+		var missing []string
+
+		for _, m := range kit.Resolve(cr.KitRoots(), cr.KitNames(r)).Missing {
+			missing = append(missing, m.Kind+" "+m.Name)
+		}
+
+		if len(missing) > 0 {
+			fmt.Fprintf(&out, " Not here, of your kit: %s.", strings.Join(missing, ", "))
+		}
+	}
+
+	if len(taken) > 0 {
+		var ts []string
+
+		for i, id := range taken {
+			if i < len(b.Tasks) {
+				id += " (was " + b.From + "/" + b.Tasks[i].ID + ")"
+			}
+
+			ts = append(ts, id)
+		}
+
+		fmt.Fprintf(&out, " Your tasks here: %s.", strings.Join(ts, ", "))
+	}
+
+	fmt.Fprintf(&out, " Back: zmina seat hop %s.", b.From)
+
+	return out.String()
 }

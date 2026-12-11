@@ -30,7 +30,8 @@ func hopWorld(t *testing.T) *moveWorld {
 		require.NoError(t, err)
 
 		body := strings.Replace(string(raw), "roam: {place: [alpha, beta], dir: ~/work/acme}", "roam: {place: [alpha, beta], dir: ~/work/acme, roam: true}", 1)
-		body = strings.Replace(body, "beta: {prefix: be-}", "beta: {prefix: be-, namespace: ~/nsb}", 1)
+		body = strings.Replace(body, "beta: {prefix: be-}", "beta: {prefix: be-, namespace: ~/nsb, has: the local code}", 1)
+		body = strings.Replace(body, "alpha: {prefix: al-}", "alpha: {prefix: al-, has: the build farm}", 1)
 		require.NotEqual(t, string(raw), body)
 		require.NoError(t, os.WriteFile(w.file(node), []byte(body), 0o600))
 	}
@@ -140,6 +141,20 @@ func TestHopTakesTheRoleWithItsConversation(t *testing.T) {
 	assert.False(t, w.up("alpha", "roam"))
 	assert.Contains(t, w.screen("beta", "roam"), "--resume "+transcriptSID)
 
+	// Its first line on beta says where it is, what beta has, and the way back.
+	var arrival string
+
+	w.as("beta", func() {
+		for _, l := range inboxOf(t, w.file("beta"), "roam") {
+			if strings.Contains(l, "You hopped here") {
+				arrival = l
+			}
+		}
+	})
+	assert.Contains(t, arrival, "You hopped here from alpha (hop "+id+"): you are on beta now")
+	assert.Contains(t, arrival, "beta has: the local code.")
+	assert.Contains(t, arrival, "Back: zmina seat hop alpha.")
+
 	for _, node := range []string{"alpha", "beta"} {
 		h := w.holder(node, "roam")
 		assert.Equal(t, "beta", h.Node, node)
@@ -237,6 +252,18 @@ func TestHopCarriesTheTasksTheRoleHolds(t *testing.T) {
 	require.Contains(t, last, "went to beta", last)
 	assert.Contains(t, last, "T-1 → beta/T-")
 
+	w.as("beta", func() {
+		var arrival string
+
+		for _, l := range inboxOf(t, w.file("beta"), "roam") {
+			if strings.Contains(l, "You hopped here") {
+				arrival = l
+			}
+		}
+
+		assert.Contains(t, arrival, "(was alpha/T-1)")
+	})
+
 	var moved []string
 
 	for _, tk := range w.tasks("beta") {
@@ -256,4 +283,26 @@ func TestHopCarriesTheTasksTheRoleHolds(t *testing.T) {
 	}
 
 	assert.True(t, w.up("beta", "roam"))
+}
+
+// A roaming role is told at its start where it may go, what each machine has, where it is now and how it goes.
+func TestRoamRuleInTheBoot(t *testing.T) {
+	w := hopWorld(t)
+
+	var boot string
+
+	w.as("alpha", func() {
+		a := &app{out: io.Discard, err: io.Discard, crew: w.file("alpha")}
+		require.NoError(t, a.readState(func(s *shift.Shift) error {
+			boot = s.BootText(s.Crew.Roles["roam"])
+			dev := s.BootText(s.Crew.Roles["dev"])
+			assert.NotContains(t, dev, "You roam", "only a roaming role")
+
+			return nil
+		}))
+	})
+
+	assert.Contains(t, boot, "one agent over the machines alpha (the build farm), beta (the local code)")
+	assert.Contains(t, boot, "you are on alpha now")
+	assert.Contains(t, boot, "zmina seat hop <node>")
 }

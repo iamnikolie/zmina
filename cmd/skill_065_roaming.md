@@ -77,6 +77,14 @@ Each node keeps `roam/<role>.json` next to the crew file: `{"holder": "beta", "e
   directory with its paths rewritten. The two nodes may keep different `dir:` and `namespace:` (in `nodes:`). The place
   does not change: only the holder, one epoch up. No `crew push`, no restart by hand. Uncommitted work in the role's
   own directory (not a task's worktree) is refused, named: commit it, then ask again.
+- **What each node has.** `has:` under `nodes.<node>` says in a few words what that machine has that another may not
+  (`beta: {has: "the owner's laptop: the local code, a browser with his logins"}`). A roaming role is told at every start
+  (its boot) that it roams, over which nodes, what each has, which one it is on, and that `zmina seat hop <node>` takes
+  it there: so it goes by itself when it needs what only another node has, and when the owner says so in his own words
+  ("go to the laptop"), with no command of his.
+- **Where it arrived.** The role resumed by a hop reads first one line: where it came from and where it is now, its
+  directory here (a path of the other node in its conversation may not be here), what this node `has:`, what of its kit
+  does not resolve here, the tasks it brought under their ids here (`T-7 (was alpha/T-3)`), and the way back.
 - **Safe on failure.** The target resumes the role on its conversation and keeps its receipt, the point of no return,
   before anything is closed here. Until then any failure (refused, not reachable, a process that died) puts everything
   back: the tasks open again here, the role resumed here on its conversation when it was up, the role and the

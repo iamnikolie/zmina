@@ -870,6 +870,9 @@ func (s *Shift) rulesText(r *crew.Role, text string) string {
 	if r.Name != "" && r.Name == s.Crew.Dispatcher {
 		text = strings.TrimSpace(text + "\n\n" + RemoteRule)
 	}
+	if s.Crew.Roams(r) {
+		text = strings.TrimSpace(text + "\n\n" + s.RoamRule(r))
+	}
 	if text != "" {
 		rules := s.roleRules(r)
 		if s.Crew.DecideOn() {

@@ -478,6 +478,10 @@ type Crew struct {
 	// Timezone is the clock the times of reminders, role schedules, the budget's day and usage's days are read on
 	// (Europe/Warsaw); default this machine's.
 	Timezone string `yaml:"timezone"`
+	// Has is what this machine has that a role may need here and not elsewhere, in a few words (the owner's laptop: the local
+	// code, a browser with his logins), set under nodes.<node>. A roaming role is told each node's at its start and when it
+	// hops, so that it knows where to go for what.
+	Has string `yaml:"has"`
 	// Lessons is the daily triage of the roles' lessons into one draft MR on the crew's agentic-os; off unless
 	// the crew file says lessons: on (or gives a block).
 	Lessons Lessons `yaml:"lessons"`

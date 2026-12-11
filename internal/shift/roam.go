@@ -189,3 +189,23 @@ func (s *Shift) HopQuiet(name string) (bool, string) {
 
 	return true, ""
 }
+
+// RoamRule tells a roaming role at its start what it is: one agent over the nodes of its place, each with what the crew file
+// says it has, running on this one now, and how it goes to another (zmina seat hop) when the owner says so or when it needs
+// what only another has.
+func (s *Shift) RoamRule(r *crew.Role) string {
+	var places []string
+
+	for _, node := range s.Crew.PlacesOf(r) {
+		if has := s.Crew.HasOf(node); has != "" {
+			places = append(places, node+" ("+has+")")
+		} else {
+			places = append(places, node)
+		}
+	}
+
+	return fmt.Sprintf("[zmina] You roam: one agent over the machines %s, running on one at a time; you are on %s now. When the owner "+
+		"tells you to go to another of them (in his words: the laptop, the server), or you need what only another one has, run "+
+		"`zmina seat hop <node>`: at the end of this turn your conversation and your tasks go there and you go on there. A path of one "+
+		"machine may not be on another.", strings.Join(places, ", "), s.Crew.Here)
+}

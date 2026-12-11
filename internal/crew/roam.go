@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
 
@@ -217,4 +219,25 @@ func (c *Crew) roam() []string {
 	}
 
 	return warnings
+}
+
+// HasOf is what node has, as the crew file says under nodes.<node>.has: this node's own as it loaded, another node's read
+// from its entry. "" when the file says nothing of it.
+func (c *Crew) HasOf(node string) string {
+	if node == c.Here {
+		return strings.TrimSpace(c.Has)
+	}
+
+	n, ok := c.Nodes[node]
+	if !ok || n.Kind != yaml.MappingNode {
+		return ""
+	}
+
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if k, v := n.Content[i], n.Content[i+1]; k.Value == "has" && v.Kind == yaml.ScalarNode {
+			return strings.TrimSpace(v.Value)
+		}
+	}
+
+	return ""
 }
