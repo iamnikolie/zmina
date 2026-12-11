@@ -37,7 +37,8 @@ func (a *app) orgOverviewCommand() *cobra.Command {
 
 // farPlace is how to ask the zmina of p's node about p's crew: its address and the words that pick the crew there, over
 // the owner's command line to that node, the one zmina ls <node>/<crew> takes. me is nil when this machine is no node.
-func farPlace(me *mesh.Node, p orgops.Place) (mesh.Addr, []string, error) {
+// ctx can end the lookup sooner than zmina's own deadline.
+func farPlace(ctx context.Context, me *mesh.Node, p orgops.Place) (mesh.Addr, []string, error) {
 	if me == nil {
 		return mesh.Addr{}, nil, fmt.Errorf("%s: this machine is no node of the mesh, so no other node is asked", p.Node)
 	}
@@ -47,7 +48,7 @@ func farPlace(me *mesh.Node, p orgops.Place) (mesh.Addr, []string, error) {
 		return mesh.Addr{}, nil, err
 	}
 
-	sel, err := farCrew(addr, mesh.Address{Node: p.Node, Crew: p.Crew})
+	sel, err := farCrewCtx(ctx, addr, mesh.Address{Node: p.Node, Crew: p.Crew})
 
 	return addr, sel, err
 }
@@ -55,13 +56,19 @@ func farPlace(me *mesh.Node, p orgops.Place) (mesh.Addr, []string, error) {
 // farAsk is how to ask p's node about p's crew: ask runs words in that crew there and reads its answer as JSON into v,
 // data, printed and never run; its error names the node.
 func farAsk(me *mesh.Node, p orgops.Place) (ask func(v any, words ...string) error, err error) {
-	addr, sel, err := farPlace(me, p)
+	return farAskCtx(context.Background(), me, p)
+}
+
+// farAskCtx is farAsk whose lookups and asks end with ctx too: a reader in a hurry (a question checked against the owner's
+// word) gives a far node less time than zmina's own deadline.
+func farAskCtx(ctx context.Context, me *mesh.Node, p orgops.Place) (ask func(v any, words ...string) error, err error) {
+	addr, sel, err := farPlace(ctx, me, p)
 	if err != nil {
 		return nil, err
 	}
 
 	return func(v any, words ...string) error {
-		if err := farJSON(addr, append(slices.Clone(sel), words...), v); err != nil {
+		if err := farJSON(ctx, addr, append(slices.Clone(sel), words...), v); err != nil {
 			return fmt.Errorf("%s: %w", p.Node, err)
 		}
 
@@ -267,9 +274,9 @@ func glanceFar(me *mesh.Node, p orgops.Place) glance {
 }
 
 // farJSON runs the far zmina with words and reads its output as JSON into v; an error is the far side's last word on
-// stderr when it said one.
-func farJSON(addr mesh.Addr, words []string, v any) error {
-	ctx, cancel := context.WithTimeout(context.Background(), remoteLookup)
+// stderr when it said one. parent can end it sooner than zmina's own deadline.
+func farJSON(parent context.Context, addr mesh.Addr, words []string, v any) error {
+	ctx, cancel := context.WithTimeout(parent, remoteLookup)
 	defer cancel()
 
 	c, err := mesh.OwnerCommand(ctx, addr, false, words...)
