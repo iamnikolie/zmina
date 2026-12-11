@@ -20,6 +20,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -837,6 +838,14 @@ func (a *app) tellCommand() *cobra.Command {
 			if len(args) < 2 || file != "" || reportTask != "" || status {
 				return fmt.Errorf("plain tell needs text; --file/--task/--status require --report-key")
 			}
+
+			// A role, not a crew: written to as send writes to it, carried to the node its seat is on, never left to a dispatcher.
+			if a.tellNamesRole(args[0]) {
+				a.oldNameNotice(cmd, "send")
+
+				return a.tellAsSend(cmd, args, onPurpose)
+			}
+
 			to, err := mesh.ParseAddress(args[0])
 			if err != nil {
 				return err
@@ -855,6 +864,56 @@ func (a *app) tellCommand() *cobra.Command {
 	c.Flags().BoolVar(&onPurpose, "queue", false, "queue the line even though the crew is not running: it waits until someone starts it")
 	return c
 
+}
+
+// tellNamesRole says whether tell's address names a role rather than a crew's dispatcher: <node>/<crew>/<role>, <crew>/<role>
+// whose head is this crew or a crew of its organization and no node this one knows, or a role of this crew that is no node's
+// name. Any other address is a crew's, as before: a node not in the address book is refused as one.
+func (a *app) tellNamesRole(arg string) bool {
+	// Not a node: no node's name to tell a crew's address from, so only the three-part address is a role, as before.
+	me, err := openNode()
+	if err != nil {
+		return strings.Count(arg, "/") >= 2
+	}
+
+	peers, _ := me.Peers()
+	known := func(name string) bool {
+		return name == me.Name || slices.ContainsFunc(peers, func(p mesh.Peer) bool { return p.Name == name })
+	}
+
+	cr, err := crew.Load(a.crewPath())
+	if err != nil {
+		return strings.Count(arg, "/") >= 2
+	}
+
+	switch strings.Count(arg, "/") {
+	case 0:
+		base, _, _ := strings.Cut(cr.Canonical(arg), "#")
+
+		return cr.Roles[base] != nil && !known(arg)
+	case 1:
+		head, _, _ := strings.Cut(arg, "/")
+
+		return !known(head) && (head == a.crewKey() || orgops.OrgCrew(me, cr, head))
+	}
+
+	return true
+}
+
+// tellAsSend runs zmina send for tell's role address, with tell's --queue.
+func (a *app) tellAsSend(cmd *cobra.Command, args []string, onPurpose bool) error {
+	send := a.sendCommand()
+	send.SetContext(cmd.Context())
+	send.SetOut(cmd.OutOrStdout())
+	send.SetErr(cmd.ErrOrStderr())
+
+	if onPurpose {
+		if err := send.ParseFlags([]string{"--queue"}); err != nil {
+			return err
+		}
+	}
+
+	return send.RunE(send, args)
 }
 
 // tellLine sends one line to the dispatcher of the crew to names, on this node or another: zmina send <node>/<crew> and its

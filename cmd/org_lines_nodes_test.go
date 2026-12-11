@@ -240,10 +240,10 @@ func TestOrgLineAcrossNodesReceiverChecks(t *testing.T) {
 	w := newOrgNodesWorld(t, orgNodesCrew("acme"), orgNodesCrew("acme"))
 	office := mesh.Address{Node: "beta", Crew: "office"}
 
-	// A task for office goes to its dispatcher by zmina tell: a typed task request from web's role is refused at beta.
+	// A task is office's own ledger's: a typed task request from web's role is refused at beta.
 	id := w.forgeTo("web", office, mesh.KindTaskRequest, "dev", "analyst", mesh.TaskRequest{Title: "x", Asked: "do x"})
-	assert.Contains(t, w.showOn(w.fileA, id), "between crews only a line and its receipts go, and a task for crew office goes to its "+
-		"dispatcher: zmina send office")
+	assert.Contains(t, w.showOn(w.fileA, id), "between crews only a line and its receipts go, and a task is its own crew's ledger's; "+
+		"the role is reached by a line: zmina send office/analyst")
 	assert.Empty(t, w.inbox("beta", "analyst"))
 
 	// ops is a member bound to beta; alpha, a node of the same owner, speaks for it in vain.

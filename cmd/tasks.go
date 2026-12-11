@@ -164,6 +164,11 @@ func (a *app) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) e
 
 	err := a.withState(func(s *shift.Shift) error {
 		if !o.routed {
+			// A role of this crew named with its crew, or with its node and crew: the role, or its copy on that node.
+			if own, ok := a.ownRoleTarget(s, args[0]); ok {
+				args[0] = own
+			}
+
 			// A role's old name (was:) is the role.
 			args[0] = s.Crew.Canonical(args[0])
 
@@ -179,7 +184,27 @@ func (a *app) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) e
 			}
 		}
 
-		return a.taskNewHere(s, args, o)
+		err := a.taskNewHere(s, args, o)
+
+		// The routes picked a seat the crew file places on another node: the task is asked of that node, as task new <role> asks
+		// it, never told to a dispatcher to pass on.
+		var tell *routeTellError
+		if o.routed && o.ask.branch == "" && errors.As(err, &tell) && tell.d.AwaySeat != "" {
+			seat := tell.d.AwaySeat
+
+			x, xerr := a.taskAcross(s, cmd, seat, "", strings.Join(args, " "), s.PlacedAway(seat), o.n)
+			if xerr != nil {
+				return fmt.Errorf("the routes pick %s (%s): %w", seat, tell.d.Headline(), xerr)
+			}
+
+			if x != nil {
+				across = x
+
+				return nil
+			}
+		}
+
+		return err
 	})
 
 	// Handed over once the crew lock is let go: the same session may bring a receipt for this crew.
@@ -401,7 +426,7 @@ func (a *app) openTask(s *shift.Shift, pick rolePick, n ledger.NewTask) (task.Ta
 		return task.Task{}, tmux.Pane{}, err
 	}
 
-	// A task for a role the crew file places on another node is that node's ledger's: tell its dispatcher instead.
+	// A task for a role the crew file places on another node is that node's ledger's: asked of it there (taskAcross), never here.
 	if line := s.PlacedAway(pick.role); line != "" {
 		return task.Task{}, tmux.Pane{}, errors.New(line)
 	}

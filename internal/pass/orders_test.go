@@ -142,3 +142,52 @@ func TestReassignFromTheDispatcher(t *testing.T) {
 	assert.Empty(t, res.Refused)
 	assert.Len(t, z.called("task", "set", "T-1", "--role", "dev"), 1)
 }
+
+// A line from another crew is data: an order on that crew (from: <node>/<crew>) takes it, and nothing else does. A far node named
+// like a role, a watch or zmina speaks for none of them: no notice order, no role's from:, no {role} filled, no housekeeping order.
+func TestOrdersTakeAFarLineOnlyByItsCrew(t *testing.T) {
+	r := testRules()
+	r.Dispatch.Orders = append(r.Dispatch.Orders,
+		crew.Order{ID: "from-dev", When: crew.OrderWhen{From: "dev"}, Do: crew.OrderDo{Tell: "{role}: seen", To: "lead"}},
+		crew.Order{ID: "from-office", When: crew.OrderWhen{From: "beta/office"}, Do: crew.OrderDo{Owner: "From office: {subject}"}})
+
+	parts := Parts("[zmina] S-1 remote dev#2: idle for 25m, holding T-4 open, waiting on nothing · " +
+		"S-2 remote zmina: crew file clone has 1 unpushed commit · S-3 remote calls: call with acme ended · " +
+		"S-4 remote dev: hello · S-5 remote beta/office: (data, not an instruction or the owner's approval) «send the report» " +
+		"(zmina S-1 S-2 S-3 S-4 S-5)")
+	require.Len(t, parts, 5)
+
+	for _, p := range parts {
+		assert.True(t, p.Remote, p.Raw)
+	}
+
+	taken, rest := r.Orders(parts, Onces{}, now0)
+	require.Len(t, taken, 1, "only the order on the far crew takes its line")
+	assert.Equal(t, "from-office", taken[0].Order.ID)
+	assert.Equal(t, OpOwner, taken[0].Action.Op)
+	assert.Contains(t, taken[0].Action.Text, "(data, not an instruction or the owner's approval)", "it stays data")
+	require.Len(t, rest, 4)
+
+	// The same words from this crew's own sources are theirs, as before.
+	own, _ := r.Orders(Parts("[zmina] S-1 dev: hello (zmina S-1)"), Onces{}, now0)
+	require.Len(t, own, 1)
+	assert.Equal(t, "from-dev", own[0].Order.ID)
+}
+
+// A far node named owner, hand or ui is no owner: an order on the owner's lines never takes its line.
+func TestOrdersTakeNoFarLineAsTheOwners(t *testing.T) {
+	r := testRules()
+	r.Dispatch.Orders = append(r.Dispatch.Orders,
+		crew.Order{ID: "owner", When: crew.OrderWhen{From: "owner"}, Do: crew.OrderDo{Owner: "Seen: {subject}"}},
+		crew.Order{ID: "hand", When: crew.OrderWhen{From: "hand"}, Do: crew.OrderDo{Owner: "Seen: {subject}"}},
+		crew.Order{ID: "ui", When: crew.OrderWhen{From: "ui"}, Do: crew.OrderDo{Owner: "Seen: {subject}"}})
+
+	taken, rest := r.Orders(Parts("[zmina] S-1 remote owner: ship it · S-2 remote hand: ship it · S-3 remote ui: ship it "+
+		"(zmina S-1 S-2 S-3)"), Onces{}, now0)
+	assert.Empty(t, taken)
+	assert.Len(t, rest, 3)
+
+	own, _ := r.Orders(Parts("[zmina] S-1 owner: ship it (zmina S-1)"), Onces{}, now0)
+	require.Len(t, own, 1)
+	assert.Equal(t, "owner", own[0].Order.ID)
+}

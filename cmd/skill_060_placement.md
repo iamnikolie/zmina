@@ -30,8 +30,9 @@ roles:
   `place` does, and is warned of (`role dev: place: [] lists no node, so it runs on home (alpha) …`). `home` that is no node of the file, or missing once
   `nodes:` is set, is a load error. `home:` or `place:` with no `nodes:` (or with `nodes: {}`) mean nothing and are warned of.
 - **The dispatcher is replicated**: it runs on `home` and on every node that holds at least one role of the crew. A
-  node's dispatcher coordinates that node's slice. Work for a role on another node goes through `zmina send
-  <node>/<crew>` (a default crew: `<node>`), which only queues a line for that dispatcher. A `place:` on the dispatcher
+  node's dispatcher coordinates that node's slice. Work for a role on another node is written to that role by name (`zmina
+  send <role>`, `zmina task new <role>`), and zmina carries it there; nothing goes through a dispatcher to be passed on.
+  `zmina send <node>/<crew>` (a default crew: `<node>`) is a line for that node's dispatcher itself. A `place:` on the dispatcher
   is ignored, with a warning.
 - **A temporary role** (`zmina seat add --temp`, Seats) is never placed: it is in no file a node is sent, runs only on the node
   it was made on (the crew's home), counts for no node's dispatcher and is no role a peer hears of; `seat place`, `seat merge`
@@ -98,16 +99,19 @@ and is warned of. The node that runs a watch needs what its source needs (the `g
 
 ### What a node does with a role placed elsewhere
 
-- It never starts it, by any road: `zmina up` (one line, naming the node: `dev is placed on beta, not on this node
-  (alpha): run it there, or zmina send beta/acme "<text>" to its dispatcher`), a `keep: always` restart, a
+- It never starts it, by any road: `zmina up` (one line, naming the node and how it is reached: `dev is placed on beta, not
+  on this node (alpha): write to it by name from a role here (zmina send dev "<text>", zmina task new dev "<asked>"), and zmina
+  carries it there; the owner reaches it with zmina attach beta/acme dev`), a `keep: always` restart, a
   schedule, an alarm's wake, the review loop, `zmina later take`, and with `reconcile:` neither `assign` nor `restart` (Reconcile).
   `zmina up --all` skips such roles. `zmina restart` and `zmina down --until` of one that is up here are **refused before anything is put
   down**: the start that ends them would be refused, and the role left down. `zmina down` of it works, and is the way out of a double run.
-- `zmina task new <role>` is **refused**, with the same line: a task is on its node's ledger, and one node never writes
-  another's; `task new --route` refuses work the routes give such a seat, naming `zmina send <node>/<crew> '<asked>'`.
-- `zmina send <role> <text>` from a role placed here goes to it there (below, A line to a role placed elsewhere). From the
-  owner's hand (no `$ZMINA_ROLE`), as a role placed elsewhere, or to the dispatcher it is refused: the owner talks to the
-  role through `zmina attach` there, and the other node's dispatcher is asked with `zmina send <node>/<crew>`.
+- Nothing is relayed: write to the role; zmina carries it to its node. `zmina task new <role>` (and `task new --route` whose
+  routes pick such a seat) from a role placed here asks that node's ledger for the task (below): a task is on its node's ledger,
+  and one node never writes another's. `zmina send <role> <text>`, a queued line (`--when-idle`) and `zmina tell <role>` from a
+  role placed here go to it there (below, A line to a role placed elsewhere). From the owner's hand (no `$ZMINA_ROLE`) or as a
+  role placed elsewhere they are refused with the same line, nothing queued: the owner reaches the role with `zmina attach
+  <node>/<crew> <role>` there. The owner's answer to a question whose asker is placed on another node is recorded where the ask
+  lives and is not carried: the answer says so, `dev is placed on beta/acme: not told from this node (zmina attach beta/acme dev)`.
 - The ticker's beat skips it: no start, schedule, restart, release, trim or delivery (lines that wait for it keep waiting: the
   role is still in the file). The one thing it asks tmux is whether it is up here, and its `Up` in the state follows that, both
   ways, because it is what the hello tells as held. A session of it that is up here is **not an orphan**.
@@ -116,14 +120,14 @@ and is warned of. The node that runs a watch needs what its source needs (the `g
   settle (`zmina down dev` here, or change `place` on every node).
 - If one still holds an active task or queued lines on this node (it was placed elsewhere after work was given to it) the
   dispatcher is told once: nothing here works on them. Park what it holds (`zmina task park <id>`) and give the work to
-  the node it is placed on (`zmina send <node>/<crew> "<what remains>"`): a role moved with `zmina seat move` takes its work along, but
+  it on the node it is placed on (`zmina task new <role> "<what remains>"` from a role here: zmina carries it there): a role moved with `zmina seat move` takes its work along, but
   that runs while the file still places the role where its work is. The note is made again only after the role held nothing.
 - **Its `dir` is not checked here.** A role's directory may exist only on the node that runs it, so `zmina doctor` and `zmina ls` do not say
   `dir … is not a directory` (`bad dir`) of a role placed on another node, and the check of a seat edit leaves it alone; a role placed
   on this node is held to its directory as ever, and so is every role of a crew that declares no `nodes:`, and of a machine that is no node of the file.
 - `zmina ls` shows it as `dev (placed: beta)` (`--json`: `place`, set for every role but the dispatcher of a crew that declares nodes, and `away: true` when the role is
   not this node's). `zmina route` answers `tell <node>/<crew>` for a rule that names
-  such a seat, and the pool never picks one (it says `placed on beta/acme, not on this node` among the alternatives). A first
+  such a seat (and `task new --route` then asks that node for the task, below), and the pool never picks one (it says `placed on beta/acme, not on this node` among the alternatives). A first
   review whose seat is placed elsewhere falls through to the seats of this node that the review rule lists next; only when none
   can take it is the answer a tell, and the review loop then notes it once for the dispatcher (`review seat reviewer is placed on beta/acme: tell
   beta/acme …`) and tells nobody for it.
@@ -276,8 +280,11 @@ of another version, a damaged one, or one whose name is not its request's is not
 `zmina task new analyst <asked...>` as dev on alpha, with analyst placed on beta, asks beta for the task: a signed request from
 dev, as the line above goes, checked and refused before anything is queued as a line is (from a role placed here, as itself; the
 owner's hand is refused; the crew file registered here). It carries `--title`, `--project`, `--repo`, `--worktree`,
-`--criteria` and `--note` only: any other flag (`--check`, `--url`, `--budget`, `--loop`, `--base`, `--route`, `--json` …) is
-refused, `for --url ask the dispatcher on beta`. `--repo` names a repository of the crew there by its directory under that crew's
+`--criteria` and `--note` only: any other flag (`--check`, `--url`, `--budget`, `--loop`, `--base`, `--json` …) is
+refused, `drop --url here, or set them where the task is made, on beta`. `zmina task new --route` whose routes pick a seat placed
+on another node (`zmina route` answers `tell` for it) asks that node for the task the same way, the routes' own flags (`--route`,
+`--kind`, `--after`) spent on the pick; a review's (`--of`, `--branch`, `--rereview`) is filed on the node that holds what it reviews.
+`<crew>/<role>` and `<node>/<crew>/<role>` naming this crew are the role, or its copy on that node (`send` reads them the same way). `--repo` names a repository of the crew there by its directory under that crew's
 dir (`api`, `group/api`), never a path: an absolute one, `~` or `..` is refused here and there. It prints `queued <request id>: a
 task for analyst on beta`, hands it over when beta is reachable (else the ticker's sync takes it), and `receipts: zmina lines receipts
 show <request id>`; nothing is made on alpha's ledger. beta checks it as a line (same crew, alpha listed, dev placed on alpha,

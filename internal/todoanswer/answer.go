@@ -93,6 +93,9 @@ type answerStep struct {
 	// told is the role that asked, given the answer as well (tellAsker); "" when none was. down is the role that asked when
 	// it is not up: it is not given the answer, the dispatcher sends it (its send starts the seat).
 	told, down string
+	// away is the role that asked when the crew file places it on another node, and where (<node>/<crew>): not told from here,
+	// and the answer says so with the command that reaches it.
+	away, awayAt string
 	// stop says the branch is done: line is what AnswerTodo returns, and nothing after the branch runs.
 	stop bool
 	line string
@@ -148,7 +151,12 @@ func answerAsk(s *shift.Shift, from, via, action, id, words, recSum string) (ans
 		told, down = tellAsker(s, ask, from, via, action, chosen)
 	}
 
-	return answerStep{id: ask.ID, note: note, reviewed: reviewed, decided: decided, told: told, down: down}, nil
+	step := answerStep{id: ask.ID, note: note, reviewed: reviewed, decided: decided, told: told, down: down}
+	if !decided && told == "" && down == "" {
+		step.away, step.awayAt = todoflow.AskerAway(s, ask, from)
+	}
+
+	return step, nil
 }
 
 // askAnswerable checks the answer against the ask before anything is written: a crew push is not answered with a yes here, a yes
@@ -370,6 +378,10 @@ func finishAnswer(s *shift.Shift, from, via, action string, a answerStep) (strin
 	case a.down != "":
 		note += "; " + a.down + ", who asked, is down: send it the answer"
 		toldSay = "; " + a.down + " is down: not told"
+	case a.away != "":
+		// Never silent: the asker runs on another node, and the answer is not carried there from this one.
+		note += "; " + a.away + ", who asked, is placed on " + a.awayAt + ": not told from this node"
+		toldSay = "; " + a.away + " is placed on " + a.awayAt + ": not told from this node (zmina attach " + a.awayAt + " " + a.away + ")"
 	}
 
 	// The note is how the dispatcher hears an answer given elsewhere; one it records itself it has already.

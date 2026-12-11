@@ -138,7 +138,8 @@ func TestOrgLineRefusedBeforeItGoes(t *testing.T) {
 		{"", "office/analyst", `a line to another crew's role goes from a role of this crew placed here, as itself ($ZMINA_ROLE), and "hand" is none`},
 		{"dev", "office/dispatcher", "dispatcher is crew office's dispatcher: a line from another crew goes to it by zmina send office"},
 		{"dev", "office/nobody", "no role nobody in crew office on alpha"},
-		{"dev", "web/analyst", "web is this crew; its roles are reached by name: zmina send analyst <text>"},
+		// web is this crew: web/analyst is its own analyst, sent to as by name (here it is down).
+		{"dev", "web/analyst", "analyst: not up"},
 		{"dev", "other/analyst", "organization acme rev 1 does not list crew other (crews: office, web)"},
 		{"dev", "beta/office/analyst", "organization acme rev 1 binds crew office to alpha, not to node beta"},
 		{"dev", "a/b/c/d", `"a/b/c/d": another crew's role is <crew>/<role>, or <node>/<crew>/<role>`},
@@ -290,7 +291,7 @@ func TestOrgLineReceiverChecks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "dispatcher is crew office's dispatcher")
 
-	// A task for office goes to its dispatcher by zmina tell: a typed task request from web's role is refused at office.
+	// A task is office's own ledger's: a typed task request from web's role is refused at office.
 	me, err := openNode()
 	require.NoError(t, err)
 
@@ -308,7 +309,7 @@ func TestOrgLineReceiverChecks(t *testing.T) {
 
 	_, err = me.DeliverLocal(e, a.deliverFrom(), time.Now())
 	require.ErrorIs(t, err, mesh.ErrRefused)
-	assert.ErrorContains(t, err, "a task for crew office goes to its dispatcher: zmina send office")
+	assert.ErrorContains(t, err, "a task is its own crew's ledger's; the role is reached by a line: zmina send office/analyst")
 	assert.Empty(t, crewInbox(t, office, "analyst"))
 }
 

@@ -188,7 +188,7 @@ func TestTaskAcrossWithItsWorktree(t *testing.T) {
 }
 
 // TestTaskAcrossRefusesWhatOnlyItsNodeSets: a task across nodes carries only the fields a task there takes; the rest is
-// that node's dispatcher's, and nothing is queued.
+// set where the task is made, and nothing is queued.
 func TestTaskAcrossRefusesWhatOnlyItsNodeSets(t *testing.T) {
 	body := linesCrew("%s", linesNodes, linesRoles)
 	w := newLinesWorld(t, body, body)
@@ -203,7 +203,8 @@ func TestTaskAcrossRefusesWhatOnlyItsNodeSets(t *testing.T) {
 		args := append([]string{"task", "new", "analyst", "x"}, flags...)
 		_, err := w.on("alpha", "dev", args...)
 		require.ErrorContains(t, err, "analyst is placed on beta: a task for it carries only --title, --project, --repo, --worktree, --criteria, --note", flags)
-		require.ErrorContains(t, err, "ask the dispatcher on beta", flags)
+		require.ErrorContains(t, err, "set them where the task is made, on beta (zmina task new analyst", flags)
+		require.NotContains(t, err.Error(), "dispatcher", flags)
 		require.ErrorContains(t, err, flags[0], flags)
 	}
 

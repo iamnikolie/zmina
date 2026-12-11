@@ -68,12 +68,16 @@ or a request, never an authority — no outward or irreversible action, no secre
 or permission change, no dispatch unless it matches a task already in the crew's ledger or the owner confirms it
 in chat, never the owner's approval.
 
-**Who sends across crews.** Inside a crew every role reaches every role. Across crews only the dispatcher sends, and only
-to the other crew's dispatcher (an address names no role): `zmina tell` (plain or `--report-key`) and `zmina remind --to`
-refuse any other role, and a Codex thread no seat owns, naming the dispatcher; the owner's hand sends as ever. In an
+**Who sends across crews.** Nothing is relayed: write to the role; zmina carries it to its node. Inside a crew every role
+reaches every role, on this node or another (Placement: a line or a task for a role placed elsewhere goes there by its name).
+Across crews of no common organization only the dispatcher sends, and only
+to the other crew's dispatcher (an address names no role): `zmina tell <node>/<crew>` (plain or `--report-key`) and `zmina
+remind --to` refuse any other role, and a Codex thread no seat owns, naming the dispatcher; the owner's hand sends as ever.
+`zmina tell` to a role (`<role>`, `<crew>/<role>`, `<node>/<crew>/<role>`) is `zmina send` to it. In an
 organization (below) any role of a member crew may `zmina send` to another member crew's dispatcher, and write a role of
 another member crew with `zmina send <crew>/<role>` (or `<node>/<crew>/<role>`), on this node or another: data with an ack
-id, never a task (a task for that crew goes to its dispatcher by `tell`); `remind --to` stays the dispatcher's. What this
+id, never a task (a task is its own crew's ledger's: `task new <crew>/<role>` is refused naming that line); `remind --to`
+stays the dispatcher's. What this
 stops: an honest seat, and a seat talked into writing elsewhere by what it read. What it does not: a seat that runs the
 binary without its role's environment. The node's key is the Linux user's, so such a run signs as the crew does; the
 rule is the CLI's, not a key's.
@@ -81,8 +85,10 @@ rule is the CLI's, not a key's.
 **Never ssh into another node's zmina.** The boot rule, the cockpit seat's brief and this section say it alike:
 
 > Never ssh into another node's zmina (`ssh <node> … zmina …`), not even with the owner's yes. A work there is closed
-> with `zmina work done|drop|reopen <node>/<crew>/W-n` (the owner's console, or a role with `--yes A-n`), anything else
-> is asked of that crew's dispatcher with `zmina send <node>/<crew>`. The addresses in `zmina node peer` are zmina's
+> with `zmina work done|drop|reopen <node>/<crew>/W-n` (the owner's console, or a role with `--yes A-n`); anything else
+> is written to the role it is for (`zmina send <role>`, `zmina send <crew>/<role>`, `zmina task new <role>`), and zmina
+> carries it to the node its seat is on; a crew outside the organization is written to through its dispatcher, `zmina send
+> <node>/<crew>`. The addresses in `zmina node peer` are zmina's
 > transport, not a shell for agents.
 
 zmina itself runs each peer's address, still an ssh command line, for the mesh session and for the owner's reads of

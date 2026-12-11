@@ -95,8 +95,9 @@ dispatch:
 
 ## 4. No relays
 
-- [ ] 17. `zmina send`, `tell` and `task new` to a seat placed on another node of the crew or the organization reach
-  it, on every path (a queued line, a task, an answer to a question). A test for each.
+- [~] 17. `zmina send`, `tell` and `task new` to a seat placed on another node of the crew or the organization reach
+  it, on every path (a queued line, a task, an answer to a question). A test for each. (Remains: the owner's answer to an asker
+  placed on another node is reported with a `zmina attach` command, not carried across; tasks between crews are not carried.)
 - [ ] 18. Role files and the skill drop "only the dispatcher talks across machines": a role writes to the role.
 - [ ] 19. A line from another organization stays data, never an order: it reaches the receiving organization's
   dispatcher as an event (item 1) and goes by its orders or its model.

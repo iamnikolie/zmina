@@ -173,8 +173,13 @@ func TestRemoteLinesCannotPassForLocal(t *testing.T) {
 	_, _, err = zm(t, ops, "inbox", "show", "../state")
 	require.ErrorContains(t, err, "an inbox id is")
 
+	// A tell never addresses a plain line past a crew's dispatcher: an address with a role is send's, with send's checks (here
+	// this crew's own dispatcher, which is down), and nothing is queued for another node.
 	_, _, err = zm(t, ops, "tell", "laptop/ops/dispatcher", "x")
-	require.ErrorContains(t, err, "want <node> or <node>/<crew>", "nothing is addressed past a crew's dispatcher")
+	require.ErrorContains(t, err, "dispatcher: not up", "a role's address is written to as send writes to it")
+
+	_, _, err = zm(t, ops, "tell", "box/web/dev", "x")
+	require.ErrorContains(t, err, "a line to another crew's role goes from a role of this crew placed here")
 }
 
 // TestTellLong: a long line is stored, never cut, and the sender is told where; a peer that never said it stores
