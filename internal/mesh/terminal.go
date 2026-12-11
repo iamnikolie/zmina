@@ -80,6 +80,10 @@ type TerminalServices struct {
 	// request's form, that the node that sent it is the one the owner signed it for, its time, and its fields; the node checks the
 	// crew, the work and the move of its state, writes it with its event, and returns the receipt. A refusal writes nothing.
 	WorkAct func(WorkCall) (WorkActResult, error)
+	// Transcript takes a chunk of a conversation another node of a crew sends (transcript/stage). The mesh has checked that the node
+	// of the session signed it for this node, its sequence, its names and its sizes; the node checks that the sender and this node are
+	// both places of the role, stages the chunk, and once the whole conversation came and matches its sum, places it.
+	Transcript func(TranscriptCall) (TranscriptResult, error)
 }
 
 // TerminalRequest is signed against a fresh server challenge, so a certified peer cannot turn a

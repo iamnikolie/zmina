@@ -103,6 +103,8 @@ type wire struct {
 	OrgDispatchSig []byte `json:"org_dispatch_sig,omitempty"`
 	// Space is a request of the shared space (space/...), signed by the node that asks.
 	Space *SpaceRequest `json:"space,omitempty"`
+	// Transcript is a chunk of a conversation one node of a crew sends another (transcript/stage), signed by the node that sends it.
+	Transcript *TranscriptRequest `json:"transcript,omitempty"`
 	// ResultSig is the node's signature over its answer to an op of boundCaller (resultMessage): the session's challenge, the op, the
 	// status and a hash of what it carries, so that a relay cannot answer for the node or alter what it said.
 	ResultSig []byte `json:"result_sig,omitempty"`
@@ -124,6 +126,8 @@ type conn struct {
 	now func() time.Time
 	// spaceSeq is, on the serving side, the sequence of the last request of the shared space taken on this session.
 	spaceSeq int64
+	// transcriptSeq is, on the serving side, the sequence of the last chunk of a conversation taken on this session.
+	transcriptSeq int64
 }
 
 func newConn(rw io.ReadWriter) *conn {
@@ -337,6 +341,11 @@ func (n *Node) ServeTerminals(ctx context.Context, rw io.ReadWriter, deliver Del
 		case opSpacePublish, opSpaceStage, opSpaceHead, opSpaceLog, opSpaceRead:
 			// A refresh asks several things on one session: it goes on after each answer.
 			if err := n.serveSpace(ctx, c, w, services); err != nil {
+				return err
+			}
+		case opTranscriptStage:
+			// A conversation goes in several chunks on one session: it goes on after each answer.
+			if err := n.serveTranscript(c, w, services); err != nil {
 				return err
 			}
 		case "terminal/tunnel":

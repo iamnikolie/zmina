@@ -71,6 +71,21 @@ func (r *Registry) LiveByName(name string) *Session {
 	return nil
 }
 
+// LiveBySession returns a running claude whose conversation is id, or nil. Entries of dead processes are skipped.
+func (r *Registry) LiveBySession(id string) *Session {
+	files, _ := filepath.Glob(filepath.Join(r.Namespace, "sessions", "*.json"))
+	for _, f := range files {
+		s, err := read(f)
+		if err != nil || s.SessionID != id || !alive(s.PID) {
+			continue
+		}
+
+		return s
+	}
+
+	return nil
+}
+
 func read(path string) (*Session, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
