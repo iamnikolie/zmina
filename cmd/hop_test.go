@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/transcript"
 )
@@ -70,8 +71,15 @@ func (w *moveWorld) hopToEnd() (id, last string) {
 
 	id = w.idOf(out)
 
+	return id, w.resumeToEnd(id)
+}
+
+// resumeToEnd takes the open hop id on step by step until a step says it ended.
+func (w *moveWorld) resumeToEnd(id string) (last string) {
+	w.t.Helper()
+
 	for range 20 {
-		out, err = w.hop("roam", "beta", "--resume", id)
+		out, err := w.hop("roam", "beta", "--resume", id)
 		last = out
 
 		if err != nil {
@@ -79,13 +87,13 @@ func (w *moveWorld) hopToEnd() (id, last string) {
 		}
 
 		if strings.Contains(last, "went to beta") || strings.Contains(last, "called off") {
-			return id, last
+			return last
 		}
 	}
 
 	w.t.Fatalf("hop %s did not end: %s", id, last)
 
-	return id, last
+	return last
 }
 
 func (w *moveWorld) holder(node, role string) (h crew.Holder) {
@@ -305,4 +313,239 @@ func TestRoamRuleInTheBoot(t *testing.T) {
 	assert.Contains(t, boot, "one agent over the machines alpha (the build farm), beta (the local code)")
 	assert.Contains(t, boot, "you are on alpha now")
 	assert.Contains(t, boot, "zmina seat hop <node>")
+}
+
+// hopEnd is how a hop of roam from alpha to beta ended, read on both nodes: no journal open on either, roam up on at most one node,
+// and when it went, beta's record on both; when it did not, alpha still the holder by its own record.
+func (w *moveWorld) hopEnd(went bool) {
+	w.t.Helper()
+
+	for _, node := range []string{"alpha", "beta"} {
+		assert.False(w.t, w.journal(node, "roam"), "journal open on "+node)
+	}
+
+	assert.False(w.t, w.up("alpha", "roam") && w.up("beta", "roam"), "roam up on both nodes")
+
+	if went {
+		assert.Equal(w.t, "beta", w.holder("alpha", "roam").Node)
+		assert.Equal(w.t, "beta", w.holder("beta", "roam").Node)
+		assert.True(w.t, w.up("beta", "roam"), "resumed on beta")
+
+		return
+	}
+
+	assert.Equal(w.t, "alpha", w.holder("alpha", "roam").Node)
+	assert.False(w.t, w.up("beta", "roam"))
+}
+
+// activeRoamTasks counts the active tasks of roam that came from alpha's T-1 or are it, on each node.
+func (w *moveWorld) activeRoamTasks() (alpha, beta int) {
+	w.t.Helper()
+
+	for _, tk := range w.tasks("alpha") {
+		if tk.ID == "T-1" && tk.State.Active() {
+			alpha++
+		}
+	}
+
+	for _, tk := range w.tasks("beta") {
+		if tk.Origin == "alpha/T-1" && tk.State.Active() {
+			beta++
+		}
+	}
+
+	return alpha, beta
+}
+
+// A process that dies at any step of a hop, on either node, leaves it to be taken on: the hop ends, either there or back here, never
+// with the role or its task on both nodes or on neither.
+func TestHopCrashAtEachStepThenResume(t *testing.T) {
+	for _, phase := range []string{"hop-begun", "hop-placed", "hop-taking", "hop-taken-git", "hop-taken-import", "hop-started", "hop-taken-flip",
+		"hop-flip"} {
+		t.Run(phase, func(t *testing.T) {
+			w := hopWorld(t)
+
+			out, err := w.on("alpha", "task", "new", "roam", "Compare the two offers")
+			require.NoError(t, err, out)
+			w.as("alpha", func() { withRole(t, w.file("alpha"), "roam", func(rs *shift.RoleState) { rs.Inbox = nil }) })
+
+			w.crash(phase)
+
+			_, last := w.hopToEnd()
+			require.True(t, w.fired, "the crash at "+phase+" fired")
+
+			went := strings.Contains(last, "went to beta")
+			w.hopEnd(went)
+
+			a, b := w.activeRoamTasks()
+			assert.Equal(t, 1, a+b, "the task is active on one node: alpha %d, beta %d", a, b)
+
+			if went {
+				assert.Equal(t, 1, b)
+			}
+		})
+	}
+}
+
+// A hop asked for and not begun is called off by its id: nothing was parked, the role stays.
+func TestHopAbortBeforeItBegan(t *testing.T) {
+	w := hopWorld(t)
+
+	out, err := w.hop("roam", "beta")
+	require.NoError(t, err, out)
+
+	id := w.idOf(out)
+
+	out, err = w.hop("roam", "beta", "--abort", id)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "called off before it began")
+
+	_, err = w.hop("roam", "beta", "--resume", id)
+	require.ErrorContains(t, err, "no hop "+id)
+	w.hopEnd(false)
+}
+
+// A take that reached beta and whose answer was lost, with beta then out of reach, keeps the role down here until beta says what it
+// did; the owner's --force calls it off without that word.
+func TestHopAbortWhenTheTargetCannotBeAsked(t *testing.T) {
+	w := hopWorld(t)
+
+	w.crash("hop-taking")
+	w.afterCrash = func() { w.reach = false }
+
+	out, err := w.hop("roam", "beta")
+	require.NoError(t, err, out)
+
+	id := w.idOf(out)
+
+	out, err = w.hop("roam", "beta", "--resume", id)
+	require.Error(t, err, out)
+	assert.Contains(t, err.Error(), "was not asked whether it took the role")
+	assert.True(t, w.journal("alpha", "roam"), "held open until beta says")
+
+	_, err = w.hop("roam", "beta", "--abort", id)
+	require.Error(t, err, "no abort without beta's word")
+
+	out, err = w.hop("roam", "beta", "--abort", id, "--force")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "called off")
+	assert.False(t, w.journal("alpha", "roam"))
+	assert.Equal(t, "alpha", w.holder("alpha", "roam").Node)
+}
+
+// A target out of reach before the take left this node is no take at all: the hop is called off at once, not held.
+func TestHopToANodeOutOfReachIsCalledOff(t *testing.T) {
+	w := hopWorld(t)
+
+	// No conversation, so the take is the first thing that would reach beta.
+	w.as("alpha", func() { withRole(t, w.file("alpha"), "roam", func(rs *shift.RoleState) { rs.LastSession = "" }) })
+
+	w.reach = false
+
+	_, last := w.hopToEnd()
+	assert.Contains(t, last, "called off")
+	assert.Contains(t, last, "was not sent")
+	w.hopEnd(false)
+}
+
+// A hop that may not be begun any more (here: uncommitted work in the role's own directory) is dropped, and the role is told so.
+func TestHopDroppedAtItsBeginIsSaid(t *testing.T) {
+	w := hopWorld(t)
+
+	require.NoError(t, os.WriteFile(filepath.Join(w.repo("alpha"), "draft.txt"), []byte("half\n"), 0o600))
+
+	out, err := w.hop("roam", "beta")
+	require.NoError(t, err, out)
+
+	id := w.idOf(out)
+
+	_, err = w.hop("roam", "beta", "--resume", id)
+	require.ErrorContains(t, err, "was not begun")
+
+	w.as("alpha", func() {
+		var told bool
+
+		for _, l := range inboxOf(t, w.file("alpha"), "roam") {
+			told = told || strings.Contains(l, "hop "+id+" of roam to beta was not begun")
+		}
+
+		assert.True(t, told, "the role is told: the drop was saved")
+	})
+
+	_, err = w.hop("roam", "beta", "--resume", id)
+	require.ErrorContains(t, err, "no hop "+id, "the request is gone")
+	w.hopEnd(false)
+}
+
+// beta holds roam by a later record and runs it; alpha, whose record is older, asks a hop: beta refuses it before it writes anything,
+// and its own roam stays up.
+func TestHopRefusedForALaterRecordLeavesTheTargetsRoleUp(t *testing.T) {
+	w := hopWorld(t)
+
+	w.as("beta", func() {
+		a := &app{out: io.Discard, err: io.Discard, crew: w.file("beta")}
+		require.NoError(t, a.withState(func(s *shift.Shift) error {
+			return s.TakeHolder("roam", crew.Holder{Node: "beta", Epoch: 1, Hop: "mv-0123456789ab"})
+		}))
+	})
+
+	out, err := w.on("beta", "up", "roam")
+	require.NoError(t, err, out)
+	require.True(t, w.up("beta", "roam"))
+
+	_, last := w.hopToEnd()
+	assert.Contains(t, last, "called off")
+	assert.Contains(t, last, "later than the hop's")
+
+	assert.True(t, w.up("beta", "roam"), "beta's own roam stays up")
+	assert.False(t, w.journal("beta", "roam"))
+}
+
+// A take running on beta when alpha asks is said so ("is taking it"): alpha keeps the hop open and asks again at its next step, and
+// beta, its take gone, says it took nothing: the hop ends here.
+func TestHopSettleWaitsWhileTheTargetIsTaking(t *testing.T) {
+	w := hopWorld(t)
+
+	var release func()
+
+	w.as("beta", func() {
+		var err error
+
+		release, err = move.Lock(mustCrew(t, w.file("beta")).Layout(), "roam", 0)
+		require.NoError(t, err)
+	})
+
+	out, err := w.hop("roam", "beta")
+	require.NoError(t, err, out)
+
+	id := w.idOf(out)
+
+	out, err = w.hop("roam", "beta", "--resume", id)
+	require.Error(t, err, out)
+	assert.Contains(t, err.Error(), "is taking it")
+	assert.True(t, w.journal("alpha", "roam"), "open while beta is taking")
+
+	release()
+
+	last := w.resumeToEnd(id)
+	assert.True(t, strings.Contains(last, "went to beta") || strings.Contains(last, "called off"), last)
+	w.hopEnd(strings.Contains(last, "went to beta"))
+}
+
+// A task's repository under the source's crew directory is the same one under the target's, when the two nodes keep the crew in
+// different places; any other path stays as it is.
+func TestHopReposFollowTheCrewDirectory(t *testing.T) {
+	b := move.Bundle{Dir: "~/work", Tasks: []move.BTask{{ID: "T-1", Repo: "~/work/acme"}, {ID: "T-2", Repo: "~/workshop/acme"},
+		{ID: "T-3", Repo: "~/other/acme"}, {ID: "T-4", Repo: "~/work"}, {ID: "T-5"}}}
+
+	got := hopRepos(b, "~/w2")
+
+	var repos []string
+	for _, bt := range got.Tasks {
+		repos = append(repos, bt.Repo)
+	}
+
+	assert.Equal(t, []string{"~/w2/acme", "~/workshop/acme", "~/other/acme", "~/w2", ""}, repos)
+	assert.Equal(t, "~/work/acme", b.Tasks[0].Repo, "the bundle given is left as it was")
+	assert.Equal(t, b, hopRepos(b, "~/work"), "the same directory: nothing moves")
 }

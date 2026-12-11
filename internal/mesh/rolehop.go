@@ -127,6 +127,9 @@ func (n *Node) hopAnswer(c *conn, w wire, s *TerminalServices) (*HopRequest, []b
 	return req, data, nil
 }
 
+// ErrNotSent marks an error of RoleHop that came before the step left this node: the target cannot have acted on it.
+var ErrNotSent = errors.New("the step was not sent")
+
 // HopSend is a step of a hop this node sends: of crew Crew's role Role, move Move, the step Action; Payload is the bundle of a take.
 type HopSend struct {
 	Crew, Role, Action, Move string
@@ -139,18 +142,19 @@ type HopSend struct {
 // know.
 func (n *Node) RoleHop(ctx context.Context, t Transport, node string, s HopSend) ([]byte, error) {
 	if err := CheckHopCall(HopCall{Crew: s.Crew, Role: s.Role, Action: s.Action, Move: s.Move, Payload: s.Payload}); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w (%w)", err, ErrNotSent)
 	}
 
 	rw, c, err := n.terminalConnect(ctx, t, node)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w (%w)", err, ErrNotSent)
 	}
 
 	defer func() { _ = c.send(wire{Op: "bye"}); _ = rw.Close() }()
 
 	if !c.peer.CrewSync || len(c.serverKey) != ed25519.PublicKeySize {
-		return nil, fmt.Errorf("%s did not say crew_sync in this session: a zmina from before the hop of a role; update it, then zmina node sync", node)
+		return nil, fmt.Errorf("%s did not say crew_sync in this session: a zmina from before the hop of a role; update it, then zmina node sync (%w)",
+			node, ErrNotSent)
 	}
 
 	const seq = 1

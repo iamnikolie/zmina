@@ -252,14 +252,21 @@ func (a *app) hopTell(layout crew.Layout, role, line string, err error) {
 		return
 	}
 
-	j, open, _ := move.Open(layout, role)
-	if open && j.IsHop() {
-		if j.LastErr == err.Error() {
-			return
+	// The journal is written back only under the move's lock, read again there: an abort or a commit that closed it meanwhile stays.
+	if release, lerr := move.Lock(layout, role, 0); lerr == nil {
+		j, open, _ := move.Open(layout, role)
+		if open && j.IsHop() {
+			if j.LastErr == err.Error() {
+				release()
+
+				return
+			}
+
+			j.LastErr = err.Error()
+			_ = move.Save(layout, j)
 		}
 
-		j.LastErr = err.Error()
-		_ = move.Save(layout, j)
+		release()
 	}
 
 	a.printTick([]string{"hop: " + err.Error()})
@@ -333,6 +340,22 @@ func (a *app) hopStep(ctx context.Context, role, id string) (string, error) {
 // now, then the journal (a move's, Hop set, asked already so that what the role holds is parked at once). A hop that may no longer
 // be made is dropped and said why; one whose role is not quiet yet waits (why says for what).
 func (a *app) hopBegin(ask move.HopAsk) (begun bool, why string, err error) {
+	// Under the move's lock, as an abort is: the two never cross.
+	release, err := move.Lock(crew.Layout{Dir: filepath.Dir(a.crewPath())}, ask.Role, 0)
+	if errors.Is(err, move.ErrBusy) {
+		return false, "a step of its hop runs", nil
+	}
+
+	if err != nil {
+		return false, "", err
+	}
+
+	defer release()
+
+	// A hop dropped here is said in the state (the role and the dispatcher told), so the section ends without an error and the
+	// drop is returned after it.
+	var dropped error
+
 	err = a.withState(func(s *shift.Shift) error {
 		cr, role := s.Crew, ask.Role
 		layout := cr.Layout()
@@ -353,8 +376,9 @@ func (a *app) hopBegin(ask move.HopAsk) (begun bool, why string, err error) {
 			text := fmt.Sprintf("hop %s of %s to %s was not begun: %s", ask.ID, role, ask.To, why)
 			s.Log(role, "hop-dropped", ask.ID, why)
 			a.hopNotice(s, role, "hop-dropped/"+ask.ID, text)
+			dropped = errors.New(text)
 
-			return errors.New(text)
+			return nil
 		}
 
 		if refusal := hopRefusal(cr, role, ask.To); refusal != "" {
@@ -405,6 +429,9 @@ func (a *app) hopBegin(ask move.HopAsk) (begun bool, why string, err error) {
 
 		return a.fault("hop-begun")
 	})
+	if err == nil && dropped != nil {
+		err = dropped
+	}
 
 	return begun, why, err
 }
@@ -490,6 +517,16 @@ func (a *app) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 	}
 
 	raw, err := me.RoleHop(ctx, a.transport(), j.To, mesh.HopSend{Crew: a.crewKey(), Role: j.Role, Action: "take", Move: j.ID, Payload: j.Bundle})
+	if errors.Is(err, mesh.ErrNotSent) {
+		// The take never left this node: the target holds nothing of it, and the role goes on here.
+		j.Hop.TakeSent = false
+		if serr := move.Save(layout, j); serr != nil {
+			return "", serr
+		}
+
+		return a.hopAbortLocked(ctx, j.Role, j.ID, "handing it to "+j.To+": "+err.Error())
+	}
+
 	if err != nil {
 		return a.hopSettle(ctx, me, j, err)
 	}
@@ -772,6 +809,13 @@ func (a *app) hopAbortCommand(ctx context.Context, role, id, by string, force bo
 		}
 
 		err = a.withState(func(s *shift.Shift) error {
+			// Read again under the lock: a hop begun since is called off as one, not as a request.
+			if j, open, err := move.Open(layout, role); err != nil {
+				return err
+			} else if open {
+				return fmt.Errorf("hop %s of %s began meanwhile: run zmina seat hop %s %s --abort %s again", j.ID, role, role, j.To, j.ID)
+			}
+
 			if err := move.CloseHopAsk(layout, role); err != nil {
 				return err
 			}

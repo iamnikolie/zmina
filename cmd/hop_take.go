@@ -147,6 +147,9 @@ func (a *app) hopTake(ctx context.Context, here string, call mesh.HopCall) (move
 		}
 	}
 
+	// A repository under the source's crew directory is the same one under this node's (the two may differ: nodes.<node>.dir).
+	b = hopRepos(b, move.Portable(cr.Dir))
+
 	repos, err := takeRepos(cr, b, here)
 	if err != nil {
 		return move.TakeAnswer{}, err
@@ -171,6 +174,26 @@ func (a *app) hopTake(ctx context.Context, here string, call mesh.HopCall) (move
 	}
 
 	if err := move.RefuseCancelled(layout, call.Move); err != nil {
+		return move.TakeAnswer{}, err
+	}
+
+	// The holder record is checked before anything is written: a take refused for it leaves this node as it was, a role it runs too.
+	if err := a.readState(func(s *shift.Shift) error {
+		cur, ok, err := s.Holder(role)
+
+		switch {
+		case err != nil:
+			return err
+		case !ok:
+			return fmt.Errorf("%s does not roam here", role)
+		}
+
+		if why := hopHolderRefusal(cur, b.From, b.Hop.Epoch); why != "" {
+			return errors.New(why)
+		}
+
+		return nil
+	}); err != nil {
 		return move.TakeAnswer{}, err
 	}
 
@@ -440,6 +463,10 @@ func (a *app) hopTakenLocked(ctx context.Context, call mesh.HopCall, rec move.Ta
 	}
 
 	if b, err := move.ParseBundle(call.Payload); err == nil && b.Move == call.Move && b.Role == call.Role {
+		if cr, err := crew.Load(a.crewPath()); err == nil {
+			b = hopRepos(b, move.Portable(cr.Dir))
+		}
+
 		repos := make([]string, len(b.Tasks))
 		for i, bt := range b.Tasks {
 			if bt.Repo != "" {
@@ -561,4 +588,24 @@ func hopArrival(cr *crew.Crew, b move.Bundle, taken []string, here string) strin
 	fmt.Fprintf(&out, " Back: zmina seat hop %s.", b.From)
 
 	return out.String()
+}
+
+// hopRepos is b with each task's repository that lies under the source's crew directory (b.Dir) moved under this node's, dir, both
+// home-relative: a repository is the same one under the crew's directory wherever that is. Any other path stays as it was.
+func hopRepos(b move.Bundle, dir string) move.Bundle {
+	if b.Dir == "" || dir == "" || b.Dir == dir {
+		return b
+	}
+
+	tasks := slices.Clone(b.Tasks)
+
+	for i := range tasks {
+		if rest, ok := strings.CutPrefix(tasks[i].Repo, b.Dir); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+			tasks[i].Repo = dir + rest
+		}
+	}
+
+	b.Tasks = tasks
+
+	return b
 }

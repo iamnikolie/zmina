@@ -951,13 +951,21 @@ func (a *app) moveCancel(call mesh.MoveCall) (move.PollAnswer, error) {
 // under the state lock, and under the move's lock, so no take is running; it is the first thing the next take of the move does, and the
 // abort's.
 func (a *app) cleanupTake(s *shift.Shift, m move.Taking) error {
-	// A hop's take may have started the role here before its receipt: it goes down, held, and goes on on the node it came from.
-	if p, err := s.Tmux.Probe(m.Role); m.Hop && (err != nil || p.State != tmux.Absent) {
-		if err := s.FinishDown(m.Role); err != nil {
-			return fmt.Errorf("%s, started here by a hop's take that was cut short, could not be put down: %w", m.Role, err)
+	// A hop's take may have started the role here before its receipt: it goes down, held, and goes on on the node it came from. A
+	// role this node holds by its own record runs here rightly (the take was refused, or another hop brought it): it stays up.
+	if m.Hop {
+		h, roams, err := s.Holder(m.Role)
+		if err != nil {
+			return err
 		}
 
-		s.State.Role(m.Role).Held = true
+		if p, perr := s.Tmux.Probe(m.Role); (!roams || h.Node != s.Crew.Here) && (perr != nil || p.State != tmux.Absent) {
+			if err := s.FinishDown(m.Role); err != nil {
+				return fmt.Errorf("%s, started here by a hop's take that was cut short, could not be put down: %w", m.Role, err)
+			}
+
+			s.State.Role(m.Role).Held = true
+		}
 	}
 
 	all, err := s.Tasks.All()
