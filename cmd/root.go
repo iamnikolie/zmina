@@ -167,9 +167,8 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 }
 
 // ownerCommands are the owner's commands, picked by what he does, in the order zmina --help lists them; the rest are in zmina
-// help all. Each registers in groupOwner, and so do learn and flow, which he reads now and then: in his group of help all, not on his
-// short page.
-var ownerCommands = []string{"ls", "attach", "peek", "send", "todo", "later", "remind", "show", "log", "doc", "ui", "usage", "limits",
+// help all. Specialized reports and acceptance workflows stay in the owner group of help all.
+var ownerCommands = []string{"ls", "attach", "peek", "send", "todo", "decisions", "later", "remind", "show", "log", "doc", "ui", "usage", "limits",
 	"up", "down"}
 
 func init() { register(groupSetup, (*app).versionCommand) }

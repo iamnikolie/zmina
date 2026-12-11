@@ -76,7 +76,7 @@ func zmHelp(t *testing.T, args ...string) (string, error) {
 
 // zmina, zmina --help and zmina help list the owner's commands, exactly these, and one line to the rest.
 func TestOwnerHelpListsTheOwnersCommands(t *testing.T) {
-	want := []string{"ls", "attach", "peek", "send", "todo", "later", "remind", "show", "log", "doc", "ui", "usage", "limits", "up", "down"}
+	want := []string{"ls", "attach", "peek", "send", "todo", "decisions", "later", "remind", "show", "log", "doc", "ui", "usage", "limits", "up", "down"}
 
 	for _, args := range [][]string{{}, {"--help"}, {"-h"}, {"help"}} {
 		out, err := zmHelp(t, args...)

@@ -32,7 +32,7 @@ func TestOwnerCommandsAreTheOwnerGroupOfTopLevelCommands(t *testing.T) {
 	}
 
 	// The owner's group commands he reads now and then: in his group of help all, not on his short page.
-	offThePage := []string{"flow", "learn"}
+	offThePage := []string{"flow", "learn", "acceptance", "autonomy", "benchmark"}
 
 	for n := range inGroup {
 		if !slices.Contains(ownerCommands, n) {

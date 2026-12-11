@@ -770,8 +770,8 @@ func TestCourierLeavesAHeldLockAlone(t *testing.T) {
 	assert.Empty(t, c.errb.String())
 }
 
-// A state that cannot be saved after a line went fails the pass; the courier says so and waits 5 s, not one poll, before
-// it tries again, however busy the file is.
+// A failed reservation keeps the line queued. The courier reports one
+// backoff and cannot post until a new pass can persist the intent.
 func TestCourierBacksOffWhenTheStateCannotBeSaved(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("a directory cannot be made unwritable for root")
@@ -790,8 +790,12 @@ func TestCourierBacksOffWhenTheStateCannotBeSaved(t *testing.T) {
 	c := n.courier(t, file, 4*time.Second)
 	require.NoError(t, c.run(t))
 
-	assert.Len(t, n.posts, 1, "tried once in the first four seconds: the line is not given at every look")
+	assert.Empty(t, n.posts, "a line without a durable reservation must never reach the channel")
 	assert.Equal(t, 1, strings.Count(c.errb.String(), "next try in 1m0s"), c.errb.String())
+	require.NoError(t, os.Chmod(dir, 0700))
+	retry := n.courier(t, file, 4*time.Second)
+	require.NoError(t, retry.run(t))
+	require.Len(t, n.posts, 1, "the original line stayed queued and was given once after recovery")
 }
 
 // The crew file is read at the start and again only when it changed; what it warns of is said then and not at every pass.
