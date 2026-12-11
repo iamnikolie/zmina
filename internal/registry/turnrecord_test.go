@@ -45,6 +45,7 @@ func turnFixture(t *testing.T) string {
 			"content": []m{{"type": "text", "text": "The report is in office/x.md,"}}}},
 		{"type": "assistant", "uuid": "a6", "timestamp": "2026-12-01T11:00:08Z", "message": m{"id": "msg-5", "stop_reason": "end_turn",
 			"content": []m{{"type": "text", "text": "with the totals, and T-7 is closed."}}}},
+		{"type": "system", "subtype": "stop_hook_summary", "uuid": "s2", "timestamp": "2026-12-01T11:00:09Z"},
 	}
 
 	var b strings.Builder
@@ -68,7 +69,7 @@ func TestLastTurnRecordReadsWhatTheTurnDidAndNoToolOutput(t *testing.T) {
 	rec, err := LastTurnRecord(turnFixture(t))
 	require.NoError(t, err)
 
-	assert.Equal(t, "a6", rec.ID)
+	assert.Equal(t, "a6", rec.ID, "the reply's line, not the closing line written after the Stop hook")
 	assert.Equal(t, "please write the weekly report", rec.Asked)
 	assert.Equal(t, 1, rec.More, "the peer's line that came during the turn")
 	assert.Equal(t, "The report is in office/x.md,\n\nwith the totals, and T-7 is closed.", rec.Answered)

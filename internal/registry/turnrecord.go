@@ -18,7 +18,8 @@ const recordTail = 16 << 20
 // TurnRecord is what a conversation's last turn did, as its transcript says: the line that started it, the words it ended on, the
 // files its tool calls wrote and the tasks its shell commands named. Never what a tool returned: a result is read for nothing.
 type TurnRecord struct {
-	// ID is the uuid of the turn's newest line: the same however often the turn is read, another for the next turn.
+	// ID is the uuid of the turn's last reply (its newest line when it has none): the same however often the turn is read, and
+	// whatever closing lines Claude Code writes after it; another for the next turn.
 	ID string
 	// Started is when the line that started the turn was written, Ended when its newest line was.
 	Started, Ended time.Time
@@ -140,7 +141,12 @@ func turnRecord(lines []line) TurnRecord {
 		}
 	}
 
-	rec.Answered = lastReply(turn)
+	var replyID string
+
+	rec.Answered, replyID = lastReply(turn)
+	if replyID != "" {
+		rec.ID = replyID
+	}
 
 	for i := range turn {
 		if turn[i].Type != "assistant" {
@@ -177,8 +183,8 @@ func turnRecord(lines []line) TurnRecord {
 }
 
 // lastReply is the text of the turn's newest reply that has words: the text blocks of its message, which Claude Code writes a line
-// a block. An API error is no reply.
-func lastReply(turn []line) string {
+// a block, and the uuid of its newest line. An API error is no reply.
+func lastReply(turn []line) (string, string) {
 	for i := len(turn) - 1; i >= 0; i-- {
 		l := &turn[i]
 		if l.Type != "assistant" || l.APIError {
@@ -203,10 +209,10 @@ func lastReply(turn []line) string {
 			}
 		}
 
-		return strings.Join(parts, "\n\n")
+		return strings.Join(parts, "\n\n"), l.UUID
 	}
 
-	return ""
+	return "", ""
 }
 
 // toolCall is a tool_use block of a reply: the tool and what it was asked, never its result.
