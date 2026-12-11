@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -181,8 +182,19 @@ func (a *app) printSaid(all []word.Said, problems []string) error {
 
 // saidHere is the owner's word in the crew of file on this node: its records and his answers on its todo.
 func (a *app) saidHere(file string) (out []word.Said, problems []string, err error) {
+	// What reading a crew says on the way (a state that does not read) is a line of the list, never the asker's stderr.
+	var said bytes.Buffer
+
 	sub := *a
-	sub.crew, sub.config = file, ""
+	sub.crew, sub.config, sub.err = file, "", &said
+
+	defer func() {
+		for _, l := range strings.Split(said.String(), "\n") {
+			if l = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "zmina:")); l != "" {
+				problems = append(problems, l)
+			}
+		}
+	}()
 
 	err = sub.readState(func(s *shift.Shift) error {
 		words, bad, err := saidStore(s.Crew).Scan()
@@ -315,18 +327,23 @@ func (a *app) ownOrg() orgAt {
 	return o
 }
 
-// refuseRepeat refuses ask, a new question to the owner, when it repeats his word anywhere in the organization: the same
-// topic as a record or an answered ask (--about), or nearly the same words as a question he answered. The role is told
-// his word. A node not read in time is passed over: what was not read never refuses a question.
-func (a *app) refuseRepeat(ctx context.Context, ask asks.Ask) error {
+// repeatOf checks ask, a new question to the owner, against his word anywhere in the organization. A question on a topic
+// (--about) he settled at most word.MaxAge ago is refused with his word, exit word.RefusedExit, and the asker is told it.
+// One in nearly the same words as a question he answered is asked as usual: like is that answer, for a line beside it. A
+// node not read in time is passed over: what was not read never refuses a question.
+func (a *app) repeatOf(ctx context.Context, ask asks.Ask, now time.Time) (like *word.Said, err error) {
 	ctx, cancel := context.WithTimeout(ctx, repeatWait)
 	defer cancel()
 
 	all, _ := a.saidOrg(ctx)
 
-	s, ok := word.Repeat(ask.About, ask.Text, all)
+	if l, ok := word.Like(ask.Text, all); ok {
+		like = &l
+	}
+
+	s, ok := word.Repeat(ask.About, all, now)
 	if !ok {
-		return nil
+		return like, nil
 	}
 
 	where := s.Crew
@@ -337,13 +354,24 @@ func (a *app) refuseRepeat(ctx context.Context, ask asks.Ask) error {
 	var what string
 
 	if s.Kind == word.KindWord {
-		what = fmt.Sprintf(word.Refused+" said it (%s about «%s», heard by %s in %s, %s ago): «%s»", s.Ref,
-			todoflow.Quoted(s.About, 120), txt.Dash(s.Role), where, txt.Age(time.Since(s.At)), todoflow.Quoted(s.Words, 600))
+		what = fmt.Sprintf("not asked: the owner already said it (%s about «%s», heard by %s in %s, %s ago): «%s»", s.Ref,
+			todoflow.Quoted(s.About, 120), txt.Dash(s.Role), where, txt.Age(now.Sub(s.At)), todoflow.Quoted(s.Words, 600))
 	} else {
-		what = fmt.Sprintf(word.Refused+" answered it (%s in %s, %s ago, «%s»): «%s»", s.Ref, where,
-			txt.Age(time.Since(s.At)), todoflow.Quoted(cmp.Or(s.Question, s.About), 200), todoflow.Quoted(s.Words, 600))
+		what = fmt.Sprintf("not asked: the owner already answered it (%s about «%s» in %s, %s ago, «%s»): «%s»", s.Ref,
+			todoflow.Quoted(s.About, 120), where, txt.Age(now.Sub(s.At)), todoflow.Quoted(s.Question, 200), todoflow.Quoted(s.Words, 600))
 	}
 
-	return fmt.Errorf("%s. Go on by his word. If something changed since, ask again and say what changed; a "+
-		"question only he may settle now goes with --decide", what)
+	return nil, &exitError{code: word.RefusedExit, msg: fmt.Sprintf("%s. His word on a topic holds for %d days. Go on by it; "+
+		"if something changed since, ask again with --again \"<what changed>\"", what, int(word.MaxAge.Hours()/24))}
+}
+
+// likeLine is the line the asker is told beside a question in nearly the same words as one the owner answered.
+func likeLine(l word.Said, loc *time.Location) string {
+	where := l.Crew
+	if l.Node != "" {
+		where += " on " + l.Node
+	}
+
+	return fmt.Sprintf("he answered a question like this on %s: «%s» (%s in %s)", l.At.In(loc).Format("2006-01-02"),
+		todoflow.Quoted(l.Words, 600), l.Ref, where)
 }

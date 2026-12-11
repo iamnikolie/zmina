@@ -89,6 +89,11 @@ func passZmina(parent context.Context, args ...string) (string, error) {
 		bin = "zmina"
 	}
 
+	return passRun(parent, bin, args...)
+}
+
+// passRun runs bin with args as passZmina runs zmina: its output, and a passError when it fails.
+func passRun(parent context.Context, bin string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, passZminaTimeout)
 	defer cancel()
 
@@ -97,8 +102,7 @@ func passZmina(parent context.Context, args ...string) (string, error) {
 	c := exec.CommandContext(ctx, bin, args...)
 	c.Stdout, c.Stderr = &out, &out
 
-	err = c.Run()
-	if err != nil {
+	if err := c.Run(); err != nil {
 		return out.String(), &passError{err: err, out: out.String()}
 	}
 
@@ -110,6 +114,9 @@ type passError struct {
 	err error
 	out string
 }
+
+// Unwrap is the command's own error: its exit code, a refusal's among them (word.RefusedExit).
+func (e *passError) Unwrap() error { return e.err }
 
 func (e *passError) Error() string {
 	if s := bytes.TrimSpace([]byte(e.out)); len(s) > 0 {

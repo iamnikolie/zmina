@@ -111,8 +111,9 @@ dispatch:
 - [x] 21. (Done as `zmina said "<quote>" --about "<topic>"`, kept in the crew's `words/`, read by `zmina said ls`.) A role
   that hears the owner in its own chat records his word with the quote, the place and the time; a role on another node
   reads that record instead of asking again.
-- [x] 22. (Matched by the same `--about` topic, or the same words once case, punctuation and spacing are set aside; a
-  `--decide`, `--security` or typed question is never refused.) A question that repeats one already answered is refused
+- [x] 22. (Refused only by the same `--about` topic, settled by the owner himself at most 30 days ago; `--again "<what
+  changed>"` asks anyway, and a `--decide`, `--security` or typed question is never refused. The same words, case and
+  punctuation aside, refuse nothing: the asker is told the earlier answer.) A question that repeats one already answered is refused
   with the answer.
 
 ## 6. Housekeeping off the dispatcher
@@ -156,3 +157,5 @@ The owner left these to the session (11 Dec), and each was taken as proposed:
 
 - 11 Dec: items 20–22, the owner's word once: `zmina said`, `said ls` across the organization, `todo add --about` and
   the refusal of a repeat.
+- 11 Dec: after review: only the owner's own answers count, a topic's word holds 30 days, `--again`, a text match only
+  told, the pass tells a refusal by its exit code.

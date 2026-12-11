@@ -444,10 +444,19 @@ func TestRunEndsOnExitMidRun(t *testing.T) {
 	assert.Empty(t, z.called("ack"), "a run cut short acks nothing")
 }
 
+// coded is an error with an exit code, as a zmina command's that ended so.
+type coded struct {
+	code int
+	msg  string
+}
+
+func (c coded) Error() string { return c.msg }
+func (c coded) ExitCode() int { return c.code }
+
 // A question to the owner that zmina refuses because it repeats his word is a step refused, his word in the refusal, not a
 // command that broke: the batch is acked, not kept to be asked again.
 func TestHandleOwnerRepeatIsRefusedNotBroken(t *testing.T) {
-	z := &fakeZmina{fail: map[string]error{"todo": errors.New(word.Refused + " answered it (A-1 in acme on alpha, 2d ago, «Which region?»): «us-east»")}}
+	z := &fakeZmina{fail: map[string]error{"todo": coded{word.RefusedExit, "not asked: the owner already answered it (A-1 about «region» in acme on alpha, 2d ago, «Which region?»): «us-east»"}}}
 	o, _ := options(t, z, Answer{Actions: []Action{{Op: OpOwner, Title: "Region", Text: "Which region?", Options: []string{"us-east", "eu-west"},
 		Why: "the lab needs one"}}}, 0.01, nil)
 
@@ -459,5 +468,18 @@ func TestHandleOwnerRepeatIsRefusedNotBroken(t *testing.T) {
 
 	if len(res.Refused) != 1 || !strings.Contains(res.Refused[0], "«us-east»") {
 		t.Fatalf("refused = %v", res.Refused)
+	}
+}
+
+// Any other exit of todo add is a command that broke: the batch is kept.
+func TestHandleOwnerOtherExitIsBroken(t *testing.T) {
+	z := &fakeZmina{fail: map[string]error{"todo": coded{1, "not asked: the owner already answered it"}}}
+	o, _ := options(t, z, Answer{Actions: []Action{{Op: OpOwner, Title: "Region", Text: "Which region?", Options: []string{"us-east", "eu-west"},
+		Why: "the lab needs one"}}}, 0.01, nil)
+
+	Handle(context.Background(), o, "[zmina] S-4 lead: which region (zmina S-4)")
+
+	if len(z.called("ack")) != 0 {
+		t.Fatalf("a batch whose question broke was acked: %v", z.calls)
 	}
 }

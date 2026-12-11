@@ -47,8 +47,10 @@ func TestStoreAddScan(t *testing.T) {
 	assert.Empty(t, problems)
 }
 
-// Only the owner's own answer to his own question is his word: not one open, a lead's, a role's decided item, a typed
-// or acted ask, one parked or set aside, or one zmina closed unanswered.
+// Only the owner's own answer to his own question is his word: closed by him at the keyboard or on the page, or through
+// a plugin; closed with no closer only before closers were kept. Not one open, a lead's, one a role closed (a lead's
+// answer, or his words a role recorded), one zmina closed itself, a role's decided item, a typed or acted ask, one parked
+// or set aside, or one closed unanswered.
 func TestFromAsk(t *testing.T) {
 	at := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
 	base := asks.Ask{ID: "A-3", Kind: asks.Decision, Text: "Which region?", Rec: "us-east", About: "region", Role: "dev",
@@ -72,15 +74,31 @@ func TestFromAsk(t *testing.T) {
 	assert.Equal(t, "done", s.Words)
 
 	for name, change := range map[string]func(*asks.Ask){
-		"open":    func(a *asks.Ask) { a.State = asks.Open },
-		"lead's":  func(a *asks.Ask) { a.To = "lead" },
-		"decided": func(a *asks.Ask) { a.Kind = asks.Decided },
-		"typed":   func(a *asks.Ask) { a.Rule = &asks.Rule{} },
-		"action":  func(a *asks.Ask) { a.Action = &asks.Action{} },
-		"parked":  func(a *asks.Ask) { a.State = asks.Parked },
-		"ignored": func(a *asks.Ask) { a.State = asks.Ignored },
+		"owner, entered":       func(a *asks.Ask) { a.ClosedBy = "owner, entered by dispatcher of crew default" },
+		"plugin":               func(a *asks.Ask) { a.ClosedBy = "plugin pager" },
+		"no closer, kept none": func(a *asks.Ask) { a.ClosedBy, a.Updated = "", closedByKept.Add(-time.Hour) },
+	} {
+		a := base
+		change(&a)
+
+		_, ok := FromAsk(a, "acme")
+		assert.True(t, ok, name)
+	}
+
+	for name, change := range map[string]func(*asks.Ask){
+		"open":           func(a *asks.Ask) { a.State = asks.Open },
+		"lead's":         func(a *asks.Ask) { a.To = "lead" },
+		"closed by role": func(a *asks.Ask) { a.ClosedBy = "role lead" },
+		"recorded":       func(a *asks.Ask) { a.ClosedBy = "role dev, entered by dispatcher of crew default" },
+		"by zmina":       func(a *asks.Ask) { a.ClosedBy = "" },
+		"ownerless":      func(a *asks.Ask) { a.ClosedBy = "ownerx" },
+		"decided":        func(a *asks.Ask) { a.Kind = asks.Decided },
+		"typed":          func(a *asks.Ask) { a.Rule = &asks.Rule{} },
+		"action":         func(a *asks.Ask) { a.Action = &asks.Action{} },
+		"parked":         func(a *asks.Ask) { a.State = asks.Parked },
+		"ignored":        func(a *asks.Ask) { a.State = asks.Ignored },
 		"lapsed": func(a *asks.Ask) {
-			a.ClosedBy, a.Answer = "", "lapsed after 7d unanswered: the recommendation is taken"
+			a.ClosedBy, a.Answer, a.Updated = "", "lapsed after 7d unanswered: the recommendation is taken", closedByKept.Add(-time.Hour)
 		},
 		"passed":   func(a *asks.Ask) { a.ClosedBy, a.Passed = "", at },
 		"no state": func(a *asks.Ask) { a.State = "" },
@@ -99,34 +117,37 @@ func TestKey(t *testing.T) {
 	assert.Empty(t, Key(" ?! "))
 }
 
-// A question repeats the owner's word by the same topic, or by nearly the same words as a question he answered: case,
-// punctuation and spacing aside. Words that only look alike, a record's quote, or a short text never match; the newest
-// match wins.
-func TestRepeat(t *testing.T) {
-	old := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+// A question repeats the owner's word only by its topic, case and punctuation aside, and only while the word is at most
+// MaxAge old; the newest wins. Its words alone never refuse it: Like finds the answer to a question in nearly the same
+// words, a short text never.
+func TestRepeatAndLike(t *testing.T) {
+	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
 	said := []Said{
-		{Ref: "S-1", Kind: KindWord, About: "Deploy window", Words: "not before Monday", At: old},
-		{Ref: "A-4", Kind: KindAnswer, Question: "Which region should the lab use?", Words: "us-east", At: old},
-		{Ref: "A-5", Kind: KindAnswer, Question: "ok?", Words: "yes", At: old},
-		{Ref: "S-2", Kind: KindWord, About: "deploy window!", Words: "Tuesday is fine now", At: old.Add(time.Hour)},
+		{Ref: "S-1", Kind: KindWord, About: "Deploy window", Words: "not before Monday", At: now.Add(-48 * time.Hour)},
+		{Ref: "A-4", Kind: KindAnswer, Question: "Which region should the lab use?", Words: "us-east", About: "region", At: now.Add(-MaxAge - time.Hour)},
+		{Ref: "A-5", Kind: KindAnswer, Question: "ok?", Words: "yes", At: now},
+		{Ref: "S-2", Kind: KindWord, About: "deploy window!", Words: "Tuesday is fine now", At: now.Add(-time.Hour)},
+		{Ref: "A-6", Kind: KindAnswer, Question: "Which region should the lab use", Words: "eu-west", At: now.Add(-MaxAge + time.Hour)},
 	}
 
-	got, ok := Repeat("deploy  WINDOW", "when may we deploy", said)
+	got, ok := Repeat("deploy  WINDOW", said, now)
 	require.True(t, ok)
 	assert.Equal(t, "S-2", got.Ref, "the newest word on the topic")
 
-	got, ok = Repeat("", "which region should the lab use", said)
-	require.True(t, ok)
-	assert.Equal(t, "A-4", got.Ref)
+	_, ok = Repeat("region", said, now)
+	assert.False(t, ok, "a word older than MaxAge refuses nothing")
 
-	for _, q := range []struct{ about, text string }{
-		{"", "which region should the office use"},
-		{"region", "where do we host"},
-		{"", "not before Monday"},
-		{"", "OK?"},
-		{"", ""},
-	} {
-		_, ok := Repeat(q.about, q.text, said)
-		assert.False(t, ok, "%q %q", q.about, q.text)
+	for _, about := range []string{"", " ?! ", "deploy", "release window"} {
+		_, ok := Repeat(about, said, now)
+		assert.False(t, ok, "%q", about)
+	}
+
+	got, ok = Like("which region should the lab use?!", said)
+	require.True(t, ok)
+	assert.Equal(t, "A-6", got.Ref, "the newest answer in nearly the same words, whatever its age")
+
+	for _, text := range []string{"which region should the office use", "not before Monday", "OK?", ""} {
+		_, ok := Like(text, said)
+		assert.False(t, ok, "%q", text)
 	}
 }

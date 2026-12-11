@@ -3,6 +3,7 @@ package pass
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -521,9 +522,11 @@ func apply(ctx context.Context, o Options, rungs *Rungs, snap Snap, a Action, no
 
 		outp, err := o.Zmina(ctx, append(args, "--", a.Text)...)
 		if err != nil {
-			// A question that repeats the owner's word is refused with it: a step refused, not a command that broke, so the
-			// batch is not kept to ask it again.
-			return "", fmt.Sprintf("owner: %v", err), !strings.Contains(err.Error(), word.Refused)
+			// A question that repeats the owner's word is refused with it (its own exit code, however long what it said): a step
+			// refused, not a command that broke, so the batch is not kept to ask it again.
+			var coded interface{ ExitCode() int }
+
+			return "", fmt.Sprintf("owner: %v", err), !errors.As(err, &coded) || coded.ExitCode() != word.RefusedExit
 		}
 
 		rungs.add(ownerKey, OpOwner, now)

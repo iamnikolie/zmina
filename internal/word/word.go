@@ -164,11 +164,31 @@ func FromWord(w Word, crew string) Said {
 		At: w.At, Crew: crew}
 }
 
-// FromAsk is the owner's answer to a, ok false when a is no question of his that he answered: still open, addressed to
-// a role (a lead's answer is not his), a role's own decided item, a typed or acted ask (its words are zmina's, bound to
-// one task or push), one parked or set aside, or one zmina closed unanswered.
+// closedByKept is when asks began to keep who closed them (ClosedBy): an ask closed before it with none may be the
+// owner's answer; one closed after it with none was closed by zmina itself.
+var closedByKept = time.Date(2026, 11, 13, 19, 26, 47, 0, time.UTC)
+
+// ownersHand reports whether an ask closed by by, at, was answered by the owner himself: at the keyboard or on the page
+// (owner, also "owner, entered by …"), or through a plugin he answered on. A role's close (a lead's answer, or the owner's
+// words a role recorded) and zmina's own (no closer, since closers were kept) are not his: a role records what it heard
+// him say with zmina said.
+func ownersHand(by string, at time.Time) bool {
+	switch {
+	case by == "owner" || strings.HasPrefix(by, "owner, ") || strings.HasPrefix(by, "plugin "):
+		return true
+	case by == "":
+		return at.Before(closedByKept)
+	}
+
+	return false
+}
+
+// FromAsk is the owner's answer to a, ok false when a is no question of his that he answered himself: still open,
+// addressed to a role, closed by a role or by zmina (see ownersHand), a role's own decided item, a typed or acted ask
+// (its words are zmina's, bound to one task or push), one parked or set aside, or one closed unanswered.
 func FromAsk(a asks.Ask, crew string) (Said, bool) {
-	if a.Open() || !a.ForOwner() || a.Kind == asks.Decided || a.Rule != nil || a.Action != nil || a.LapsedUnanswered() {
+	if a.Open() || !a.ForOwner() || a.Kind == asks.Decided || a.Rule != nil || a.Action != nil || a.LapsedUnanswered() ||
+		!ownersHand(a.ClosedBy, a.Updated) {
 		return Said{}, false
 	}
 
@@ -203,31 +223,47 @@ func Key(s string) string {
 	}), " ")
 }
 
-// Refused starts what zmina todo add says when it refuses a question that repeats the owner's word: a caller that runs it
-// (the dispatcher pass) tells such a refusal from a command that broke.
-const Refused = "not asked: the owner already"
+// RefusedExit is zmina todo add's exit code when it refuses a question that repeats the owner's word: a caller that runs
+// it (the dispatcher pass) tells such a refusal from a command that broke by the code, whatever its output.
+const RefusedExit = 7
+
+// MaxAge is how old the owner's word on a topic may be and still refuse a question on it: past it the question is asked.
+const MaxAge = 30 * 24 * time.Hour
 
 // minKey is how long a folded text must be to match on its words: a key shorter than that ("ok", "yes?") says too
-// little to refuse a question by. A topic (About) is matched at any length: a role named it on purpose.
+// little to name a question by.
 const minKey = 12
 
-// Repeat is the newest of said that a new question repeats, ok false for none: one whose topic has the same key as the
-// question's about, or an answer whose question folds to the same key as text. Nothing else is matched: a fuzzy match
-// would refuse a question that only looks like an answered one.
-func Repeat(about, text string, said []Said) (Said, bool) {
-	ak, tk := Key(about), Key(text)
-	if len(tk) < minKey {
-		tk = ""
+// Repeat is the newest of said on the topic about (the same key), at most MaxAge old at now, that a new question on that
+// topic repeats; ok false for none. Only a topic a role named on purpose refuses a question: never its words.
+func Repeat(about string, said []Said, now time.Time) (Said, bool) {
+	k := Key(about)
+	if k == "" {
+		return Said{}, false
 	}
 
+	return newest(said, func(s Said) bool { return Key(s.About) == k && now.Sub(s.At) <= MaxAge })
+}
+
+// Like is the newest answer of the owner's to a question in nearly the same words as text (the same key, minKey long at
+// least); ok false for none. It refuses nothing: the asker is told it beside the question it asked.
+func Like(text string, said []Said) (Said, bool) {
+	k := Key(text)
+	if len(k) < minKey {
+		return Said{}, false
+	}
+
+	return newest(said, func(s Said) bool { return s.Kind == KindAnswer && Key(s.Question) == k })
+}
+
+func newest(said []Said, hit func(Said) bool) (Said, bool) {
 	var (
 		best Said
 		ok   bool
 	)
 
 	for _, s := range said {
-		hit := ak != "" && Key(s.About) == ak || tk != "" && s.Kind == KindAnswer && Key(s.Question) == tk
-		if hit && (!ok || s.At.After(best.At)) {
+		if hit(s) && (!ok || s.At.After(best.At)) {
 			best, ok = s, true
 		}
 	}

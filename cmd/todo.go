@@ -24,6 +24,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/todoflow"
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/iamnikolie/zmina/internal/word"
 )
 
 func askStore(c *crew.Crew) *asks.Store {
@@ -128,8 +129,8 @@ func (a *app) todoAddCommand() *cobra.Command {
 	var ask asks.Ask
 
 	var (
-		kind, action, until, ruleKind, draft string
-		decide                               bool
+		kind, action, until, ruleKind, draft, again string
+		decide                                      bool
 	)
 
 	c := &cobra.Command{
@@ -214,10 +215,17 @@ func (a *app) todoAddCommand() *cobra.Command {
 				ask.Task = task.Normalize(ask.Task)
 			}
 
-			// A question the owner already answered, on any node of the organization, is refused with his word; a decide never.
+			// A question on a topic the owner settled, on any node of the organization, is refused with his word; a decide, a
+			// typed question and one asked --again never are (said.go).
 			ask.About = oneLine(ask.About)
-			if ask.Class != asks.Decide && ruleKind == "" {
-				if err := a.refuseRepeat(cmd.Context(), ask); err != nil {
+
+			var like *word.Said
+
+			if again = oneLine(again); again != "" {
+				ask.Reason = strings.TrimPrefix(ask.Reason+"; asked again: "+again, "; ")
+			} else if ask.Class != asks.Decide && ruleKind == "" {
+				var err error
+				if like, err = a.repeatOf(cmd.Context(), ask, time.Now()); err != nil {
 					return err
 				}
 			}
@@ -289,6 +297,10 @@ func (a *app) todoAddCommand() *cobra.Command {
 					fmt.Fprintln(a.err, "zmina:", budgetSaid)
 				}
 
+				if like != nil {
+					fmt.Fprintln(a.err, "zmina:", likeLine(*like, s.Crew.Location()))
+				}
+
 				switch {
 				case far != nil:
 					fmt.Fprintln(a.err, "zmina:", a.tellFarLead(s, far, lead, added))
@@ -315,7 +327,8 @@ func (a *app) todoAddCommand() *cobra.Command {
 	c.Flags().BoolVar(&ask.Security, "security", false, "a question about security (a secret in the open, a leak, access): a decide, first after what blocks")
 	c.Flags().BoolVar(&decide, "decide", false, "a question only the owner may settle, now (cannot be taken back, security, money, keys or access, leaves the crew): it reaches him at once and never lapses; without it the ask waits for his digest and lapses after the crew's ask_shelf")
 	c.Flags().StringVar(&ask.Title, "title", "", "the ask in a few plain words (the page shows it, the text on expand)")
-	c.Flags().StringVar(&ask.About, "about", "", "the topic it settles, in a few words: a question on a topic the owner already answered or was heard on (zmina said ls), on any node of the organization, is refused with his word, as is one in nearly the same words as one he answered; never a --decide or --security")
+	c.Flags().StringVar(&ask.About, "about", "", "the topic it settles, in a few words: a question on a topic the owner already answered or was heard on (zmina said ls), on any node of the organization, is refused with his word for 30 days (--again asks it anyway); never a --decide or --security")
+	c.Flags().StringVar(&again, "again", "", "what changed since the owner gave his word on this topic: the question is asked though it repeats his word, and this goes into its reason")
 	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: its --task's)")
 	c.Flags().StringVar(&until, "until", "", "when you want it answered by: HH:MM (the next such time at least 2h ahead, on the crew's clock) or a span (6h, 90m, 2d)")
 	c.Flags().StringVar(&action, "action", "", "crew-push: ask the owner to push this crew's file to the node named; zmina reads both files and builds the ask itself")
