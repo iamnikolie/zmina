@@ -56,3 +56,16 @@ func (s *Shift) executionBoot(role string) string {
 	}
 	return strings.Join(hints, "\n")
 }
+
+// A seat move builds a new local task on a different node. Its bundle
+// cannot name local pins or move the provider lock with it.
+func (s *Shift) CheckMoveExecution(t task.Task) error {
+	st, err := execution.Load(s.Crew.StateDir(), t)
+	if err != nil {
+		return err
+	}
+	if st.Seq != 0 {
+		return fmt.Errorf("%s has a local execution journal, finish or park it here before moving the role", t.ID)
+	}
+	return nil
+}

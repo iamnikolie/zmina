@@ -119,6 +119,9 @@ func (a *app) execWrite(id, handoff string, owner bool, fn execWrite) error {
 		if err != nil {
 			return err
 		}
+		if line := s.MovingLine(t.Role); line != "" {
+			return errors.New(line)
+		}
 		if owner || s.By == "hand" {
 			if err := a.ownerHandIn(s, "this execution change"); err != nil {
 				return err

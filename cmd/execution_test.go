@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/execution"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/require"
 )
 
@@ -85,4 +86,21 @@ func TestExecutionRetireOptionalPin(t *testing.T) {
 	call(append(save, "--unwatch", "A-1", "--revalidate")...)
 	call("todo", "answer", "A-1", "short")
 	call("execution", "resume", "1")
+}
+
+func TestExecutionStaysWithProviderLockOnMove(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	_, _, err := zm(t, file, "task", "new", "dev", "Prepare a guide")
+	require.NoError(t, err)
+	canMove := func() error {
+		return (&app{crew: file}).readState(func(s *shift.Shift) error {
+			item, err := s.Tasks.Get("T-1")
+			require.NoError(t, err)
+			return s.CheckMoveExecution(item)
+		})
+	}
+	require.NoError(t, canMove())
+	_, _, err = zm(t, file, "execution", "save", "1", "--cursor", "draft", "--next", "proof")
+	require.NoError(t, err)
+	require.ErrorContains(t, canMove(), "local execution journal")
 }

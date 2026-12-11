@@ -269,6 +269,11 @@ func (a *app) moveBegin(call mesh.MoveCall) (move.PollAnswer, error) {
 		}
 
 		held := s.MoveHeld(role)
+		for _, t := range held {
+			if err := s.CheckMoveExecution(t); err != nil {
+				return err
+			}
+		}
 
 		if dirty := move.DirtyOf(r, held); len(dirty) > 0 && !call.Force {
 			return fmt.Errorf("%s holds uncommitted work that a move does not carry: %s; commit it, or --force leaves it where it is", role, strings.Join(dirty, ", "))
