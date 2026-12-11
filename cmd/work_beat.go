@@ -75,7 +75,10 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 	b.Owner = workops.OwnerQuestions(s.Crew)
 	store := workStore(s.Crew)
 
-	var costs map[string]cost.Row
+	var (
+		costs map[string]cost.Row
+		stuck []workops.Stuck
+	)
 
 	for _, w := range b.Works {
 		if !w.State.Open() {
@@ -113,11 +116,9 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 
 		st := b.Status(w.ID, now)
 
+		// A stuck work is told with the others of this beat, in one question, after the pass (tellStuck).
 		if key := work.StuckKey(w, st); key != "" && now.Sub(work.LastMove(w, st)) > workStuckAfter && !w.WasTold(key) {
-			workops.LimitAskFor(s, w, "stuck", fmt.Sprintf("%q has not moved for %s: go on, or drop it?", w.Title, txt.Age(now.Sub(work.LastMove(w, st)))),
-				"Now: "+st.Now+"\n\nGo on: say what comes next (zmina work set "+w.ID+" --now). Drop it: zmina work drop "+w.ID+".")
-			w.Tell(key)
-			changed = true
+			stuck = append(stuck, workops.Stuck{Work: w, Status: st, Key: key, For: now.Sub(work.LastMove(w, st))})
 		}
 
 		if a.tellIdle(s, b, &w, st, now) {
@@ -141,6 +142,52 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time) {
 			if err := store.Put(w); err != nil {
 				s.Log("", "work-failed", w.ID, err.Error())
 			}
+		}
+	}
+
+	a.tellStuck(s, stuck, now)
+}
+
+// tellStuck asks the owner about the works that turned stuck in this pass, all in one question for his digest
+// (workops.AskStuck), and then marks each told of its stall. A work an open question lists already is only marked: the
+// question was made and the mark did not follow. Until the question is written no work is marked, so the next beat asks.
+func (a *app) tellStuck(s *shift.Shift, stuck []workops.Stuck, now time.Time) {
+	if len(stuck) == 0 {
+		return
+	}
+
+	asked := workops.StuckAsked(s.Crew)
+
+	var fresh []workops.Stuck
+
+	for _, x := range stuck {
+		if !asked[x.Work.ID] {
+			fresh = append(fresh, x)
+		}
+	}
+
+	if len(fresh) > 0 {
+		if _, err := workops.AskStuck(s, fresh); err != nil {
+			for _, x := range fresh {
+				s.Log("", "work-failed", x.Work.ID, "stuck: ask not made: "+err.Error())
+			}
+
+			return
+		}
+	}
+
+	store := workStore(s.Crew)
+
+	for _, x := range stuck {
+		// Read again: the pass may have written it since.
+		w, err := store.Get(x.Work.ID)
+		if err != nil || !w.State.Open() || !w.Tell(x.Key) {
+			continue
+		}
+
+		w.Updated = now
+		if err := store.Put(w); err != nil {
+			s.Log("", "work-failed", w.ID, err.Error())
 		}
 	}
 }
