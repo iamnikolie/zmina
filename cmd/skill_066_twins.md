@@ -24,7 +24,8 @@ roles:
 ### The stream
 
 Each copy's hooks write the copy's turns as entries of the role's stream on its node, `twin/<role>.jsonl` next to the crew file:
-append only, under a lock (`twin/<role>.lock`), each with an id (the conversation and the uuid of its reply's line), the node, the
+append only, under a lock (`twin/<role>.lock`), each with an id (the conversation, and a sum of when the turn began and the answer it ended on: what is written when the
+Stop hook runs, which the transcript's last line may not be yet), the node, the
 role and the time. A Stop hook that runs twice for one turn writes it once. A hook that cannot have the lock within 2 seconds (a
 twin's backlog being taken) spools the entry (`twin/<role>.spool/`), and the next step that holds the lock takes it in: a turn is
 never lost. What a node keeps, its own and a twin's, is cleaned first: no control character (a line break kept in an answer), never

@@ -5,8 +5,11 @@
 package twin
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -159,6 +162,18 @@ func PlainMemoryPath(p string) bool {
 	return true
 }
 
+// turnID names a turn by what is sure to be written when its Stop hook runs: when it began (its opening line) and the answer it
+// ended on. The transcript's own last line will not do: Claude Code may not have written the turn's reply, nor any line with an
+// id, when the hook reads it, so a turn named by it went unnamed and was told as nothing, and a hook run twice named it twice.
+func turnID(rec registry.TurnRecord, answered string) string {
+	h := sha256.New()
+	_, _ = io.WriteString(h, rec.Started.UTC().Format(time.RFC3339Nano))
+	_, _ = h.Write([]byte{0})
+	_, _ = io.WriteString(h, answered)
+
+	return "t" + hex.EncodeToString(h.Sum(nil))[:24]
+}
+
 // ErrTrivial is TurnEntry's word for a turn no twin needs to hear of: one that ended on no answer, or on a few words.
 var ErrTrivial = errors.New("the turn ended on too few words to tell")
 
@@ -175,11 +190,7 @@ func TurnEntry(rec registry.TurnRecord, reply, node, role, session, dir string, 
 		return Entry{}, ErrTrivial
 	}
 
-	if rec.ID == "" {
-		return Entry{}, errors.New("the turn's lines carry no id")
-	}
-
-	e := Entry{ID: session + "-" + rec.ID, Kind: KindTurn, Node: node, Role: role, Session: session, At: rec.Ended,
+	e := Entry{ID: session + "-" + turnID(rec, answered), Kind: KindTurn, Node: node, Role: role, Session: session, At: rec.Ended,
 		Asked: txt.ClipRunes(rec.Asked, AskedMax), Answered: txt.ClipRunes(answered, AnsweredMax)}
 	if e.At.IsZero() {
 		e.At = now
