@@ -47,7 +47,8 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 		crews[c.Key] = crewAt{c.Name, c.Org, c.Node}
 
 		for _, r := range c.Roles {
-			seat := Seat{At: c.Key, Org: c.Org, Crew: c.Name, Role: r.Role, State: "off", Since: r.Since}
+			seat := Seat{At: c.Key, Org: c.Org, Crew: c.Name, Role: r.Role, State: "off", Since: r.Since,
+				Instances: r.Instances, NextCopy: r.NextCopy, CanUp: r.CanUp}
 
 			switch {
 			case r.State != "up":

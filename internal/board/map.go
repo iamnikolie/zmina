@@ -36,6 +36,10 @@ type MapRole struct {
 	Task  *MapTask  `json:"task,omitempty"`
 	// On is the line its last turn started from, when that turn is about no task it holds: a talk, not a task.
 	On *MapLine `json:"on,omitempty"`
+	// Instances, NextCopy and CanUp are the role's (Role's): how many seats it has and what one more session would start.
+	Instances int    `json:"instances,omitempty"`
+	NextCopy  string `json:"next_copy,omitempty"`
+	CanUp     string `json:"can_up,omitempty"`
 }
 
 // MapLine is the line a role's turn started from: who it came from (owner, zmina, another crew, the schedule or a
@@ -129,7 +133,7 @@ func MapOf(s Snapshot, orgs []MapOrg) Map {
 
 		for _, r := range c.Roles {
 			mr := MapRole{Role: r.Role, About: r.About, State: string(r.State), Since: r.Since, Stuck: r.Stuck,
-				Task: held[[2]string{c.Key, r.Role}]}
+				Task: held[[2]string{c.Key, r.Role}], Instances: r.Instances, NextCopy: r.NextCopy, CanUp: r.CanUp}
 			if mr.State == "up" {
 				mr.Status, mr.WaitingFor, mr.Limit = r.Status, r.WaitingFor, r.TurnErrorKind
 
