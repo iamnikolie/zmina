@@ -151,6 +151,13 @@ narrow line cannot hold them, the buttons move under the field together, and the
 together. An opened board card puts every button on one small line under the field; in a narrow column the quiet ones
 keep only their icon, the word in the tooltip. Amber marks only what waits on
 you; a project is a dot before the title. While a reply is typed the page holds still and catches up after.
+A role that stands at a question on its screen (a question with choices, or a permission dialog), on this node or a
+peer's, marks the card of what it is on: its task, the work that holds that task, or, with nothing, a card of the role
+itself. The card stands at work, never queued (a task the owner holds keeps its place), first in its column, with an
+amber border that glows (still under reduced motion) and the line «<role> asks you: <question>». Opened, the card
+shows the question on top: every part of it whole, each choice a button, the recommended first; one press answers a
+one-part question, several parts send together. The press goes to that role's screen as Chat's own answer does; a
+press that does not land says why.
 
 Rows carry no buttons: a tap opens the row in place (its «›» is the row's own button, named by its title, for the
 keyboard and assistive tech; the actions it opens sit beside it, never inside it), one at a time, Esc closes it — the title

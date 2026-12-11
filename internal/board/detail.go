@@ -42,14 +42,7 @@ func CardDetailOf(s Snapshot, at, id string) (CardDetail, bool) {
 		return CardDetail{}, false
 	}
 
-	talk := func(role string) CardTalk {
-		t := CardTalk{Crew: at, Role: role}
-		if cv.Remote {
-			t.Node, t.Crew = cv.Node, strings.TrimPrefix(at, cv.Node+"/")
-		}
-
-		return t
-	}
+	talk := func(role string) CardTalk { return talkOf(cv, role) }
 
 	d, ok := cardOf(s, cv, at, id, talk)
 	d.Lang = cv.OwnerLang

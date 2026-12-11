@@ -8,6 +8,7 @@ import { clock, crewLine, money, took, when } from "../format";
 import type { Card, Need, Part, Step, WorkPage } from "../types";
 import { away, Head, Person, roleOf } from "./Drawer";
 import css from "./Drawer.module.css";
+import { Question } from "./Question";
 import { Loading } from "./Loading";
 import { MoreContext } from "./MoreContext";
 import { partCard, tellPart } from "../screen";
@@ -48,6 +49,7 @@ export function WorkPanel({ card: c, self, onClose }: { card: Card; self: string
         onClose={onClose}
       />
       <div className={css.body}>
+        {c.asks && <Question asks={c.asks} />}
         {failed ? (
           <p className={css.wait}>Could not read it: {failed}</p>
         ) : !page ? (

@@ -9,6 +9,10 @@ import { Face, useSeat } from "./Face";
 import { Mark } from "./Mark";
 import css from "./Board.module.css";
 
+// colOf is the column the board shows a card in: one on the owner's list whose role stands at a question on its screen
+// shows at work, marked, as well as on Todo.
+export const colOf = (c: Card): ColumnKey => (c.asks && c.column === "you" ? "work" : c.column);
+
 export const COLUMNS: { key: ColumnKey; name: string; empty: string }[] = [
   { key: "work", name: "At work", empty: "No role is at work." },
   { key: "queue", name: "Queued", empty: "Nothing waits its turn." },
@@ -62,7 +66,8 @@ export function Board(p: Props) {
       style={{ gridTemplateColumns: COLUMNS.map((c) => (p.folded.has(c.key) ? STRIP + "px" : `minmax(0, ${p.col}px)`)).join(" ") }}
     >
       {COLUMNS.map((col) => {
-        const mine = p.cards.filter((c) => c.column === col.key);
+        // A card whose role stands at a question on its screen leads its column.
+        const mine = p.cards.filter((c) => colOf(c) === col.key).sort((a, b) => Number(!!b.asks) - Number(!!a.asks));
         if (p.folded.has(col.key)) {
           return (
             <button key={col.key} type="button" className={`${css.strip} ${css[col.key] || ""}`} aria-expanded="false" title={"Open " + col.name} onClick={() => p.toggleFold(col.key)}>
@@ -137,14 +142,28 @@ function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) 
     </div>
   );
   return (
-    <article className={`${css.card} ${sel}`} title={c.title} {...common}>
+    <article className={`${css.card} ${sel} ${c.asks ? css.asks : ""}`} title={c.title} {...common}>
       <div className={css.cTop}>
-        <Mark kind={c.kind === "talk" ? "talk" : c.column} />
+        <Mark kind={c.asks ? "you" : c.kind === "talk" ? "talk" : c.column} />
         <p className={css.title}>{c.kind === "work" ? c.title : subject(c.title)}</p>
       </div>
-      {c.kind === "work" && <WorkNow c={c} />}
+      {c.asks ? <Asks c={c} /> : c.kind === "work" && <WorkNow c={c} />}
       {meta}
     </article>
+  );
+}
+
+// Asks is the question a card's role stands at on its screen, on the card itself: who asks and the question's words.
+function Asks({ c }: { c: Card }) {
+  const q = c.asks!;
+  const what = q.kind === "permission" ? "asks your permission" : "asks you";
+  return (
+    <p className={css.qLine}>
+      <b>
+        {q.role} {what}
+      </b>
+      {q.question ? ": " + q.question : ""}
+    </p>
   );
 }
 
