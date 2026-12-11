@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -30,21 +31,36 @@ type uiDispatch struct {
 	Orders []uiOrder    `json:"orders"`
 	Notes  []string     `json:"notes"`
 	Limits uiDispLimits `json:"limits"`
-	// Day is today's steps, oldest first; Steps how many, Cost and Runs the model's runs today; Asks the questions it
-	// put to the owner in the last 7 days.
-	Day   []uiStep `json:"day"`
-	Steps int      `json:"steps"`
-	Cost  float64  `json:"cost"`
-	Runs  int      `json:"runs"`
-	Asks  int      `json:"asks"`
-	Err   string   `json:"err,omitempty"`
+	// Day is today's steps, oldest first, the model's runs among them; ByOrder and ByModel how many each decided;
+	// Cost and Runs the model's runs today; AsksToday the questions it put to the owner today, Nudged the most nudges
+	// about one role in the window, against the limits.
+	Day       []uiStep `json:"day"`
+	ByOrder   int      `json:"by_order"`
+	ByModel   int      `json:"by_model"`
+	Cost      float64  `json:"cost"`
+	Runs      int      `json:"runs"`
+	AsksToday int      `json:"asks_today"`
+	Nudged    int      `json:"nudged"`
+	Err       string   `json:"err,omitempty"`
 }
 
-// uiRoute is one row of where work goes: what, and the seats (or another crew) it goes to.
+// uiRoute is one row of where work goes: its group (by repo, by project, by kind, review, everything else), what,
+// the seats (or another crew) it goes to, and how many tasks it sent today.
 type uiRoute struct {
+	Group string   `json:"group"`
 	What  string   `json:"what"`
 	Roles []string `json:"roles"`
+	Today int      `json:"today,omitempty"`
+
+	kind string
 }
+
+// routeKinds are the routes' rule numbers (a route event's Rule) by kind.
+var routeKinds = map[int]string{0: "other_crew", 2: "continuation", 3: "project", 4: "kind", 5: "review", 6: "pool"}
+
+// routeGroups are the groups the page shows the rows under, by kind.
+var routeGroups = map[string]string{"other_crew": "by repo", "project": "by project", "kind": "by kind", "review": "review",
+	"continuation": "everything else", "pool": "everything else"}
 
 type uiOrder struct {
 	ID   string `json:"id"`
@@ -113,16 +129,30 @@ func dispatchOf(key string, c *crew.Crew, now time.Time) uiDispatch {
 	d.Limits = uiDispLimits{Nudges: dsp.NudgesMax(), Owner: dsp.OwnerMax(), Window: shortSpan(dsp.WindowSpan())}
 
 	var evs []events.Event
-	if all, err := eventLog(c).Read(events.Filter{Role: c.Dispatcher, Since: now.Add(-7 * 24 * time.Hour)}); err == nil {
+	if all, err := eventLog(c).Read(events.Filter{Since: now.Add(-7 * 24 * time.Hour)}); err == nil {
 		evs = all
 	}
 
 	week := map[string]int{}
+	nudges := map[string]int{}
 	loc := c.Location()
 	y, m, day := now.In(loc).Date()
 	midnight := time.Date(y, m, day, 0, 0, 0, 0, loc)
+	window := dsp.WindowSpan()
 
 	for _, e := range evs {
+		today := !e.TS.Before(midnight)
+
+		if e.Event == "route" && today && e.Rule != nil {
+			d.countRoute(routeKinds[*e.Rule], e.RouteSaid)
+
+			continue
+		}
+
+		if e.Role != c.Dispatcher {
+			continue
+		}
+
 		switch e.Event {
 		case "pass-step":
 			by, text, _ := strings.Cut(e.Detail, ": ")
@@ -131,16 +161,29 @@ func dispatchOf(key string, c *crew.Crew, now time.Time) uiDispatch {
 				week[id]++
 			}
 
-			if strings.HasPrefix(text, "owner ") {
-				d.Asks++
+			if who, ok := strings.CutPrefix(text, "tell "); ok && now.Sub(e.TS) <= window {
+				role, _, _ := strings.Cut(who, ":")
+				nudges[role]++
+				d.Nudged = max(d.Nudged, nudges[role])
 			}
 
-			if !e.TS.Before(midnight) {
-				d.Day = append(d.Day, uiStep{At: e.TS, By: id, Text: text})
-				d.Steps++
+			if !today {
+				continue
 			}
+
+			if strings.HasPrefix(text, "owner ") {
+				d.AsksToday++
+			}
+
+			if id != by {
+				d.ByOrder++
+			} else {
+				d.ByModel++
+			}
+
+			d.Day = append(d.Day, uiStep{At: e.TS, By: id, Text: text})
 		case "pass-cost":
-			if e.TS.Before(midnight) {
+			if !today {
 				continue
 			}
 
@@ -148,6 +191,7 @@ func dispatchOf(key string, c *crew.Crew, now time.Time) uiDispatch {
 			v, _ := strconv.ParseFloat(strings.TrimPrefix(cost, "$"), 64)
 			d.Cost += v
 			d.Runs++
+			d.ByModel++
 			d.Day = append(d.Day, uiStep{At: e.TS, By: "model", Text: said, Cost: v})
 		}
 	}
@@ -163,9 +207,45 @@ func dispatchOf(key string, c *crew.Crew, now time.Time) uiDispatch {
 	return d
 }
 
+// countRoute counts a task the routes sent today on the first row of its kind that names the seat it went to.
+func (d *uiDispatch) countRoute(kind, seat string) {
+	for i := range d.Routes {
+		r := &d.Routes[i]
+		if r.kind == kind && (kind == "continuation" || slices.Contains(r.Roles, seat)) {
+			r.Today++
+
+			return
+		}
+	}
+}
+
 // routeRows are a routing rule as rows of what goes where: a kind or project map a row a name, a review its first
 // and its again, the pool its seats; a rule this does not know is its own line, as the file wrote it.
 func routeRows(n *yaml.Node) []uiRoute {
+	rows := routeRowsOf(n)
+	kind := ""
+
+	if n.Kind == yaml.MappingNode && len(n.Content) == 2 {
+		kind = n.Content[0].Value
+	}
+
+	for i := range rows {
+		rows[i].kind = kind
+		rows[i].Group = cmpOr(routeGroups[kind], "everything else")
+	}
+
+	return rows
+}
+
+func cmpOr(s, def string) string {
+	if s == "" {
+		return def
+	}
+
+	return s
+}
+
+func routeRowsOf(n *yaml.Node) []uiRoute {
 	if n.Kind != yaml.MappingNode || len(n.Content) != 2 {
 		return []uiRoute{{What: routeFlow(n), Roles: []string{}}}
 	}

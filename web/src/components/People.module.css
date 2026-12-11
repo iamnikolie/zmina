@@ -128,15 +128,21 @@
   .costRow { grid-template-columns: minmax(0, 1fr) 80px 4rem; }
 }
 
-/* D-26: the dispatcher's own page — the rules it works by, and its day. */
+/* D-26: the dispatcher's own page — its day and the rules it works by. */
 .routed { align-self: flex-start; margin: -.5rem 0 .25rem; padding: 0; border: 0; background: none; color: var(--muted); font: 13px var(--sans); cursor: pointer; }
 .routed:hover { color: var(--ink); }
+.page.dispPage { container-type: inline-size; max-width: 1240px; }
+.zones { display: flex; flex-direction: column; gap: 2rem; }
+@container (min-width: 900px) {
+  .zones { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 40px; align-items: start; }
+}
 .rulesHint { margin: -.2rem 0 .4rem; font-size: 12px; color: var(--faint); }
 .sub { margin: .9rem 0 .2rem; font: 600 13px var(--sans); color: var(--muted); }
-.routes { display: flex; flex-direction: column; max-width: 720px; }
-.route { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 1rem; min-height: 36px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--ink); }
-.route:first-child { border-top: 1px solid var(--line); }
-.routeTo { display: flex; flex-wrap: wrap; gap: .25rem .9rem; }
+.routes { display: flex; flex-direction: column; gap: .6rem; }
+.groupLabel { display: block; margin: .2rem 0 .1rem; font: 600 12px var(--sans); color: var(--faint); }
+.route { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .9rem; min-height: 36px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--ink); }
+.routeGroup .route:nth-child(2) { border-top: 1px solid var(--line); }
+.routeTo { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .25rem .9rem; }
 .routeRole { display: inline-flex; align-items: center; gap: .35rem; }
 .order { display: flex; align-items: flex-start; gap: .75rem; padding: .45rem .5rem; margin: 0 -.5rem; border-radius: 8px; box-shadow: 0 0 0 1px transparent; transition: box-shadow .2s var(--ease); }
 .order.flash { box-shadow: 0 0 0 1px var(--ink); }
@@ -146,12 +152,27 @@
 .order.quiet .orderText, .order.quiet .orderText small { color: var(--faint); }
 .order .mono { padding-top: .15rem; }
 .chip { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: none; font: 11px var(--mono); color: var(--muted); white-space: nowrap; }
-button.chip { cursor: pointer; }
-button.chip:hover { color: var(--ink); border-color: var(--muted); }
+span[role="link"].chip { cursor: pointer; }
+span[role="link"].chip:hover { color: var(--ink); border-color: var(--muted); }
 .order > .chip { margin-top: .15rem; }
-.note { margin: 0; padding: .3rem 0; font-size: 14px; color: var(--ink); max-width: 720px; }
+.note { margin: 0; padding: .3rem 0; font-size: 14px; color: var(--ink); }
 .limits { margin: .9rem 0 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.step { display: flex; align-items: center; gap: .75rem; min-height: 36px; font-size: 14px; color: var(--ink); }
-.step > .mono:first-child { width: 3.6rem; flex: none; }
-.model { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.limits b { font-weight: 400; color: var(--ink); }
+.step {
+  display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) auto; grid-template-areas: "time text who"; align-items: start; gap: .25rem .75rem;
+  width: 100%; padding: .5rem .5rem; margin: 0 -.5rem; border: 0; border-radius: 8px; background: none; color: var(--ink); text-align: left; cursor: pointer;
+}
+.step:hover { background: var(--panel2); }
+.stepTime { grid-area: time; padding-top: .15rem; font: 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+.stepText { grid-area: text; font: 14px/1.4 var(--sans); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.stepOpen .stepText { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.stepWho { grid-area: who; display: flex; flex-direction: column; align-items: flex-end; gap: .15rem; }
+.stepCost { font: 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+.model { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .dayCost { margin: .25rem 0 0; text-align: right; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+@container (max-width: 560px) {
+  .step { grid-template-columns: auto auto 1fr; grid-template-areas: "time who ." "text text text"; }
+  .stepWho { flex-direction: row; align-items: baseline; gap: .5rem; }
+}
+/* q6: on the phone the last row clears the floating «Session» pill (about 44px, and 24px more). */
+@media (max-width: 720px) { .dispPage { padding-bottom: 72px; } }

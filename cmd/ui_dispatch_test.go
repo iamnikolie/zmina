@@ -44,6 +44,8 @@ dispatch:
 	c, err := crew.Load(path)
 	require.NoError(t, err)
 
+	four := 4
+
 	now := time.Date(2026, 12, 11, 15, 0, 0, 0, c.Location())
 	log := eventLog(c)
 
@@ -52,6 +54,7 @@ dispatch:
 		{TS: now.Add(-2 * time.Hour), Role: "dispatcher", Event: "pass-step", Detail: "order nudge: tell dev: go on with T-2 (order nudge)"},
 		{TS: now.Add(-time.Hour), Role: "dispatcher", Event: "pass-cost", Detail: "$0.0200 one question for the owner"},
 		{TS: now.Add(-time.Hour), Role: "dispatcher", Event: "pass-step", Detail: "model: owner A-3: Which seat for the film?"},
+		{TS: now.Add(-time.Hour), Role: "designer", Event: "route", Task: "T-5", Picked: "designer", Rule: &four, RouteSaid: "designer"},
 	} {
 		require.NoError(t, log.Add(e))
 	}
@@ -59,12 +62,16 @@ dispatch:
 	d := dispatchOf("default", c, now)
 
 	assert.True(t, d.Applies)
-	assert.Equal(t, []uiRoute{
-		{What: "design work", Roles: []string{"designer"}},
-		{What: "first review", Roles: []string{"reviewer"}},
-		{What: "review again", Roles: []string{"dev"}},
-		{What: "everything else", Roles: []string{"dev"}},
-	}, d.Routes)
+	require.Len(t, d.Routes, 4)
+	for i, want := range []uiRoute{
+		{Group: "by kind", What: "design work", Roles: []string{"designer"}, Today: 1},
+		{Group: "review", What: "first review", Roles: []string{"reviewer"}},
+		{Group: "review", What: "review again", Roles: []string{"dev"}},
+		{Group: "everything else", What: "everything else", Roles: []string{"dev"}},
+	} {
+		got := d.Routes[i]
+		assert.Equal(t, want, uiRoute{Group: got.Group, What: got.What, Roles: got.Roles, Today: got.Today})
+	}
 	require.Len(t, d.Orders, 1)
 	assert.Equal(t, 2, d.Orders[0].Week)
 	assert.Equal(t, "notice idle-holding → tell the role", d.Orders[0].Says)
@@ -76,7 +83,9 @@ dispatch:
 	assert.Equal(t, "nudge", d.Day[0].By)
 	assert.Equal(t, "model", d.Day[1].By)
 	assert.InDelta(t, 0.02, d.Day[1].Cost, 1e-9)
-	assert.Equal(t, 2, d.Steps)
+	assert.Equal(t, 1, d.ByOrder)
+	assert.Equal(t, 2, d.ByModel, "a run and the step it took")
 	assert.Equal(t, 1, d.Runs)
-	assert.Equal(t, 1, d.Asks)
+	assert.Equal(t, 1, d.AsksToday)
+	assert.Equal(t, 1, d.Nudged, "the nudge two days ago is out of the window")
 }

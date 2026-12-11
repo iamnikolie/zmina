@@ -9,16 +9,18 @@ export interface DispatchInfo {
   dispatcher: string;
   runtime: string;
   applies: boolean;
-  routes: { what: string; roles: string[] }[];
+  routes: { group: string; what: string; roles: string[]; today?: number }[];
   busy?: string;
   orders: { id: string; says: string; why?: string; week: number }[];
   notes: string[];
   limits: { nudges: number; owner: number; window: string };
   day: { at: string; by: string; text: string; cost?: number }[];
-  steps: number;
+  by_order: number;
+  by_model: number;
   cost: number;
   runs: number;
-  asks: number;
+  asks_today: number;
+  nudged: number;
   err?: string;
 }
 

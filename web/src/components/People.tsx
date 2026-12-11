@@ -536,13 +536,18 @@ function nowSection(p: Props, s: Seat | undefined, done: Finished[]) {
   );
 }
 
-// DispatcherLevel is the dispatcher's own page (D-26): its state, then Now, then the rules it works by (where work
-// goes, the standing orders, the owner's notes, the limits), then its day, each step with who decided it. Read-only.
+// ROUTE_GROUPS are the groups the routes show under, in this order (D-26 q3).
+const ROUTE_GROUPS = ["by repo", "by project", "by kind", "review", "everything else"];
+
+// DispatcherLevel is the dispatcher's own page (D-26): its state, Now while it works, then its day and the rules it
+// works by (where work goes, the standing orders, the owner's notes, the limits used of allowed), side by side on a
+// wide page and stacked, the day first, on a narrow one. Read-only: a rule changes by his word to the session.
 function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo }) {
   const { d, seat: s } = p;
   const at = p.place.crew;
   const role = p.place.seat;
   const [flash, setFlash] = useState("");
+  const [open, setOpen] = useState(-1);
   const seatOf = (r: string) => (p.board!.seats || []).find((x) => x.at === at && x.role === r);
   const show = (id: string) => {
     document.getElementById("order-" + id)?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -551,9 +556,122 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
   };
   const ordered = new Set(d.orders.map((o) => o.id));
   const day = [...d.day].reverse();
+  const working = s?.state === "work" || s?.state === "you";
+
+  const today = (
+    <section className={css.section}>
+      <h3>
+        Today <b className={day.length ? "" : css.zeroN}>{day.length}</b>
+      </h3>
+      {day.length === 0 && <p className={css.empty}>Nothing done today.</p>}
+      {day.map((x, i) => {
+        const byOrder = ordered.has(x.by);
+        const who = byOrder ? (
+          <span
+            role="link"
+            tabIndex={0}
+            className={css.chip}
+            onClick={(e) => {
+              e.stopPropagation();
+              show(x.by);
+            }}
+            title="Show the order"
+          >
+            {x.by}
+          </span>
+        ) : (
+          <span className={css.model}>model</span>
+        );
+        return (
+          <button key={i} type="button" className={`${css.step} ${open === i ? css.stepOpen : ""}`} onClick={() => setOpen(open === i ? -1 : i)} aria-expanded={open === i}>
+            <span className={css.stepTime}>{clock(x.at)}</span>
+            <span className={css.stepText}>{x.text}</span>
+            <span className={css.stepWho}>
+              {who}
+              {x.cost ? <span className={css.stepCost}>{money(x.cost)}</span> : null}
+            </span>
+          </button>
+        );
+      })}
+      {d.runs > 0 && (
+        <p className={css.dayCost}>
+          model today: {d.runs} {d.runs === 1 ? "run" : "runs"}, {money(d.cost)}
+        </p>
+      )}
+    </section>
+  );
+
+  const groups = ROUTE_GROUPS.map((g) => [g, d.routes.filter((r) => r.group === g)] as const).filter(([, rs]) => rs.length);
+
+  const rules = (
+    <section className={css.section}>
+      <h3>Rules</h3>
+      <p className={css.rulesHint}>Change a rule by telling your session.</p>
+      {!d.applies && <p className={css.empty}>This dispatcher is a {d.runtime} session: it does not apply the standing orders below by itself.</p>}
+      <h4 className={css.sub}>Where work goes</h4>
+      {d.routes.length === 0 ? (
+        <p className={css.empty}>No routes: the dispatcher picks the seat.</p>
+      ) : (
+        <div className={css.routes}>
+          {groups.map(([g, rs]) => (
+            <div key={g} className={css.routeGroup}>
+              <span className={css.groupLabel}>{g}</span>
+              {rs.map((r, i) => (
+                <div key={i} className={css.route}>
+                  <span>{r.what}</span>
+                  <span className={css.routeTo}>
+                    {r.roles.map((x) => (
+                      <span key={x} className={css.routeRole}>
+                        {seatOf(x) && <Face seat={seatOf(x)!} size={16} still />}
+                        {x}
+                      </span>
+                    ))}
+                  </span>
+                  <span className={css.mono}>{r.today ? "×" + r.today + " today" : ""}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      <h4 className={css.sub}>Standing orders</h4>
+      {d.orders.length === 0 ? (
+        <p className={css.empty}>None yet: the model decides every line.</p>
+      ) : (
+        d.orders.map((o) => {
+          const [when, does] = o.says.split(" → ");
+          return (
+            <div key={o.id} id={"order-" + o.id} className={`${css.order} ${o.week ? "" : css.quiet} ${flash === o.id ? css.flash : ""}`}>
+              <span className={css.chip}>{o.id}</span>
+              <span className={css.orderText}>
+                <span>
+                  {when} <i>→</i> {does}
+                </span>
+                {o.why && <small>{o.why}</small>}
+              </span>
+              <span className={css.mono}>×{o.week} this week</span>
+            </div>
+          );
+        })
+      )}
+      {d.notes.length > 0 && (
+        <>
+          <h4 className={css.sub}>Your notes</h4>
+          {d.notes.map((n, i) => (
+            <p key={i} className={css.note}>
+              {n}
+            </p>
+          ))}
+        </>
+      )}
+      <p className={css.limits}>
+        asks to you <b>{d.asks_today}</b> of {d.limits.owner} today · nudges <b>{d.nudged}</b> of {d.limits.nudges} per {d.limits.window}
+      </p>
+    </section>
+  );
 
   return (
-    <div className={css.page}>
+    <div className={`${css.page} ${css.dispPage}`}>
       <Head
         face={<Face seat={s || { role }} size={72} state={s?.state} breath still />}
         name={role}
@@ -562,98 +680,16 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
         readouts={
           <>
             <Readout value={money(d.cost)} label="today" zero={!d.cost} />
-            <Readout value={d.steps} label="steps today" zero={!d.steps} />
-            <Readout value={d.asks} label="asks to you this week" zero={!d.asks} />
+            <Readout value={day.length} label="steps today" zero={!day.length} />
+            <Readout value={d.by_order + " · " + d.by_model} label="by order · by model" zero={!day.length} />
           </>
         }
       />
-      {nowSection(p, s, doneOf(p.people, at, [role]))}
-      <section className={css.section}>
-        <h3>Rules</h3>
-        <p className={css.rulesHint}>Change a rule by telling your session.</p>
-        {!d.applies && <p className={css.empty}>This dispatcher is a {d.runtime} session: it does not apply the standing orders below by itself.</p>}
-        <h4 className={css.sub}>Where work goes</h4>
-        {d.routes.length === 0 ? (
-          <p className={css.empty}>No routes: the dispatcher picks the seat.</p>
-        ) : (
-          <div className={css.routes}>
-            {d.routes.map((r, i) => (
-              <div key={i} className={css.route}>
-                <span>{r.what}</span>
-                <span className={css.routeTo}>
-                  {r.roles.map((x) => (
-                    <span key={x} className={css.routeRole}>
-                      {seatOf(x) && <Face seat={seatOf(x)!} size={16} state={seatOf(x)!.state} still />}
-                      {x}
-                    </span>
-                  ))}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-        <h4 className={css.sub}>Standing orders</h4>
-        {d.orders.length === 0 ? (
-          <p className={css.empty}>None yet: the model decides every line.</p>
-        ) : (
-          d.orders.map((o) => {
-            const [when, does] = o.says.split(" → ");
-            return (
-              <div key={o.id} id={"order-" + o.id} className={`${css.order} ${o.week ? "" : css.quiet} ${flash === o.id ? css.flash : ""}`}>
-                <span className={css.chip}>{o.id}</span>
-                <span className={css.orderText}>
-                  <span>
-                    {when} <i>→</i> {does}
-                  </span>
-                  {o.why && <small>{o.why}</small>}
-                </span>
-                <span className={css.mono}>×{o.week} this week</span>
-              </div>
-            );
-          })
-        )}
-        {d.notes.length > 0 && (
-          <>
-            <h4 className={css.sub}>Your notes</h4>
-            {d.notes.map((n, i) => (
-              <p key={i} className={css.note}>
-                {n}
-              </p>
-            ))}
-          </>
-        )}
-        <p className={css.limits}>
-          nudges {d.limits.nudges} per {d.limits.window} · asks to you {d.limits.owner} a day
-        </p>
-      </section>
-      <section className={css.section}>
-        <h3>
-          Today <b className={day.length ? "" : css.zeroN}>{day.length}</b>
-        </h3>
-        {day.length === 0 && <p className={css.empty}>Nothing done today.</p>}
-        {day.map((x, i) => (
-          <div key={i} className={css.step}>
-            <span className={css.mono}>{clock(x.at)}</span>
-            <span className={css.rowTitle} title={x.text}>
-              {x.text}
-            </span>
-            {ordered.has(x.by) ? (
-              <button type="button" className={css.chip} onClick={() => show(x.by)} title="Show the order">
-                {x.by}
-              </button>
-            ) : (
-              <span className={css.model}>
-                model{x.cost ? " " + money(x.cost) : ""}
-              </span>
-            )}
-          </div>
-        ))}
-        {d.runs > 0 && (
-          <p className={css.dayCost}>
-            model today: {d.runs} {d.runs === 1 ? "run" : "runs"}, {money(d.cost)}
-          </p>
-        )}
-      </section>
+      {working && nowSection(p, s, doneOf(p.people, at, [role]))}
+      <div className={css.zones}>
+        {today}
+        {rules}
+      </div>
     </div>
   );
 }
