@@ -104,9 +104,13 @@ answered your A-3 («Which region?»): «us-east», in a terminal. It is recorde
 `on the page`, `through plugin pager`, or `said in chat and recorded by <role>`). The dispatcher's note then ends `; dev,
 who asked, is told`, and the command prints `… · queued for the dispatcher; told dev` (`… · recorded; told dev` when the
 dispatcher records it). That is when the asker is up; one that is not (as `zmina send` sees it: never started, released, put
-down) is not told and nothing is queued for it: the note ends `; dev, who asked, is down: send it the answer`, the command
-prints `…; dev is down: not told`, and the dispatcher's `zmina send` starts the seat. The answer alone starts no seat and
-changes no task. Nothing goes to the asker, and the note is as before, when the asker is the owner, the
+down) is started for it when the crew file says `reconcile: assign`, the ask is about a task the asker holds and that task is
+open or waiting, and the answer is the owner's own or the dispatcher's record of it (not another role's): it is started on the
+task as `task new` starts a seat (its worktree, its conversation, its packet) and then told; the note ends `; dev, who asked, was
+down: started on its task and told` and the command prints `…; dev was down: started it, told` (events `answer-started`, or
+`answer-refused` with why when the start is refused: put down by hand, asleep, broken, holding other work). Otherwise it is not
+told and nothing is queued for it: the note ends `; dev, who asked, is down: send it the answer`, the command prints `…; dev is
+down: not told`, and the dispatcher's `zmina send` starts the seat. The answer changes no task. Nothing goes to the asker, and the note is as before, when the asker is the owner, the
 dispatcher, the role recording the answer, a role the crew file no longer has, one placed on another node or moving
 there, or a decided item (`todo decided`: the dispatcher acts on a redo). A queue too full to take the line leaves the
 answer with the dispatcher alone (event `not-told`). A crew push's yes (`--action-sum`) and a lapse at `ask_shelf` tell no asker; one at its `until` does (see Until).
