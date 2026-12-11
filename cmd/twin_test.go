@@ -313,7 +313,9 @@ func TestTwinRefusals(t *testing.T) {
 		raw, err := json.Marshal(entries)
 		require.NoError(t, err)
 
-		w.as("beta", func() { _, err = w.peerApp().localTwin(mesh.TwinCall{Node: "alpha", Crew: "ops", Role: role, Entries: raw}) })
+		w.as("beta", func() {
+			_, err = w.peerApp().localTwin(mesh.TwinCall{Node: "alpha", Crew: "ops", Role: role, Entries: raw})
+		})
 
 		return err
 	}
