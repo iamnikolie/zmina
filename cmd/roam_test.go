@@ -263,3 +263,29 @@ func TestACrewWithoutRoamIsAsItWas(t *testing.T) {
 		assert.NoDirExists(t, filepath.Join(filepath.Dir(file), "roam"))
 	}
 }
+
+// The one-holder rule wins over what a place list allows a copy on each node: a roaming role up here and on a peer is a
+// double run in doctor's notes, and a commit's ask to start it (seat place add --up) on a node that does not hold it
+// starts nothing and says where it is.
+func TestOneHolderWinsOverAPlaceList(t *testing.T) {
+	c := loadSpread(t, "home: alpha\nnodes: {alpha: {}, beta: {}}\nroles:\n  dispatcher: {}\n"+
+		"  analyst: {place: [alpha, beta], roam: true}\n  ops: {place: [alpha, beta]}\n", "alpha")
+
+	got := strings.Join(notesText(placementNotes(c, healthOfCrew("acme", "aa", "analyst", "ops"),
+		[]mesh.Peer{peerWith("beta", healthOfCrew("acme", "aa", "analyst", "ops"))}, []string{"analyst", "ops"})), "\n")
+	assert.Contains(t, got, "warn: analyst is up on this node and on beta: one role on two nodes")
+	assert.NotContains(t, got, "ops is up on this node and on beta", "a copy on each node is no double run")
+
+	file := testCrew(t, "  analyst: {place: [alpha, beta], roam: true}\n"+spreadDecl)
+	asNode(t, "alpha")
+
+	cr, err := crew.LoadFile(file)
+	require.NoError(t, err)
+	require.NoError(t, crew.WriteHolder(cr.Layout(), "analyst", crew.Holder{Node: "beta", Epoch: 1, Hop: "hop-1"}))
+
+	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	line := a.startAsked(crew.UpRequest{Commit: "0123456789abcdef", Role: "analyst", Node: "alpha"})
+	assert.Equal(t, "crew file: commit 01234567 asks to start analyst here, and the file does not place it here (it is on beta "+
+		"(it roams over alpha, beta))", line)
+	assert.Empty(t, inboxOf(t, file, "analyst"), "no first line is queued for a role this node does not hold")
+}
