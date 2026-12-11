@@ -155,6 +155,8 @@ type Journal struct {
 	LastErr string `json:"last_err,omitempty"`
 	// Cuts is how often the beat stopped the step the move is in for want of time (CutLimit of them in a row are told).
 	Cuts
+	// Hop is set on the journal of a hop of a roaming role (hop.go): no placement edit, the holder flips instead.
+	Hop *Hop `json:"hop,omitempty"`
 }
 
 // Open reads the journal of the open move of the role, false when there is none. A journal that does not read is an error: the role
@@ -395,6 +397,9 @@ type TakeAnswer struct {
 	Started bool      `json:"started"`
 	Why     string    `json:"why,omitempty"`
 	At      time.Time `json:"at"`
+	// Holder is, for a hop, the holder record the take made here (this node, the epoch one above the source's): the node the role
+	// left takes it as its own once it holds this receipt. Nil for a move.
+	Holder *crew.Holder `json:"holder,omitempty"`
 }
 
 // Receipt reads the receipt of a take of the move, false when none was made.
@@ -487,6 +492,8 @@ type Bundle struct {
 	Dir       string  `json:"dir"`
 	Namespace string  `json:"namespace"`
 	Tasks     []BTask `json:"tasks"`
+	// Hop is set on the bundle of a hop (hop.go); a move's has none.
+	Hop *BundleHop `json:"hop,omitempty"`
 }
 
 // Marshal is the bundle as it travels. A bundle over BundleMax is an error: it is never sent.
@@ -592,6 +599,16 @@ func (b Bundle) Validate() error {
 
 	if err := plainPath("namespace", b.Namespace); err != nil {
 		return err
+	}
+
+	if b.Hop != nil {
+		if b.Base != b.After {
+			return errors.New("bundle of a hop changes the crew file: a hop makes no edit")
+		}
+
+		if err := b.Hop.validate(); err != nil {
+			return err
+		}
 	}
 
 	seen := map[string]bool{}

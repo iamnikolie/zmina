@@ -1802,6 +1802,8 @@ func (a *app) tickCommand() *cobra.Command {
 			// A move of a role to another node goes on: on the node the role leaves, and on the owner's node, which drives it.
 			if runs {
 				a.moveBeat()
+				// A hop of a roaming role held here begins at its idle moment and goes on to its end.
+				a.hopBeat()
 			}
 
 			// The crew's own jobs run on a node that runs the crew: a crew over nodes does none on a machine whose node name cannot be

@@ -84,6 +84,10 @@ type TerminalServices struct {
 	// of the session signed it for this node, its sequence, its names and its sizes; the node checks that the sender and this node are
 	// both places of the role, stages the chunk, and once the whole conversation came and matches its sum, places it.
 	Transcript func(TranscriptCall) (TranscriptResult, error)
+	// RoleHop takes a step of the hop of a roaming role that the node the role leaves sends (role/hop: take, poll, cancel). The mesh
+	// has checked that the node of the session signed it for this node, its sequence, its names, its id and its sizes; the node
+	// checks that the sender is a place of the role, does the step, and answers in JSON the mesh does not read.
+	RoleHop func(HopCall) ([]byte, error)
 }
 
 // TerminalRequest is signed against a fresh server challenge, so a certified peer cannot turn a

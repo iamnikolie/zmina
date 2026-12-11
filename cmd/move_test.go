@@ -296,6 +296,11 @@ func (w *moveWorld) Dial(ctx context.Context, a mesh.Addr) (io.ReadWriteCloser, 
 
 					return
 				},
+				RoleHop: func(c mesh.HopCall) (data []byte, err error) {
+					w.as(w.peer, func() { data, err = pa.localRoleHop(c) })
+
+					return
+				},
 			}, nil)
 	}()
 

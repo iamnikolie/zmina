@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -8,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -52,8 +55,9 @@ func transcriptRefusal(cr *crew.Crew, r *crew.Role, name, from, to string) strin
 		return name + " is the dispatcher: its conversation stays on its node"
 	case !r.IsClaude():
 		return fmt.Sprintf("%s runs %s: only a Claude conversation travels", name, r.Runtime)
-	case !cr.PlacedOn(r, from) || !cr.PlacedOn(r, to):
-		return fmt.Sprintf("%s is placed on %s: its conversation travels only between those nodes", name, cr.PlacementOf(r))
+	case !slices.Contains(cr.PlacesOf(r), from) || !slices.Contains(cr.PlacesOf(r), to):
+		// The place, not the holder: a roaming role runs on one node of its place, and its conversation goes to another of them.
+		return fmt.Sprintf("%s is placed on %s: its conversation travels only between those nodes", name, strings.Join(cr.PlacesOf(r), ", "))
 	}
 
 	return ""
@@ -130,10 +134,10 @@ func liveSession(namespace string) func(string) bool {
 	return func(id string) bool { return (&registry.Registry{Namespace: namespace}).LiveBySession(id) != nil }
 }
 
-// sendTranscript packs role name's conversation session from this node's namespace and working directory and sends it to node, in
+// sendTranscript packs role name's conversation session from this node's namespace and directory dir (the role's own when "") and sends it to node, in
 // transfer (one id for every try of the same hop, so a try cut short goes on where the target's copy ends). It returns where the
 // target placed it.
-func (a *app) sendTranscript(ctx context.Context, me *mesh.Node, cr *crew.Crew, name, node, session, transfer string) (mesh.TranscriptResult, error) {
+func (a *app) sendTranscript(ctx context.Context, me *mesh.Node, cr *crew.Crew, name, node, session, transfer, dir string) (mesh.TranscriptResult, error) {
 	r := cr.Roles[name]
 	if why := transcriptRefusal(cr, r, name, me.Name, node); why != "" {
 		return mesh.TranscriptResult{}, errors.New(why)
@@ -148,7 +152,7 @@ func (a *app) sendTranscript(ctx context.Context, me *mesh.Node, cr *crew.Crew, 
 		return mesh.TranscriptResult{}, err
 	}
 
-	b, err := transcript.Pack(cr.Namespace, r.Dir, home, session)
+	b, err := transcript.Pack(cr.Namespace, cmp.Or(dir, r.Dir), home, session)
 	if err != nil {
 		return mesh.TranscriptResult{}, err
 	}

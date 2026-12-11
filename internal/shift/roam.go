@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -109,4 +110,82 @@ func (s *Shift) AdoptHolder(role, from string, told crew.Holder) (bool, error) {
 		told.Epoch, txt.IfEmpty(told.Hop, "none"), from, txt.IfEmpty(cur.Node, "no node"), cur.Epoch))
 
 	return true, nil
+}
+
+// TakeHolder makes h the roaming role's record, for a hop: the target's receipt names the record its take made (this node's
+// record at the source, which the receipt answers; its own at the target). A record above this node's is written; the same
+// record again is no change (a hop's end made again); anything else is refused, the record left as it is: an epoch below this
+// node's, or another holder at the same epoch, is not this hop's.
+func (s *Shift) TakeHolder(role string, h crew.Holder) error {
+	r, err := s.Role(role)
+	if err != nil {
+		return err
+	}
+
+	switch {
+	case !s.Crew.Roams(r):
+		return fmt.Errorf("%s does not roam here (roam: true on a role placed on two nodes or more)", role)
+	case crew.CheckHolder(h) != nil:
+		return crew.CheckHolder(h)
+	case !s.Crew.MayHold(r, h.Node):
+		return fmt.Errorf("%s roams over %s, not %s", role, strings.Join(s.Crew.PlacesOf(r), ", "), h.Node)
+	}
+
+	cur, err := s.holderNow(r)
+	if err != nil {
+		return err
+	}
+
+	switch {
+	case h.Epoch == cur.Epoch && h.Node == cur.Node && h.Hop == cur.Hop:
+		s.Crew.SetHolder(r.Name, cur)
+
+		return nil
+	case h.Epoch <= cur.Epoch:
+		return fmt.Errorf("%s is held by %s at epoch %d here: a record of %s at epoch %d is not later", role, cur.Node, cur.Epoch, h.Node, h.Epoch)
+	}
+
+	if err := crew.WriteHolder(s.Crew.Layout(), r.Name, h); err != nil {
+		return err
+	}
+
+	s.Crew.SetHolder(r.Name, h)
+	s.log(r.Name, "roam-holder", "", fmt.Sprintf("%s holds it now (epoch %d, hop %s; was %s at epoch %d)", h.Node, h.Epoch,
+		txt.IfEmpty(h.Hop, "none"), txt.IfEmpty(cur.Node, "no node"), cur.Epoch))
+
+	return nil
+}
+
+// HopQuiet says whether a roaming role may be put down for a hop now, and if not, what it waits for: a role that is down
+// is; one that is up must be idle (its turn over), its input line on screen and empty, no line queued for it, and no check
+// of a task it holds running or waiting for its turn. A terminal attached to it does not hold it: the hop was asked by the
+// role itself or the owner's hand.
+func (s *Shift) HopQuiet(name string) (bool, string) {
+	p, err := s.probe(name)
+	if err != nil {
+		return false, err.Error()
+	}
+
+	if p.State == tmux.Absent {
+		return true, ""
+	}
+
+	now := s.Now()
+
+	switch draft, _, ok, err := s.Tmux.Input(name); {
+	case !s.ready(name, now):
+		return false, name + " is in a turn"
+	case err != nil || !ok:
+		return false, name + "'s input line is not on screen"
+	case draft != "":
+		return false, name + " has a draft in its input line"
+	case len(s.State.Role(name).Inbox) > 0:
+		return false, fmt.Sprintf("%s has %d queued %s", name, len(s.State.Role(name).Inbox), txt.Plural(len(s.State.Role(name).Inbox), "line", "lines"))
+	}
+
+	if check := s.checkRuns(name, s.allHeld(name)); check != "" {
+		return false, check
+	}
+
+	return true, ""
 }

@@ -101,6 +101,8 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 		return move.TakeAnswer{}, fmt.Errorf("no role %q in the crew file here", role)
 	case role == cr.Dispatcher:
 		return move.TakeAnswer{}, errors.New(role + " is the dispatcher and is not moved")
+	case b.Hop != nil:
+		return move.TakeAnswer{}, errors.New("the bundle is a hop's: it goes by role/hop, from the node the role leaves")
 	case move.OpenID(layout, role) != "":
 		return move.TakeAnswer{}, fmt.Errorf("%s has a move off this node open here (%s)", role, move.OpenID(layout, role))
 	}
@@ -131,31 +133,9 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 		return move.TakeAnswer{}, fmt.Errorf("namespace differs: %s here, %s on %s", got, b.Namespace, b.From)
 	}
 
-	var known []task.Task
-
-	if all, err := taskStore(cr).All(); err == nil {
-		known = all
-	}
-
-	repos := make([]string, len(b.Tasks))
-
-	for i, bt := range b.Tasks {
-		if bt.Repo == "" {
-			continue
-		}
-
-		abs := move.Expand(bt.Repo)
-
-		switch f := move.FactOfRepo(bt.Repo); {
-		case !f.Found:
-			return move.TakeAnswer{}, fmt.Errorf("repo %s (of %s) is no repository's top level on %s", bt.Repo, bt.ID, me.Name)
-		case f.Origin != bt.Origin:
-			return move.TakeAnswer{}, fmt.Errorf("repo %s: origin differs: %s on %s, %s here", bt.Repo, bt.Origin, b.From, txt.OrNone(f.Origin))
-		case !move.CrewRepo(cr, known, abs):
-			return move.TakeAnswer{}, fmt.Errorf("repo %s is none of this crew's (its directory, a role's, one under it, or one a task here works in)", bt.Repo)
-		}
-
-		repos[i] = abs
+	repos, err := takeRepos(cr, b, me.Name)
+	if err != nil {
+		return move.TakeAnswer{}, err
 	}
 
 	// One take of a role at a time. A take that is running here answers the one that asks again to try later; its own receipt is the answer
@@ -182,40 +162,9 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 		return move.TakeAnswer{}, err
 	}
 
-	marker := move.Taking{ID: b.Move, Role: role, From: b.From, Started: time.Now().UTC()}
+	marker := takeMarker(b, repos)
 
-	for i, bt := range b.Tasks {
-		marker.Origins = append(marker.Origins, b.From+"/"+bt.ID)
-
-		if repos[i] != "" && !slices.Contains(marker.Repos, repos[i]) {
-			marker.Repos = append(marker.Repos, repos[i])
-		}
-	}
-
-	// The marker is written under the state lock before the first side effect, after the last look at the tombstone: a cancel that comes
-	// next finds it, and a cancel that came before it is found.
-	err = a.withState(func(s *shift.Shift) error {
-		if err := move.RefuseCancelled(layout, b.Move); err != nil {
-			return err
-		}
-
-		if m, ok, err := move.OpenTaking(layout, role); err != nil {
-			return err
-		} else if ok {
-			if m.ID != b.Move {
-				return fmt.Errorf("a take of another move of %s (%s) was cut short here: zmina seat move %s %s --abort %s takes away what it made", role, m.ID,
-					role, m.From, m.ID)
-			}
-
-			// A take of this move that was cut short: what it made goes before this one makes anything.
-			if err := a.cleanupTake(s, m); err != nil {
-				return err
-			}
-		}
-
-		return move.SaveTaking(layout, marker)
-	})
-	if err != nil {
+	if err := a.markTake(marker); err != nil {
 		return move.TakeAnswer{}, err
 	}
 
@@ -250,16 +199,8 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 // takeWork is the take's work, once it holds the lock and has written its marker: the git, then the tasks, the receipt and the place in
 // one section of the state lock. receipted says the receipt was kept, which is the take's point of no return.
 func (a *app) takeWork(ctx context.Context, b move.Bundle, by string, repos []string, ans *move.TakeAnswer, receipted *bool) error {
-	// Git: each branch comes from origin, and its tip is the commit the bundle names; the branch is made here at it, unless it is there
-	// (an earlier take of the same branch, or a task that went away and came back); the uncommitted work comes from its private ref.
-	for i, bt := range b.Tasks {
-		if bt.Branch == "" {
-			continue
-		}
-
-		if err := move.TakeBranch(ctx, repos[i], b.Move, bt); err != nil {
-			return fmt.Errorf("%s: %w", bt.ID, err)
-		}
+	if err := takeGit(ctx, b, repos); err != nil {
+		return err
 	}
 
 	if err := a.fault("taken-git"); err != nil {
@@ -273,29 +214,9 @@ func (a *app) takeWork(ctx context.Context, b move.Bundle, by string, repos []st
 			return err
 		}
 
-		var taken []string
-
-		for i, bt := range b.Tasks {
-			t, err := importTask(s, b, bt, repos[i], by)
-			if err != nil {
-				return fmt.Errorf("%s: %w", bt.ID, err)
-			}
-
-			if t.Branch != "" {
-				tree, err := worktree.AddExisting(t.Repo, t.Worktree, t.Branch)
-				if err != nil {
-					return fmt.Errorf("%s: the worktree of %s: %w", t.ID, bt.Branch, err)
-				}
-
-				if bt.WIP != "" {
-					if err := tree.RestoreWIP(bt.WIP, b.Move); err != nil {
-						return fmt.Errorf("%s: restoring the uncommitted work: %w", t.ID, err)
-					}
-				}
-			}
-
-			ans.Tasks = append(ans.Tasks, move.Taken{From: bt.ID, To: t.ID})
-			taken = append(taken, t.ID)
+		taken, err := takeImport(s, b, by, repos, ans)
+		if err != nil {
+			return err
 		}
 
 		if err := a.fault("taken-import"); err != nil {
@@ -351,6 +272,131 @@ func (a *app) takeWork(ctx context.Context, b move.Bundle, by string, repos []st
 
 		return a.fault("taken")
 	})
+}
+
+// takeRepos checks each repository of the bundle against this node (named node): the top level of a repository here, with the
+// origin the bundle names, one of this crew's. It returns each as this node's absolute path ("" for a task with none).
+func takeRepos(cr *crew.Crew, b move.Bundle, node string) ([]string, error) {
+	var known []task.Task
+
+	if all, err := taskStore(cr).All(); err == nil {
+		known = all
+	}
+
+	repos := make([]string, len(b.Tasks))
+
+	for i, bt := range b.Tasks {
+		if bt.Repo == "" {
+			continue
+		}
+
+		abs := move.Expand(bt.Repo)
+
+		switch f := move.FactOfRepo(bt.Repo); {
+		case !f.Found:
+			return nil, fmt.Errorf("repo %s (of %s) is no repository's top level on %s", bt.Repo, bt.ID, node)
+		case f.Origin != bt.Origin:
+			return nil, fmt.Errorf("repo %s: origin differs: %s on %s, %s here", bt.Repo, bt.Origin, b.From, txt.OrNone(f.Origin))
+		case !move.CrewRepo(cr, known, abs):
+			return nil, fmt.Errorf("repo %s is none of this crew's (its directory, a role's, one under it, or one a task here works in)", bt.Repo)
+		}
+
+		repos[i] = abs
+	}
+
+	return repos, nil
+}
+
+// takeMarker is the marker of a take of bundle b: the origins of the tasks it makes, and the repositories it keeps refs in.
+func takeMarker(b move.Bundle, repos []string) move.Taking {
+	marker := move.Taking{ID: b.Move, Role: b.Role, From: b.From, Started: time.Now().UTC(), Hop: b.Hop != nil}
+
+	for i, bt := range b.Tasks {
+		marker.Origins = append(marker.Origins, b.From+"/"+bt.ID)
+
+		if repos[i] != "" && !slices.Contains(marker.Repos, repos[i]) {
+			marker.Repos = append(marker.Repos, repos[i])
+		}
+	}
+
+	return marker
+}
+
+// markTake writes the marker of a take under the state lock before the take's first side effect, after the last look at the tombstone:
+// a cancel that comes next finds it, and a cancel that came before it is found. What a take of the same move that was cut short made
+// goes first; a marker of another move's take refuses this one. The caller holds the move's lock.
+func (a *app) markTake(marker move.Taking) error {
+	return a.withState(func(s *shift.Shift) error {
+		layout, role := s.Crew.Layout(), marker.Role
+
+		if err := move.RefuseCancelled(layout, marker.ID); err != nil {
+			return err
+		}
+
+		if m, ok, err := move.OpenTaking(layout, role); err != nil {
+			return err
+		} else if ok {
+			if m.ID != marker.ID {
+				return fmt.Errorf("a take of another move of %s (%s) was cut short here: zmina seat move %s %s --abort %s takes away what it made", role, m.ID,
+					role, m.From, m.ID)
+			}
+
+			// A take of this move that was cut short: what it made goes before this one makes anything.
+			if err := a.cleanupTake(s, m); err != nil {
+				return err
+			}
+		}
+
+		return move.SaveTaking(layout, marker)
+	})
+}
+
+// takeGit fetches each branch of the bundle from origin and checks its tip is the commit the bundle names; the branch is made here at
+// it, unless it is there (an earlier take of the same branch, or a task that went away and came back).
+func takeGit(ctx context.Context, b move.Bundle, repos []string) error {
+	for i, bt := range b.Tasks {
+		if bt.Branch == "" {
+			continue
+		}
+
+		if err := move.TakeBranch(ctx, repos[i], b.Move, bt); err != nil {
+			return fmt.Errorf("%s: %w", bt.ID, err)
+		}
+	}
+
+	return nil
+}
+
+// takeImport makes the bundle's tasks here, each with its worktree on its branch and the uncommitted work of the other node restored
+// onto it (from the private ref the move kept it under on origin), adds them to the answer and returns their new ids. It runs under the
+// state lock.
+func takeImport(s *shift.Shift, b move.Bundle, by string, repos []string, ans *move.TakeAnswer) ([]string, error) {
+	var taken []string
+
+	for i, bt := range b.Tasks {
+		t, err := importTask(s, b, bt, repos[i], by)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", bt.ID, err)
+		}
+
+		if t.Branch != "" {
+			tree, err := worktree.AddExisting(t.Repo, t.Worktree, t.Branch)
+			if err != nil {
+				return nil, fmt.Errorf("%s: the worktree of %s: %w", t.ID, bt.Branch, err)
+			}
+
+			if bt.WIP != "" {
+				if err := tree.RestoreWIP(bt.WIP, b.Move); err != nil {
+					return nil, fmt.Errorf("%s: restoring the uncommitted work: %w", t.ID, err)
+				}
+			}
+		}
+
+		ans.Tasks = append(ans.Tasks, move.Taken{From: bt.ID, To: t.ID})
+		taken = append(taken, t.ID)
+	}
+
+	return taken, nil
 }
 
 // moveTaken answers a take of a move that has its receipt: the same answer. It also finishes what the first take may have left (the

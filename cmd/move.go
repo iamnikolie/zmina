@@ -770,8 +770,9 @@ func (a *app) moveBeat() {
 	names := move.Rotate(cr.Names(), turn)
 
 	for _, role := range names {
+		// A hop's journal is driven by hopBeat, which has its own steps after the bundle.
 		j, ok, err := move.Open(layout, role)
-		if err != nil || !ok {
+		if err != nil || !ok || j.IsHop() {
 			continue
 		}
 

@@ -54,5 +54,31 @@ Each node keeps `roam/<role>.json` next to the crew file: `{"holder": "beta", "e
 - **`zmina doctor`** and **`zmina node ls`** say, under placement, `analyst roams over alpha, beta: held by beta (epoch 2,
   hop <id>)`, and warn when a node of the crew told a later record (taken at the next beat) or another holder at the
   same epoch.
-- **A hop** (moving the holder, with the role's conversation and tasks) is not a command in this build: the holder
-  stays the first node of the list, or what a peer's later record says.
+- **`zmina ls`** and the events (`hop-asked`, `hop-begun`, `hop-done`, `hop-aborted`, `hop-taken`) say where a hop is.
+
+### A hop: the role goes to another node of its place
+
+| Command | Does |
+|---|---|
+| `zmina seat hop <node>` | the role itself (`$ZMINA_ROLE`), on the node that holds it: asks to go to `<node>` and returns at once. |
+| `zmina seat hop <role> <node>` | the same, by the owner's hand (a role names only itself). |
+| `zmina seat hop <role> <node> --resume <id>` | take the open hop one step on now instead of at the next beat. |
+| `zmina seat hop <role> <node> --abort <id> [--force]` | call it off: the role stays, on its tasks and its conversation. Refused once the other node took it; `--force` (the owner's hand) does it without that node's word, and may leave the role on both. |
+
+- **Who.** The role itself, when it needs what only another node of its place has (a tool, a repository, a file), or
+  the owner's hand. Nobody else: a role does not send another. `<node>` must be in the role's place, and the hop
+  starts on the node that holds it. One hop of a role at a time; a move of it waits for the hop.
+- **When.** The request is kept and the command returns: the ticker of the holder begins the hop at the role's next
+  idle moment (its turn over, its input line empty, no queued line, no check running), so a role that asks for it goes
+  at the end of that turn. A down role goes at the next beat.
+- **What travels.** The role's tasks, as a move carries them (parked here, their branches and uncommitted work via
+  `origin`, taken there under new ids with their origin), and the conversation it was on (`claude --resume`): packed
+  from this node's namespace, sent node to node in signed chunks, placed in the target's own namespace for its own
+  directory with its paths rewritten. The two nodes may keep different `dir:` and `namespace:` (in `nodes:`). The place
+  does not change: only the holder, one epoch up. No `crew push`, no restart by hand. Uncommitted work in the role's
+  own directory (not a task's worktree) is refused, named: commit it, then ask again.
+- **Safe on failure.** The target resumes the role on its conversation and keeps its receipt, the point of no return,
+  before anything is closed here. Until then any failure (refused, not reachable, a process that died) puts everything
+  back: the tasks open again here, the role resumed here on its conversation when it was up, the role and the
+  dispatcher told why. A take whose answer was lost is asked again at the next beat; the target says whether it took
+  the role.

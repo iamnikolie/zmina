@@ -47,6 +47,9 @@ func (l Layout) Moves() string { return filepath.Join(l.Dir, "moves") }
 // Move is the journal of the open move of a role off this node. While it is there the ticker and every start refuse the role.
 func (l Layout) Move(role string) string { return filepath.Join(l.Moves(), role+".json") }
 
+// HopAsk is a hop of a roaming role asked for and not begun yet (move.HopAsk).
+func (l Layout) HopAsk(role string) string { return filepath.Join(l.Moves(), role+".hop.json") }
+
 // MoveDrive is what the owner's node keeps of a move it drives, so that its ticker takes the move on from where it stopped.
 func (l Layout) MoveDrive(role string) string { return filepath.Join(l.Moves(), role+".drive.json") }
 

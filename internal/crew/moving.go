@@ -27,7 +27,8 @@ func (l Layout) OpenMoves() []OpenMove {
 		base := strings.TrimSuffix(filepath.Base(m), ".json")
 
 		// A take's marker is no journal and no record: it is the target's, and a crew file may be sent to it to mend the take.
-		if strings.HasSuffix(base, ".taking") {
+		// Nor is a hop that was asked for and not begun: it changes no file, and its journal counts once it is open.
+		if strings.HasSuffix(base, ".taking") || strings.HasSuffix(base, ".hop") {
 			continue
 		}
 
