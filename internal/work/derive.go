@@ -30,6 +30,9 @@ type Status struct {
 	// Idle says nothing holds the work and nothing moves it: no step at work or waiting, no part open, nothing waited on, and
 	// it is not ready. It waits for a step (its first, or its own last once its parts are done) or for a close.
 	Idle bool `json:"idle,omitempty"`
+	// Held says every step and part is done, and it would be ready, but a wait of the work's own (work wait) holds it open: on
+	// another work, on the owner, on an answer or a date.
+	Held bool `json:"held,omitempty"`
 	// Started is when the first step was made (the work's own time when it has none); Last when anything of it last changed.
 	Started time.Time `json:"started"`
 	Last    time.Time `json:"last"`
@@ -113,6 +116,7 @@ func Derive(w Work, steps []task.Task, parts []Status, now time.Time) Status {
 	case w.Wait != nil && !w.Wait.came(now):
 		st.State, st.WaitsOn, st.WaitsWhat = Waiting, w.Wait.On, w.Wait.What
 		st.Now = waitNow(*w.Wait)
+		st.Held = st.StepsDone > 0 && len(waitingOwner)+len(open)+len(waitingOther)+len(openParts)+len(parked) == 0
 	case len(waitingOwner) > 0:
 		t := waitingOwner[0]
 		st.State, st.WaitsOn, st.WaitsWhat, st.Asked = Waiting, OnOwner, t.Role, t.Note

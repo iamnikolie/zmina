@@ -285,3 +285,26 @@ func TestReopenClearsIdleTold(t *testing.T) {
 	assert.Equal(t, []string{"budget"}, w.Told)
 	assert.Equal(t, Going, w.State)
 }
+
+// A work whose every step is done and that only its own wait holds open is held; one with anything else open is not.
+func TestDeriveSaysWhenAWaitHoldsADoneWork(t *testing.T) {
+	w := Work{ID: "W-1", State: Going, Created: t0, Updated: t0, Wait: &Wait{On: OnWork, What: "beta/acme/W-5", Since: t0}}
+	done := step("T-1", "dev", task.Done, t0)
+
+	st := Derive(w, []task.Task{done}, nil, t0)
+	assert.Equal(t, Waiting, st.State)
+	assert.True(t, st.Held)
+	assert.False(t, st.Ready)
+	assert.Equal(t, "held:T-1/-", IdleKey(st, []task.Task{done}, nil))
+
+	assert.False(t, Derive(w, nil, nil, t0).Held, "nothing done yet")
+	assert.False(t, Derive(w, []task.Task{done, step("T-2", "dev", task.Open, t0)}, nil, t0).Held)
+	assert.False(t, Derive(w, []task.Task{done}, []Status{{State: Going}}, t0).Held)
+
+	w.Wait = nil
+	assert.False(t, Derive(w, []task.Task{done}, nil, t0).Held, "no wait: ready")
+
+	r := Work{ID: "W-1", State: Done, Closed: &Closure{State: Done}, Told: []string{"held:T-1/-", "stuck:x"}}
+	r.Reopen(t0)
+	assert.Equal(t, []string{"stuck:x"}, r.Told)
+}

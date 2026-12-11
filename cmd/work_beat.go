@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cost"
@@ -56,6 +57,8 @@ func (a *app) settleParked(s *shift.Shift) {
 	if err != nil {
 		return
 	}
+
+	b.Owner = workops.OwnerQuestions(s.Crew)
 
 	workops.SettleParked(s, b, items, func(id, note string) (task.Task, error) {
 		return a.ledger(s).Set(id, ledger.Change{State: task.Dropped, Note: note, By: "zmina", Force: true})
@@ -232,15 +235,17 @@ func (a *app) awaitedClosed(s *shift.Shift, b *work.Book, w work.Work) bool {
 	return true
 }
 
-// tellIdle tells the dispatcher of a work idle for longer than the crew file's work_idle_after (Status.Idle): no step yet, or
-// its parts done and its own last step not made. Once for each idle stretch (IdleKey), kept in the work's Told after the line is
+// tellIdle tells the dispatcher of a work idle for longer than the crew file's work_idle_after (Status.Idle: no step yet, or its
+// parts done and its own last step not made), or held open that long by its own wait with every step done (Status.Held: a wait
+// on a work of another crew, or one that stays open). Once for each stretch (IdleKey), kept in the work's Told after the line is
 // saved; it reports whether it marked one.
 func (a *app) tellIdle(s *shift.Shift, b *work.Book, w *work.Work, st work.Status, now time.Time) bool {
 	after := s.Crew.WorkIdleSpan()
 	key := work.IdleKey(st, b.Steps(w.ID), b.Parts(w.ID))
 
+	// st was derived before this beat cleared a wait (a date come, a work closed): held by a wait that is gone, it is not told.
 	since := work.LastMove(*w, st)
-	if after <= 0 || key == "" || w.WasTold(key) || now.Sub(since) <= after {
+	if after <= 0 || key == "" || w.WasTold(key) || now.Sub(since) <= after || st.Held && w.Wait == nil {
 		return false
 	}
 
@@ -249,7 +254,12 @@ func (a *app) tellIdle(s *shift.Shift, b *work.Book, w *work.Work, st work.Statu
 
 	line := fmt.Sprintf("%s has had no step at work since %s: give it one (zmina task new <role> --work %s \"…\"), or close it "+
 		"(zmina work done %s, or work drop).", name, when, w.ID, w.ID)
-	if st.Parts > 0 && st.PartsDone == st.Parts {
+	switch {
+	case st.Held:
+		line = fmt.Sprintf("%s has every step done and stays open only because it waits on %s, since %s: if that wait is over, "+
+			"clear it (zmina work wait %s -) and the beat closes it as done, or close it (zmina work done %s).", name,
+			strings.TrimSpace(w.Wait.On+" "+w.Wait.What), when, w.ID, w.ID)
+	case st.Parts > 0 && st.PartsDone == st.Parts:
 		line = fmt.Sprintf("%s has every part done and no step of its own since %s: its last step is to come (release, install, "+
 			"send: zmina task new <role> --work %s \"…\"), or close it (zmina work done %s).", name, when, w.ID, w.ID)
 	}
@@ -258,7 +268,12 @@ func (a *app) tellIdle(s *shift.Shift, b *work.Book, w *work.Work, st work.Statu
 		return false
 	}
 
-	s.Log("", "work", w.ID, "idle since "+when+": the dispatcher is told")
+	what := "idle"
+	if st.Held {
+		what = "held open by its wait"
+	}
+
+	s.Log("", "work", w.ID, what+" since "+when+": the dispatcher is told")
 
 	return w.Tell(key)
 }

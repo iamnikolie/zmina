@@ -215,3 +215,96 @@ func appendCrew(t *testing.T, file, text string) {
 	require.NoError(t, err)
 	require.NoError(t, f.Close())
 }
+
+// doneThenParked makes W-1 with a step done, T-1, and a step parked as L-1, T-2.
+func doneThenParked(t *testing.T, file string) {
+	t.Helper()
+
+	newWork(t, file)
+
+	_, _, err := zm(t, file, "task", "new", "dev", "--work", "W-1", "first part")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "task", "done", "T-1")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "task", "new", "dev", "--work", "W-1", "build the release")
+	require.NoError(t, err)
+
+	out, _, err := zm(t, file, "task", "park", "T-2")
+	require.NoError(t, err)
+	require.Contains(t, out, "parked L-1")
+
+	workBeatRun(t, file, time.Now())
+	require.Equal(t, work.Waiting, getWork(t, file, "W-1").State)
+}
+
+// A work with a step done whose parked step's item is closed closes as done by its steps in the same beat, and the line says
+// so: never "give it a step" for a work that is closed.
+func TestSettledWorkWithADoneStepIsSaidToClose(t *testing.T) {
+	for _, verb := range []string{"drop", "done"} {
+		t.Run(verb, func(t *testing.T) {
+			file := testCrew(t, workCrewRoles)
+			doneThenParked(t, file)
+
+			_, _, err := zm(t, file, "later", verb, "L-1", "--note", "the release is off")
+			require.NoError(t, err)
+
+			workBeatRun(t, file, time.Now())
+
+			assert.Equal(t, string(task.Dropped), readTaskFile(t, file, "T-2")["state"])
+			assert.Equal(t, work.Done, getWork(t, file, "W-1").State)
+			assert.Equal(t, 1, linesWith(t, file, "its parked step T-2 is dropped. W-1 has every other step done and closes as done "+
+				"by them now (the owner gets its done check); if what L-1 held was needed for it, reopen it (zmina work reopen W-1)"))
+			assert.Zero(t, linesWith(t, file, "no step at work now"))
+		})
+	}
+
+	t.Run("take", func(t *testing.T) {
+		file := testCrew(t, workCrewRoles)
+		doneThenParked(t, file)
+
+		_, _, err := zm(t, file, "later", "take", "L-1", "dev")
+		require.NoError(t, err)
+
+		workBeatRun(t, file, time.Now())
+
+		assert.Equal(t, string(task.Dropped), readTaskFile(t, file, "T-2")["state"])
+		assert.Equal(t, work.Going, getWork(t, file, "W-1").State, "T-3 goes on with it")
+		assert.Equal(t, 1, linesWith(t, file, "its parked step T-2 is dropped and T-3 is the step that goes on."))
+	})
+}
+
+// A work with every step done that a wait of its own holds open — on a work of another crew, or on one here that stays open —
+// is told to the dispatcher once the stretch is past work_idle_after, once.
+func TestWorkHeldOpenByItsWaitIsTold(t *testing.T) {
+	for name, on := range map[string]string{"remote": "beta/acme/W-5", "local": "W-2"} {
+		t.Run(name, func(t *testing.T) {
+			file := testCrew(t, workCrewRoles)
+			newWork(t, file)
+			newWork(t, file)
+
+			_, _, err := zm(t, file, "task", "new", "dev", "--work", "W-1", "build the release")
+			require.NoError(t, err)
+
+			_, _, err = zm(t, file, "work", "wait", "W-1", "work", "--what", on)
+			require.NoError(t, err)
+
+			_, _, err = zm(t, file, "task", "done", "T-1")
+			require.NoError(t, err)
+
+			now := time.Now()
+
+			workBeatRun(t, file, now.Add(time.Hour))
+			assert.Zero(t, linesWith(t, file, "stays open only because"))
+
+			workBeatRun(t, file, now.Add(3*time.Hour))
+			workBeatRun(t, file, now.Add(9*time.Hour))
+
+			w := getWork(t, file, "W-1")
+			assert.Equal(t, work.Waiting, w.State)
+			assert.Equal(t, 1, linesWith(t, file, `W-1 "A new release of the tool is out" has every step done and stays open only `+
+				"because it waits on work "+on+", since"), dispatcherLines(t, file))
+		})
+	}
+}

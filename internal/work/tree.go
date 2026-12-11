@@ -124,7 +124,7 @@ func (b *Book) status(id string, now time.Time, seen map[string]bool) Status {
 	st := Derive(w, b.Steps(id), parts, now)
 
 	if q := b.Owner[id]; q != "" && st.State.Open() {
-		st.State, st.WaitsOn, st.WaitsWhat, st.Asked, st.Ready, st.Idle = Waiting, OnOwner, "", q, false, false
+		st.State, st.WaitsOn, st.WaitsWhat, st.Asked, st.Ready, st.Idle, st.Held = Waiting, OnOwner, "", q, false, false, false
 		st.Now = "waiting on you: " + firstLine(q)
 	}
 

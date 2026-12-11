@@ -33,11 +33,14 @@ until he answers. The ticker's **work beat** (each beat, on a node that runs the
 - a step parked as an item of the later list (`later`) whose item is closed — done, dropped (by `later done`/`drop`, or the
   owner's answer on his todo), or taken as a task (`later take`, which makes the new task a step of the same works) — is
   dropped (`L-n it was parked as was …`), so the work waits on it no more; the dispatcher hears which work, what became of
-  the item, and, for a work with no other step at work, to give it one or close it. A step parked on a work that is closed,
-  or whose item a move took to another node, stays as it is;
+  the item, and, for a work with no other step at work, that it closes as done by the steps it has done (reopen it if the
+  item was needed), or, with none done, to give it a step or close it. A step parked on a work that is closed, or whose item a
+  move took to another node, stays as it is;
 - a work **idle** for longer than the crew file's `work_idle_after` (default 2h; `off`: never) — no step at work or waiting, no
   part open, nothing waited on: no step yet, or its parts done and its own last step not made — is told to the dispatcher
   (`W-3 "…" has had no step at work since …`), once for each such stretch (a new step or part starts the next; a reopen too);
+  so is a work with every step done that only its own wait holds open that long (a wait on a work of another crew, or on one
+  that stays open: `… has every step done and stays open only because it waits on …`);
 - an answer from outside not come by its `--until` gets a **reminder step** for the role of the work's latest step (it drafts
   the reminder and puts it to the owner as a decision of the work; it goes out only with his yes), and a new follow-up date
   (the wait's length, at least a day); after 2 reminders, or with no role to draft one, the work goes to the owner;
