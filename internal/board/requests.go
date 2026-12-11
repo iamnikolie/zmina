@@ -100,6 +100,7 @@ func (c *Card) setNeed(t *todolist.Item) {
 		return
 	}
 	c.NeedID, c.NeedAt, c.NeedKind = t.ID, t.Crew, t.Kind
+	c.Impact = t.Impact
 	if t.Plain != nil && t.Plain.Question != "" {
 		c.Asked = t.Plain.Question
 	}

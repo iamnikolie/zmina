@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
@@ -22,7 +23,8 @@ const (
 // Card is one piece of work on the board: a task, a talk (a role at work on a line that is about no task) or an
 // ask of the owner's that no task carries.
 type Card struct {
-	Key string `json:"key"`
+	Impact *todolist.Impact `json:"impact,omitempty"`
+	Key    string           `json:"key"`
 	// At is the crew's key on this page (node/crew for another node's), which the card's details are asked by.
 	At     string `json:"at"`
 	Kind   string `json:"kind"` // work | task | talk | ask

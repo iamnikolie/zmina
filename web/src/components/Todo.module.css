@@ -2,6 +2,11 @@
 .todo > :not(dialog) { max-width: 720px; margin-inline: auto; }
 .tabs, .bar, .foot, .meta, .find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tabs { border-bottom: 1px solid var(--line); }
+.visit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font: 13px/1.45 var(--sans); }
+.visit:not(:empty) { margin-top: 12px; }
+.visit strong { color: var(--ink); font: 600 16px var(--mono); }
+.visit button { min-height: 36px; border: 1px solid var(--line2); border-radius: 6px; background: var(--panel); color: var(--ink); padding: 6px 12px; cursor: pointer; font: 500 14px var(--sans); }
+.visit button[aria-pressed=true] { border-color: var(--ink); }
 .todo :is(.tabs, .bar, .foot, .find, [role=alert]) button {
   min-height: 36px; border: 0; padding: 6px 10px; font: 500 14px var(--sans); background: transparent;
   color: var(--muted); border-radius: 6px; cursor: pointer;
@@ -28,6 +33,7 @@
 .row[aria-current=true] { background: var(--line); }
 .row span { display: block; margin-bottom: 4px; font-size: 13px; color: var(--muted); }
 @media (max-width: 900px) {
+  .visit button { min-height: 44px; }
   .todo { overflow: visible; }
   .tabs { gap: 0; justify-content: space-between; }
   .todo .tabs button { padding: 4px; font-size: 13px; }
