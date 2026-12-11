@@ -6,6 +6,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -164,8 +165,12 @@ func (s *Shift) selfFix(src crew.Source) (now crew.Source, p pulled, did string)
 	return fresh, pulled{}, did
 }
 
+// AheadQuiet is how long commits of the clone may stand unpushed before the dispatcher hears of them: the ticker pushes them itself
+// meanwhile, and says in its own lines why it could not.
+const AheadQuiet = 10 * time.Minute
+
 // driftBeat gives each drift of the source to where it goes: the owner's todo (conditions raised, those that cleared closed), or
-// want, the dispatcher's lines (commits not pushed always; every drift when there is no todo). A clone behind goes to the todo
+// want, the dispatcher's lines (commits not pushed after AheadQuiet; every drift when there is no todo). A clone behind goes to the todo
 // only when zmina could not move it for a reason that lasts (p.refused); when that is not known (p.unsure) its item stays as it is.
 func (s *Shift) driftBeat(src crew.Source, p pulled, want map[string]string) (did []string) {
 	todo := s.HasTodo()
@@ -175,6 +180,8 @@ func (s *Shift) driftBeat(src crew.Source, p pulled, want map[string]string) (di
 
 	for _, d := range src.Drifts() {
 		switch {
+		case d.Kind == crew.DriftAhead && !src.AheadSince.IsZero() && s.Now().Sub(src.AheadSince) < AheadQuiet:
+			// zmina pushes them itself, every 2 minutes: news only once they stay.
 		case !todo || d.Kind == crew.DriftAhead:
 			want[sourcePrefix+d.Key] = d.Line
 		case d.Unread:

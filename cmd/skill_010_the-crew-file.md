@@ -245,7 +245,7 @@ or the file itself lies in a clone. What the clone holds is what the crew runs: 
     between them, from the crew that took it first; a settings folder is a crew's own, or shared by the crews that use it. Events:
     `housekeeping` (an item made).
   - **The dispatcher keeps two lines**, event `source`, once for each change: why no role starts (the file is not committed), and a
-    clone with commits not pushed (`crew file: the clone ~/office has 4 commits not pushed to origin/main: other nodes do not have
+    clone with commits that stayed unpushed 10 minutes, while the ticker could not push them itself (`crew file: the clone ~/office has 4 commits not pushed to origin/main: other nodes do not have
     them`, source `zmina`: the words a crew's `dispatch:` order matches with `when: {from: zmina, has: "not pushed to origin"}`).
   A trouble gone is forgotten, and told again if it comes back. `zmina ls` prints the same as `source:` lines while there is any;
   `zmina doctor` has a `source` line (`fail` when nothing starts, `warn` for the rest). The folders only warn: they never stop a start.

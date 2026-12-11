@@ -131,6 +131,23 @@ func TestAheadStillReachesTheDispatcherWithItsTextIntact(t *testing.T) {
 	assert.Empty(t, housekeeping(t, store), "nothing of it goes to the owner's todo")
 }
 
+// Commits made a moment ago are zmina's to push, not news: the dispatcher hears of them only once they stood AheadQuiet unpushed.
+func TestFreshCommitsNotPushedYetAreNotTold(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	withTodo(f)
+	sourceAs(f, &crew.Source{File: "/office/crew.yaml", Repo: "/office", Rel: "crew.yaml", State: crew.SourceClean,
+		Branch: "main", Upstream: "origin/main", Head: "0123456789", Ahead: 1, AheadSince: f.s.Now().Add(-time.Minute)})
+
+	f.s.Tick()
+	assert.Empty(t, crewNotes(f), "a commit a minute old is the ticker's to push")
+
+	sourceAs(f, &crew.Source{File: "/office/crew.yaml", Repo: "/office", Rel: "crew.yaml", State: crew.SourceClean,
+		Branch: "main", Upstream: "origin/main", Head: "0123456789", Ahead: 1, AheadSince: f.s.Now().Add(-AheadQuiet - time.Minute)})
+
+	f.s.Tick()
+	assert.Len(t, crewNotes(f), 1, "one that stayed unpushed is told")
+}
+
 // A clone behind its remote with a clean tree is moved by zmina itself and logged: nothing goes to the dispatcher or the owner.
 func TestACleanCloneBehindIsFastForwardedAndLogged(t *testing.T) {
 	f := fixtureWith(t, crewYAML)
