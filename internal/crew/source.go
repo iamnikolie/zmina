@@ -3,6 +3,7 @@ package crew
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -419,6 +420,9 @@ type DriftItem struct {
 	Title, Text, Fix string
 	// Unread marks a folder whose git state could not be asked: transient, so no item is made for it, and none is closed.
 	Unread bool
+	// Where is the clone or folder the condition is about, as a path: crews whose files share it see the same thing, and one of
+	// them puts it on the owner's todo. Empty for a commit count against a remote of no clone.
+	Where string
 }
 
 // Drifts is Drift with each line's key.
@@ -430,14 +434,14 @@ func (s Source) Drifts() []DriftItem {
 	switch {
 	case s.State == SourceNoRepo || s.State == SourceUnread:
 	case s.Branch == "":
-		out = append(out, DriftItem{Key: "detached", Kind: DriftDetached, Cond: "detached",
+		out = append(out, DriftItem{Key: "detached", Kind: DriftDetached, Cond: "detached", Where: s.Repo,
 			Line:  "the clone " + where + " is on no branch (detached at " + short(s.Head) + ")",
 			Title: "The clone " + where + " is on no branch",
 			Text: "The clone " + where + " is not on a branch (detached at " + short(s.Head) + "), so there is nothing to " +
 				"compare the crew file with.",
 			Fix: "git -C " + repo + " switch -"})
 	case s.Upstream == "":
-		out = append(out, DriftItem{Key: "no-upstream", Kind: DriftNoUpstream, Cond: "no-upstream",
+		out = append(out, DriftItem{Key: "no-upstream", Kind: DriftNoUpstream, Cond: "no-upstream", Where: s.Repo,
 			Line:  "branch " + s.Branch + " of " + where + " follows no remote branch: nothing to compare the crew file with",
 			Title: "Branch " + s.Branch + " of " + where + " follows no remote branch",
 			Text: "Branch " + s.Branch + " of the clone " + where + " follows no remote branch, so there is nothing to " +
@@ -452,7 +456,7 @@ func (s Source) Drifts() []DriftItem {
 		}
 
 		out = append(out, DriftItem{Key: fmt.Sprintf("behind/%s/%d", s.Upstream, s.Behind), Kind: DriftBehind,
-			Cond: "behind/" + s.Upstream,
+			Cond: "behind/" + s.Upstream, Where: s.Repo,
 			Line: fmt.Sprintf("the clone %s is %d commit%s behind %s (as of its last fetch): git pull there applies them",
 				where, s.Behind, plural(s.Behind), s.Upstream),
 			Title: "The clone " + where + " is behind " + s.Upstream,
@@ -481,7 +485,7 @@ func (s Source) Drifts() []DriftItem {
 func (f FolderSource) drift(line string) DriftItem {
 	kind := f.kind()
 	d := DriftItem{Key: "folder/" + f.What + "/" + kind, Kind: DriftFolder, Line: line, Text: line,
-		Unread: kind == "unread"}
+		Unread: kind == "unread", Where: cmp.Or(f.Repo, f.Dir)}
 	d.Cond = d.Key
 
 	switch kind {
@@ -611,32 +615,46 @@ func FetchSource(s Source, timeout time.Duration) error {
 // FastForwardTimeout bounds the one git call that moves a clone (FastForward): longer than a read, as it writes files.
 const FastForwardTimeout = 30 * time.Second
 
+// Moved is how an attempt to fast-forward a clone came out: it moved, it stayed for a reason that lasts until someone acts, or
+// nothing can be said of it yet. The caller puts only a clone that stayed for a reason on the owner's todo.
+type Moved struct {
+	// Done says the clone moved; Now is the commit it is at.
+	Done bool
+	Now  string
+	// Refused is why it stayed, in a plain phrase, for a reason that holds until a hand acts: a change in its tree, commits of its
+	// own, git half way through something, a file of its own the pull would overwrite.
+	Refused string
+	// Unsure is why nothing can be said: git did not answer in time or was busy (an index lock), or something else moved the
+	// clone since it was read. The next beat asks again; nothing is told of it.
+	Unsure string
+	// Level says the clone is not behind any more: another zmina fast-forwarded it between the read and this call.
+	Level bool
+}
+
 // FastForward brings the clone of s level with the branch it follows, when that loses nothing: the branch is checked out and
 // follows a remote one, the clone is behind it with no commit of its own, git is in the middle of nothing, and its working
 // tree has no change in it, an untracked file too (all asked of git again, not taken from s). Then, and only then, it runs
-// git merge --ff-only. It never pushes, resets, stashes or touches a tree with a change in it.
+// git merge --ff-only, which also refuses to overwrite an ignored file of the clone's own. It never pushes, resets, stashes or
+// touches a tree with a change in it.
 //
-// done says the clone moved, and then now is the commit it is at; otherwise why is what stopped it, a plain phrase ("" when the clone
-// is not behind: nothing was to be done). The caller decides what a failure is worth: a clone that could not be moved is the
-// owner's to pull.
-func FastForward(s Source) (done bool, now, why string) {
+// A clone that is not behind, or that s says nothing of, gives the zero Moved.
+func FastForward(s Source) Moved {
 	switch {
-	case s.Repo == "" || s.State == SourceNoRepo || s.State == SourceUnread:
-		return false, "", ""
-	case s.Behind == 0:
-		return false, "", ""
+	case s.Repo == "" || s.State == SourceNoRepo || s.State == SourceUnread || s.Behind == 0:
+		return Moved{}
 	case s.Branch == "":
-		return false, "", "it is on no branch"
+		return Moved{Refused: "it is on no branch"}
 	case s.Upstream == "":
-		return false, "", "its branch follows no remote branch"
+		return Moved{Refused: "its branch follows no remote branch"}
 	case s.Ahead > 0:
-		return false, "", fmt.Sprintf("it has %d commit%s of its own that the remote branch has not, so a fast-forward is not possible", s.Ahead, plural(s.Ahead))
+		return Moved{Refused: fmt.Sprintf("it has %d commit%s of its own that the remote branch has not, so a fast-forward is not possible",
+			s.Ahead, plural(s.Ahead))}
 	}
 
 	// The clone as it is now: a seat may have switched the branch, or changed a file, since the beat read the source.
 	out, err := gitRun(SourceTimeout, s.Repo, "status", "--porcelain=v2", "--branch", "--untracked-files=normal")
 	if err != nil {
-		return false, "", oneLineErr(err)
+		return Moved{Unsure: oneLineErr(err)}
 	}
 
 	var (
@@ -670,18 +688,18 @@ func FastForward(s Source) (done bool, now, why string) {
 	}
 
 	switch {
-	case changed > 0:
-		return false, "", fmt.Sprintf("its working tree has %d changed or new file%s", changed, plural(changed))
 	case branch != s.Branch || !upstream:
-		return false, "", "its branch changed since it was read"
-	case ahead > 0:
-		return false, "", "it has commits of its own that the remote branch has not, so a fast-forward is not possible"
+		return Moved{Unsure: "its branch changed since it was read"}
 	case behind == 0:
-		return false, "", ""
+		return Moved{Level: true, Unsure: "it is not behind any more"}
+	case changed > 0:
+		return Moved{Refused: fmt.Sprintf("its working tree has %d changed or new file%s", changed, plural(changed))}
+	case ahead > 0:
+		return Moved{Refused: "it has commits of its own that the remote branch has not, so a fast-forward is not possible"}
 	}
 
 	if what := gitBusy(s.Repo); what != "" {
-		return false, "", "git is in the middle of " + what + " there"
+		return Moved{Refused: "git is in the middle of " + what + " there"}
 	}
 
 	env := []string{"GIT_MERGE_AUTOEDIT=no"}
@@ -689,8 +707,8 @@ func FastForward(s Source) (done bool, now, why string) {
 	var merr error
 
 	for range gitLockTries {
-		if _, merr = gitRunEnv(FastForwardTimeout, s.Repo, env, "merge", "--ff-only", "--quiet", "@{upstream}"); merr == nil ||
-			!strings.Contains(merr.Error(), "index.lock") {
+		if _, merr = gitRunEnv(FastForwardTimeout, s.Repo, env, "merge", "--ff-only", "--no-overwrite-ignore", "--quiet",
+			"@{upstream}"); merr == nil || !strings.Contains(merr.Error(), "index.lock") {
 			break
 		}
 
@@ -698,15 +716,25 @@ func FastForward(s Source) (done bool, now, why string) {
 	}
 
 	if merr != nil {
-		return false, "", oneLineErr(merr)
+		msg := merr.Error()
+
+		switch {
+		case strings.Contains(msg, "would be overwritten"):
+			return Moved{Refused: "a file of its own, ignored or not tracked, would be overwritten by what the remote branch adds"}
+		case strings.Contains(msg, "Not possible to fast-forward"):
+			return Moved{Refused: "its branch and the remote branch each have commits the other has not, so a fast-forward is not possible"}
+		}
+
+		// A lock, a timeout, a git that failed some other way: nothing is known of the clone that a retry may not change.
+		return Moved{Unsure: oneLineErr(merr)}
 	}
 
 	head, err := gitRun(SourceTimeout, s.Repo, "rev-parse", "HEAD")
 	if err != nil {
-		return true, "", ""
+		return Moved{Done: true}
 	}
 
-	return true, short(strings.TrimSpace(string(head))), ""
+	return Moved{Done: true, Now: short(strings.TrimSpace(string(head)))}
 }
 
 // gitBusy names the operation a clone is in the middle of ("" for none): a merge, a rebase, a cherry-pick, a revert, a bisect.

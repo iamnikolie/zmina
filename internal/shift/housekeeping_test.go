@@ -230,6 +230,155 @@ func TestADirtyCloneBehindIsOneTodoItemUntilItIsLevel(t *testing.T) {
 	assert.True(t, items[1].Open())
 }
 
+// A git that did not answer (an index lock, a time out, a sibling's pull in the way) is no reason to tell the owner anything: nothing is
+// raised for it, and an item already open is not closed for it either, so none flaps between beats.
+func TestAGitThatDidNotAnswerRaisesNothingAndClosesNothing(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	store := withTodo(f)
+	o := newOffice(t, f)
+	o.push()
+
+	f.s.FastForward = func(crew.Source) crew.Moved { return crew.Moved{Unsure: "git did not answer in 30s"} }
+
+	f.s.Tick()
+	f.s.Tick()
+
+	assert.Empty(t, housekeeping(t, store), "a clone that is clean and behind, not moved for a doubt, is not an item")
+	assert.Empty(t, crewNotes(f), "nor a line for the dispatcher")
+	assert.Zero(t, eventsOf(f, "source-ff"))
+
+	// Next beat git answers: the clone is moved, as it always was to be.
+	f.s.FastForward = nil
+	f.s.Tick()
+
+	assert.Equal(t, 1, eventsOf(f, "source-ff"))
+	assert.Empty(t, housekeeping(t, store))
+
+	// A clone held by a change in its tree is an item; a beat where git did not answer leaves it open and adds none.
+	require.NoError(t, os.WriteFile(filepath.Join(o.clone, "README.md"), []byte("mine\n"), 0o644))
+	o.push()
+	f.s.Tick()
+
+	items := housekeeping(t, store)
+	require.Len(t, items, 1)
+	require.True(t, items[0].Open())
+
+	f.s.FastForward = func(crew.Source) crew.Moved { return crew.Moved{Unsure: "git did not answer in 30s"} }
+	f.s.Tick()
+	f.s.Tick()
+
+	items = housekeeping(t, store)
+	require.Len(t, items, 1, "no second item")
+	assert.True(t, items[0].Open(), "and not closed by a beat that learned nothing")
+	assert.Zero(t, eventsOf(f, "housekeeping-closed"))
+}
+
+// A clone another zmina pulled between the read and the fast-forward is level: nothing is raised, and nothing is logged as done.
+func TestACloneThatWasPulledMeanwhileRaisesNothing(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	store := withTodo(f)
+	o := newOffice(t, f)
+	o.push()
+
+	// A change in the tree would be refused; the pull of the sibling comes first and the clone is level when it is looked at again.
+	require.NoError(t, os.WriteFile(filepath.Join(o.clone, "README.md"), []byte("mine\n"), 0o644))
+	f.s.FastForward = func(crew.Source) crew.Moved {
+		testgit.Run(t, o.clone, "checkout", "--", "README.md")
+		testgit.Run(t, o.clone, "pull", "-q", "--ff-only")
+
+		return crew.Moved{Level: true, Unsure: "it is not behind any more"}
+	}
+
+	f.s.Tick()
+
+	assert.Empty(t, housekeeping(t, store))
+	assert.Empty(t, crewNotes(f))
+	assert.Zero(t, eventsOf(f, "source-ff"), "this beat did not move it")
+}
+
+// When the clone moved but cannot be read again, nothing is known of it: no item is raised for the behind it was read with, and
+// the move is logged all the same.
+func TestACloneThatCannotBeReadAfterTheMoveRaisesNothing(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	store := withTodo(f)
+	o := newOffice(t, f)
+	o.push()
+
+	read := f.s.SourceOf
+	f.s.FastForward = func(src crew.Source) crew.Moved {
+		m := crew.FastForward(src)
+		f.s.SourceOf = func() crew.Source { return crew.Source{File: o.file, State: crew.SourceUnread, Err: assert.AnError} }
+
+		return m
+	}
+
+	f.s.Tick()
+
+	assert.Equal(t, 1, eventsOf(f, "source-ff"))
+	assert.Empty(t, housekeeping(t, store))
+	assert.Empty(t, crewNotes(f))
+
+	f.s.SourceOf = read
+}
+
+// Of the crews of a machine whose files lie in one clone, one raises the item: another that is told the duty is not its own raises none,
+// closes the one it had, and raises it again when the duty comes back; a duty that cannot be asked about changes nothing.
+func TestOnlyTheCrewThatKeepsTheCloneRaisesItsItem(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	store := withTodo(f)
+	o := newOffice(t, f)
+	o.push()
+	require.NoError(t, os.WriteFile(filepath.Join(o.clone, "README.md"), []byte("mine\n"), 0o644))
+
+	var (
+		kept    = true
+		failing error
+		asked   []string
+	)
+
+	f.s.Claim = func(duty string) (bool, error) {
+		asked = append(asked, duty)
+
+		return kept, failing
+	}
+
+	f.s.Tick()
+
+	items := housekeeping(t, store)
+	require.Len(t, items, 1)
+	require.True(t, items[0].Open())
+	assert.Contains(t, asked, "clone/"+o.clone, "the duty is the clone, the same for every crew whose file lies in it")
+
+	// Another crew of the machine keeps it now.
+	kept = false
+	f.s.Tick()
+
+	items = housekeeping(t, store)
+	require.Len(t, items, 1, "no second item")
+	assert.False(t, items[0].Open(), "the one this crew had is closed: the other crew's is the owner's")
+	assert.Contains(t, items[0].Answer, "another crew of this machine keeps it")
+
+	f.s.Tick()
+	assert.Len(t, housekeeping(t, store), 1, "and none is made")
+
+	// Not known who keeps it: nothing is made.
+	kept, failing = true, errors.New("the lock is held")
+	f.s.Tick()
+	assert.Len(t, housekeeping(t, store), 1)
+
+	// The duty is this crew's again.
+	failing = nil
+	f.s.Tick()
+	items = housekeeping(t, store)
+	require.Len(t, items, 2)
+	assert.True(t, items[1].Open())
+
+	// Not known who keeps it, with an item open: it stays open.
+	failing = errors.New("the lock is held")
+	f.s.Tick()
+	assert.True(t, housekeeping(t, store)[1].Open())
+}
+
 // The item closes by itself, and says who closed it, once the clone is level again.
 func TestTheItemClosesWhenTheCloneIsLevelAgain(t *testing.T) {
 	f := fixtureWith(t, crewYAML)
@@ -268,7 +417,7 @@ func TestAGitThatCouldNotBeAskedClosesNothing(t *testing.T) {
 		Branch: "main", Upstream: "origin/main", Head: "0123456789",
 		Folders: []crew.FolderSource{{What: "agents", Dir: "/office/agents", Repo: "/office", Changed: []string{"dev/AGENT.md"}}}}
 	sourceAs(f, src)
-	f.s.FastForward = func(crew.Source) (bool, string, string) { return false, "", "" }
+	f.s.FastForward = func(crew.Source) crew.Moved { return crew.Moved{} }
 
 	f.s.Tick()
 

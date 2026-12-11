@@ -302,8 +302,12 @@ func (a *app) nodeRevoke() *cobra.Command {
 	}
 }
 
-// certKey is the condition of the owner's todo item about a mesh certificate.
-const certKey = "cert/"
+// certKey is the condition of the owner's todo item about a mesh certificate. certDuty is the duty it is: the node's, which every
+// crew of the machine sees alike, so the one crew that holds it (internal/duty) puts the items on its todo and the others do not.
+const (
+	certKey  = "cert/"
+	certDuty = "node/certificates"
+)
 
 // certBeat keeps the owner's todo as the certificates say: one item for this node's certificate when it has run out or runs out within
 // 30 days, and, on the owner's node, one for each certificate it holds for a peer, since only it can renew them. Each carries the
@@ -322,16 +326,20 @@ func (a *app) certBeat(me *mesh.Node, now time.Time) {
 
 		_, text := certLine(c, now)
 		conds = append(conds, shift.Condition{Key: certKey + name, Title: "The mesh certificate of " + name + " " + certHeadline(c, now),
-			Text: who + " " + text + ".", Fix: "zmina node renew " + name + "  (on the owner's node)"})
+			Text: who + " " + text + ".", Fix: "zmina node renew " + name + "  (on the owner's node)", Claim: certDuty})
 	}
 
 	add("This node's certificate", me.Cert)
 
+	// A peers book that does not read says nothing of the peers' certificates: no item is made for them and none is closed.
+	peersUnread := false
+
 	if me.IsOwner() {
-		book, _ := me.Peers()
+		book, err := me.Peers()
+		peersUnread = err != nil
 
 		for _, p := range book {
-			if p.Cert != nil {
+			if p.Cert != nil && !peersUnread {
 				add("The certificate of "+p.Name, *p.Cert)
 			}
 		}
@@ -366,7 +374,9 @@ func (a *app) certBeat(me *mesh.Node, now time.Time) {
 			}
 		}
 
-		s.Settle(certKey, func(k string) bool { return still[k] }, "the certificate is fresh again")
+		s.Settle(certKey, func(k string) bool {
+			return still[k] || (peersUnread && k != certKey+me.Cert.Name)
+		}, "the certificate is fresh again")
 
 		return nil
 	})

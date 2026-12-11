@@ -37,6 +37,10 @@ type Condition struct {
 	Key string
 	// Title is the item in a few words, Text what is going on in plain words, Fix the command that fixes it.
 	Title, Text, Fix string
+	// Claim names a duty that the crews of one machine share, when they all see the same thing: a clone their files lie in, a
+	// login their roles run under, the node's certificates. Only the crew holding it (Shift.Claim) raises the item; another that
+	// has one of its own closes it. Empty: the crew's own.
+	Claim string
 }
 
 // text is the item's words: what is going on, then the command.
@@ -59,11 +63,31 @@ func (s *Shift) Raise(c Condition) (made bool, err error) {
 		return false, nil
 	}
 
+	// A duty the machine's crews share has one holder; whether this is it is asked first, so that a crew that cannot tell raises
+	// nothing and closes nothing.
+	kept := true
+
+	if c.Claim != "" && s.Claim != nil {
+		var err error
+
+		if kept, err = s.Claim(c.Claim); err != nil {
+			s.warnHousekeeping("who keeps "+c.Claim+" is not known", err)
+
+			return false, err
+		}
+	}
+
 	all, _, err := s.Asks.Scan()
 	if err != nil {
 		s.warnHousekeeping("the todo does not read", err)
 
 		return false, err
+	}
+
+	if !kept {
+		s.closeKept(all, c)
+
+		return false, nil
 	}
 
 	mark := housekeepingMark + c.Key
@@ -116,6 +140,27 @@ func (s *Shift) Raise(c Condition) (made bool, err error) {
 	s.log("", "housekeeping", "", item.ID+": "+c.Title)
 
 	return true, nil
+}
+
+// closeKept closes the open items this crew has for c, which another crew of the machine keeps now, and forgets that it said it, so
+// that this crew raises it again if the duty comes back to it.
+func (s *Shift) closeKept(all []asks.Ask, c Condition) {
+	for _, a := range all {
+		if a.By != housekeepingBy || a.Cond != c.Key || !a.Open() {
+			continue
+		}
+
+		answer := "another crew of this machine keeps it; " + housekeepingClosed
+		if _, err := s.Asks.Close(a.ID, asks.Done, answer, s.Now()); err != nil {
+			s.warnHousekeeping("the item "+a.ID+" was not closed", err)
+
+			continue
+		}
+
+		s.log("", "housekeeping-closed", "", a.ID+": "+a.Title+": "+answer)
+	}
+
+	delete(s.State.RecordNotified, housekeepingMark+c.Key)
 }
 
 // Settle closes the items of the conditions under prefix that still(key) says no more to, and forgets them. A caller that could

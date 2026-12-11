@@ -3,6 +3,7 @@ package cmd
 import (
 	"io"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -63,32 +64,92 @@ func TestLoginBeatPutsAnExpiringLoginOnTheOwnersTodo(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(st), "the Claude login", "nothing is queued for the dispatcher")
 
-	// Asked again only after loginEvery; a login that still expires adds nothing.
-	a.loginBeat(now.Add(time.Hour))
-	assert.Equal(t, 1, asked)
+	// While the item waits it is asked every few minutes, not every few hours, so that it closes soon after the owner logs in;
+	// a login that still expires adds nothing.
+	a.loginBeat(now.Add(loginRecheck - time.Minute))
+	assert.Equal(t, 1, asked, "not before the quarter hour")
 
-	a.loginBeat(now.Add(loginEvery + time.Minute))
+	a.loginBeat(now.Add(loginRecheck + time.Minute))
 	assert.Equal(t, 2, asked)
 	require.Len(t, zminaItems(t, file), 1, "one open item for the condition")
 	assert.Equal(t, items[0].ID, zminaItems(t, file)[0].ID)
 
-	// A claude that cannot tell changes nothing.
-	loginRead = func(string, string) (doctor.Login, error) { return doctor.Login{}, assert.AnError }
+	// A claude that cannot tell changes nothing, and does not slow the asking down.
+	loginRead = func(string, string) (doctor.Login, error) { asked++; return doctor.Login{}, assert.AnError }
 
-	a.loginBeat(now.Add(2*loginEvery + 2*time.Minute))
+	a.loginBeat(now.Add(2*loginRecheck + 2*time.Minute))
+	assert.Equal(t, 3, asked)
 	require.Len(t, zminaItems(t, file), 1)
 
-	// Logged in again, a month ahead: zmina closes the item.
+	// Logged in again, a month ahead: asked a quarter hour after, zmina closes the item.
 	login = doctor.Login{LoggedIn: true, LoginExpiresAt: now.Add(30 * 24 * time.Hour)}
-	loginRead = func(string, string) (doctor.Login, error) { return login, nil }
+	loginRead = func(string, string) (doctor.Login, error) { asked++; return login, nil }
 
-	a.loginBeat(now.Add(3*loginEvery + 3*time.Minute))
+	a.loginBeat(now.Add(3*loginRecheck + 3*time.Minute))
+	assert.Equal(t, 4, asked)
 	assert.Empty(t, zminaItems(t, file))
 
 	closed, err := askStore(mustCrew(t, file)).Get(items[0].ID)
 	require.NoError(t, err)
 	assert.Equal(t, asks.Done, closed.State)
 	assert.Empty(t, closed.ClosedBy, "closed by zmina itself")
+
+	// Nothing waits on the login any more: back to a few times a day.
+	done := now.Add(3*loginRecheck + 3*time.Minute)
+
+	a.loginBeat(done.Add(time.Hour))
+	assert.Equal(t, 4, asked)
+
+	a.loginBeat(done.Add(loginEvery + time.Minute))
+	assert.Equal(t, 5, asked)
+}
+
+// Crews of one machine that run under one login see one condition: one item on the owner's todo, from the crew that took it first; it
+// closes once the login holds, and a crew with another login has its own.
+func TestLoginBeatOfCrewsUnderOneLoginMakesOneItem(t *testing.T) {
+	file := testCrew(t, "")
+	c := mustCrew(t, file)
+
+	second := filepath.Join(os.Getenv("HOME"), ".zmina", "second", "crew.yaml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(second), 0o700))
+	require.NoError(t, os.WriteFile(second, []byte("name: second\nnamespace: "+c.Namespace+"\ndir: "+filepath.Dir(second)+
+		"\nclaude: "+c.Claude+"\nremote_control: false\nroles:\n  dispatcher:\n    boot: hello\n"), 0o600))
+
+	other := filepath.Join(os.Getenv("HOME"), ".zmina", "other", "crew.yaml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(other), 0o700))
+	require.NoError(t, os.WriteFile(other, []byte("name: other\nnamespace: "+c.Namespace+"-other\ndir: "+filepath.Dir(other)+
+		"\nclaude: "+c.Claude+"\nremote_control: false\nroles:\n  dispatcher:\n    boot: hello\n"), 0o600))
+
+	crews := []*app{
+		{crew: file, out: io.Discard, err: io.Discard},
+		{crew: second, out: io.Discard, err: io.Discard},
+		{crew: other, out: io.Discard, err: io.Discard},
+	}
+	files := []string{file, second, other}
+
+	now := time.Now()
+	login := doctor.Login{LoggedIn: true, LoginExpiresAt: now.Add(2 * 24 * time.Hour)}
+	loginRead = func(string, string) (doctor.Login, error) { return login, nil }
+
+	for i := range 3 {
+		for _, a := range crews {
+			a.loginBeat(now.Add(time.Duration(i) * (loginRecheck + time.Minute)))
+		}
+	}
+
+	assert.Len(t, zminaItems(t, file), 1, "the crew that came first has it")
+	assert.Empty(t, zminaItems(t, second), "the other under the same login has none")
+	assert.Len(t, zminaItems(t, other), 1, "a crew under another login has its own")
+
+	login = doctor.Login{LoggedIn: true, LoginExpiresAt: now.Add(60 * 24 * time.Hour)}
+
+	for _, a := range crews {
+		a.loginBeat(now.Add(4 * (loginRecheck + time.Minute)))
+	}
+
+	for _, f := range files {
+		assert.Empty(t, zminaItems(t, f))
+	}
 }
 
 // No login at all is the same item, in its own words.

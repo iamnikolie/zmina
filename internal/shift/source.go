@@ -77,12 +77,12 @@ func (s *Shift) sourceBeat() (did []string) {
 		}
 	}
 
-	src, notPulled, line := s.selfFix(src)
+	src, verdict, line := s.selfFix(src)
 	if line != "" {
 		did = append(did, line)
 	}
 
-	did = append(did, s.driftBeat(src, notPulled, want)...)
+	did = append(did, s.driftBeat(src, verdict, want)...)
 
 	for _, k := range slices.Sorted(maps.Keys(s.State.RecordNotified)) {
 		if strings.HasPrefix(k, sourcePrefix) {
@@ -108,12 +108,23 @@ func (s *Shift) sourceBeat() (did []string) {
 	return did
 }
 
+// pulled is what selfFix learned of a clone that is behind its remote branch.
+type pulled struct {
+	// refused is why zmina did not move it, for a reason that holds until a hand acts (a change in its tree, commits of its own):
+	// only then does it go on the owner's todo.
+	refused string
+	// unsure: nothing is known (git did not answer, was busy, or the clone moved meanwhile): the beat raises nothing and
+	// closes nothing about it, and asks again.
+	unsure bool
+}
+
 // selfFix fast-forwards the clone of the crew file when it is behind its remote branch and that loses nothing (crew.FastForward:
-// a clean tree, nothing of its own, git at rest). It never pushes, resets or touches a tree with a change in it. A clone moved is
-// logged and read again, the rest of the beat sees it level; one not moved says why (notPulled), which its todo item tells.
-func (s *Shift) selfFix(src crew.Source) (now crew.Source, notPulled, did string) {
-	if src.Behind == 0 || src.Repo == "" {
-		return src, "", ""
+// a clean tree, nothing of its own, git at rest, no ignored file of its own overwritten). It never pushes, resets or touches a
+// tree with a change in it. A clone moved, or found level meanwhile, is read again, and the rest of the beat sees it as it is;
+// did says what was done, for the log.
+func (s *Shift) selfFix(src crew.Source) (now crew.Source, p pulled, did string) {
+	if src.Behind == 0 {
+		return src, pulled{}, ""
 	}
 
 	ff := s.FastForward
@@ -121,34 +132,41 @@ func (s *Shift) selfFix(src crew.Source) (now crew.Source, notPulled, did string
 		ff = crew.FastForward
 	}
 
-	done, at, why := ff(src)
-	if !done {
-		return src, why, ""
+	m := ff(src)
+
+	switch {
+	case m.Refused != "":
+		return src, pulled{refused: m.Refused}, ""
+	case !m.Done && !m.Level:
+		return src, pulled{unsure: true}, ""
 	}
 
-	text := fmt.Sprintf("crew file: the clone %s was %d commit%s behind %s with nothing changed in it: zmina fast-forwarded it "+
-		"(git merge --ff-only)", crew.Tilde(src.Repo), src.Behind, txt.Plural(src.Behind, "", "s"), src.Upstream)
-	if at != "" {
-		text += ", now at " + at
-	}
+	if m.Done {
+		did = fmt.Sprintf("crew file: the clone %s was %d commit%s behind %s with nothing changed in it: zmina fast-forwarded it "+
+			"(git merge --ff-only)", crew.Tilde(src.Repo), src.Behind, txt.Plural(src.Behind, "", "s"), src.Upstream)
+		if m.Now != "" {
+			did += ", now at " + m.Now
+		}
 
-	s.log("", "source-ff", "", text)
+		s.log("", "source-ff", "", did)
+	}
 
 	// What the clone holds now is what the rest of the beat reads, and what a role started from it runs.
 	s.sourceRead = nil
 
 	fresh, ok := s.source()
-	if !ok {
-		return src, "", text
+	if !ok || fresh.Behind > 0 {
+		// Moved, and still behind, or not read again: what stands is not known.
+		return src, pulled{unsure: true}, did
 	}
 
-	return fresh, "", text
+	return fresh, pulled{}, did
 }
 
 // driftBeat gives each drift of the source to where it goes: the owner's todo (conditions raised, those that cleared closed), or
-// want, the dispatcher's lines (commits not pushed always; every drift when there is no todo). notPulled is why zmina did not
-// pull a clone that is behind (selfFix), told in its item.
-func (s *Shift) driftBeat(src crew.Source, notPulled string, want map[string]string) (did []string) {
+// want, the dispatcher's lines (commits not pushed always; every drift when there is no todo). A clone behind goes to the todo
+// only when zmina could not move it for a reason that lasts (p.refused); when that is not known (p.unsure) its item stays as it is.
+func (s *Shift) driftBeat(src crew.Source, p pulled, want map[string]string) (did []string) {
 	todo := s.HasTodo()
 	still := map[string]bool{}
 
@@ -161,10 +179,17 @@ func (s *Shift) driftBeat(src crew.Source, notPulled string, want map[string]str
 		case d.Unread:
 			// A folder git could not be asked about: its item stays as it is, and none is made for a read that may not come again.
 			held = append(held, sourcePrefix+strings.TrimSuffix(d.Cond, "unread"))
+		case d.Kind == crew.DriftBehind && p.refused == "":
+			// Not told why it stayed behind: a git that failed once is no reason for an item that the next beat closes.
+			held = append(held, sourcePrefix+"behind/")
 		default:
 			c := Condition{Key: sourcePrefix + d.Cond, Title: d.Title, Text: d.Text, Fix: d.Fix}
-			if d.Kind == crew.DriftBehind && notPulled != "" {
-				c.Text += " zmina did not pull it itself: " + notPulled + "."
+			if d.Where != "" {
+				c.Claim = "clone/" + d.Where
+			}
+
+			if d.Kind == crew.DriftBehind {
+				c.Text += " zmina did not pull it itself: " + p.refused + "."
 			}
 
 			still[c.Key] = true

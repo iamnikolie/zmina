@@ -497,6 +497,125 @@ func TestCertBeatPutsAnExpiringCertificateOnTheOwnersTodo(t *testing.T) {
 	assert.Empty(t, open, "closed once the certificates are fresh")
 }
 
+// Every crew of a node runs the beat, and the certificate is the node's: one item on the owner's todo however many crews there are,
+// for this node's certificate and for each peer's alike; the crew that took it keeps it, and the others make none.
+func TestCertBeatOfSeveralCrewsOfOneNodeMakesOneItem(t *testing.T) {
+	def, ops := nodeHome(t)
+	first, second := &app{crew: def, out: io.Discard, err: io.Discard}, &app{crew: ops, out: io.Discard, err: io.Discard}
+	now := time.Now()
+
+	certAs(t, 340*certTestDay, 365*certTestDay)
+	me, err := mesh.Open(meshDir())
+	require.NoError(t, err)
+
+	r, err := mesh.Init(t.TempDir(), "box")
+	require.NoError(t, err)
+	g, err := mesh.SignRequestFor(meshDir(), r, now.Add(-400*certTestDay), 365*certTestDay)
+	require.NoError(t, err)
+	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+		return append(ps, mesh.Peer{Name: "box", Cert: &g.Cert, Source: "hand"})
+	}))
+
+	items := func() (n int, conds []string) {
+		for _, file := range []string{def, ops} {
+			for _, it := range zminaItems(t, file) {
+				n++
+
+				conds = append(conds, it.Cond)
+			}
+		}
+
+		return n, conds
+	}
+
+	for i := range 3 {
+		second.certBeat(me, now.Add(time.Duration(i)*time.Minute))
+		first.certBeat(me, now.Add(time.Duration(i)*time.Minute))
+	}
+
+	n, conds := items()
+	assert.Equal(t, 2, n, "this node's certificate and the peer's: one item each, not one for each crew: %v", conds)
+	assert.ElementsMatch(t, []string{"cert/laptop", "cert/box"}, conds)
+	assert.Len(t, zminaItems(t, ops), 2, "the crew whose beat came first holds them")
+	assert.Empty(t, zminaItems(t, def))
+
+	// Renewed: the crew that holds the items closes them.
+	certAs(t, 0, 365*certTestDay)
+	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+		fresh, err := mesh.SignRequestFor(meshDir(), r, now, 365*certTestDay)
+		require.NoError(t, err)
+
+		for i := range ps {
+			ps[i].Cert = &fresh.Cert
+		}
+
+		return ps
+	}))
+
+	me, err = mesh.Open(meshDir())
+	require.NoError(t, err)
+
+	first.certBeat(me, now.Add(time.Hour))
+	second.certBeat(me, now.Add(time.Hour))
+
+	n, _ = items()
+	assert.Zero(t, n)
+}
+
+// An address book that does not read says nothing of the peers' certificates: the items made for them stay open, none is made
+// for a read that failed, and the item for this node's own certificate goes on as it was.
+func TestCertBeatThatCannotReadThePeersClosesAndRaisesNothingForThem(t *testing.T) {
+	def, _ := nodeHome(t)
+	a := &app{crew: def, out: io.Discard, err: io.Discard}
+	now := time.Now()
+
+	certAs(t, 340*certTestDay, 365*certTestDay)
+	me, err := mesh.Open(meshDir())
+	require.NoError(t, err)
+
+	r, err := mesh.Init(t.TempDir(), "box")
+	require.NoError(t, err)
+	g, err := mesh.SignRequestFor(meshDir(), r, now.Add(-400*certTestDay), 365*certTestDay)
+	require.NoError(t, err)
+	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
+		return append(ps, mesh.Peer{Name: "box", Cert: &g.Cert, Source: "hand"})
+	}))
+
+	conds := func() []string {
+		var out []string
+		for _, it := range zminaItems(t, def) {
+			out = append(out, it.Cond)
+		}
+
+		return out
+	}
+
+	a.certBeat(me, now)
+	require.ElementsMatch(t, []string{"cert/laptop", "cert/box"}, conds())
+
+	// The book is torn: the read fails, whatever the certificates say.
+	raw, err := os.ReadFile(filepath.Join(meshDir(), "peers.json"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(meshDir(), "peers.json"), []byte("{torn"), 0o600))
+
+	a.certBeat(me, now.Add(time.Hour))
+	a.certBeat(me, now.Add(2*time.Hour))
+	assert.ElementsMatch(t, []string{"cert/laptop", "cert/box"}, conds(), "the peer's item stays open, nothing new")
+
+	// And with this node's own certificate fresh meanwhile, only its item closes: the peers are not known.
+	certAs(t, 0, 365*certTestDay)
+	me, err = mesh.Open(meshDir())
+	require.NoError(t, err)
+
+	a.certBeat(me, now.Add(3*time.Hour))
+	assert.Equal(t, []string{"cert/box"}, conds(), "the node's own was read, so it closed; the peer's was not, so it stayed")
+
+	// The book reads again, the certificate of box still past its end: still one item.
+	require.NoError(t, os.WriteFile(filepath.Join(meshDir(), "peers.json"), raw, 0o600))
+	a.certBeat(me, now.Add(4*time.Hour))
+	assert.Equal(t, []string{"cert/box"}, conds())
+}
+
 // zmina doctor carries the node's lines on a machine that is a node, and none on one that is not.
 func TestDoctorShowsTheNodeOnlyOnANode(t *testing.T) {
 	home := t.TempDir()

@@ -198,9 +198,10 @@ or the file itself lies in a clone. What the clone holds is what the crew runs: 
 - **Applying a change from elsewhere is `git pull` in the clone, by a hand, except where it loses nothing.** The ticker fetches the
   clone's remote every 15 minutes (`--no-tags`, batch ssh, 30 s at most) to count what it is behind. When the clone is behind its
   remote branch, its whole working tree is clean (no changed, staged or new file), it holds no commit of its own, and git is in the
-  middle of nothing (no merge, rebase, cherry-pick, revert, bisect), zmina runs `git merge --ff-only` there itself and logs it
+  middle of nothing (no merge, rebase, cherry-pick, revert, bisect), zmina runs `git merge --ff-only --no-overwrite-ignore` there itself and logs it
   (event `source-ff`: `the clone ~/office was 2 commits behind origin/main with nothing changed in it: zmina fast-forwarded it`);
-  nothing goes to the owner or the dispatcher then. It never pushes, resets or stashes, and never touches a tree with a change in it.
+  nothing goes to the owner or the dispatcher then. It never pushes, resets or stashes, and never touches a tree with a change in it
+  or an ignored file of the clone's own that the remote branch starts to track.
 - **The source is watched.** Each beat reads the file's state in its clone (two `git` calls, no network) and the folders the roles'
   settings come from (`agents:`, each folder of `kit_from:`). What it finds goes to the owner's todo, not the dispatcher's model:
   - **The owner's todo, once.** A clone behind its remote that zmina could not move (a change in its tree, commits of its own, git
@@ -209,7 +210,9 @@ or the file itself lies in a clone. What the clone holds is what the crew runs: 
     carries the command that fixes it (`To fix it, run: git -C ~/office pull --ff-only`). One item holds a condition: while it lasts,
     the item's words are updated (the count of commits grows) and no second one is made, one the owner closes is not made again, and
     zmina closes it itself when the condition clears (`zmina closed it`; event `housekeeping-closed`). If it comes back it is a new
-    item. A git that could not be asked closes and opens nothing. Events: `housekeeping` (an item made).
+    item. A git that could not be asked or that timed out closes and opens nothing, and a clone is called behind on the todo only when
+    zmina refused to move it for a reason that lasts. Several crews of a machine whose crew files lie in one clone make one item
+    between them, from the crew that took it first. Events: `housekeeping` (an item made).
   - **The dispatcher keeps two lines**, event `source`, once for each change: why no role starts (the file is not committed), and a
     clone with commits not pushed (`crew file: the clone ~/office has 4 commits not pushed to origin/main: other nodes do not have
     them`, source `zmina`: the words a crew's `dispatch:` order matches with `when: {from: zmina, has: "not pushed to origin"}`).

@@ -156,3 +156,8 @@ The owner left these to the session (11 Dec), and each was taken as proposed:
   (`Ask.Cond`, `Shift.Raise` and `Settle`); a clean clone behind its remote is fast-forwarded by `git merge --ff-only` and logged
   (`crew.FastForward`, event `source-ff`). Commits not pushed and "no role starts" stay dispatcher lines, their words unchanged. The
   new path is the default; there is no key for the old one. Item 24: the pass's steps pinned (`closed_steps_test.go`).
+- 11 Dec: item 23, after review. One item for a machine, not one for each crew: what the crews of a machine all see (a clone, a login,
+  the node's certificates) is held by one crew (`internal/duty`, `Condition.Claim`, `Shift.Claim`), the others raise none and close theirs.
+  `git merge` runs with `--no-overwrite-ignore`. `crew.FastForward` says why it stayed (`Moved`): a clone goes on the todo as behind only
+  after a refusal that lasts, never for a git that failed or timed out, a clone pulled meanwhile, or a re-read that failed. A peers book
+  that does not read settles and raises nothing. A login item is asked again every 15 minutes while it is open.

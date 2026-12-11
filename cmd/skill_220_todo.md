@@ -192,16 +192,25 @@ zmina's own housekeeping does not go to the dispatcher, whose model would decide
 - **One open item for each condition.** The item's words are updated while the same thing lasts (a count that grows, a date), never
   repeated; one the owner closes is not made again while the condition lasts; zmina closes it itself, with `zmina closed it` in its
   answer and no closer, when the condition clears (event `housekeeping-closed`), and a condition that comes back is a new item.
-  A check that could not be made (a git or a claude that did not answer) opens and closes nothing.
+  A check that could not be made (a git or a claude that did not answer, an address book or a todo that did not read) opens and
+  closes nothing: only a definite answer changes an item, so one does not flap between beats.
+- **One item for a machine, not one for each crew.** Every crew of a machine runs the same beat, so what they all see (a clone their
+  crew files lie in, a Claude login of one namespace, the node's mesh certificates) is held by one crew at a time, the first whose
+  beat asks (`~/.zmina/claims.json`, renewed at each beat, handed on to the next crew when its holder has been silent for 10
+  minutes). Only that crew puts the item on its todo; another that held it before closes the one it had.
 - **What goes here.** The crew file's clone behind its remote branch that zmina could not move, on no branch or following none, and a
   folder of settings with files not committed (Crew file, Source); a hook of an older zmina in a role's session, with
   `zmina restart <role> --continue` (a session that was not told its start's tag stays a dispatcher note: its lines are held now); a
   Claude login of the crew's namespace that is gone or expires within 7 days, with `CLAUDE_CONFIG_DIR=<namespace> claude` and `/login`
-  (asked of `claude auth status` at most every 6 hours, in a crew with a Claude role, by the ticker of the node that runs the crew);
+  (asked of `claude auth status` at most every 6 hours, in a crew with a Claude role, by the ticker of the node that runs the crew;
+  every 15 minutes while its item is open, so that it closes soon after the owner has logged in);
   a mesh certificate of this node, or on the owner's node a peer's, that has run out or runs out within 30 days, with
   `zmina node renew <n>` (Nodes).
 - **What zmina fixes by itself.** A clone behind its remote branch with a clean working tree, nothing of its own and git at rest is
-  fast-forwarded with `git merge --ff-only` and logged (`source-ff`). Never a push, a reset or a tree with a change in it.
+  fast-forwarded with `git merge --ff-only --no-overwrite-ignore` and logged (`source-ff`). Never a push, a reset, a tree with a
+  change in it or an ignored file of the clone's own (a file the remote branch starts to track stays the owner's to move). A clone
+  is put on the todo as behind only when zmina refused for a reason that lasts (a change in the tree, commits of its own, git half
+  way through something, a file in the way); a git that failed or timed out, or a clone another beat pulled meanwhile, raises nothing.
 - **What stays the dispatcher's.** Why no role starts from the crew file (it is not committed), and commits not pushed, in the words
   `crew file: the clone … has N commits not pushed to origin/main: other nodes do not have them`, source `zmina`, which a crew's
   standing order can match (`when: {from: zmina, has: "not pushed to origin"}`). The dispatcher never changes the crew file: its steps

@@ -264,7 +264,10 @@ type Shift struct {
 	// looks that start nothing). The command layer sets it: a crew starts only from a committed crew file.
 	SourceOf func() crew.Source
 	// FastForward moves a clone behind its remote branch level with it when that loses nothing (selfFix); nil is crew.FastForward.
-	FastForward func(crew.Source) (done bool, now, why string)
+	FastForward func(crew.Source) crew.Moved
+	// Claim says whether this crew holds a duty the crews of its machine share (a clone, a login, the node's certificate), so that
+	// one of them puts it on the owner's todo and not each (Condition.Claim). nil: this shift holds every one.
+	Claim func(duty string) (bool, error)
 	// Admitted says, just before a role's queue is delivered, whether a line taken from a crew line (bound under CrewPrefix
 	// in MessageIDs) may still go: "" when it may, else why not, and the line is dropped then, never typed or posted
 	// (pruneAdmission); with hold, why it cannot be read now, and the line waits in the queue, neither dropped nor
