@@ -96,6 +96,10 @@ type CrewBody struct {
 	ToRole      string          `json:"to_role,omitempty"`
 	Correlation string          `json:"correlation,omitempty"`
 	Payload     json.RawMessage `json:"payload"`
+	// Roam is the writer's holder record of the role the body is for, set only when that role roams (roam: true): the
+	// receiver adopts it when its epoch is above its own. A zmina from before it refuses a body that carries it, and a
+	// crew with no roaming role never sends one.
+	Roam *RoamHolder `json:"roam,omitempty"`
 }
 
 // CrewLine is the payload of a line from one role to another. Task is a task named on the sender's side, carried as
@@ -274,6 +278,10 @@ func (b CrewBody) Validate() error {
 
 	if len(b.Payload) == 0 || bytes.Equal(b.Payload, []byte("null")) {
 		return fmt.Errorf("%s: no payload", b.Kind)
+	}
+
+	if b.Roam != nil && (!b.Roam.Plain() || b.Roam.Role != b.ToRole) {
+		return fmt.Errorf("%s: a holder record that is not plain, or not of the role it is for", b.Kind)
 	}
 
 	switch b.Kind {

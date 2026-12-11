@@ -52,6 +52,8 @@ func placementNotes(c *crew.Crew, local mesh.CrewHealth, peers []mesh.Peer, up [
 			strings.Join(c.NodeNames(), ", "))
 	}
 
+	out = append(out, roamNotes(c, local.Crew, peers)...)
+
 	for _, name := range up {
 		if r, ok := c.Roles[name]; ok && !c.PlacedHere(r) {
 			add("warn", "%s is up on this node, but the crew file places it on %s: zmina down %s here, or fix its place in the "+
@@ -125,6 +127,58 @@ func placementNotes(c *crew.Crew, local mesh.CrewHealth, peers []mesh.Peer, up [
 				"nothing of its crews", n, n)
 		default:
 			add("warn", "no word from %s: this node has not met it (zmina node ls; zmina node peer add or enroll)", n)
+		}
+	}
+
+	return out
+}
+
+// roamNotes say, for each roaming role, which node holds it as this node's record says, and what the crew's other nodes told
+// of it that differs: a later record (taken at the next beat) or another holder at the same epoch.
+func roamNotes(c *crew.Crew, key string, peers []mesh.Peer) []placementNote {
+	var out []placementNote
+
+	for _, name := range c.Roaming() {
+		r := c.Roles[name]
+		h := c.HolderOf(r)
+
+		if h.Node == "" {
+			out = append(out, placementNote{Level: "warn", Text: fmt.Sprintf("%s roams over %s, and no node holds it: its holder "+
+				"record does not read, or names a node its place does not list (zmina doctor's load warnings say which)", name,
+				strings.Join(c.PlacesOf(r), ", "))})
+
+			continue
+		}
+
+		line := fmt.Sprintf("%s roams over %s: held by %s (epoch %d", name, strings.Join(c.PlacesOf(r), ", "), h.Node, h.Epoch)
+		if h.Hop != "" {
+			line += ", hop " + h.Hop
+		}
+
+		out = append(out, placementNote{Level: "ok", Text: line + ")"})
+
+		for _, p := range peers {
+			if !c.HasNode(p.Name) || p.Name == c.Here {
+				continue
+			}
+
+			for _, ch := range p.Crews {
+				if ch.Crew != key {
+					continue
+				}
+
+				for _, t := range ch.Roam {
+					switch {
+					case t.Role != name:
+					case t.Epoch > h.Epoch:
+						out = append(out, placementNote{Level: "warn", Text: fmt.Sprintf("%s tells %s is held by %s at epoch %d, "+
+							"later than this node's: the ticker takes it at its next beat", p.Name, name, t.Holder, t.Epoch)})
+					case t.Epoch == h.Epoch && t.Holder != h.Node:
+						out = append(out, placementNote{Level: "warn", Text: fmt.Sprintf("%s tells %s is held by %s at epoch %d, "+
+							"this node says %s: the next hop settles it", p.Name, name, t.Holder, t.Epoch, h.Node)})
+					}
+				}
+			}
 		}
 	}
 

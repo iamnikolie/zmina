@@ -2,6 +2,7 @@
 package shift
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -381,6 +382,9 @@ type View struct {
 	// crew file on every look; neither is kept in the state.
 	Place string `json:"place,omitempty"`
 	Away  bool   `json:"away,omitempty"`
+	// Holder is the node that holds a roaming role now (roam: true), as this node's record says; "-" when no node does
+	// (its record does not read). Empty for a role that does not roam. Read on every look, never kept in the state.
+	Holder string `json:"holder,omitempty"`
 	// Lead is the role this one works under (the crew file's lead:), empty for an ordinary role. Read from the crew file
 	// on every look; it is not kept in the state.
 	Lead string `json:"lead,omitempty"`
@@ -561,6 +565,10 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 
 	if s.Crew.Spread() {
 		v.Place = strings.Join(s.Crew.PlacesOf(r), ", ")
+
+		if s.Crew.Roams(r) {
+			v.Holder = cmp.Or(s.Crew.HolderOf(r).Node, "-")
+		}
 
 		if !s.Crew.PlacedHere(r) {
 			v.Away = true

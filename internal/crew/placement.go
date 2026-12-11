@@ -164,15 +164,24 @@ func (c *Crew) PlacesOf(r *Role) []string {
 }
 
 // PlacedOn reports whether the node runs a copy of the role. No node does for a crew that is not spread, or for the
-// dispatcher (DispatcherNodes).
+// dispatcher (DispatcherNodes). A roaming role (roam.go) runs on its holder alone, of all the nodes its place lists.
 func (c *Crew) PlacedOn(r *Role, node string) bool {
+	if c.Roams(r) {
+		return node != "" && c.HolderOf(r).Node == node
+	}
+
 	return node != "" && slices.Contains(c.PlacesOf(r), node)
 }
 
 // PlacementOf is the node that runs the role as its bare name means it: this node when the role's place lists it, else
 // the first node the place lists, else the crew's home. Empty for a crew that is not spread, and for the dispatcher,
-// which runs on every node that holds a role and on home (DispatcherNodes).
+// which runs on every node that holds a role and on home (DispatcherNodes). A roaming role's is its holder, empty while
+// that is not known.
 func (c *Crew) PlacementOf(r *Role) string {
+	if c.Roams(r) {
+		return c.HolderOf(r).Node
+	}
+
 	places := c.PlacesOf(r)
 
 	switch {
@@ -186,10 +195,11 @@ func (c *Crew) PlacementOf(r *Role) string {
 }
 
 // Holds reports whether the node runs at least one role of the crew other than the dispatcher. A temporary role does not count:
-// the other nodes do not know of it, so the nodes that run a dispatcher are the ones the crew file alone says.
+// the other nodes do not know of it, so the nodes that run a dispatcher are the ones the crew file alone says. A roaming role
+// counts on every node of its place, wherever it is now: a hop does not start or end a dispatcher.
 func (c *Crew) Holds(node string) bool {
 	for _, name := range c.Names() {
-		if r := c.Roles[name]; name != c.Dispatcher && !r.Temp() && c.PlacedOn(r, node) {
+		if r := c.Roles[name]; name != c.Dispatcher && !r.Temp() && node != "" && slices.Contains(c.PlacesOf(r), node) {
 			return true
 		}
 	}
@@ -277,10 +287,14 @@ func (c *Crew) WatchAway(w *Watch) bool {
 }
 
 // WhereIs says where the role runs, for a line that refuses to start it here: the node or nodes it is placed on, or for
-// the dispatcher home and the nodes that hold a role.
+// the dispatcher home and the nodes that hold a role. A roaming role's is its holder and the nodes it roams over.
 func (c *Crew) WhereIs(r *Role) string {
 	if r != nil && r.Name == c.Dispatcher {
 		return strings.Join(c.DispatcherNodes(), ", ")
+	}
+
+	if c.Roams(r) {
+		return or(c.HolderOf(r).Node, "no node") + " (it roams over " + strings.Join(c.PlacesOf(r), ", ") + ")"
 	}
 
 	return strings.Join(c.PlacesOf(r), ", ")
@@ -569,7 +583,7 @@ func ReservedKeys() []string {
 	for _, p := range []string{l.State(), l.History(), l.Lock(), l.CourierLock(), l.LockHolder(), l.Tasks(), l.Works(), l.Later(), l.Moves(), l.Alarms(),
 		l.Asks(), l.Words(), l.Inbox(), l.Events(), l.Reads(), l.ReadsRate(), l.Limits(), l.Screens(), l.ScreenRules(), l.ScreenRulesTold(),
 		l.LaterSweep(), l.Hooks(), l.Delivery(), l.RotationsDir(), l.RotationsFailed(), l.Worktrees(), l.Watch("x"), l.CourierLog(),
-		l.TickLog(), l.Plugins(), l.Docs(), l.ScoutMemory("x"), l.RemoteRequests(), l.Kits(), l.Criteria(), l.SourceFetch(), l.Brief("x"), l.Plants()} {
+		l.TickLog(), l.Plugins(), l.Docs(), l.ScoutMemory("x"), l.RemoteRequests(), l.Kits(), l.Criteria(), l.SourceFetch(), l.Brief("x"), l.Plants(), l.Roam("x")} {
 		keys = append(keys, strings.Split(filepath.ToSlash(strings.TrimPrefix(p, "x"+string(filepath.Separator))), "/")[0])
 	}
 

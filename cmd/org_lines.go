@@ -386,7 +386,7 @@ func orgLineCheck(s *shift.Shift, key string, from mesh.Address, fromRole, name 
 	case fc.Spread() && fr.Name == fc.Dispatcher && !slices.Contains(fc.DispatcherNodes(), from.Node):
 		return d, me.Name, fmt.Sprintf("crew %s's dispatcher runs on %s, not on %s: a line in its name from %s is refused", from.Crew,
 			strings.Join(fc.DispatcherNodes(), ", "), from.Node, from.Node), false
-	case fc.Spread() && fr.Name != fc.Dispatcher && !fc.PlacedOn(fr, from.Node):
+	case fc.Spread() && fr.Name != fc.Dispatcher && !fc.PlacedOn(fr, from.Node) && !fc.MayHold(fr, from.Node):
 		return d, me.Name, fmt.Sprintf("%s of crew %s is placed on %s, not on %s: a line in its name from %s is refused", fromRole, from.Crew,
 			fc.WhereIs(fr), from.Node, from.Node), false
 	}

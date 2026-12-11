@@ -152,6 +152,11 @@ type Role struct {
 	// Each node it lists runs its own copy of the role (its own conversation, tasks and state there); the other nodes
 	// keep the role in the file and never start it. One node reads as a list of one.
 	Place Places `yaml:"place"`
+	// Roam makes a role whose place lists two or more nodes one roaming agent instead of a copy on each: it runs on one
+	// node of its place at a time, the holder its record names (roam.go), and the others treat it as placed elsewhere.
+	// Refused, with a load warning, for the dispatcher, a pool (instances over 1), a temporary role and a runtime that is
+	// not claude.
+	Roam bool `yaml:"roam"`
 	// Instances, when set, makes the role a set of that many instances (the role itself and its copies #2 … #N): a task
 	// given to the role's name goes to a free instance, else a new one up to N, else queues at the least loaded; an
 	// instance goes down as soon as it holds no task after closing one, so an idle instance is always a fresh one. 0: an
@@ -541,6 +546,8 @@ type Crew struct {
 	Here string `yaml:"-"`
 
 	sum       string
+	// holders are the roaming roles' holders as this node's records say (roam.go): only roles whose roam is taken.
+	holders   map[string]Holder
 	bootGrace time.Duration
 	renotify  time.Duration
 	askShelf  time.Duration
@@ -743,6 +750,11 @@ func build(path string, raw []byte, strict bool, node func() (name, why string),
 
 	c.Path = path
 	c.complete()
+
+	for _, w := range c.roam() {
+		c.Warnings = append(c.Warnings, filepath.Base(path)+" "+w)
+	}
+
 	c.checkRetired()
 	c.checkCall()
 
