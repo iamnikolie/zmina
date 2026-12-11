@@ -41,7 +41,8 @@ same delivery, batch window and acks) from its file inbox, and answers each batc
 (`model:`, sonnet by default) that remembers nothing of the last: the crew is read anew for it (`zmina ls`, `zmina
 task ls`, `zmina peek` of the roles the batch names). The run returns actions, which the pass does through zmina's
 commands as the dispatcher: `tell` (`send --when-idle`), `restart`, `reassign` (`task set --role`), `task` (`task new
---route`, or a role the request names), `owner` (`todo add`), `none`. The batch's ids are acked once done; a run
+--route`, or a role the request names), `owner` (`todo add`, with 2 to 4 options, the recommended one among them, and `--decide` when an answer cannot be taken
+back; one without options is refused before a question of the day is spent), `none`. The batch's ids are acked once done; a run
 with no answer, a crew that could not be read, or steps that all broke on their command ack nothing, so the lines are
 said again (renotify).
 

@@ -58,9 +58,10 @@ func leadsAsk(a asks.Ask) string {
 }
 
 // PassUntil acts once on each open decision past its Until, a decide too; what it owes is done by SettleLapses, which the
-// beat runs once after it (LapseAsks). One with a recommendation takes it, as the
+// beat runs once after it (LapseAsks). A look with a recommendation takes it, as the
 // owner's yes would (state yes, its waiting task answered), recorded as a decided item of the role that asked, taken by
-// lapse, which the owner answers to redo it; one without stays open for him. Either way the dispatcher and the role
+// lapse, which the owner answers to redo it; one without, and a decide whatever it recommends (what cannot be taken back
+// is never taken by default), stays open for him. Either way the dispatcher and the role
 // that asked (when it is another, and up; one that is down the dispatcher's note names) are told once, through what a
 // lapse owes (Lapse, SettleLapses), and Passed in the ask's file keeps a later beat from acting again. The caller holds
 // the state lock.
@@ -80,14 +81,21 @@ func PassUntil(s *shift.Shift) {
 		line := "[zmina] " + head + ": its recommendation «" + Quoted(a.Rec, TurnAnswerMax) + "» is taken, as a decision " +
 			"the owner can still change (on his decided list). It is recorded in the ledger (zmina log)."
 
-		if a.Rec == "" {
+		// A decide is never taken by default: what it settles cannot be taken back, so it waits for the owner's own answer.
+		keep := a.Rec == "" || a.Decides()
+		if keep {
 			waits := "the owner"
 			if to := a.Addressee(); to != "" {
 				waits = "its lead " + to
 			}
 
-			note = a.ID + " · unanswered " + when + ", and it has no recommendation to take: it stays open for " + waits
-			line = "[zmina] " + head + ", and it has no recommendation to take: it stays open for " + waits + "."
+			why := "it has no recommendation to take"
+			if a.Rec != "" {
+				why = "it is a decide, never taken by default"
+			}
+
+			note = a.ID + " · unanswered " + when + ", and " + why + ": it stays open for " + waits
+			line = "[zmina] " + head + ", and " + why + ": it stays open for " + waits + "."
 		}
 
 		note += " — " + txt.Clip(a.Text, 120) + leadsAsk(a)
@@ -102,7 +110,7 @@ func PassUntil(s *shift.Shift) {
 
 		l := asks.Lapse{Note: note, At: now, TaskDone: true, Asker: asker, Line: line}
 
-		if a.Rec == "" {
+		if keep {
 			a.Passed, a.Lapse = now, &l
 			if err := store.Put(a); err != nil {
 				s.Log("zmina", "lapse-failed", a.Task, a.ID+": "+err.Error())

@@ -382,6 +382,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 	a.uiWorkRoute(mux, hub.Get)
 	a.uiTerminals(mux)
 	a.uiSeatRoutes(mux)
+	a.uiSeatActRoute(mux)
 	a.uiSeatViewRoute(mux)
 	a.uiChat(mux)
 	a.uiItems(mux)
@@ -682,9 +683,10 @@ func guardLogins(next http.Handler, bound string, loopback bool, auth *uiAuth, a
 
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		// Only Chat may be framed, and only by the cockpit itself (its talk panel); every other page by nobody.
+		// Only Chat (the talk panel) and Terminals (the Workspace's terminal tabs, in embed mode) may be framed, and only by
+		// the cockpit itself; every other page by nobody.
 		ancestors := "'none'"
-		if r.URL.Path == "/chat.html" {
+		if framedByCockpit(r.URL.Path) {
 			ancestors = "'self'"
 		}
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "+
@@ -692,6 +694,10 @@ func guardLogins(next http.Handler, bound string, loopback bool, auth *uiAuth, a
 		next.ServeHTTP(w, r)
 	})
 }
+
+// framedByCockpit is the pages the cockpit itself frames: Chat, in its talk panel and the Workspace, and Terminals, in the
+// Workspace's terminal tabs. Every other page may be framed by nobody.
+func framedByCockpit(path string) bool { return path == "/chat.html" || path == "/terminals.html" }
 
 // setUICookie signs the browser in: the cookie holds a session's id, never the token. It outlives every session (90
 // days, the longest one lasts); the server decides when a session ends.

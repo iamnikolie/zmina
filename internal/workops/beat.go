@@ -110,8 +110,9 @@ func Delivered(s *shift.Shift, b *work.Book, w work.Work) {
 
 	text += "\n\nzmina work show " + w.ID
 
+	// A work done is a notice, not a question: it waits on the owner's list, and no plugin is told of it.
 	ask, err := s.Asks.Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work", Work: w.ID,
-		Project: w.Project, Title: "Done: " + w.Title, Text: text}, s.Now())
+		Project: w.Project, Title: "Done: " + w.Title, Text: text, Quiet: true}, s.Now())
 	if err != nil {
 		s.Log("", "work-failed", w.ID, "done not told: "+err.Error())
 

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 
 // Place is what the address keeps: the view, the organization shown, the open card, on People the crew and the seat
 // looked at (#view=people&org=imn&crew=default&seat=dev%233; a seat ending in * is a role's family, dev*), and on Docs
-// the document open as <crew>/<name> (#view=docs&doc=default/plan).
-export type View = "board" | "todo" | "people" | "docs";
+// the document open as <crew>/<name> (#view=docs&doc=default/plan). #view=workspace is the Workspace: its panes and
+// tabs are kept in the browser, not in the address.
+export type View = "board" | "todo" | "people" | "docs" | "workspace";
 
 export interface Place {
   view: View;
@@ -29,7 +30,7 @@ function read(): Place {
   const h = new URLSearchParams(location.hash.slice(1));
   const v = h.get("view");
   const org = h.has("org") ? h.get("org") || "" : stored();
-  const view = v === "todo" || v === "people" || v === "docs" ? v : "board";
+  const view = v === "todo" || v === "people" || v === "docs" || v === "workspace" ? v : "board";
   const people = view === "people";
   return {
     view,

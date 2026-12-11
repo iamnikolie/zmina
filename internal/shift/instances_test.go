@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -446,4 +447,35 @@ func TestQueuedByClassThenAge(t *testing.T) {
 	next, ok := sessionTask("dev#3", []task.Task{openTask("T-5", "dev#3"), background, urgent})
 	require.True(t, ok)
 	assert.Equal(t, "T-3", next.ID)
+}
+
+// One more session of a role starts the lowest seat that is down, the role itself being copy 1; with none down it says why.
+func TestNextCopyIsTheLowestSeatThatIsDown(t *testing.T) {
+	upSet := func(names ...string) func(string) bool {
+		return func(seat string) bool { return slices.Contains(names, seat) }
+	}
+
+	for _, c := range []struct {
+		name      string
+		instances int
+		up        []string
+		seat, why string
+	}{
+		{"nothing up: the role itself", 3, nil, "dev", ""},
+		{"the role up: copy 2", 3, []string{"dev"}, "dev#2", ""},
+		{"a gap below an upper copy is filled first", 3, []string{"dev", "dev#3"}, "dev#2", ""},
+		{"the role down while a copy runs: the role", 3, []string{"dev#2"}, "dev", ""},
+		{"the last one free", 3, []string{"dev", "dev#2"}, "dev#3", ""},
+		{"all up", 3, []string{"dev", "dev#2", "dev#3"}, "", "all 3 copies of dev are up"},
+		{"a copy beyond instances: is not counted", 2, []string{"dev", "dev#2", "dev#3"}, "", "all 2 copies of dev are up"},
+		{"no instances: down, the role", 1, nil, "dev", ""},
+		{"no instances: up", 1, []string{"dev"}, "", "dev is already up"},
+		{"a count below 1 is one seat", 0, []string{"dev"}, "", "dev is already up"},
+		{"the most there are is 9", 12, []string{"dev", "dev#2", "dev#3", "dev#4", "dev#5", "dev#6", "dev#7", "dev#8", "dev#9"}, "",
+			"all 9 copies of dev are up"},
+	} {
+		seat, why := NextCopy("dev", c.instances, upSet(c.up...))
+		assert.Equal(t, c.seat, seat, c.name)
+		assert.Equal(t, c.why, why, c.name)
+	}
 }

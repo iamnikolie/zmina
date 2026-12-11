@@ -56,6 +56,11 @@ export interface Seat {
   state: SeatState;
   face?: number;
   since?: string;
+  // The role's own row only (not a copy's, dev#2): how many seats it has, itself counted; the seat one more session
+  // starts, empty when none can, with the reason.
+  instances?: number;
+  next_copy?: string;
+  can_up?: string;
 }
 
 export interface BoardState {

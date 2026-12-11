@@ -28,7 +28,9 @@ default: money, keys, what cannot be taken back), or one zmina makes itself (a r
 which it closes itself. Plugins are told it with no class. `todo edit <id> --decide` makes an
 ask a decide, `--decide=false` a look — the dispatcher corrects a role's choice, or classes an old ask — and a look made so
 by an edit has its shelf from then (`looked` in its file), so an old ask is never taken by default the beat it is classed.
-A plugin told of an ask is told again at once when its class changes (`class` says the new one). Long conversations and
+A plugin told of an ask is told again at once when its class changes (`class` says the new one). A decide past its
+`--until` is never taken by default either, whatever it recommends: it stays open for the owner, and the asker and the
+dispatcher are told once that it waits (see Until). Long conversations and
 a lessons run's questions are no ask at all: they are hygiene, the dispatcher's (see the crew file and Lessons). A crew with `owner_lang: ru` tells every role to write the title, text, recommendation, reason and
 options of what it puts on his list in that language.
 
@@ -41,7 +43,7 @@ and a plugin's `ask` event as `until` (RFC 3339). A value it cannot read is refu
 ask given none, and one written before it was kept, has no `until` and reads, shows and is written back as before.
 
 When the beat finds an open decision at or past its `until` (a decide too; never before it, on the ticker's clock), it
-acts once. With a recommendation the ask **lapses**: closed as if the owner said yes (state yes, answer `unanswered until
+acts once. A look with a recommendation **lapses**: closed as if the owner said yes (state yes, answer `unanswered until
 18:00: the recommendation is taken`, no closer: zmina, not the owner), a waiting task it was about answered (`zmina
 (lapsed)`), and the recommendation recorded as a decided item of the role that asked, by `zmina` (`Took A-3's
 recommendation «blue», unanswered until 18:00: <text>`, reason `… taken by lapse, not by the owner`), event `lapsed`. The
@@ -52,7 +54,8 @@ ends `; dev, who asked, is told`, or `; dev, who asked, is down: send it this`. 
 decided item (`todo answer A-9 "<words>"`: the dispatcher hears `redo`); an answer to the lapsed ask itself is refused,
 and the refusal names the decided item. Without a recommendation the ask stays open for the owner, answered for nobody,
 and the same two are told once that it is `unanswered until 18:00, and it has no recommendation to take: it stays open
-for the owner`, event `until-passed`. Either way the ask's file keeps when (`passed`), so a later beat, a restart or a
+for the owner`, event `until-passed`; so does a decide whatever it recommends (`… and it is a decide, never taken by
+default: it stays open for the owner`). Either way the ask's file keeps when (`passed`), so a later beat, a restart or a
 `todo` command never acts or tells again, and what is still owed (a note the dispatcher's full queue refused, the line
 for the asker) waits in its `lapse` and is tried each beat as at the shelf. A decision with an `until`, a look too,
 never lapses at `ask_shelf`: its own time decides, and one with no recommendation stays open for good. A check, a crew
@@ -77,7 +80,7 @@ open ask.
 
 | Command | Does |
 |---|---|
-| `zmina todo add <text...> [--title "<few words>"] [--rec "<answer>" --reason "<why>"] [--option "<answer>"...] [--kind decision\|check] [--from <role>] [--task T-n] [--blocks <role>] [--decide] [--security] [--until HH:MM\|<span>] [--project <p>]` | ask the owner; prints `A-3`. `--until` is when you want it answered by (see Until). `--decide` makes it a decide (see Two classes): it reaches him at once and never lapses; without it, a look for his digest. `--security` marks a question about security (a secret in the open, a leak, access): a decide, listed first among them. With `--rec` (also `--recommend`) or `--option` it is a decision, else a check. `--option`, repeated (12 at most), offers answers to pick from, in a few words each: a plugin shows them as buttons, and the owner answers one with `todo answer A-3 "<its words>"`. `--from` defaults to `$ZMINA_ROLE`; `--project` to the `--task`'s. The page shows the title, the text on expand. |
+| `zmina todo add <text...> [--title "<few words>"] [--rec "<answer>" --reason "<why>"] [--option "<answer>"...] [--kind decision\|check] [--from <role>] [--task T-n] [--blocks <role>] [--decide] [--security] [--until HH:MM\|<span>] [--project <p>]` | ask the owner; prints `A-3`. `--until` is when you want it answered by (see Until). `--decide` makes it a decide (see Two classes): it reaches him at once and never lapses; without it, a look for his digest. `--security` marks a question about security (a secret in the open, a leak, access): a decide, listed first among them. With `--rec` (also `--recommend`) or `--option` it is a decision, else a check. `--option`, repeated (12 at most), offers answers to pick from, in a few words each: a plugin shows them as buttons, and the owner answers one with `todo answer A-3 "<its words>"`. **A role's question goes with its answers** (the owner's hand asks in any shape): a decision needs two `--option` at least, and `--rec`, when given, is one of them word for word; a check is something only he can do, and one whose words ask him something (a sentence ending in `?`) is refused: ask it as a decision. Each refusal writes nothing and says how to ask; the ask_budget is checked first. `--from` defaults to `$ZMINA_ROLE`; `--project` to the `--task`'s. The page shows the title, the text on expand. |
 | `zmina todo decided <text...> --reason "<why>" [--instead "<what was not done>"] [--title "<few words>"] [--task T-n] [--project <p>] [--from <role>]` | record what you decided instead of waiting; prints `A-3`. `--reason` is required. Event `decided` in the log. A decided item is not edited, and `todo add --kind decided` is refused. |
 | `zmina todo edit <id> [--title …] [--text …] [--rec …] [--option …] [--reason …] [--blocks …] [--project …] [--decide[=false]]` | change an open ask's words (`-` clears one; `--decide` makes it a decide, `--decide=false` a look; clearing `--rec` makes it a check unless it has options; `--option` repeated replaces the list, `--option -` clears it). |
 | `zmina todo [ls] [--full] [--json] [--all] [--to <lead>]` | bare `todo` is `todo ls`, the same output and exit code (`todo --help`, `help todo` and `todo help` show the help; a word that is no command of `todo` fails with the commands meant and prints no list). What waits, in that order (`security` in `--json`), one line each (its title when it has one; `pushed Mon 14:02` when it last went to the owner's phone), then the decided items; the parked list's count last. `--full`: the whole text, an ask's options (`options: 1) yes  2) no`), a decided item's `reason:` and `instead:`. `--json`: `{items, later, complete, problems}` (an item's `pushed` time, `options`, `reason` and `instead` too); `complete` is false when an ask, task or parked file, or a store, did not read, and `problems` names them: the list is then not all there is, and a reader that compares lists (a digest saying what closed) takes no closure from it. `--to <lead>`: that role's list, the questions its workers asked it (no waiting task, no parked count). |

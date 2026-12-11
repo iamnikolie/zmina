@@ -58,7 +58,7 @@ func TestTodoAnswerOverAnotherCrewFromASharedSeatIsNotTheOwners(t *testing.T) {
 	}
 
 	for _, thread := range []string{"thread-1", "thread-child"} {
-		ask := add("add", "Ship it?", "--rec", "yes", "--reason", "green")
+		ask := add("add", "Ship it?", "--option", "yes", "--option", "no", "--rec", "yes", "--reason", "green")
 		dec := add("decided", "First call", "--reason", "cheap")
 
 		out, _, err := seats.zm(t, "", thread, "--crew", plain, "todo", "answer", ask, "ship", "it")
@@ -79,7 +79,7 @@ func TestTodoAnswerOverAnotherCrewFromASharedSeatIsNotTheOwners(t *testing.T) {
 		assert.Contains(t, notes, dec+" · done — decided: First call (the owner's answer in chat, recorded by "+shift.ActorCodexThread+")", thread)
 
 		for _, from := range []string{"hand", "ui"} {
-			open := add("add", "Tag it?")
+			open := add("add", "Tag it?", "--option", "yes", "--option", "no")
 
 			_, _, err = seats.zm(t, "", thread, "--crew", plain, "todo", "answer", open, "--from", from, "tag")
 			require.Error(t, err, "%s --from %s", thread, from)
@@ -89,7 +89,7 @@ func TestTodoAnswerOverAnotherCrewFromASharedSeatIsNotTheOwners(t *testing.T) {
 
 		// A role's name it gives itself keeps the role, and still says the answer was recorded for the owner, in the note and the log.
 		for _, from := range []string{"dev", shift.ActorCodexThread} {
-			open := add("add", "Tag it?")
+			open := add("add", "Tag it?", "--option", "yes", "--option", "no")
 
 			_, errOut, err := seats.zm(t, "", thread, "--crew", plain, "todo", "answer", open, "--from", from, "tag", "it")
 			require.NoError(t, err, "%s --from %s", thread, from)
@@ -110,7 +110,7 @@ func TestTodoAnswerOverAnotherCrewFromASharedSeatIsNotTheOwners(t *testing.T) {
 	}
 
 	// The owner, from a plain terminal: his own answer, and his done on a decided item is his review.
-	ask := add("add", "Ship it?", "--rec", "yes", "--reason", "green")
+	ask := add("add", "Ship it?", "--option", "yes", "--option", "no", "--rec", "yes", "--reason", "green")
 	dec := add("decided", "First call", "--reason", "cheap")
 
 	_, _, err := seats.zm(t, "", "", "--crew", plain, "todo", "answer", ask, "ship")
@@ -164,7 +164,7 @@ func TestTodoAnswerAsTheOwnerIsTheOwnersHandOnly(t *testing.T) {
 	}
 
 	for _, from := range []string{"hand", "ui"} {
-		ask := add("add", "Ship it?", "--rec", "yes", "--reason", "green")
+		ask := add("add", "Ship it?", "--option", "yes", "--option", "no", "--rec", "yes", "--reason", "green")
 		dec := add("decided", "First call", "--reason", "cheap")
 
 		t.Setenv("ZMINA_ROLE", "dev")
@@ -195,7 +195,7 @@ func TestTodoAnswerAsTheOwnerIsTheOwnersHandOnly(t *testing.T) {
 	// A Codex session in a crew with a shared seat acts as codex-thread: neither --from hand nor a plugin's voice makes it the owner.
 	seatFile, seats := seatCrewOfNode(t)
 
-	out, errOut, err := seats.zm(t, "dev", "", "--crew", seatFile, "todo", "add", "Which name?")
+	out, errOut, err := seats.zm(t, "dev", "", "--crew", seatFile, "todo", "add", "--option", "acme", "--option", "other", "Which name?")
 	require.NoError(t, err, errOut)
 	ask := strings.TrimSpace(out)
 

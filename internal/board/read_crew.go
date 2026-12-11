@@ -34,9 +34,24 @@ func ReadCrew(s *shift.Shift, key string, cv *CrewView, snap *Snapshot) {
 
 	// Workers come right after their lead: the page lists them under it.
 	views := shift.FoldUnderLeads(s.Views())
+	up := map[string]bool{}
+
+	for _, v := range views {
+		up[v.Role] = v.State == shift.PresenceUp
+	}
 
 	for _, v := range views {
 		r := Role{View: v, Icon: RoleIcon(v.Role), Booting: Booting(s, v)}
+		if _, _, isCopy := shift.SplitInstance(v.Role); !isCopy {
+			r.Instances = s.InstancesOf(v.Role)
+
+			if v.Away {
+				r.CanUp = v.Role + " runs on " + v.Place + ", not on this machine"
+			} else {
+				r.NextCopy, r.CanUp = shift.NextCopy(v.Role, r.Instances, func(seat string) bool { return up[seat] })
+			}
+		}
+
 		r.Stuck = v.Status == "busy" && !v.Since.IsZero() && s.Crew.StuckMinutes > 0 &&
 			now.Sub(v.Since) >= time.Duration(s.Crew.StuckMinutes)*time.Minute
 

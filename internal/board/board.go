@@ -76,6 +76,11 @@ type Seat struct {
 	State string    `json:"state"`
 	Face  int       `json:"face,omitempty"`
 	Since time.Time `json:"since,omitzero"`
+	// Instances is how many seats the role has (itself counted); NextCopy the seat one more session of it starts, empty
+	// with CanUp saying why not. A copy's own seat (dev#2) carries none of the three.
+	Instances int    `json:"instances,omitempty"`
+	NextCopy  string `json:"next_copy,omitempty"`
+	CanUp     string `json:"can_up,omitempty"`
 }
 
 // Busy is one role at work now: on a task (ID, Title), or on a line about no task (Title alone).

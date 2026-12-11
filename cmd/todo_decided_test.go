@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -675,4 +676,28 @@ func TestTodoBeatClosesACheckWithItsParkedTwin(t *testing.T) {
 	out, _, err := zm(t, file, "log", "--full")
 	require.NoError(t, err)
 	assert.Equal(t, 2, strings.Count(out, "twin-closed"))
+}
+
+// No plugin is told of a quiet notice (a work zmina reports done): it waits on the owner's list, and the ask beside it is
+// told as before.
+func TestPluginsAreNotToldOfAQuietNotice(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n")
+	c := mustCrew(t, file)
+
+	_, err := askStore(c).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work", Title: "Done: the board",
+		Text: "Done check: it shows", Quiet: true}, time.Now())
+	require.NoError(t, err)
+
+	_, _, err = zm(t, file, "todo", "add", "sign in and publish the board", "--from", "dev")
+	require.NoError(t, err)
+
+	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	w, err := a.pluginWorld(c, time.Now())
+	require.NoError(t, err)
+	assert.Len(t, w.items, 1, "only the ask is told")
+	assert.Contains(t, w.items, "A-2")
+
+	items, _ := todolist.Todo(c, time.Now(), nil)
+	assert.True(t, slices.ContainsFunc(items, func(it todolist.Item) bool { return it.ID == "A-1" && it.Quiet }),
+		"the notice is on the owner's list")
 }
