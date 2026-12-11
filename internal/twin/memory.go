@@ -54,14 +54,30 @@ func sum(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
-// MemoryWrites are the files of the role's memory folder dir among the paths a turn wrote, each with what it holds now: a file over
-// MemoryFileMax, one that is gone or a link, and one whose path is not plain are left out, as is any past MemoryFilesMax.
-func MemoryWrites(dir string, wrote []string) []MemoryFile {
+// InMemory reports whether path is in the memory folder dir, by its path or the folder's real one.
+func InMemory(dir, path string) bool {
+	return memoryPath(dir, path) != ""
+}
+
+// memoryPath is path's plain path in the memory folder dir, "" when it is none.
+func memoryPath(dir, path string) string {
 	roots := []string{filepath.Clean(dir)}
 	if real, err := filepath.EvalSymlinks(dir); err == nil && real != roots[0] {
 		roots = append(roots, real)
 	}
 
+	for _, root := range roots {
+		if r, err := filepath.Rel(root, filepath.Clean(path)); err == nil && PlainMemoryPath(filepath.ToSlash(r)) {
+			return filepath.ToSlash(r)
+		}
+	}
+
+	return ""
+}
+
+// MemoryWrites are the files of the role's memory folder dir among the paths a turn wrote, each with what it holds now: a file over
+// MemoryFileMax, one that is gone or a link, and one whose path is not plain are left out, as is any past MemoryFilesMax.
+func MemoryWrites(dir string, wrote []string) []MemoryFile {
 	var out []MemoryFile
 
 	for _, p := range wrote {
@@ -69,21 +85,12 @@ func MemoryWrites(dir string, wrote []string) []MemoryFile {
 			break
 		}
 
-		rel := ""
-
-		for _, root := range roots {
-			if r, err := filepath.Rel(root, filepath.Clean(p)); err == nil && PlainMemoryPath(filepath.ToSlash(r)) {
-				rel = filepath.ToSlash(r)
-
-				break
-			}
-		}
-
+		rel := memoryPath(dir, p)
 		if rel == "" {
 			continue
 		}
 
-		path := filepath.Join(roots[0], filepath.FromSlash(rel))
+		path := filepath.Join(filepath.Clean(dir), filepath.FromSlash(rel))
 
 		fi, err := os.Lstat(path)
 		if err != nil || !fi.Mode().IsRegular() || fi.Size() > MemoryFileMax {

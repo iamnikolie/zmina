@@ -61,6 +61,29 @@ func stand(path string) string {
 	return fmt.Sprintf("%d-%d", fi.Size(), fi.ModTime().UnixNano())
 }
 
+// Unchanged reports whether no twin's stream of role changed since conversation session last looked: a hook that finds so has
+// nothing to tell, and reads nothing more. A conversation that has not looked yet, and a role with no twin's stream here, are
+// changed and unchanged as Feed would find them.
+func Unchanged(l crew.Layout, role, session string) bool {
+	nodes, err := fromNodes(l, role)
+	if err != nil || len(nodes) == 0 {
+		return err == nil
+	}
+
+	cur := readSeen(l, role).Sessions[session]
+	if cur == nil {
+		return false
+	}
+
+	for _, n := range nodes {
+		if cur.Files[n] != stand(l.TwinFrom(role, n)) {
+			return false
+		}
+	}
+
+	return true
+}
+
 // Feed is what the role's copy here is told, in conversation session, of its twins: the entries each twin's node sent since this
 // conversation last looked, once, and "" when nothing came. The cursor moves under the lock, the file read again there, so two
 // hooks that run at once tell an entry once. A conversation that looked at nothing yet is told the last FreshWindow.
@@ -76,20 +99,8 @@ func Feed(l crew.Layout, role, session string, now time.Time, loc *time.Location
 	}
 
 	// Most calls find nothing new: the files stand as they did, and nothing is locked or read.
-	if cur := readSeen(l, role).Sessions[session]; cur != nil {
-		same := true
-
-		for _, n := range nodes {
-			if cur.Files[n] != stand(l.TwinFrom(role, n)) {
-				same = false
-
-				break
-			}
-		}
-
-		if same {
-			return "", nil
-		}
+	if Unchanged(l, role, session) {
+		return "", nil
 	}
 
 	release, err := Lock(l, role)
