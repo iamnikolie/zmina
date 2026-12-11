@@ -1804,6 +1804,8 @@ func (a *app) tickCommand() *cobra.Command {
 				a.moveBeat()
 				// A hop of a roaming role held here begins at its idle moment and goes on to its end.
 				a.hopBeat()
+				// What waits of a twin's stream goes to its other nodes; one that is away gets it at a later beat.
+				a.twinBeat()
 			}
 
 			// The crew's own jobs run on a node that runs the crew: a crew over nodes does none on a machine whose node name cannot be
@@ -2123,6 +2125,8 @@ func placeWords(v shift.View) string {
 	switch {
 	case v.Holder != "":
 		return "roams: " + v.Place + "; held by " + txt.IfEmpty(strings.TrimPrefix(v.Holder, "-"), "no node")
+	case v.Twin:
+		return "twin: " + v.Place
 	case v.Away:
 		return "placed: " + v.Place
 	}

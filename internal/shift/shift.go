@@ -385,6 +385,9 @@ type View struct {
 	// Holder is the node that holds a roaming role now (roam: true), as this node's record says; "-" when no node does
 	// (its record does not read). Empty for a role that does not roam. Read on every look, never kept in the state.
 	Holder string `json:"holder,omitempty"`
+	// Twin is true for a twin role (twin: true): a copy on each node of its Place, sharing a stream of their turns. Read on every
+	// look, never kept in the state.
+	Twin bool `json:"twin,omitempty"`
 	// Lead is the role this one works under (the crew file's lead:), empty for an ordinary role. Read from the crew file
 	// on every look; it is not kept in the state.
 	Lead string `json:"lead,omitempty"`
@@ -569,6 +572,8 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 		if s.Crew.Roams(r) {
 			v.Holder = cmp.Or(s.Crew.HolderOf(r).Node, "-")
 		}
+
+		v.Twin = s.Crew.Twins(r)
 
 		if !s.Crew.PlacedHere(r) {
 			v.Away = true
@@ -872,6 +877,9 @@ func (s *Shift) rulesText(r *crew.Role, text string) string {
 	}
 	if s.Crew.Roams(r) {
 		text = strings.TrimSpace(text + "\n\n" + s.RoamRule(r))
+	}
+	if len(s.Crew.TwinPeers(r)) > 0 {
+		text = strings.TrimSpace(text + "\n\n" + s.TwinRule(r))
 	}
 	if text != "" {
 		rules := s.roleRules(r)

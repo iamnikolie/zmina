@@ -21,7 +21,8 @@ roles:
 - **`place`** is a node of `nodes:`, or a list of them. A list (`place: [alpha, beta]`) runs **one copy of the role on
   each node it names**: the same entry (boot, kit, model), each copy with its own conversation, tasks, ledger and state on
   its node; `place: beta` is a list of one and reads as it always did. With `roam: true` the list is one agent held
-  by one of its nodes at a time instead (Roaming). Where a line names the role's place it says the
+  by one of its nodes at a time instead (Roaming); with `twin: true` the copies stay, one on each node, and behave as one agent,
+  each told what the others did (Twins). Where a line names the role's place it says the
   list (`alpha, beta`). A line or a task for the role goes, as before, to the copy on this node when the list names it,
   else to the first node of the list; **`<role>@<node>`** names one node's copy (below, A line to a role placed elsewhere);
   `zmina seat move <role>@<node> <to>` moves the copy on one node (a bare name is refused for a list), and
