@@ -1,9 +1,7 @@
-// The bar over the board: who is at work now, each a tile with the role's face that opens the card it is on; under them
-// the roles that are idle or down; and the quick filters, by project and, for what is queued, by what it waits on. The
-// filters are kept between visits.
-import { useContext, useState, type ReactNode } from "react";
+// Waiting seats first, followed by active families and a folded roster.
+import { useContext, useState } from "react";
 import { useStoredSet } from "../hooks/useStoredSet";
-import { ago, subject } from "../format";
+import { ago } from "../format";
 import type { Busy, Card, Seat } from "../types";
 import css from "./Bar.module.css";
 import { Face, PersonContext } from "./Face";
@@ -45,42 +43,14 @@ function families(busy: Busy[]): Busy[][] {
   return [...by.values()];
 }
 
-// OFF_FACES is how many of the roles that are down show their faces; the rest are in the count.
-const OFF_FACES = 6;
-
-// what is the line a tile says a role is on: the card's project prefix ("zmina: ") and a leading signal id ("S-3013 ")
-// are the card's own and drop out.
-function what(title: string, project?: string): string {
-  let t = subject(title);
-  for (let i = 0; i < 3; i++) {
-    const was = t;
-    if (project && t.toLowerCase().startsWith(project.toLowerCase() + ": ")) t = t.slice(project.length + 2).trimStart();
-    t = t.replace(/^[A-Z]{1,2}-\d+:?\s+/, "");
-    if (t === was) break;
-  }
-  return t;
-}
-
-// cardOf is the card a seat opens: one of its crew's that names the role, the one at work first, then the queued, then
-// the done, the newest of each.
-function cardOf(cards: Card[], s: Seat): Card | undefined {
-  const order = ["work", "you", "queue", "done"];
-  const mine = cards.filter((c) => c.at === s.at && (c.role === s.role || c.roles?.includes(s.role)));
-  mine.sort((a, b) => order.indexOf(a.column) - order.indexOf(b.column) || (b.since || "").localeCompare(a.since || ""));
-  return mine[0];
-}
-
 interface Props {
   busy: Busy[];
   seats: Seat[]; // every role of the organization, idle and off among them
-  cards: Card[]; // the organization's cards before the filter, which the counts are of
   now: number;
   allOrgs: boolean;
   openKey: string;
   onOpen: (key: string) => void;
   ready: boolean; // the first board has come; until then the bar shows where its people will be
-  // narrow is what a narrow screen moves out of the header into one line at the top of the bar: organizations, filters.
-  narrow?: ReactNode;
 }
 
 // Loading is the bar before the first board: four tiles drawn in outline, shimmering.
@@ -101,35 +71,24 @@ export function Loading() {
 // family is a role without its copy number: dev#3 is of dev's family.
 const family = (role: string) => role.replace(/#\d+$/, "");
 
-export function Bar({ busy, seats, cards, now, allOrgs, openKey, onOpen, ready, narrow }: Props) {
-  const [offOpen, setOffOpen] = useState(false);
+export function Bar({ busy, seats, now, allOrgs, openKey, onOpen, ready }: Props) {
+  const [expanded, setExpanded] = useState<"idle" | "off" | null>(null);
   const person = useContext(PersonContext);
   // The families opened out of their deck (`${at}/${role}`), kept between visits like the column folds.
   const [spread, flip] = useStoredSet("zmina-spread", []);
   const idle = seats.filter((x) => x.state === "idle");
   const off = seats.filter((x) => x.state === "off");
-  const idleNames = [...new Set(idle.map((x) => x.role))].sort();
-  // A face of a role that is not at work opens that person on People.
-  const face = (x: Seat, size: number) => {
-    const c = cardOf(cards, x);
-    const name = x.role + (allOrgs && x.org ? " · " + x.org : "");
-    return (
-      <button
-        key={x.at + "/" + x.role}
-        type="button"
-        className={`${css.seat} ${c && c.key === openKey ? css.sel : ""}`}
-        title={c ? `${name}: ${subject(c.title)}` : name}
-        aria-label={"Open " + name}
-        onClick={() => person?.(x.at, x.role)}
-      >
-        <Face seat={x} size={size} state={x.state} still />
-      </button>
-    );
-  };
+  const waiting = seats.filter(x => x.state === "you");
+  const member = (x: Seat) => (
+    <button key={x.at + "/" + x.role} type="button" className={css.member}
+      title={x.at + " · " + x.role} onClick={() => person?.(x.at, x.role)}>
+      <Face seat={x} size={x.state === "you" ? 36 : 24} state={x.state} still />
+      <span>{x.role}<small>{x.at}{x.since && x.state === "you" ? " · " + ago(x.since, now) : ""}</small></span>
+    </button>
+  );
 
   const tile = (r: Busy, delay = 0) => {
     const key = r.card || "";
-    const project = cards.find((c) => c.key === key)?.project;
     return (
       <button
         key={r.at + "/" + r.role}
@@ -137,19 +96,24 @@ export function Bar({ busy, seats, cards, now, allOrgs, openKey, onOpen, ready, 
         className={`${css.tile} ${delay ? css.arrive : ""} ${key && key === openKey ? css.sel : ""}`}
         style={delay ? { animationDelay: delay + "ms" } : undefined}
         title={`${r.role}${allOrgs && r.org ? " · " + r.org : ""}${r.id ? " · " + r.id : ""}: ${r.title}`}
-        onClick={() => key && onOpen(key)}
+        onClick={() => key ? onOpen(key) : person?.(r.at, r.role)}
       >
         <Face seat={r} size={44} state="work" breath />
         <span className={css.role}>{r.role}</span>
         {r.since && <span className={css.age}>{ago(r.since, now)}</span>}
-        <span className={css.what}>{what(r.title, project)}</span>
+        <span className={css.what}>{r.at}</span>
       </button>
     );
   };
 
   return (
     <div className={css.bar}>
-      {narrow && <div className={css.narrowTop}>{narrow}</div>}
+      {waiting.length > 0 && (
+        <section className={css.waiting} aria-label="Waiting for you">
+          <h2>Waiting for you <b>{waiting.length}</b></h2>
+          <div className={css.members}>{waiting.map(member)}</div>
+        </section>
+      )}
       <section className={css.busy} aria-label="Busy now">
         <h2>
           Busy now {ready && <b className={busy.length ? "" : css.zero}>{busy.length}</b>}
@@ -183,38 +147,24 @@ export function Bar({ busy, seats, cards, now, allOrgs, openKey, onOpen, ready, 
                 <span className={css.role}>
                   {family(f[0].role)} <b className={css.count}>×{f.length}</b>
                 </span>
-                <span className={css.age}>{f.length} at work</span>
-                <span className={css.what}>{f.map((r) => what(r.title, cards.find((c) => c.key === r.card)?.project)).join(" · ")}</span>
+                <span className={css.what}>{f[0].at}</span>
               </button>
             );
           })}
         </div>
       </section>
-      {(idle.length > 0 || off.length > 0) && (
-        <div className={css.rest}>
-          {idle.length > 0 && (
-            <div className={css.group}>
-              <span className={`${css.pile} ${css.idlePile}`}>{idle.map((x) => face(x, 26))}</span>
-              <span className={css.names} title={idleNames.join(", ")}>
-                Idle: {idleNames.join(", ")}
-              </span>
-            </div>
-          )}
-          {off.length > 0 && (
-            <div className={css.group}>
-              <span className={`${css.pile} ${css.offPile}`}>{off.slice(0, OFF_FACES).map((x) => face(x, 22))}</span>
-              <button type="button" className={css.offN} aria-expanded={offOpen} title="Show who is down" onClick={() => setOffOpen(!offOpen)}>
-                Off <b>{off.length}</b>
-              </button>
-            </div>
-          )}
-          {offOpen && off.length > 0 && (
-            <p className={css.offList}>
-              {off.map((x) => x.role + (allOrgs && x.org ? " · " + x.org : "")).join(", ")}
-            </p>
-          )}
-        </div>
-      )}
+      <div className={css.rest}>
+        {(["idle", "off"] as const).map(state => {
+          const members = state === "idle" ? idle : off;
+          return members.length > 0 && (
+            <button key={state} type="button" aria-expanded={expanded === state}
+              onClick={() => setExpanded(expanded === state ? null : state)}>
+              {state === "idle" ? "Idle" : "Off"} <b>{members.length}</b>
+            </button>
+          );
+        })}
+      </div>
+      {expanded && <div className={css.members}>{(expanded === "idle" ? idle : off).map(member)}</div>}
     </div>
   );
 }
@@ -236,7 +186,7 @@ export function Filters({ cards, filter, setFilter }: FilterProps) {
   const waits = WAITS.map((w) => ({ ...w, n: queued.filter((c) => (c.waits || "turn") === w.key).length })).filter((w) => w.n || w.key === filter.waits);
 
   return (
-    <div className={css.filters} role="toolbar" aria-label="Filters">
+    <div className={css.filters} role="group" aria-label="Filters">
       <label className={css.project} title="Project">
         <select aria-label="Project" value={filter.project} onChange={(e) => setFilter({ project: e.target.value })}>
           <option value="">All projects</option>
@@ -254,6 +204,7 @@ export function Filters({ cards, filter, setFilter }: FilterProps) {
           </button>
         ))}
       </div>
+      <button type="button" onClick={() => setFilter({ project: "", waits: "" })}>Reset filters</button>
     </div>
   );
 }

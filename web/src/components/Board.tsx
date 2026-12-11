@@ -1,7 +1,7 @@
 // The three columns: at work, queued, done today. What waits on the owner is on the Todo view, not here. A folded
 // column is a narrow strip with its name and count; today's done list shows its newest and folds the rest.
 import { useState, type DragEvent } from "react";
-import { ago, clock, STALE, subject, who } from "../format";
+import { ago, clock, headline, STALE, who } from "../format";
 import { STRIP } from "../layout";
 import { cardRef } from "./Seat";
 import type { Card, ColumnKey } from "../types";
@@ -110,12 +110,14 @@ interface ItemProps extends Props {
 // long. The id, crew and place are in the panel.
 function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) {
   const sel = c.key === openKey ? css.sel : "";
-  const common = { draggable: true, onDragStart, onClick: () => onOpen(c), "data-card": c.key };
+  const common = { role: "button", tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => {
+    if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpen(c); }
+  }, draggable: true, onDragStart, onClick: () => onOpen(c), "data-card": c.key };
   if (c.column === "done" || c.column === "result") {
     return (
       <div className={`${css.line} ${sel}`} title={(c.id ? c.id + " · " : "") + c.title} {...common}>
         <span className={css.age}>{c.since ? clock(c.since) : ""}</span>
-        <span className={css.lt}>{subject(c.title)}</span>
+        <span className={css.lt}>{headline(c.title)}</span>
         {c.kind === "work" ? (
           <span className={`${css.role} ${css.mono}`}>{c.of ? (c.done || 0) + "/" + c.of : "work"}</span>
         ) : (
@@ -140,7 +142,7 @@ function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) 
     <article className={`${css.card} ${sel}`} title={c.title} {...common}>
       <div className={css.cTop}>
         <Mark kind={c.kind === "talk" ? "talk" : c.column} />
-        <p className={css.title}>{c.kind === "work" ? c.title : subject(c.title)}</p>
+        <p className={css.title}>{headline(c.title)}</p>
       </div>
       {c.kind === "work" && <WorkNow c={c} />}
       {meta}

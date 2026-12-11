@@ -18,8 +18,12 @@ export interface Split {
   col: number; // how wide an open column of the board may be
 }
 
-export function split(width: number, view: "board" | "todo" | "people" | "docs", seatOpen: boolean, open: number, folded: number): Split {
+export function split(width: number, view: "board" | "todo" | "people" | "docs", seatOpen: boolean, open: number, folded: number, preferred = 0): Split {
   if (width <= NARROW) return { narrow: true, left: width, seat: seatOpen ? width : 0, col: COL_MAX };
+  if (seatOpen && preferred > 0) {
+    const seat = Math.max(340, Math.min(preferred, width - 480));
+    return { narrow: false, left: width - seat, seat, col: COL_WIDE };
+  }
   const base = Math.min(720, width * 0.44);
   // On Docs the document is the widest pane: the session takes clamp(420px, 32vw, 640px) (D-25).
   if (view === "docs") {

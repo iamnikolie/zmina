@@ -290,9 +290,15 @@ export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; relo
       setBusy(false);
     }
   };
+  const [reply, setReply] = useState(false);
+  const check = n.kind === "check";
+  const recommended = n.plain?.rec || n.rec;
+  const options = n.options || [];
+  const labels = n.plain?.options?.length === options.length ? n.plain.options : options;
+  const matching = options.findIndex((o, i) => o === n.rec || labels[i] === recommended);
   const answer = () => text.trim() && send("answer", text.trim());
-  if (n.quiet && n.kind === "check") return (
-    <div className={w.need}>
+  if (n.quiet && check) return (
+    <div className={bare ? w.inlineNeed : w.need}>
       <p className={w.needX}>{n.text}</p>
       <div className={w.needA}>
         <button type="button" disabled={busy} onClick={() => send("done")}>Mark as seen</button>
@@ -301,7 +307,7 @@ export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; relo
     </div>
   );
   return (
-    <div className={w.need}>
+    <div className={bare ? w.inlineNeed : w.need}>
       {!bare && <p className={w.needT}>{n.plain?.question || n.title || n.text}</p>}
       {(n.plain?.question || (!bare && n.title && n.text && n.text !== n.title)) && (
         <details className={w.needMore}>
@@ -310,33 +316,32 @@ export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; relo
         </details>
       )}
       <MoreContext key={n.id} at={crew} id={n.id} />
-      {(n.plain?.rec || n.rec) && <p className={w.needR}>Recommended: {n.plain?.rec || n.rec + (n.reason ? " — " + n.reason : "")}</p>}
+      {recommended && matching < 0 && <p className={w.needR}>Recommended: {recommended}</p>}
+      {n.reason && !n.plain?.rec && <p className={w.needX}>{n.reason}</p>}
       <div className={w.needA}>
-        {n.rec && (
-          <button type="button" className={w.yes} disabled={busy} title="Take the recommendation" onClick={() => send("yes")}>
-            Yes
+        {check && (
+          <button type="button" className={w.primary} disabled={busy} onClick={() => send("done")}>Mark as seen</button>
+        )}
+        {n.rec && matching < 0 && (
+          <button type="button" className={w.yes} disabled={busy} onClick={() => send("yes")}>
+            Accept recommendation
           </button>
         )}
-        {!n.rec && !n.options?.length && (
+        {!check && !n.rec && !options.length && n.kind === "decision" && (
           <>
-            <button type="button" className={w.yes} disabled={busy} onClick={() => send("answer", "yes")}>
-              Yes
-            </button>
-            <button type="button" disabled={busy} onClick={() => send("answer", "no")}>
-              No
-            </button>
+            <button type="button" className={w.yes} disabled={busy} onClick={() => send("answer", "yes")}>Answer yes</button>
+            <button type="button" disabled={busy} onClick={() => send("answer", "no")}>Answer no</button>
           </>
         )}
-        {n.kind === "check" && (
-          <button type="button" disabled={busy} title="Seen, nothing to answer" onClick={() => send("done")}>
-            Seen
-          </button>
-        )}
-        {(n.options || []).map((o, i) => (
-          <button key={o} type="button" disabled={busy} title={o} onClick={() => send("answer", o)}>
-            {n.plain?.options?.length === n.options!.length ? n.plain.options[i] : o}
+        {options.map((o, i) => (
+          <button key={o} type="button" className={i === matching ? w.yes : ""} disabled={busy} title={o}
+            onClick={() => i === matching && n.rec ? send("yes") : send("answer", o)}>
+            {labels[i]}{i === matching ? " · recommended" : ""}
           </button>
         ))}
+        {(check || n.rec || options.length > 0) && !reply ? (
+          <button type="button" disabled={busy} onClick={() => setReply(true)}>{check ? "Reply" : "Other answer"}</button>
+        ) : <>
         <input
           className={w.ans}
           type="text"
@@ -350,7 +355,8 @@ export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; relo
         <button type="button" disabled={busy} onClick={answer}>
           Answer
         </button>
-        <span className={w.needS}>{said}</span>
+        </>}
+        <span className={w.needS} role="status">{said}</span>
       </div>
     </div>
   );

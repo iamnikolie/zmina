@@ -46,7 +46,7 @@
 
 .card {
   --gap: var(--panel);
-  flex: none; padding: .65rem .8rem .6rem; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  flex: none; padding: .65rem .8rem .6rem; background: var(--panel); border: 1px solid transparent; border-radius: 8px;
   cursor: pointer; animation: come .5s var(--ease); transition: border-color .15s var(--ease), background .15s var(--ease);
 }
 .card:hover, .card.sel { --gap: var(--panel2); }
@@ -104,7 +104,13 @@
 .fold:hover { color: var(--ink); border-color: var(--muted); }
 
 @media (max-width: 900px) {
-  .board { grid-template-columns: 1fr !important; }
+  .board { grid-template-columns: minmax(0,1fr) !important; }
+  .strip { flex-direction: row; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  .strip span { writing-mode: horizontal-tb; }
+  .colH { padding: 4px 16px; align-items: center; }
+  .colFold { opacity: 1; }
+  .line { min-height: 44px; }
+  .card { padding: 12px; }
   .col { border-right: 0; border-bottom: 1px solid var(--line); }
   .cards { overflow: visible; }
 }

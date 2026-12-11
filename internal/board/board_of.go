@@ -3,7 +3,7 @@ package board
 import (
 	"cmp"
 	"regexp"
-	"slices"
+
 	"sort"
 	"strings"
 	"time"
@@ -125,8 +125,12 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 		}
 
 		asked := TreeAsked(s.Works, w, map[string]bool{})
-		if q := treeQuestion(s, w, map[string]bool{}); q != "" && asked != "" {
-			asked = q
+		if asked != "" || w.AnsweredWait {
+			c.setNeed(treeNeed(s, w, map[string]bool{}))
+			asked = cmp.Or(c.Asked, asked)
+			if w.AnsweredWait && asked == "" && c.NeedID != "" {
+				asked = w.Status.Now
+			}
 		}
 
 		switch {
@@ -141,7 +145,9 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 			c.Column = BoardWork
 		default:
 			c.Column, c.Waits = BoardQueue, WaitWord("")
-			if w.Status.State == "waiting" {
+			if w.AnsweredWait {
+				c.Waits, c.On, c.Now = "role", "team", "Answered · waiting for the team"
+			} else if w.Status.State == "waiting" {
 				c.On = strings.TrimSpace(w.Status.WaitsOn + " " + w.Status.WaitsWhat)
 				c.Waits = WaitWord(w.Status.WaitsOn)
 			}
@@ -169,6 +175,7 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 		switch since, ok := at[[2]string{w.Crew, w.ID}]; {
 		case w.Lane == "you":
 			c.Column = BoardYou
+			c.setNeed(w.Needs)
 		case ok:
 			c.Column, c.Since = BoardWork, since
 			c.Roles = []string{atRole[[2]string{w.Crew, w.ID}]}
@@ -207,6 +214,7 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 		}
 
 		c := card(t.Crew, "ask", t.ID, title)
+		c.setNeed(&t)
 		c.Column, c.Role, c.Project, c.Decide, c.Since = BoardYou, t.Role, t.Project, t.Decide, t.Created
 		b.Cards = append(b.Cards, c)
 	}
@@ -257,32 +265,4 @@ func BoardOf(s Snapshot, orgs []MapOrg) Board {
 	})
 
 	return b
-}
-
-// treeQuestion is an open ask to the owner about w, one of its steps or an open part of it, in its plain text; "" when
-// none has one.
-func treeQuestion(s Snapshot, w WorkItem, seen map[string]bool) string {
-	if seen[w.Crew+"/"+w.ID] || !w.Status.State.Open() {
-		return ""
-	}
-
-	seen[w.Crew+"/"+w.ID] = true
-
-	for _, t := range s.Todo {
-		if t.Crew != w.Crew || !t.Waits() || t.Plain == nil || t.Plain.Question == "" {
-			continue
-		}
-
-		if t.AboutWork(w.ID) || t.Task != "" && slices.Contains(w.Steps, t.Task) {
-			return t.Plain.Question
-		}
-	}
-
-	for _, p := range PartsOf(s.Works, w) {
-		if q := treeQuestion(s, p, seen); q != "" {
-			return q
-		}
-	}
-
-	return ""
 }

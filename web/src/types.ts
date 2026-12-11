@@ -19,6 +19,9 @@ export interface Card {
   on?: string;
   project?: string;
   decide?: boolean;
+  need_kind?: string;
+  need_id?: string;
+  need_at?: string;
   result_of?: string;
   now?: string;
   done?: number;

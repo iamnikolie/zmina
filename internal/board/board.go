@@ -37,8 +37,11 @@ type Card struct {
 	From    string `json:"from,omitempty"`
 	On      string `json:"on,omitempty"`
 	Project string `json:"project,omitempty"`
-	// Decide marks an ask that wants a decision, not a look.
-	Decide bool `json:"decide,omitempty"`
+	// NeedKind controls the interaction. Decide is the independent delivery priority.
+	NeedKind string `json:"need_kind,omitempty"`
+	NeedAt   string `json:"need_at,omitempty"`
+	NeedID   string `json:"need_id,omitempty"`
+	Decide   bool   `json:"decide,omitempty"`
 	// ResultOf links a completion notice to the work even after it leaves Done today.
 	ResultOf string `json:"result_of,omitempty"`
 	// A work's card says what is happening now (Now), how many of its steps and parts are done (Done of Of), and asks
@@ -185,7 +188,7 @@ func TreeAsked(works []WorkItem, w WorkItem, seen map[string]bool) string {
 
 	seen[w.Crew+"/"+w.ID] = true
 
-	if w.Status.WaitsOn == work.OnOwner {
+	if w.Status.WaitsOn == work.OnOwner && !w.AnsweredWait {
 		if w.Status.Asked != "" {
 			return w.Status.Asked
 		}

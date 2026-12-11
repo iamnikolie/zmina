@@ -199,6 +199,9 @@ export function Workspace({ layout, update, phone, seats, pickable, ready }: Pro
                 <div className={css.body}>
                   {pane.tabs.length === 0 ? (
                     <div className={css.empty}>
+                      {focus !== p && panes.every(other => !other.tabs.length) ? (
+                        <button className={css.openHere} type="button" onClick={() => update(l => focusPane(l, p))}>Open here</button>
+                      ) : <>
                       <h2>Open a role</h2>
                       <Picker
                         inline
@@ -206,6 +209,7 @@ export function Workspace({ layout, update, phone, seats, pickable, ready }: Pro
                         ready={ready}
                         onPick={(s, kind) => update((l) => open(focusPane(l, p), { seat: s.at + "/" + s.role, kind }))}
                       />
+                      </>}
                     </div>
                   ) : (
                     pane.tabs.map((t, i) => {
