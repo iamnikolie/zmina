@@ -76,7 +76,7 @@ func (a *app) workPage(key, id string, far []board.WorkItem) (board.WorkPage, er
 
 		items, _ := todolist.Todo(s.Crew, now, s.Views())
 		for _, it := range items {
-			if !it.Decided() && (it.Work == w.ID || it.Task != "" && steps[it.Task]) {
+			if !it.Decided() && (it.AboutWork(w.ID) || it.Task != "" && steps[it.Task]) {
 				it.Crew, it.Plain = key, board.PlainOf(p.PS, plain.Ask, it.ID)
 				p.Needs = append(p.Needs, it)
 			}

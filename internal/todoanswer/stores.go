@@ -5,6 +5,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/work"
 )
 
 func askStore(c *crew.Crew) *asks.Store {
@@ -17,4 +18,8 @@ func taskStore(c *crew.Crew) *task.Store {
 
 func laterStore(c *crew.Crew) *later.Store {
 	return &later.Store{Dir: c.Layout().Later()}
+}
+
+func workStore(c *crew.Crew) *work.Store {
+	return &work.Store{Dir: c.Layout().Works()}
 }
