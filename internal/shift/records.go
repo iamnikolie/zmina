@@ -14,7 +14,10 @@ import (
 // refuses a line (full) holds back the rest of what goes to it this pass, in order, for the next; what goes elsewhere goes on.
 // A lead's refusal is told to the dispatcher once per result, so that a worker team's full queue is seen.
 func (s *Shift) NotifyRecords() {
-	refs, err := record.All(s.Crew.StateDir(), "result")
+	// Only the names are read for all of them: a revision already told costs nothing, and the files are opened, checked and
+	// their task read only for what is new. The ledger keeps every result the crew ever saved; reading them all each beat
+	// held the state lock for seconds on a busy machine.
+	listed, err := record.Listed(s.Crew.StateDir(), "result")
 	if err != nil {
 		if s.Warn != nil {
 			s.Warn(err)
@@ -23,15 +26,23 @@ func (s *Shift) NotifyRecords() {
 	if s.State.RecordNotified == nil {
 		s.State.RecordNotified = map[string]bool{}
 	}
-	ids := make([]string, 0, len(refs))
-	for id := range refs {
+	ids := make([]string, 0, len(listed))
+	for id := range listed {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
 	// blocked is the queues that refused a line this pass, by recipient ("" the dispatcher): later lines to them wait, unmarked.
 	blocked := map[string]bool{}
 	for _, id := range ids {
-		list := refs[id]
+		var fresh []string
+		for _, rev := range listed[id] {
+			if !s.State.RecordNotified["result/"+id+"/"+rev] {
+				fresh = append(fresh, rev)
+			}
+		}
+		if len(fresh) == 0 {
+			continue
+		}
 		// The short form stays apart from every revision task result <id> --revision looks among.
 		srcs := []string{id}
 		line := resultTold
@@ -40,21 +51,21 @@ func (s *Shift) NotifyRecords() {
 			line = s.resultLine(t)
 		}
 		revs := record.Revisions(s.Crew.StateDir(), "result", srcs)
-		for _, ref := range list {
-			key := "result/" + id + "/" + ref.Revision
-			if s.State.RecordNotified[key] {
-				continue
-			}
+		for _, rev := range fresh {
+			key := "result/" + id + "/" + rev
 			if line == resultSilent {
 				s.State.RecordNotified[key] = true
 				continue
 			}
-			// Held for the close, but not for ever: a worker that never closes is heard of in the end.
-			if line == resultHeld && s.Now().Sub(ref.At) < resultHoldMax {
+			d, err := record.Load(s.Crew.StateDir(), "result", id, rev)
+			if err != nil {
+				if s.Warn != nil {
+					s.Warn(fmt.Errorf("result %s of %s: %w", record.Short(revs, rev), id, err))
+				}
 				continue
 			}
-			d, err := record.Load(s.Crew.StateDir(), "result", id, ref.Revision)
-			if err != nil {
+			// Held for the close, but not for ever: a worker that never closes is heard of in the end.
+			if line == resultHeld && s.Now().Sub(d.At) < resultHoldMax {
 				continue
 			}
 			text := id + resultReady
@@ -63,7 +74,7 @@ func (s *Shift) NotifyRecords() {
 			}
 			// The revision is in the notice itself: it is what the queue keeps and what tells two results of one
 			// task apart when their gists are the same, and the command opens that one, not the latest.
-			text += " (zmina task result " + id + " --revision " + record.Short(revs, ref.Revision) + ")"
+			text += " (zmina task result " + id + " --revision " + record.Short(revs, rev) + ")"
 			lead := s.LeadOf(d.Role)
 			if blocked[lead] {
 				continue

@@ -299,6 +299,29 @@ func Load(dir, kind, id, revision string) (Document, error) {
 	return d, nil
 }
 
+// Listed is the revisions of every task's records of kind, by task id, read from the file names alone: no record is
+// opened, so a caller that has seen most of them before pays for none of those. A file whose name is no revision is left
+// out; Load finds what is wrong with one that is. Each task's revisions are in name order, as All has them.
+func Listed(dir, kind string) (map[string][]string, error) {
+	if kind != "result" && kind != "checkpoint" {
+		return nil, fmt.Errorf("invalid record kind")
+	}
+	paths, err := filepath.Glob(filepath.Join(dir, kind+"s", "T-*", "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, p := range paths {
+		rev := strings.TrimSuffix(filepath.Base(p), ".json")
+		if !revisionID.MatchString(rev) {
+			continue
+		}
+		id := filepath.Base(filepath.Dir(p))
+		out[id] = append(out[id], rev)
+	}
+	return out, nil
+}
+
 // All enumerates revision references for reconciliation, independently of task state or event retention.
 func All(dir, kind string) (map[string][]Ref, error) {
 	if kind != "result" && kind != "checkpoint" {

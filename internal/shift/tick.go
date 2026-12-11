@@ -161,10 +161,16 @@ func (s *Shift) tickNotices(b *tickBeat) {
 	for _, name := range s.Names() {
 		s.pruneTaskInbox(name)
 	}
+	// Each part names itself on the hold, so that a long one is told by its name (lock-held step=notices/<part>).
+	s.mark("notices", "records")
 	s.NotifyRecords()
+	s.mark("notices", "closed")
 	s.NotifyClosed()
+	s.mark("notices", "waiters")
 	s.ReleaseWaiters()
+	s.mark("notices", "packets")
 	s.refreshStalePackets()
+	s.mark("notices", "acceptance")
 	s.acceptanceAlerts()
 	b.held = s.held()
 	b.stopped = !s.State.Stopped.IsZero() || s.Crew.IsRetired()
