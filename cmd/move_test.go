@@ -291,6 +291,11 @@ func (w *moveWorld) Dial(ctx context.Context, a mesh.Addr) (io.ReadWriteCloser, 
 
 					return
 				},
+				Transcript: func(c mesh.TranscriptCall) (res mesh.TranscriptResult, err error) {
+					w.as(w.peer, func() { res, err = pa.localTranscript(c) })
+
+					return
+				},
 			}, nil)
 	}()
 

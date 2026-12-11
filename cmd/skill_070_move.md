@@ -94,3 +94,12 @@ role leaves, the one it goes to, or neither: it asks both over the mesh (`role/m
   A role holding a task another node asked for (`remote_request`, Placement) is refused in the preflight and at `begin`, the task named
   (`T-2: asked from beta/acme/ops (remote request <id>), which a move does not carry yet`), `--force` or not: close the task first.
 
+- **A Claude conversation between nodes** (groundwork for a role that hops; no command sends one yet). A role placed on both nodes, a Claude role
+  and not the dispatcher, can have one conversation packed on one node (the session's jsonl and its `<id>/` folder of subagents and tool results,
+  under `<namespace>/projects/<dir>/`, at most 64 MiB, refused before a byte past it is read) and sent to the other as `transcript/stage`: chunks
+  of at most 4 MiB, each signed by the sending node for that node and session, only between nodes that said `crew_sync`; an older node answers
+  `update it`. The target gathers the chunks under `<crew dir>/transcripts/` (a cut-short sending goes on where its copy ends), checks the sha256,
+  rewrites the top-level `cwd` of each line to the role's directory there (nothing else of a line: thinking blocks are signed) and places the files
+  under its own namespace, so `claude --resume <id>` there goes on with what was said; MCP tools the target lacks do not stop it. A conversation a
+  claude of that namespace runs now is refused; a copy it held that the new one does not go on from is kept in `<namespace>/zmina-replaced/`. The
+  node it leaves deletes nothing.

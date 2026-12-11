@@ -20,6 +20,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/transcript"
 )
 
 // probeModel is the model a kit probe's one turn runs on: the cheapest, as the turn only proves the session started.
@@ -296,7 +297,7 @@ func probeKit(ctx context.Context, c *crew.Crew, r *crew.Role, bin string, ns ki
 
 	// No session is kept, but Claude Code still makes the folder of the temp dir's project, with an empty memory/, in
 	// the namespace: the probe's own litter, taken away while it holds no file.
-	dropEmptyTree(filepath.Join(c.Namespace, "projects", projectSlug(work)))
+	dropEmptyTree(filepath.Join(c.Namespace, "projects", transcript.Slug(work)))
 
 	if ctx.Err() != nil {
 		return nil, "", fmt.Errorf("claude gave no answer in %s", timeout)
@@ -462,18 +463,6 @@ func probeVerdict(rows []kitProbeRow) string {
 	}
 
 	return strings.Join(parts, "; ")
-}
-
-// projectSlug is the name Claude Code gives the folder of a project under <namespace>/projects: its path with every
-// character but a letter or a digit turned into '-'.
-func projectSlug(dir string) string {
-	return strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
-			return r
-		}
-
-		return '-'
-	}, dir)
 }
 
 // dropEmptyTree removes dir when it holds folders only, none with a file in it; otherwise it leaves it as it is.
