@@ -24,7 +24,8 @@ totals can therefore change between runs. The following observations are leads f
   criteria and passing check command. A bypass, unsettled review, known rework, failed or incomplete matching run
   or insufficient retained coverage disqualifies the group. Inspect the example tasks before scripting anything.
 - **Debt.** Track open lists of deferred review findings and newly parked findings each week, plus outstanding
-  owner decisions past their deadline or seven days old when no deadline exists. A closed item's last ledger
+  owner decisions past their deadline or seven days old when no deadline exists. Explicit decisions and
+  security questions count even without a recommendation. A closed item's last ledger
   update estimates its closure. Current lists show findings and link to rework and owner decisions in the window
   by exact task ID. A link does not establish that the finding caused the escalation. Parked personal notes,
   look-only items and questions addressed to another seat are excluded.

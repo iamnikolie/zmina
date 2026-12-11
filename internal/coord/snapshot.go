@@ -104,40 +104,82 @@ func (i Item) reviewBlock() string {
 	return i.ReviewIssue
 }
 
+// Reviews indexes a single ledger snapshot. Do not mix tasks from different crews.
+type Reviews struct {
+	byID map[string]*task.Task
+}
+
+func ReviewsOf(tasks []task.Task) Reviews {
+	index := make(map[string]*task.Task, len(tasks))
+	for n := range tasks {
+		id := tasks[n].ID
+		if _, duplicate := index[id]; duplicate {
+			index[id] = nil
+			continue
+		}
+		index[id] = &tasks[n]
+	}
+	return Reviews{byID: index}
+}
+
+// Cleared requires a done task and a passing review whenever one was due.
+// A pass alone does not establish that the task's work was delivered.
+func (reviews Reviews) Cleared(t task.Task) bool {
+	if t.State != task.Done {
+		return false
+	}
+	if t.Closed == nil || t.Closed.Review == nil {
+		return true
+	}
+	block, _ := reviews.status(t.ID, t.Closed.Review)
+	return block == ""
+}
+
 // A work includes the review as another step. A cross-crew task wait
-// names only the author, so follow that specific assignment here. Do not
-// send review text. Its revision must still invalidate stale receipts.
-func (i *Item) checkReview(place string, due *task.ReviewDue, index map[string]*task.Task) {
+// names only the author, so follow that specific assignment here.
+func (reviews Reviews) status(id string, due *task.ReviewDue) (block, wait string) {
 	if due.Task == "" {
-		i.PendingReview = true
-		return
+		return reviewPending, ""
 	}
-	r := index[due.Task]
+	r := reviews.byID[due.Task]
 	if r == nil {
-		i.ReviewIssue = reviewMissing
-		return
+		return reviewMissing, ""
 	}
-	i.Revision = sum([]any{i.Revision, r.ID, r.Created, r.Role, r.State, r.StateAt, r.Review, r.Closed, r.Result})
 	v := r.Review
 	switch {
-	case v == nil || v.Of != i.ID || v.Round != due.Round || v.Head != due.Head || r.ID == i.ID:
-		i.ReviewIssue = reviewMissing
+	case v == nil || v.Of != id || v.Round != due.Round || v.Head != due.Head || r.ID == id:
+		return reviewMissing, ""
 	case r.State.Active():
-		i.PendingReview = true
-		i.Wait = place + "/" + r.ID
+		return reviewPending, r.ID
 	case r.State != task.Done || r.Closed == nil || r.Closed.State != task.Done:
-		i.ReviewIssue = reviewMissing
+		return reviewMissing, ""
 	case v.Passes():
-		return
+		return "", ""
 	case v.Verdict != task.VerdictReject:
-		i.ReviewIssue = reviewMissing
+		return reviewMissing, ""
 	case v.Verify != nil && v.Verify.Outcome == "":
-		i.PendingReview = true
-		if check := index[v.Verify.Task]; check != nil && check.State.Active() && check.Verify != nil && check.Verify.Of == r.ID {
-			i.Wait = place + "/" + check.ID
+		if check := reviews.byID[v.Verify.Task]; check != nil && check.State.Active() && check.Verify != nil && check.Verify.Of == r.ID {
+			return reviewPending, check.ID
 		}
+		return reviewPending, ""
 	default:
-		i.ReviewIssue = reviewRejected
+		return reviewRejected, ""
+	}
+}
+
+func (i *Item) checkReview(place string, due *task.ReviewDue, reviews Reviews) {
+	// Keep review text local. Its revision still invalidates stale receipts.
+	if r := reviews.byID[due.Task]; r != nil {
+		i.Revision = sum([]any{i.Revision, r.ID, r.Created, r.Role, r.State, r.StateAt, r.Review, r.Closed, r.Result})
+	}
+	block, wait := reviews.status(i.ID, due)
+	if block == reviewPending {
+		i.PendingReview = true
+	} else {
+		i.ReviewIssue = block
+	}
+	if wait != "" {
+		i.Wait = place + "/" + wait
 	}
 }
 
@@ -184,10 +226,7 @@ func (s *Snapshot) put(i Item) {
 // links. A parent needs its children even when the child names it remotely.
 func Ledger(place, probe string, now time.Time, tasks []task.Task, works []work.Work) Snapshot {
 	s := Snapshot{Format: snapshotFormat, Place: place, Probe: probe, At: now, Items: map[string]Item{}, Seats: map[string]Seat{}}
-	index := make(map[string]*task.Task, len(tasks))
-	for n := range tasks {
-		index[tasks[n].ID] = &tasks[n]
-	}
+	reviews := ReviewsOf(tasks)
 	for _, t := range tasks {
 		i := Item{ID: t.ID, Role: t.Role, State: string(t.State)}
 		// The state transition, handout, closure and result identify the delivery.
@@ -199,7 +238,7 @@ func Ledger(place, probe string, now time.Time, tasks []task.Task, works []work.
 		i.Identity = sum([]any{t.ID, t.Created, t.Role, t.Origin, t.RemoteRequest})
 		i.Revision = sum([]any{i.Identity, t.State, t.StateAt, gen, t.On, t.Closed, t.Result, t.Reached, t.Criteria})
 		if t.State == task.Done && t.Closed != nil && t.Closed.Review != nil {
-			i.checkReview(place, t.Closed.Review, index)
+			i.checkReview(place, t.Closed.Review, reviews)
 		}
 		if t.State == task.Waiting && t.On != "" {
 			if ref, ok := Ref(place, t.On); ok && task.ValidID(last(ref)) {

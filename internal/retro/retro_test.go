@@ -133,6 +133,12 @@ func TestRetroProceduresNeedStablePassingEvidence(t *testing.T) {
 			x.Closed = &task.Closure{At: day(6), Check: &donecheck.Result{Run: "private command", Exit: 1}}
 			in.Tasks = append(in.Tasks, x)
 		},
+		"wrong head": func(in *Input) {
+			in.Tasks[0].Closed.Review = &task.ReviewDue{Task: "T-4", Round: 1, Head: "new"}
+			in.Tasks = append(in.Tasks, task.Task{ID: "T-4", State: task.Done,
+				Closed: &task.Closure{At: day(7), State: task.Done},
+				Review: &task.Review{Of: "T-1", Round: 1, Head: "old", Verdict: task.VerdictAccept}})
+		},
 		"unknown review": func(in *Input) { in.Tasks[0].Closed.Review = &task.ReviewDue{Task: "T-9"} },
 		"open review":    func(in *Input) { in.Tasks = append(in.Tasks, task.Task{ID: "T-8", Review: &task.Review{Of: "T-1"}}) },
 		"rework": func(in *Input) {
@@ -216,4 +222,18 @@ func TestRetroWindowsPeerValidationAndArchive(t *testing.T) {
 	require.NoError(t, os.Symlink(t.TempDir(), link))
 	_, err = ArchivePath(dir, "other", w)
 	require.Error(t, err)
+}
+
+func TestRetroAgesExplicitDecisionsAndSecurityChecks(t *testing.T) {
+	c := observe(t, Input{Asks: []asks.Ask{
+		{ID: "A-1", Created: day(2), Kind: asks.Check, Class: asks.Decide},
+		{ID: "A-2", Created: day(2), Kind: asks.Check, Class: asks.Look, Security: true},
+		{ID: "A-3", Created: day(2), Kind: asks.Decided, Class: asks.Decide},
+		{ID: "A-4", Created: day(2), Kind: asks.Check, Class: asks.Decide, To: "writer"},
+		{ID: "A-5", Created: day(2), Kind: asks.Check, Class: asks.Look, Quiet: true},
+	}})
+	require.Equal(t, []string{"A-1", "A-2"}, c.OpenDecisions)
+	require.Equal(t, 2, c.Weeks[1].Decisions)
+	require.Equal(t, 2, c.Weeks[1].Overdue)
+	require.Len(t, c.Debt, 2)
 }

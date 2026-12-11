@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/learn"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -138,6 +139,7 @@ func (c *Crew) patterns(in Input, first time.Time) map[string]bool {
 		}
 		policies.add(event.Role+"\x00"+name, name, event.Role, id, action, event.TS, false)
 	}
+	reviews := coord.ReviewsOf(in.Tasks)
 	accepted := map[string]string{}
 	pending := map[string]bool{}
 	for _, t := range in.Tasks {
@@ -186,8 +188,8 @@ func (c *Crew) patterns(in Input, first time.Time) map[string]bool {
 		}
 		check := t.Closed.Check
 		conclusive := check != nil && check.Kind == "" && check.Passed() && strings.TrimSpace(check.Run) != ""
-		reviewed := !pending[t.ID] && (t.Closed.Review == nil || accepted[t.Closed.Review.Task] == t.ID)
-		if t.Created.Before(first) || t.Closed.At.Before(first) || t.State != task.Done || t.Closed.Unchecked != nil || !conclusive || !reviewed || rework[t.ID] {
+		reviewed := reviews.Cleared(t) && !pending[t.ID] && (t.Closed.Review == nil || accepted[t.Closed.Review.Task] == t.ID)
+		if t.Created.Before(first) || t.Closed.At.Before(first) || t.Closed.Unchecked != nil || !conclusive || !reviewed || rework[t.ID] {
 			failed[key] = true
 			continue
 		}
