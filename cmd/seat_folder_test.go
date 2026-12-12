@@ -51,7 +51,9 @@ func TestSeatFolderSeed(t *testing.T) {
 	assert.Contains(t, out, "would publish 1 file (7 B): plan.md\n")
 	assert.Contains(t, out, "refused, kept here: id.txt: id.txt: line 1: private key")
 	assert.NotContains(t, out, "b3Bl")
+	assert.Contains(t, out, "not carried, kept here: data/: skipped by folder_skip data/**")
 	assert.Contains(t, out, "dry run: nothing was published or written\n")
+	assert.Contains(t, out, "the folder waits for its first seed here: nothing of it syncs on this node until zmina seat folder seed analyst is run\n")
 	assert.Empty(t, spacePending(t))
 	assert.NoFileExists(t, crew.Layout{Dir: filepath.Dir(web)}.SeatFolderState("analyst"))
 
@@ -59,6 +61,7 @@ func TestSeatFolderSeed(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "queued for the space 1 file (7 B): plan.md\n")
 	assert.Contains(t, out, "waits for alpha")
+	assert.Contains(t, out, "first seed here: the beat keeps the folder in sync from now on\n")
 	require.Len(t, spacePending(t), 1)
 	assert.Equal(t, "web/seats/analyst/plan.md", spacePending(t)[0].Op.Items[0].Path)
 	assert.Equal(t, "analyst", spacePending(t)[0].Meta.Role)
@@ -157,14 +160,59 @@ func TestSeatFolderStatusSaysWhyNot(t *testing.T) {
 	assert.True(t, strings.HasPrefix(out, "analyst: folder "), out)
 }
 
-// The beat syncs the folder after the space's refresh: a file written there is queued, and lands at the next refresh.
+// A folder just given to a role waits for its first seed on this node: the beat syncs nothing of it, status and doctor say so and
+// name the seed. Once seeded, the beat syncs it after the space's refresh: a file written there is queued, and lands at the next
+// refresh.
 func TestTheBeatSyncsTheSeatFolder(t *testing.T) {
 	web, folder := seatFolderWorld(t)
 	require.NoError(t, os.WriteFile(filepath.Join(folder, "plan.md"), []byte("# plan\n"), 0o644))
 
 	out, _, err := zm(t, web, "tick")
 	require.NoError(t, err)
-	assert.Contains(t, out, "space acme: seat folder analyst: queued for the space 1 file (7 B): plan.md")
+	assert.NotContains(t, out, "seat folder analyst")
+	assert.Empty(t, spacePending(t))
+	assert.NoFileExists(t, crew.Layout{Dir: filepath.Dir(web)}.SeatFolderState("analyst"))
+
+	out, _, err = zm(t, web, "seat", "folder", "status", "analyst")
+	require.NoError(t, err)
+	assert.Contains(t, out, "  waits for its first seed here: nothing of it syncs on this node until it is seeded: zmina seat folder seed "+
+		"analyst --dry-run lists what the first sync would publish, write and keep, zmina seat folder seed analyst does it\n")
+
+	out, _, err = zm(t, web, "seat", "folder", "status", "--json")
+	require.NoError(t, err)
+	assert.Contains(t, out, `"seed_first": true`)
+
+	c, err := crew.Load(web)
+	require.NoError(t, err)
+
+	var warns []string
+
+	for _, n := range seatFolderNotes(c, time.Now()) {
+		if n.Level == "warn" {
+			warns = append(warns, n.Text)
+		}
+	}
+
+	require.Len(t, warns, 1)
+	assert.Contains(t, warns[0], "analyst's folder notes waits for its first seed on this node: ")
+	assert.Contains(t, warns[0], "zmina seat folder seed analyst --dry-run")
+
+	_, _, err = zm(t, web, "seat", "folder", "seed", "analyst", "--dry-run")
+	require.NoError(t, err)
+
+	out, _, err = zm(t, web, "tick")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "seat folder analyst", "a dry seed releases nothing")
+
+	out, _, err = zm(t, web, "seat", "folder", "seed", "analyst")
+	require.NoError(t, err)
+	assert.Contains(t, out, "queued for the space 1 file (7 B): plan.md")
+
+	require.NoError(t, os.WriteFile(filepath.Join(folder, "next.md"), []byte("# next\n"), 0o644))
+
+	out, _, err = zm(t, web, "tick")
+	require.NoError(t, err)
+	assert.Contains(t, out, "space acme: seat folder analyst: queued for the space 1 file (7 B): next.md")
 
 	_, _, err = zm(t, web, "space", "refresh")
 	require.NoError(t, err)
@@ -175,7 +223,7 @@ func TestTheBeatSyncsTheSeatFolder(t *testing.T) {
 
 	out, _, err = zm(t, web, "seat", "folder", "status", "analyst")
 	require.NoError(t, err)
-	assert.Contains(t, out, "agreed: 1 files at rev ")
+	assert.Contains(t, out, "agreed: 2 files at rev ")
 	assert.Contains(t, out, "waiting to publish: none")
 }
 

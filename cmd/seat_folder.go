@@ -83,8 +83,9 @@ func (a *app) seatFolderBeat(h spaceHere) []string {
 			continue
 		}
 
+		// A folder this node never seeded waits for its seed, run by hand: status and doctor say so, the beat leaves it.
 		rep, err := seatfolder.Sync(cfg)
-		if errors.Is(err, seatfolder.ErrBusy) {
+		if errors.Is(err, seatfolder.ErrBusy) || errors.Is(err, seatfolder.ErrSeedFirst) {
 			continue
 		}
 
@@ -219,7 +220,9 @@ type seatFolderStatus struct {
 	Folder string `json:"folder,omitempty"`
 	Shelf  string `json:"shelf,omitempty"`
 	// Why is why the folder is not synced on this node: not placed here, its dir gone.
-	Why       string                    `json:"why,omitempty"`
+	Why string `json:"why,omitempty"`
+	// SeedFirst is a folder this node never seeded: nothing of it syncs here until zmina seat folder seed is run.
+	SeedFirst bool                      `json:"seed_first,omitempty"`
 	Rev       string                    `json:"rev,omitempty"`
 	Synced    time.Time                 `json:"synced,omitzero"`
 	Agreed    int                       `json:"agreed"`
@@ -300,6 +303,19 @@ func seatFolderStatusOf(h spaceHere, name string) seatFolderStatus {
 
 	st.Folder, st.Shelf, st.Max = cfg.Folder, cfg.Shelf()+"/", cfg.Max
 
+	seeded, err := seatfolder.Seeded(cfg.State)
+	if err != nil {
+		st.Problem = err.Error()
+
+		return st
+	}
+
+	if !seeded {
+		st.SeedFirst = true
+
+		return st
+	}
+
 	s, err := seatfolder.ReadState(cfg.State)
 	if err != nil {
 		st.Problem = err.Error()
@@ -334,6 +350,12 @@ func (a *app) printSeatFolderStatus(st seatFolderStatus) {
 
 	if st.Problem != "" {
 		fmt.Fprintf(a.out, "  problem: %s\n", st.Problem)
+
+		return
+	}
+
+	if st.SeedFirst {
+		fmt.Fprintf(a.out, "  waits for its first seed here: %s\n", seedFirstHow(st.Role))
 
 		return
 	}
@@ -412,7 +434,12 @@ func (a *app) seatFolderSeedCommand() *cobra.Command {
 				return err
 			}
 
-			cfg.Limit, cfg.Wait, cfg.Dry, cfg.AllowRemovals = seatfolder.Limit{}, time.Minute, dry, removals
+			cfg.Limit, cfg.Wait, cfg.Dry, cfg.AllowRemovals, cfg.Seed = seatfolder.Limit{}, time.Minute, dry, removals, true
+
+			seeded, err := seatfolder.Seeded(cfg.State)
+			if err != nil {
+				return err
+			}
 
 			rep, err := seatfolder.Sync(cfg)
 			if err != nil {
@@ -443,6 +470,15 @@ func (a *app) seatFolderSeedCommand() *cobra.Command {
 				fmt.Fprintln(a.out, "nothing to do: the folder and the space agree")
 			}
 
+			switch {
+			case seeded:
+			case dry:
+				fmt.Fprintf(a.out, "the folder waits for its first seed here: nothing of it syncs on this node until zmina seat folder seed %s is run\n",
+					args[0])
+			default:
+				fmt.Fprintln(a.out, "first seed here: the beat keeps the folder in sync from now on")
+			}
+
 			return nil
 		},
 	}
@@ -466,6 +502,14 @@ func seatFolderNotes(c *crew.Crew, now time.Time) []placementNote {
 		f, _ := c.Folder(r)
 
 		if !slices.Contains(c.PlacesOf(r), c.Here) {
+			continue
+		}
+
+		seeded, err := seatfolder.Seeded(c.Layout().SeatFolderState(name))
+		if err == nil && !seeded {
+			out = append(out, placementNote{Level: "warn", Text: fmt.Sprintf("%s's folder %s waits for its first seed on this node: %s", name, f.Rel,
+				seedFirstHow(name))})
+
 			continue
 		}
 
@@ -507,4 +551,10 @@ func seatFolderNotes(c *crew.Crew, now time.Time) []placementNote {
 	}
 
 	return out
+}
+
+// seedFirstHow says what a folder never seeded on this node waits for, and the commands that release it.
+func seedFirstHow(role string) string {
+	return fmt.Sprintf("nothing of it syncs on this node until it is seeded: zmina seat folder seed %s --dry-run lists what the first sync "+
+		"would publish, write and keep, zmina seat folder seed %s does it", role, role)
 }
