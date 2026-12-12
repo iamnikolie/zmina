@@ -57,6 +57,7 @@ func placementNotes(c *crew.Crew, local mesh.CrewHealth, peers []mesh.Peer, up [
 
 	out = append(out, roamNotes(c, local.Crew, peers)...)
 	out = append(out, twinNotes(c, peers, time.Now())...)
+	out = append(out, seatFolderNotes(c, time.Now())...)
 
 	for _, name := range up {
 		if r, ok := c.Roles[name]; ok && !c.PlacedHere(r) {

@@ -299,6 +299,25 @@ func (o Org) current() (string, viewManifest) {
 	return name, m
 }
 
+// Copy is the copy as one view: the revision it is at, the folder of that view and its files. A copy never refreshed has no
+// view: an empty Dir. A later refresh puts another view in its place and takes this one's folder away, so a reader of Dir
+// checks what it reads against Files and reads the next view when a file is gone.
+type Copy struct {
+	Rev   string
+	Dir   string
+	Files []File
+}
+
+// Copy is the view the copy is now.
+func (o Org) Copy() Copy {
+	name, m := o.current()
+	if name == "" {
+		return Copy{}
+	}
+
+	return Copy{Rev: m.Rev, Dir: filepath.Join(o.Dir, viewsDir, name), Files: m.Files}
+}
+
 // writeView makes the copy home's head info: the files the current view holds already are linked into the new one, the
 // rest read from home (each checked against its size and SHA-256, and kept in cache/ until the view is whole, so a
 // refresh cut short goes on where it stopped). It returns how many files it read from home. It is the one write to the

@@ -6,6 +6,8 @@ for files roles hand each other, not for big data, archives or secrets.
 
 - **Shelves.** `<crew>/` is published by that crew's roles, `common/` by every member role; every member role reads all.
   `<crew>/tasks/` (in any case, also `common/tasks/`) is the task export's (Task export, below): no role writes it.
+  `<crew>/seats/<role>/` is the role's seat folder's (Seat folder): its sync writes it, and a role's own `org space put`,
+  `rm` or `mv` under `<crew>/seats/` is refused at its client.
 - **Publish, explicitly.** `zmina org space put <file> <shelf-path>`, `org space rm`, `org space mv`. Editing files in the copy does
   nothing; a role's own files are its drafts, never touched by a publication or its refusal.
 - **Paths**: segments of ASCII letters, digits, `.`, `_`, ` ` and `-`, at most 255 bytes each and 16 deep; no `..` or
