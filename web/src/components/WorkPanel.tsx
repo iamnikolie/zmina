@@ -26,7 +26,7 @@ const HANDOFF_WORDS: Record<string, string> = {
   next_step: "Next",
 };
 
-export function WorkPanel({ card: c, self, onClose }: { card: Card; self: string; onClose: () => void }) {
+export function WorkPanel({ card: c, self, onClose, onAsk }: { onAsk: () => void; card: Card; self: string; onClose: () => void }) {
   const [round, setRound] = useState(0);
   const { page, failed } = useWork(c.at, c.id || "", round, c.column + "/" + c.now);
   const reload = useCallback(() => setRound((r) => r + 1), []);
@@ -46,6 +46,7 @@ export function WorkPanel({ card: c, self, onClose }: { card: Card; self: string
             {page && <span className={w.headTot}>{total(page)}</span>}
           </>
         }
+        onAsk={onAsk}
         onClose={onClose}
       />
       <div className={css.body}>

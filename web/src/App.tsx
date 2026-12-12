@@ -8,6 +8,7 @@ import { Board, colOf, COLUMNS } from "./components/Board";
 import { Docs } from "./components/Docs";
 import { Drawer } from "./components/Drawer";
 import { FaceSprite, PersonContext, seatKey, SeatsContext } from "./components/Face";
+import { AskZmina } from "./components/AskZmina";
 import { Header } from "./components/Header";
 import { People } from "./components/People";
 import { Seat, type SeatHandle } from "./components/Seat";
@@ -32,6 +33,8 @@ const VIEW_NAMES = { board: "Board", todo: "Todo", people: "People", docs: "Docs
 export function App() {
   const live = useBoard();
   const [place, go] = useHashState();
+  const [askOrg, setAskOrg] = useState<string>();
+  useEffect(() => setAskOrg(undefined), [place.org]);
   // The columns shown as a narrow strip until the owner opens them: Done today at first; the choice is kept.
   const [folded, toggleFold] = useStoredSet("zmina-folded", ["done"]);
   const [filter, setFilter] = useStoredFilter();
@@ -175,7 +178,9 @@ export function App() {
       <WorkspaceContext value={toWorkspace}>
       <div className={css.app}>
         <FaceSprite />
+        <AskZmina key={place.org} open={askOrg === place.org} onClose={() => setAskOrg(undefined)} place={place} go={go} board={live.board} />
         <Header
+          onAsk={() => setAskOrg(place.org)}
           place={place}
           go={go}
           board={live.board}
@@ -255,7 +260,7 @@ export function App() {
               />
             )}
           </div>
-          {open && <Drawer key={open.key} card={open} self={live.board?.self || ""} onClose={close} />}
+          {open && <Drawer onAsk={() => setAskOrg(place.org)} key={open.key} card={open} self={live.board?.self || ""} onClose={close} />}
           {!s.narrow && seatOpen && (
             <div className={css.grip} role="separator" aria-label="Resize session" aria-orientation="vertical"
               aria-valuenow={Math.round(s.seat)} aria-valuemin={340} aria-valuemax={width - 480} tabIndex={0}

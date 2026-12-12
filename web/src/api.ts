@@ -7,9 +7,10 @@ export async function get<T>(path: string, query?: Record<string, string>): Prom
   return r.json() as Promise<T>;
 }
 
-export async function post<T>(path: string, body: unknown): Promise<T> {
+export async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const r = await fetch(path, {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json", "X-Zmina": "1" },
     body: JSON.stringify(body),
   });

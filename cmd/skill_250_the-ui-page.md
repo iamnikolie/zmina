@@ -19,6 +19,13 @@ Only a loopback address is taken, no cookie goes to Vite, and while Vite is not 
 **First visit.** A plain address opens **Board**. A link can instead select Todo, People, Docs or Workspace.
 Use the organization selector to narrow the view. The browser remembers the organization.
 
+- **Ask Zmina** explains the current organization or all teams, with the open card in focus. On phones the card
+  has its own Ask Zmina button. Opening and refreshing the overview use the local board only. Send starts one
+  read-only Claude call with a $0.40 budget. It receives the question, up to eight recent chat lines and up to
+  32 ranked observations including short work and task titles. Each question reads the board again. Follow
+  a reference to Board, Todo or People to inspect it. Stale crews are excluded from counts. When Claude is
+  unavailable the overview still works. This chat cannot answer requests, retry deliveries or change work.
+  Clear chat, switch organizations or reload the page to discard the conversation in this tab.
 - **Board** puts agents waiting for you first. Open a waiting agent to see its question, or its profile if
   no question is linked. A question on a role's screen marks its task or the work containing it. The marked
   card leads At work. A standalone conversation has its own card. The panel offers the original choices,

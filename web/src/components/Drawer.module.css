@@ -23,8 +23,11 @@
 .line .idle, .line .off, .line .crew { color: var(--faint); }
 .meta { grid-column: 1; display: flex; flex-wrap: wrap; gap: .2rem .8rem; font-size: 14px; color: var(--faint); }
 .role { color: var(--muted); }
+.actions { grid-column: 2; grid-row: 1 / span 4; align-self: start; display: flex; align-items: center; gap: 6px; }
+.ask { display: none; background: none; border: 0; color: var(--muted); font: inherit; }
+@media (max-width: 900px) { .ask { display: block; } }
 .close {
-  grid-column: 2; grid-row: 1 / span 4; align-self: start; width: 32px; height: 32px; border-radius: 6px;
+  width: 32px; height: 32px; border-radius: 6px;
   border: 1px solid var(--line2); background: none; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer;
 }
 .close:hover { color: var(--ink); border-color: var(--muted); }

@@ -12,6 +12,8 @@
 .tools { margin-left: auto; display: flex; gap: 4px; align-items: center; min-width: 0; }
 .tools select, .tools button { max-width: 210px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tools select { background: var(--panel); color: var(--ink); }
+.tools button.ask { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--ink); flex: none; }
+@media (max-width: 1200px) { .ask span { display: none; } }
 .tools button:last-child { flex: none; }
 .tools button.filtered { color: var(--ink); box-shadow: inset 0 -2px var(--muted); }
 .panel { width: min(94vw, 440px); max-height: 85dvh; padding: 16px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); border-radius: 12px; }
@@ -39,6 +41,8 @@
   .views b { font-size: 11px; }
   .top .reload { position: absolute; right: 6px; top: 56px; background: var(--panel2); z-index: 3; }
 }
+
+@media (max-width: 350px) { .brand { display: none; } }
 
 /* On a highly magnified phone, keep all five destinations in reach. */
 @container (max-width: 319px) {

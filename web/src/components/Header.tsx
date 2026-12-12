@@ -9,6 +9,7 @@ import css from "./Header.module.css";
 
 interface Props {
   // waiting is how many cards wait on the owner, shown on the Todo tab; unread how many documents he has not read.
+  onAsk: () => void;
   waiting: number;
   checks: number;
   session: boolean;
@@ -26,7 +27,7 @@ interface Props {
 
 const NAMES = { board: "Board", todo: "Todo", people: "People", docs: "Docs", workspace: "Workspace" } as const;
 
-export function Header({ place, go, board, waiting, checks, session, toggleSession, filter, unread, lost, newer, children }: Props) {
+export function Header({ onAsk, place, go, board, waiting, checks, session, toggleSession, filter, unread, lost, newer, children }: Props) {
   // The Settings link says the language work is explained in, so the choice is in sight.
   const [lang, setLang] = useState("");
   useEffect(() => {
@@ -75,6 +76,12 @@ export function Header({ place, go, board, waiting, checks, session, toggleSessi
         ))}
       </div>
       <div className={css.tools}>
+        <button type="button" className={css.ask} aria-haspopup="dialog" aria-label="Ask Zmina" title="Ask Zmina" onClick={onAsk}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z M8 9h8 M8 13h5" />
+          </svg>
+          <span>Ask Zmina</span>
+        </button>
         {board && <select aria-label="Organization" value={place.org}
           onChange={e => go({ org: e.target.value, card: "", seat: "", crew: "", doc: "" })}>
           {["", ...orgs].map(o => (

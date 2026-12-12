@@ -18,27 +18,31 @@ interface Props {
   card: Card;
   self: string;
   onClose: () => void;
+  onAsk: () => void;
 }
 
-export function Drawer({ card, self, onClose }: Props) {
+export function Drawer(props: Props) {
   return (
     <aside className={css.drawer} aria-label="Work">
-      {card.kind === "work" ? <WorkPanel card={card} self={self} onClose={onClose} /> : <CardPanel card={card} self={self} onClose={onClose} />}
+      {props.card.kind === "work" ? <WorkPanel {...props} /> : <CardPanel {...props} />}
     </aside>
   );
 }
 
 // Head is a panel's head: a small line over the title, the person the card is with, what else it says, the close button.
-export function Head({ small, title, person, meta, onClose }: { small: ReactNode; title: ReactNode; person?: ReactNode; meta?: ReactNode; onClose: () => void }) {
+export function Head({ small, title, person, meta, onClose, onAsk }: { small: ReactNode; title: ReactNode; person?: ReactNode; meta?: ReactNode; onAsk: () => void; onClose: () => void }) {
   return (
     <header className={css.head}>
       <div className={css.id}>{small}</div>
       <h2>{title}</h2>
       {person}
       {meta && <div className={css.meta}>{meta}</div>}
-      <button type="button" className={css.close} aria-label="Close" title="Close (Esc)" onClick={onClose}>
-        ×
-      </button>
+      <div className={css.actions}>
+        <button type="button" className={css.ask} onClick={onAsk} aria-haspopup="dialog">Ask Zmina</button>
+        <button type="button" className={css.close} aria-label="Close" title="Close (Esc)" onClick={onClose}>
+          ×
+        </button>
+      </div>
     </header>
   );
 }
@@ -165,7 +169,7 @@ function Talk({ src, role, card: c }: { src: string; role: string; card: Card })
   );
 }
 
-function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClose: () => void }) {
+function CardPanel({ card: c, self, onClose, onAsk }: Props) {
   const [info, setInfo] = useState<CardInfo | null>(null);
   const [failed, setFailed] = useState("");
   const title = subject(c.title);
@@ -225,6 +229,7 @@ function CardPanel({ card: c, self, onClose }: { card: Card; self: string; onClo
             </>
           )
         }
+        onAsk={onAsk}
         onClose={onClose}
       />
       <div className={`${css.body} ${css.col} ${t?.role ? css.short : ""}`}>
