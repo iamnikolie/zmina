@@ -22,6 +22,15 @@ roles:
     folder_max: 200M                  # what its shelf may take (default 200M)
 ```
 
+- **Seeded first, on each node.** A node syncs a folder only once it has seeded it: until `zmina seat folder seed <role>`
+  has run there, the beat leaves the folder alone (nothing published, nothing written, no state kept), and `status` and
+  doctor say it `waits for its first seed here` with the commands. So the operator sees, with `seed <role> --dry-run`,
+  what the first sync would publish, write, keep as a conflict copy, refuse and leave out, before it does any of it; a dry
+  seed releases nothing. The hold is per node: each node of the place is seeded on that node, in either order (the
+  second's seed merges with what the first published, below). It is the state file that says a node seeded
+  (`seat-folder/<role>.json`): a node that synced the folder before this rule goes on as it did; a seed that fails
+  before its first write keeps the hold; a seed cut short after it leaves the rest to the beat; a state file lost puts
+  the node back in the hold.
 - **Refused, never half taken.** `folder:` is ignored, with a load warning that says why (`role X: folder: is ignored: …`,
   in `zmina doctor`), for a crew whose file says no `org:`, the dispatcher, a temporary role, a pool (`instances` over 1),
   a role whose place lists fewer than two nodes of the file, a path that is absolute (or starts with `~`), has a `..`, or
@@ -49,7 +58,7 @@ the copy holds there, home's conflict copies included, and what waits to land) i
 warned of by doctor; it goes when there is room (a file removed, a bigger `folder_max`).
 
 **The sync.** Each beat of the crew, on each node, after the space's refresh (or with the copy as it is, when the beat
-does none), syncs the folder of each role placed on the node, one role at a time under its lock
+does none), syncs the folder of each role placed on the node and seeded there, one role at a time under its lock
 (`seat-folder/<role>.lock` next to the crew file). The node keeps, in `seat-folder/<role>.json`, the manifest it and the
 space last agreed on (each path's SHA-256, and the space's revision it was taken at), the publications waiting, the files
 held and why, and the conflict copies it wrote. Then each file goes the way it changed since that agreement:
@@ -99,10 +108,11 @@ the state holds its refusal.
 
 | Command | What it does |
 |---|---|
-| `zmina seat folder status [<role>] [--json]` | each seat folder of this crew on this node (or the role's): its folder and shelf, the files agreed and the revision, when it last synced, files waiting to publish (`rm` for a removal) and since when, files kept here and why (`refused, kept here`, `cannot write here`, `shelf full, kept here`, `not carried, kept here`), the conflict copies written here (whose version each holds, and whose took the path), how many wait past the bound, removals held back (`held: …`), what stopped the last sync. A role not placed here, or whose folder is ignored, says so. Any role may run it. |
-| `zmina seat folder seed <role> [--dry-run] [--allow-removals]` | sync the role's folder on this node now, whole, with no bound: publish what the space lacks, take what it holds, by the rules above (the first node seeds; the second's beat, or its own seed, then takes what it lacks and publishes what the space lacks, and a path both hold with other content keeps the first node's, the second's own kept beside it there as its conflict copy). `--allow-removals` publishes the removals the guard holds back. Prints what it queued, wrote and kept, then `waits for <home> (…)`. `--dry-run` says what it would publish, write and keep and what the scan would refuse, and writes nothing (no journal, no state, no file), also while the space is not open here. Any role may run it. |
+| `zmina seat folder status [<role>] [--json]` | each seat folder of this crew on this node (or the role's): its folder and shelf, the files agreed and the revision, when it last synced, files waiting to publish (`rm` for a removal) and since when, files kept here and why (`refused, kept here`, `cannot write here`, `shelf full, kept here`, `not carried, kept here`), the conflict copies written here (whose version each holds, and whose took the path), how many wait past the bound, removals held back (`held: …`), what stopped the last sync; a folder not seeded here says it waits for its first seed (`seed_first` in `--json`) and how. A role not placed here, or whose folder is ignored, says so. Any role may run it. |
+| `zmina seat folder seed <role> [--dry-run] [--allow-removals]` | sync the role's folder on this node now, whole, with no bound: publish what the space lacks, take what it holds, by the rules above (the first node seeds; the second's own seed then takes what it lacks and publishes what the space lacks, and a path both hold with other content keeps the first node's, the second's own kept beside it there as its conflict copy). `--allow-removals` publishes the removals the guard holds back. Prints what it queued, wrote and kept, then `waits for <home> (…)`. The first seed on a node releases its hold, and says so. `--dry-run` says what it would publish, write and keep (with
+what `folder_skip` leaves out) and what the scan would refuse, and writes nothing (no journal, no state, no file), also while the space is not open here. Any role may run it. |
 
 `zmina doctor` (placement) says, for each folder on the node, `analyst's folder analyst is one over alpha, beta, kept on the
 shelf office/seats/analyst/ of the space: N files agreed`; warns when files have waited to be published for more than 10
-minutes, of files refused, not writable here or held by a full shelf, of removals held back, and of a sync that stopped (a
+minutes, of a folder that waits for its first seed here (with the seed command), of files refused, not writable here or held by a full shelf, of removals held back, and of a sync that stopped (a
 folder gone or unreadable, a folder that is a link, a state that does not read); and says, without a warning, how many paths the folder does not carry by design.

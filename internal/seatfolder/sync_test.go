@@ -70,7 +70,19 @@ type world struct {
 	skip        []string
 }
 
+// newWorld is a world whose folder each node seeded while it was empty: the beats sync it.
 func newWorld(t *testing.T) *world {
+	t.Helper()
+
+	w := newBareWorld(t)
+	w.seed(w.alpha)
+	w.seed(w.beta)
+
+	return w
+}
+
+// newBareWorld is a world that has just been given the folder: neither node seeded it.
+func newBareWorld(t *testing.T) *world {
 	t.Helper()
 
 	mk := func(name string) *node {
@@ -118,6 +130,19 @@ func (w *world) sync(n *node) Report {
 	w.t.Helper()
 
 	rep, err := Sync(w.cfg(n))
+	require.NoError(w.t, err)
+
+	return rep
+}
+
+// seed is zmina seat folder seed on the node.
+func (w *world) seed(n *node) Report {
+	w.t.Helper()
+
+	cfg := w.cfg(n)
+	cfg.Seed, cfg.Limit = true, Limit{}
+
+	rep, err := Sync(cfg)
 	require.NoError(w.t, err)
 
 	return rep
@@ -446,6 +471,12 @@ func TestASyncCutShortPublishesOnce(t *testing.T) {
 		require.NoError(t, os.Remove(w.alpha.state))
 		require.NoError(t, os.Remove(w.beta.state))
 
+		// A node that lost its state waits for a seed, as one never seeded does.
+		_, err := Sync(w.cfg(w.alpha))
+		require.ErrorIs(t, err, ErrSeedFirst)
+
+		w.seed(w.alpha)
+		w.seed(w.beta)
 		w.settle()
 		assert.Equal(t, 1, puts(t, w.alpha, "a.txt"))
 		assert.Equal(t, state(t, w.alpha).Agreed, state(t, w.beta).Agreed)
@@ -604,12 +635,12 @@ func TestTheShelfCapHoldsAFile(t *testing.T) {
 
 // A dry sync says what it would publish and what the scan would refuse, and writes nothing: no journal, no state, no file.
 func TestADrySyncWritesNothing(t *testing.T) {
-	w := newWorld(t)
+	w := newBareWorld(t)
 	write(t, w.alpha, "a.txt", "a\n")
 	write(t, w.alpha, "id.txt", "-----BEGIN "+"RSA PRIVATE KEY-----\nMIIE\n")
 
 	cfg := w.cfg(w.alpha)
-	cfg.Dry = true
+	cfg.Dry, cfg.Seed = true, true
 
 	rep, err := Sync(cfg)
 	require.NoError(t, err)

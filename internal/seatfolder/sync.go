@@ -58,7 +58,10 @@ type Config struct {
 	Dry bool
 	// AllowRemovals publishes the removals of a sync the guard would hold (MassRemoval): the owner's word that they are meant.
 	AllowRemovals bool
-	Now           func() time.Time
+	// Seed is a seed run by hand: the only sync that starts the folder on a node that never seeded it (no state file yet). Any
+	// other waits for it (ErrSeedFirst), so the operator sees what the first sync would do (Dry) before it does it.
+	Seed bool
+	Now  func() time.Time
 }
 
 // Shelf is where the folder is kept in the space.
@@ -75,6 +78,21 @@ var (
 
 // ErrBusy is a sync that found another sync of the same folder running.
 var ErrBusy = errors.New("another sync of this seat folder is running")
+
+// ErrSeedFirst is a sync, not a seed, of a folder this node never seeded: nothing of it syncs here until a seed is run.
+var ErrSeedFirst = errors.New("waits for its first seed on this node")
+
+// Seeded reports whether this node seeded the folder whose state file is at p: the file is there. A seed's first write makes it
+// (its publications wait in it before the journal takes them); a node that synced the folder before the seed came first has
+// one, and goes on as it did.
+func Seeded(p string) (bool, error) {
+	_, err := os.Lstat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+
+	return err == nil, err
+}
 
 // ErrFolderGone is a folder, or a folder in it, that is not there or does not read: the sync stops rather than take its files
 // for removed.
@@ -126,7 +144,12 @@ func Sync(cfg Config) (Report, error) {
 	err := lock(cfg.Lock, cfg.Wait, func() error {
 		err := run(cfg, &rep)
 		if err != nil && !cfg.Dry {
-			// What stopped the sync is kept for status and doctor; a state that does not read keeps nothing.
+			// What stopped the sync is kept for status and doctor; a state that does not read keeps nothing, and neither does a
+			// folder never seeded here: a seed that failed before its first write leaves the folder waiting for its seed.
+			if ok, _ := Seeded(cfg.State); !ok {
+				return err
+			}
+
 			if st, rerr := ReadState(cfg.State); rerr == nil {
 				rep.PrevErr = st.Err
 				st.Err, st.ErrAt = err.Error(), cfg.Now().UTC()
@@ -225,6 +248,17 @@ type item struct {
 }
 
 func run(cfg Config, rep *Report) error {
+	if !cfg.Seed {
+		ok, err := Seeded(cfg.State)
+		if err != nil {
+			return err
+		}
+
+		if !ok {
+			return ErrSeedFirst
+		}
+	}
+
 	st, err := ReadState(cfg.State)
 	if err != nil {
 		return err
@@ -268,8 +302,9 @@ func run(cfg Config, rep *Report) error {
 	rep.Rev, rep.Waiting = s.cp.Rev, len(s.st.Pending)
 
 	for _, p := range sortedKeys(s.st.Held) {
+		// What folder_skip leaves out is said by a dry run only, which is there to show what a sync would and would not carry.
 		h := s.st.Held[p]
-		if strings.HasPrefix(h.Why, skipWhy) {
+		if strings.HasPrefix(h.Why, skipWhy) && !cfg.Dry {
 			continue
 		}
 
