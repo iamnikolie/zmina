@@ -19,6 +19,14 @@ Only a loopback address is taken, no cookie goes to Vite, and while Vite is not 
 **First visit.** A plain address opens **Board**. A link can instead select Todo, People, Docs or Workspace.
 Use the organization selector to narrow the view. The browser remembers the organization.
 
+- **Search and commands** (⌘K or Ctrl+K) opens the browser's index of tasks on the board, agents and document
+  metadata in the chosen organization. Search includes work outside the current column filters. Arrow keys
+  and Enter choose a result. Escape closes the palette. Pick **Ask about an element** and select a control
+  or card, or Alt-click it. The cockpit offers local help and a draft. It does not copy field values or
+  page contents. Embedded documents and terminals are explained at the level of their enclosing view.
+- **Interface language** in Filters, Menu or Settings switches this browser between English and Russian.
+  Task text, document contents and role names stay as written. The separate language for explanations
+  and the daily budget still belong to the server.
 - **Ask Zmina** explains the current organization or all teams, with the open card in focus. On phones the card
   has its own Ask Zmina button. Opening and refreshing the overview use the local board only. Send starts one
   read-only Claude call with a $0.40 budget. It receives the question, up to eight recent chat lines and up to
@@ -26,21 +34,31 @@ Use the organization selector to narrow the view. The browser remembers the orga
   a reference to Board, Todo or People to inspect it. Stale crews are excluded from counts. When Claude is
   unavailable the overview still works. This chat cannot answer requests, retry deliveries or change work.
   Clear chat, switch organizations or reload the page to discard the conversation in this tab.
+- **Since last visit** compares current cards with this browser's last visible snapshot for that organization.
+  The browser keeps card keys and status fields on leaving, without titles or chat. Disappearance alone
+  does not imply completion. The first visit has no comparison. **Until morning** checks current crew coverage
+  and signals including pending decisions, delivery issues and missing readings. It counts before clipping the
+  examples. It makes no prediction about future deadlines or limits. Both views work without a model call.
 - **Board** puts agents waiting for you first. Open a waiting agent to see its question, or its profile if
   no question is linked. A question on a role's screen marks its task or the work containing it. The marked
-  card leads At work. A standalone conversation has its own card. The panel offers the original choices,
+  card leads At work. Without an on-screen question, the highest impact open request appears first.
+  A standalone conversation has its own card. The panel offers the original choices,
   recommended first. One press answers a single question. For multiple parts select each answer and send together.
 - Each work groups its steps and parts. Filters narrow cards by project and queue reason. Delivery marks work
   missing agreed evidence. Open the work for its checks, handoffs and elapsed time. Done today starts folded.
   The browser remembers folds, filters and the desktop Session width. Drag the divider or use its arrow keys.
-  Home resets its width. Session starts open at 1440 px and above until you choose otherwise. Hiding Session leaves it running. Phone navigation stays below the content.
-- **Todo** (`#view=todo`) groups requests, checks and unread results. Its badge counts requests, or checks if
-  there are no requests. The list button searches all cards in that group. The reader keeps the selected item
+  Home resets its width. My session starts closed and remembers your desktop choice. Hiding Session leaves it running. Phone navigation stays below the content.
+- **Todo** (`#view=todo`) groups requests, checks and unread results. Its badge counts requests plus checks. When both are clear it shows unread results. The list button searches all cards in that group. The reader keeps the selected item
   in the address, so Back returns to it. Arrow keys move between items in the reader. A recommendation and
-  named options are actionable. Mark as seen acknowledges a check or completion receipt. Open work shows
+  named options are actionable. Mark done completes a check. Mark as seen acknowledges an unread result.
+  The current cockpit sends the original recommendation with a yes and verifies it against the open
+  record on the receiving node. Refresh a stale card before answering again. Update peers for this check.
+  Focus for 5 minutes keeps up to five requests in order. Opening an item outside the set exits focus. Open work shows
   the source even for receipts from previous days. A failed read can be retried and never counts as an answer.
-- **People** distinguishes waiting roles from working ones. **Docs** shows documents and unread revisions.
-- **Workspace** holds chats and terminals in tabs. Empty panes share one role picker. A phone uses one pane.
+- **People** distinguishes waiting roles from working ones. **Docs** opens a selected document beside its index when space permits. Selecting a document loads its content.
+- **Workspace** opens with one pane. Split adds a second pane and Close split combines the tabs.
+  Chat addresses one agent. Terminal connects to its live session. A missing addressed node or role
+  stays unavailable until refreshed or explicitly reselected. My session is the owner's own command line. A phone uses one pane.
 
 - **Peers** are read in the background over the mesh (`crew/status`, owner-signed and read-only: roles, tasks,
   asks, alarms, every 20 s; spend every 3 min) and cached, so a slow or down peer never holds the page. Each node
@@ -69,7 +87,7 @@ The buttons sit on a People head, in a row under the state line and left-aligned
 
 **The dispatcher's page.** A crew's dispatcher opens in People as its own page (D-26): its day (each step with the order or the model that took it, and what the model's runs cost) beside the rules it works by: where work goes (the routes, a row each), the standing orders (each with how often it fired this week), the owner's notes, the limits used of allowed. Read-only: a rule changes by the owner's word to the session, which edits the crew file. `GET /api/dispatch` answers one object a local crew. The rules' texts (each order's `says` and `why`, the `notes`, each route's `what`) come in the owner's language once they are said: a small model says them once for each version of the crew file (its sum, with the texts as zmina words them, so a zmina that words one differently says it again) and each language (the cockpit's, else the crew's `owner_lang`), kept in `plain/dispatch-<lang>.json` of the crew's state and counted in the plain text's daily spend and cap (Plain text). The look that finds none starts the run in the background and answers in English at once; the page asks again every 30 s. When they are ready `lang` is set, the texts are in that language, and the crew file's English is beside each: `said` (an order's `says`), `why_said`, `what_said`, and `notes_said` (parallel to `notes`, empty where a note was not said); the page shows the English as the text's tooltip. An order's id (the chip), the seats and the names the file uses stay as written, and a `says` keeps its arrow (`when → do`), which the page splits it by. A text that lost its arrow, or came back empty, is asked for once more (that try holds only the texts still missing); the texts that passed in either try are kept and the others stay English, and when none passes, or a run that cost money gave no answer, the version is kept as failed and not tried again until the crew file (or zmina's wording) changes. A run that gave no answer and cost nothing is tried again after 10 minutes. In English nothing is run or spent and the page shows the crew file's words. At a cap of 0 or a spent cap no run is started and nothing is spent, but a translation already kept for this version of the file is still shown; with none the page shows English.
 
-**Workspace.** The page's tab after Docs, `#view=workspace`: two panes side by side (or stacked, the ⇆/⇅ switch in the corner), each a strip of tabs over one body. A tab is a role as Chat (the Talk panel's `chat.html`) or as Terminal (`terminals.html`), each an iframe that is made when its tab is first shown and kept alive while the tab is open. «+» opens a picker (filter; Enter = Terminal, ⌘Enter = Chat; roles ordered you, work, idle); «Workspace» on a People head, and «Talk to <role>» from a chat, open that role as a tab. Tabs drag within a strip, between strips, or onto the right or lower half of the only pane to split it; the divider drags (min 320 px a pane) and a double click makes it 50/50. A tab is as wide as its content, up to 240 px: the role's name, the crew after it in faint type when two crews have that role (cut first), and a chat or terminal glyph. It shows a dot and a 1 px ring when its role waits for you (`you`), a faint dot when its state changed while the tab was out of sight, and its face dimmed when the role is stopped. Closing a tab never stops the session. The layout is the browser's own: `localStorage` `zmina.workspace.v1` (`{orient, ratio, panes: [{tabs: [{seat, kind}], active}], focus}`), and `zmina.workspace.v1.narrow` below 861 px, where there is one pane, no divider and no switch. The seat is the board's seat key (`<crew key>/<role>`; a peer's crew key is `<node>/<crew>`).
+**Workspace.** The page's tab after Docs, `#view=workspace`. Start with one pane or restore a saved layout. Split adds a pane side by side or stacked. Each pane has a strip of tabs over one body. A tab is a role as Chat (the Talk panel's `chat.html`) or as Terminal (`terminals.html`), each an iframe that is made when its tab is first shown and kept alive while the tab is open. «+» opens a picker (filter; Enter = Terminal, ⌘Enter = Chat; roles ordered you, work, idle); «Workspace» on a People head, and «Talk to <role>» from a chat, open that role as a tab. Tabs drag within a strip, between strips, or onto the right or lower half of the only pane to split it; the divider drags (min 320 px a pane) and a double click makes it 50/50. A tab is as wide as its content, up to 240 px: the role's name, the crew after it in faint type when two crews have that role (cut first), and a chat or terminal glyph. It shows a dot and a 1 px ring when its role waits for you (`you`), a faint dot when its state changed while the tab was out of sight, and its face dimmed when the role is stopped. Closing a tab never stops the session. The layout is the browser's own: `localStorage` `zmina.workspace.v1` (`{orient, ratio, panes: [{tabs: [{seat, kind}], active}], focus}`), and `zmina.workspace.v1.narrow` below 861 px, where there is one pane, no divider and no switch. The seat is the board's seat key (`<crew key>/<role>`; a peer's crew key is `<node>/<crew>`).
 
 **Terminal embed.** `terminals.html?embed=1&node=<node>&crew=<crew>&target=<role>` is the Terminal tab's body: no page header, the footer toolbar kept, the cockpit's colours (copied from the parent frame; the terminal's ANSI green, red, yellow, blue and cyan are the tokens work, bad, you, muted), and it attaches to `target` as soon as that role is up with no Connect press; a dropped connection is remade after a growing pause, and a role that is not up is looked for again every few seconds. Without `embed=1` the page behaves as before (`?view=terminal` needed). `chat.html?embed=1&surface=bg` is the same for Chat: the cockpit's flat background.
 

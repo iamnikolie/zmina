@@ -24,19 +24,28 @@
   <h1>Settings</h1>
   <nav class="links">
     <a href="./">Board</a>
-    <a href="chat.html">Talk</a>
+    <a href="chat.html">Chat</a>
     <a href="terminals.html">Terminals</a>
   </nav>
 </header>
 <main class="settings">
+  <section class="set" aria-labelledby="interface-h">
+    <h2 id="interface-h">Interface language</h2>
+    <p class="hint">Only in this browser.</p>
+    <div class="langs" id="interface">
+      <button class="lang" type="button" lang="en">English</button>
+      <button class="lang" type="button" lang="ru">Русский</button>
+    </div>
+    <p class="saved" id="interface-error" role="alert"></p>
+  </section>
   <section class="set" aria-labelledby="lang-h">
-    <h2 id="lang-h">Language</h2>
+    <h2 id="lang-h">Language for explanations</h2>
     <p class="hint">The language the board says work to you in. Roles keep writing to each other as their crew file says.</p>
     <div class="langs" id="langs" role="radiogroup" aria-labelledby="lang-h"></div>
     <p class="saved" id="saved" aria-live="polite"></p>
   </section>
   <section class="set" aria-labelledby="cap-h">
-    <h2 id="cap-h">Plain text: daily cap</h2>
+    <h2 id="cap-h">Daily budget for explanations</h2>
     <p class="hint">A small model says every work, step and question plainly for you, once each time it changes. This is what it may cost a day on this machine; past it the rest waits until tomorrow. 0 turns it off.</p>
     <form class="cap" id="cap">
       <label for="cap-v">Dollars a day</label>

@@ -36,7 +36,9 @@ func TestCockpitAnswersAPeersItem(t *testing.T) {
 	assert.False(t, ok)
 
 	a := &app{out: io.Discard, err: io.Discard}
-	line, err := a.peerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "ops", Action: "yes", ID: id})
+	_, err = a.peerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "ops", Action: "yes", ID: id, Text: "outdated"})
+	require.ErrorContains(t, err, "recommendation changed")
+	line, err := a.peerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "ops", Action: "yes", ID: id, Text: "yes"})
 	require.NoError(t, err)
 	assert.Contains(t, line, id+" · yes")
 

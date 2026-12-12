@@ -1,8 +1,6 @@
-// Docs: the documents the roles wrote for the owner, every crew of this machine, newest first; the one open is read
-// beside the list as the cockpit renders it, framed (?embed=1: the board's colours, one-line bar). The document is the
-// widest pane (D-25): the list is 280px from 1600px up, below that it folds into a button over the document's bar that
-// opens it as a sheet. Which one is open, its revision, and what he selects in it go to the session; a row dragged onto
-// the session, or the chip there, names it.
+// A document is loaded only when selected. Share the pane with the index if both
+// fit after reserving room for Session. Keep the revision and selection in sync.
+import { lang, tr } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { clock } from "../format";
 import { docKey, docRef, type DocInfo } from "../hooks/useDocs";
@@ -10,13 +8,13 @@ import type { Place } from "../hooks/useHashState";
 import { tell } from "../screen";
 import css from "./Docs.module.css";
 
-// FOLD is the width below which the list folds into its button.
-export const FOLD = 1600;
+// A 280 px index leaves at least 560 px for the reader.
+export const FOLD = 840;
 
 // day is when a revision was saved: today's as its time, another day's as its date.
 const day = (t: string) => {
   const d = new Date(t);
-  return d.toDateString() === new Date().toDateString() ? clock(t) : d.toLocaleDateString("en", { day: "numeric", month: "short" });
+  return d.toDateString() === new Date().toDateString() ? clock(t) : d.toLocaleDateString(lang, { day: "numeric", month: "short" });
 };
 
 interface Props {
@@ -30,10 +28,11 @@ interface Props {
 
 export function Docs({ docs, place, go, narrow, width, onDrag }: Props) {
   const shown = (docs || []).filter((d) => !place.org || d.org === place.org);
-  const open = (docs || []).find((d) => docKey(d) === place.doc);
+  const open = shown.find((d) => docKey(d) === place.doc);
   const frame = useRef<HTMLIFrameElement>(null);
   const fold = !narrow && width < FOLD;
   const [sheet, setSheet] = useState(false);
+  useEffect(() => setSheet(false), [fold, place.doc]);
   const crews = new Set(shown.map((d) => d.crew)).size;
   // One count everywhere (the header tab, the list head, the folded button): the documents here he has not read.
   const unread = shown.filter((d) => d.unread).length;
@@ -66,10 +65,18 @@ export function Docs({ docs, place, go, narrow, width, onDrag }: Props) {
         clearTimeout(t);
         t = window.setTimeout(() => tell({ selection: (d.getSelection()?.toString() || "").trim() || undefined }), 400);
       };
+      const shortcut = (e: KeyboardEvent) => {
+        if ((e.ctrlKey || e.metaKey) && (e.code === "KeyK" || e.key.toLowerCase() === "k")) {
+          e.preventDefault();
+          window.postMessage("zmina:search", location.origin);
+        }
+      };
+      d.addEventListener("keydown", shortcut);
       d.addEventListener("selectionchange", sel);
       off = () => {
         clearTimeout(t);
         d.removeEventListener("selectionchange", sel);
+        d.removeEventListener("keydown", shortcut);
       };
     };
     f.addEventListener("load", loaded);
@@ -78,7 +85,7 @@ export function Docs({ docs, place, go, narrow, width, onDrag }: Props) {
       f.removeEventListener("load", loaded);
     };
     // openKey stands for open: a new revision reloads the frame and says it again.
-  }, [openKey, fold]);
+  }, [openKey, fold, narrow]);
   useEffect(() => () => tell({ doc: undefined }), []);
 
   const pick = (d: DocInfo) => {
@@ -87,14 +94,15 @@ export function Docs({ docs, place, go, narrow, width, onDrag }: Props) {
   };
 
   const list = (
-    <nav className={css.list} aria-label="Documents">
+    <nav className={css.list} aria-label={tr("Documents")}>
       <header className={css.head}>
-        Documents
+        {tr("Documents")}
+        {docs && <span>{shown.length}{unread ? " · " + unread + " " + tr("unread") : ""}</span>}
       </header>
       {docs === null ? (
-        <p className={css.empty}>Reading documents…</p>
+        <p className={css.empty}>{tr("Reading documents…")}</p>
       ) : shown.length === 0 ? (
-        <p className={css.empty}>No documents{place.org ? " in " + place.org : ""} yet. A role saves one with zmina doc save.</p>
+        <p className={css.empty}>{tr("No documents yet.")} {place.org && <span>{place.org} · </span>}{tr("Save one with")} <code>zmina doc save</code>.</p>
       ) : (
         <ul>
           {shown.map((d) => (
@@ -112,8 +120,8 @@ export function Docs({ docs, place, go, narrow, width, onDrag }: Props) {
               >
                 <span className={css.title}>{d.title || d.name}</span>
                 <span className={css.meta}>
-                  {[!place.org && crews > 1 ? d.crew : "", day(d.at), d.by, "r" + d.n].filter(Boolean).join(" · ")}
-                  {d.unread && <b className={css.new}>new</b>}
+                  <span>{[crews > 1 ? d.crew : "", day(d.at), d.by, "r" + d.n].filter(Boolean).join(" · ")}</span>
+                  {d.unread && <b className={css.new}>{tr("new")}</b>}
                 </span>
               </button>
             </li>
@@ -126,26 +134,25 @@ export function Docs({ docs, place, go, narrow, width, onDrag }: Props) {
   const src = open ? "doc/" + encodeURIComponent(open.crew) + "/" + encodeURIComponent(open.name) + "?embed=1" + (fold ? "&fold=1" : "") : "";
   const doc = open && <iframe ref={frame} key={openKey + (fold ? "f" : "")} className={css.frame} title={open.title} src={src} />;
 
+  if (!open) return <div className={`${css.docs} ${css.index}`}>{list}</div>;
+
   if (narrow) {
-    return open ? (
-      <div className={css.docs}>
+    return (
+      <div className={`${css.docs} ${css.reader}`}>
         <button type="button" className={css.back} onClick={() => go({ doc: "" })}>
-          ← Docs
+          {tr("← Docs")}
         </button>
         {doc}
       </div>
-    ) : (
-      <div className={css.docs}>{list}</div>
     );
   }
 
   if (fold) {
-    if (!open) return <div className={css.docs}>{list}</div>;
     return (
       <div className={css.docs}>
         <div className={css.stack}>
           {doc}
-          <button type="button" className={css.burger} aria-expanded={sheet} onClick={() => setSheet((v) => !v)} title="Documents">
+          <button type="button" className={css.burger} aria-label={tr("Documents")} aria-expanded={sheet} onClick={() => setSheet((v) => !v)} title={tr("Documents")}>
             ☰{unread > 0 && <span>{unread}</span>}
           </button>
           {sheet && (
@@ -162,7 +169,7 @@ export function Docs({ docs, place, go, narrow, width, onDrag }: Props) {
   return (
     <div className={`${css.docs} ${css.split}`}>
       {list}
-      {doc || <p className={css.pick}>{shown.length ? "Pick a document." : ""}</p>}
+      {doc}
     </div>
   );
 }

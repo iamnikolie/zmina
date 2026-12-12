@@ -4,9 +4,10 @@ import type { CostState, PeopleState } from "../types";
 
 // usePeople reads what the People view knows beyond the board, every minute while it is open: each seat's money, day
 // and finished tasks on this machine, and every crew's spend (peers' included) from the cost the page already reads.
-export function usePeople(on: boolean): { people: PeopleState | null; cost: CostState | null } {
+export function usePeople(on: boolean) {
   const [people, setPeople] = useState<PeopleState | null>(null);
   const [cost, setCost] = useState<CostState | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!on) return;
     let live = true;
@@ -15,9 +16,10 @@ export function usePeople(on: boolean): { people: PeopleState | null; cost: Cost
     const read = () => {
       clearTimeout(soon);
       Promise.all([
-        get<PeopleState>("api/people").then((p) => (live && setPeople(p), p.ready), () => false),
-        get<CostState>("api/cost").then((c) => (live && setCost(c), c.ready), () => false),
+        get<PeopleState>("api/people").then((p) => (live && setPeople(p), p.ready), () => null),
+        get<CostState>("api/cost").then((c) => (live && setCost(c), c.ready), () => null),
       ]).then(([a, b]) => {
+        if (live) setFailed(a === null || b === null);
         if (live && !(a && b)) soon = window.setTimeout(read, 3000);
       });
     };
@@ -29,5 +31,5 @@ export function usePeople(on: boolean): { people: PeopleState | null; cost: Cost
       clearInterval(t);
     };
   }, [on]);
-  return { people, cost };
+  return { people, cost, failed };
 }

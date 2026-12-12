@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 // Question is the question a card's role stands at on its own screen, said whole in the card's panel with each choice
 // on a button, the recommended one first. A question the role asked (AskUserQuestion) is read whole from its talk, every
 // part of it; one press answers a one-part question, a question of several parts is sent once each part has its answer.
@@ -63,20 +64,20 @@ export function Question({ asks }: { asks: Asking }) {
   const head = (
     <p className={css.head}>
       <span className={css.dot} aria-hidden="true" />
-      {asks.role} asks you{asks.kind === "permission" ? " for a permission" : ""}
+      {asks.role} {asks.kind === "permission" ? tr("asks for permission") : tr("asks you")}
     </p>
   );
   if (sent) {
     return (
-      <section className={`${css.box} ${css.done}`} aria-label="Question">
+      <section className={`${css.box} ${css.done}`} aria-label={tr("Question")}>
         {head}
-        <p className={css.sent}>Answered · {sent}</p>
+        <p className={css.sent}>{tr("Answered ·")} {sent}</p>
       </section>
     );
   }
   if (q === undefined) {
     return (
-      <section className={css.box} aria-label="Question" aria-busy="true">
+      <section className={css.box} aria-label={tr("Question")} aria-busy="true">
         {head}
         {asks.question && <p className={css.text}>{asks.question}</p>}
       </section>
@@ -85,7 +86,7 @@ export function Question({ asks }: { asks: Asking }) {
 
   const fail = failed && (
     <p className={css.fail} role="alert">
-      Not answered · {failed}
+      {tr("Not answered ·")} {failed}
     </p>
   );
 
@@ -96,7 +97,7 @@ export function Question({ asks }: { asks: Asking }) {
     const send = (all: number[][]) =>
       act(
         "answer:" + JSON.stringify({ id: q.id, items: all.map((ns) => ({ choices: ns, other: "" })) }),
-        q.items.length === 1 ? words(0, all[0]) : q.items.map((it, i) => (it.header || "Question " + (i + 1)) + ": " + words(i, all[i])).join(" · "),
+        q.items.length === 1 ? words(0, all[0]) : q.items.map((it, i) => (it.header || tr("Question") + " " + (i + 1)) + ": " + words(i, all[i])).join(" · "),
       );
     const choose = (i: number, n: number) => {
       const it = q.items[i];
@@ -108,11 +109,11 @@ export function Question({ asks }: { asks: Asking }) {
     };
     const ready = q.items.every((_, i) => (picked[i] || []).length > 0);
     return (
-      <section className={css.box} aria-label="Question">
+      <section className={css.box} aria-label={tr("Question")}>
         {head}
         {q.items.map((it, i) => (
           <div key={i} className={css.part}>
-            {q.items.length > 1 && <p className={css.hdr}>{(it.header || "Question " + (i + 1)) + (it.multi_select ? " · choose any" : "")}</p>}
+            {q.items.length > 1 && <p className={css.hdr}>{(it.header || tr("Question") + " " + (i + 1)) + (it.multi_select ? tr(" · choose any") : "")}</p>}
             <p className={css.text}>{it.question}</p>
             <div className={css.opts} role={it.multi_select ? "group" : "radiogroup"}>
               {byRec(it.options, (o) => o.label).map(({ o, n, rec }) => {
@@ -129,7 +130,7 @@ export function Question({ asks }: { asks: Asking }) {
                   >
                     <span className={css.label}>
                       {o.label.replace(REC, "")}
-                      {rec && <span className={css.tag}>Recommended</span>}
+                      {rec && <span className={css.tag}>{tr("Recommended")}</span>}
                     </span>
                     {o.description && <span className={css.desc}>{o.description}</span>}
                   </button>
@@ -141,12 +142,11 @@ export function Question({ asks }: { asks: Asking }) {
         {!one && (
           <div className={css.foot}>
             <button type="button" className={css.send} disabled={busy || !ready} onClick={() => send(q.items.map((_, i) => picked[i] || []))}>
-              Send answers
-            </button>
-            {!ready && <span className={css.hint}>Choose an answer in each part</span>}
+              {tr("Send answers")} </button>
+            {!ready && <span className={css.hint}>{tr("Choose an answer in each part")}</span>}
           </div>
         )}
-        <p className={css.hint}>Words of your own: write them in the talk below.</p>
+        <p className={css.hint}>{tr("Words of your own: write them in the talk below.")}</p>
         {fail}
       </section>
     );
@@ -155,9 +155,9 @@ export function Question({ asks }: { asks: Asking }) {
   // The screen's own question: its choices pressed one at a time.
   const opts = asks.options || [];
   return (
-    <section className={css.box} aria-label="Question">
+    <section className={css.box} aria-label={tr("Question")}>
       {head}
-      <p className={css.text}>{asks.question || (q === null && asks.kind === "question" ? "A question on its screen that this card cannot read." : "")}</p>
+      <p className={css.text}>{asks.question || (q === null && asks.kind === "question" ? tr("A question on its screen that this card cannot read.") : "")}</p>
       {asks.subject && <pre className={css.subject}>{asks.subject}</pre>}
       {asks.id && opts.length > 0 && !asks.multi ? (
         <div className={css.opts} role="radiogroup">
@@ -165,13 +165,13 @@ export function Question({ asks }: { asks: Asking }) {
             <button key={n} type="button" className={`${css.opt} ${rec ? css.rec : ""}`} disabled={busy} onClick={() => act("choose:" + n + ":" + asks.id, o.replace(REC, ""))}>
               <span className={css.label}>
                 {o.replace(REC, "")}
-                {rec && <span className={css.tag}>Recommended</span>}
+                {rec && <span className={css.tag}>{tr("Recommended")}</span>}
               </span>
             </button>
           ))}
         </div>
       ) : (
-        <p className={css.hint}>Answer it in the talk below or its terminal.</p>
+        <p className={css.hint}>{tr("Answer it in the talk below or its terminal.")}</p>
       )}
       {fail}
     </section>

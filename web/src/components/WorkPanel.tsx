@@ -2,7 +2,8 @@
 // asks of him (answered here), the done check as a list ticked as steps meet it, the works it is made of (a part opens in
 // place under its row, a branch of a tree), what was done, the links handed over. The roles' own text, every step with its
 // handoff, is folded under "For the roles". The totals stand in the head.
-import { useCallback, useEffect, useState } from "react";
+import { lang, tr } from "../i18n";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { errText, get, post } from "../api";
 import { clock, crewLine, money, took, when } from "../format";
 import type { Card, Need, Part, Step, WorkPage } from "../types";
@@ -28,19 +29,19 @@ const HANDOFF_WORDS: Record<string, string> = {
 
 export function WorkPanel({ card: c, self, onClose, onAsk }: { onAsk: () => void; card: Card; self: string; onClose: () => void }) {
   const [round, setRound] = useState(0);
-  const { page, failed } = useWork(c.at, c.id || "", round, c.column + "/" + c.now);
+  const { page, failed } = useWork(c.at, c.id || "", round, JSON.stringify([c.column, c.now, c.need_id, c.impact?.revision]));
   const reload = useCallback(() => setRound((r) => r + 1), []);
   const st = page?.status;
   const role = roleOf(c);
   return (
     <>
       <Head
-        small="work"
+        small={c.id || tr("work")}
         title={page?.plain?.gets || page?.work.title || c.title}
         person={role && <Person card={c} role={role} self={self} />}
         meta={
           <>
-            {st && <span className={`${w.state} ${w[st.state] || ""}`}>{STATE_WORDS[st.state] || st.state}</span>}
+            {st && <span className={`${w.state} ${w[st.state] || ""}`}>{tr(STATE_WORDS[st.state] || st.state)}</span>}
             {!role && <span>{crewLine(c.org, c.crew)}</span>}
             {!role && away(c, self) && <span>{away(c, self)}</span>}
             {page && <span className={w.headTot}>{total(page)}</span>}
@@ -52,7 +53,7 @@ export function WorkPanel({ card: c, self, onClose, onAsk }: { onAsk: () => void
       <div className={css.body}>
         {c.asks && <Question asks={c.asks} />}
         {failed ? (
-          <p className={css.wait}>Could not read it: {failed}</p>
+          <p className={css.wait}>{tr("Could not read it")} · {failed}</p>
         ) : !page ? (
           <Loading />
         ) : (
@@ -81,66 +82,74 @@ function useWork(at: string, id: string, round = 0, progress = "") {
   return { page, failed };
 }
 
+function stepCount(count: number) {
+  if (lang === "ru") {
+    const forms = new Intl.PluralRules("ru").select(count);
+    return count + " " + (forms === "one" ? "шаг" : forms === "few" ? "шага" : "шагов");
+  }
+  return count + (count === 1 ? " step" : " steps");
+}
+
 // total is a work's totals with its parts: 9 steps · 34m · $21.75.
 function total(p: WorkPage) {
   const elapsed = p.work.created && p.work.closed ? (Date.parse(p.work.closed.at) - Date.parse(p.work.created)) / 1000 : NaN;
-  const time = elapsed >= 0 ? took(Math.round(elapsed)) + " elapsed" : took(p.totals.took);
-  return [p.totals.steps + " steps", time, p.totals.cost ? money(p.totals.cost) : "cost not known"].join(" · ");
-}
-
-// nowOf is what the work is doing now, plainly: its newest open step's line; the roles' now line when no step says, and
-// none for a work whose parts say it.
-function nowOf(page: WorkPage): string {
-  const open = page.steps.filter((x) => (x.state === "open" || x.state === "waiting") && x.plain?.now);
-  if (open.length) return open[open.length - 1].plain!.now!;
-  if (page.parts.length || page.work.closed) return "";
-  const st = page.status;
-  return st.now + (st.state === "waiting" && st.waits_on && st.waits_on !== "owner" ? " (waits on " + (st.waits_what || st.waits_on) + ")" : "");
+  const time = elapsed >= 0 ? took(Math.round(elapsed)) + " " + tr("elapsed") : took(p.totals.took);
+  return [stepCount(p.totals.steps), time, p.totals.cost ? money(p.totals.cost) : tr("cost not known")].join(" · ");
 }
 
 // WorkBody is a work's page under its head.
 function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; part?: boolean }) {
+  const [receipt, setReceipt] = useState("");
   const st = page.status;
   const pl = page.plain;
   const met = new Set(page.met || []);
   // Every step that has ended is said, its own plain line where it has one, else what kind of step it was and its title.
   const legs = legsOf(page.steps);
   const closed = page.work.closed;
+  const current = page.steps.findLast(isOpen);
+  const title = pl?.gets || page.work.title;
+  const waits = st.waits_on && !(st.waits_on === "owner" && page.needs.length);
+  const now = current?.plain?.now || (!st.waits_on && st.now) || current?.title;
+  const dependency = st.waits_on === "delivery" ? st.waits_what || st.now : st.now || st.waits_on;
+  const next = (current || page.steps.at(-1))?.handoff?.next_step;
+  const answered = (message: string) => {
+    setReceipt(message);
+    reload();
+  };
   return (
     <>
-      {part && pl?.gets && <Said name="Gets" text={pl.gets} />}
-      {/* What is going on now is said once: by the going cards in Done so far when there are any, else here. */}
-      {!closed && (st.waits_on === "delivery"
-        ? <Said name="Delivery" text={st.waits_what || st.now} />
-        : !legs.some((l) => !l.to) && <Said name="Now" text={nowOf(page)} />)}
+      {receipt && <p className={w.receipt} role="status">{receipt}</p>}
+      {!closed && now !== title && (!waits || now !== dependency) && <Said name={tr("Now")} text={now} />}
+      {!closed && waits && <Said name={tr(st.waits_on === "delivery" ? "Delivery" : "Waiting on")} text={dependency} />}
+      {!closed && !st.waits_on && next !== now && next !== title && <Said name={tr("Next step")} text={next} />}
       {closed && (
-        <Said name="Closed" text={(closed.state === "done" ? "Done " : "Dropped ") + when(closed.at) + (closed.note ? " — " + closed.note : "")} />
+        <Said name={tr("Closed")} text={tr(closed.state === "done" ? "Done" : "Dropped") + " " + when(closed.at) + (closed.note ? " — " + closed.note : "")} />
       )}
       {!!closed?.proof?.length && (
-        <Said name="Delivery evidence" text={closed.proof.map((row) => {
-          const result = row.revision ? "result " + row.revision.slice(0, 12) : "";
+        <Said name={tr("Delivery evidence")} text={closed.proof.map((row) => {
+          const result = row.revision ? tr("result") + " " + row.revision.slice(0, 12) : "";
           const merge = row.commit ? [row.into, row.commit.slice(0, 12)].filter(Boolean).join(" ") : "";
-          const review = row.review_of ? [row.verdict, "review of", row.review_of].filter(Boolean).join(" ") : "";
+          const review = row.review_of ? [row.verdict, tr("review of"), row.review_of].filter(Boolean).join(" ") : "";
           return [row.task, review, result, merge].filter(Boolean).join(" · ");
         }).join("\n")} />
       )}
       {page.needs.length > 0 && (
         <section className={`${css.sec} ${css.need}`}>
-          <h3>From you</h3>
+          <h3>{tr("From you")}</h3>
           {page.needs.map((n) => (
-            <NeedBox key={n.id} n={n} crew={page.crew} reload={reload} />
+            <NeedBox key={JSON.stringify([n.id, n.text, n.rec, n.options])} n={n} crew={page.crew} reload={answered} />
           ))}
         </section>
       )}
       {!!pl?.checks?.length && (
         <section className={css.sec}>
           <h3>
-            Done when ({met.size}/{pl.checks.length})
+            {tr("Done when")} ({met.size}/{pl.checks.length})
           </h3>
           <ul className={w.checks}>
             {pl.checks.map((c, i) => (
               <li key={i} className={met.has(i) ? w.met : ""}>
-                <span className={w.tick} aria-label={met.has(i) ? "met" : "not yet"}>
+                <span className={w.tick} aria-label={tr(met.has(i) ? "met" : "not yet")}>
                   {met.has(i) ? "✓" : ""}
                 </span>
                 {c.plain}
@@ -153,7 +162,7 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
       {page.parts.length > 0 && (
         <section className={css.sec}>
           <h3>
-            Made of ({st.parts_done}/{st.parts} done)
+            {tr("Made of")} ({st.parts_done}/{st.parts} {tr("done")})
           </h3>
           <div className={w.parts}>
             {page.parts.map((q) => (
@@ -162,20 +171,9 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
           </div>
         </section>
       )}
-      {page.steps.length > 0 && <Cast steps={page.steps} at={page.crew} />}
-      {legs.length > 0 && (
-        <section className={css.sec}>
-          <h3>Done so far</h3>
-          <div className={w.legs}>
-            {legs.map((l) => (
-              <Leg key={l.id} leg={l} at={page.crew} />
-            ))}
-          </div>
-        </section>
-      )}
       {(page.links?.length > 0 || !!page.work.out?.length) && (
         <section className={css.sec}>
-          <h3>Result</h3>
+          <h3>{tr("Result")}</h3>
           {page.links?.length > 0 && (
             <ul className={w.links}>
               {page.links.map((l) => (
@@ -195,22 +193,36 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
                   <span>
                     {o.what} → {o.to}
                   </span>
-                  <span className={w.yesBy}>your yes{o.answer ? ": " + o.answer : ""}</span>
+                  <span className={w.yesBy}>{tr("your yes")}{o.answer ? ": " + o.answer : ""}</span>
                 </li>
               ))}
             </ul>
           )}
         </section>
       )}
+      {page.steps.length > 0 && (
+        <details className={w.more}>
+          <summary>{tr("Work history")} <span>{stepCount(page.steps.length)}</span></summary>
+          <Cast steps={page.steps} at={page.crew} />
+          {legs.length > 0 && (
+            <section className={css.sec}>
+              <h3>{tr("Done so far")}</h3>
+              <div className={w.legs}>
+                {legs.map((l) => <Leg key={l.id} leg={l} at={page.crew} />)}
+              </div>
+            </section>
+          )}
+        </details>
+      )}
       <details className={w.more}>
         <summary>
-          For the roles <span>{page.steps.length} {page.steps.length === 1 ? "step" : "steps"}, their handoffs</span>
+          {tr("For the roles")}
           {part && <span className={w.moreTot}>{total(page)}</span>}
         </summary>
         <dl className={w.roles}>
           {(
             [
-              ["Title", pl?.gets ? page.work.title : ""],
+              ["Title", title !== page.work.title ? page.work.title : ""],
               ["Why", page.work.why],
               ["Done when", page.work.done_when],
               ["Now line", page.status.now],
@@ -219,13 +231,13 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
             .filter(([, v]) => v)
             .map(([k, v]) => (
               <div key={k} className={w.handRow}>
-                <dt>{k}</dt>
+                <dt>{tr(k)}</dt>
                 <dd>{v}</dd>
               </div>
             ))}
           {!!pl?.checks?.length && (
             <div className={w.handRow}>
-              <dt>Line by line</dt>
+              <dt>{tr("Line by line")}</dt>
               <dd>
                 <ol className={w.ears}>
                   {pl.checks.map((c, i) => (
@@ -241,7 +253,7 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
         </dl>
         {!!page.work.trees?.length && (
           <section className={css.sec}>
-            <h3>Branches</h3>
+            <h3>{tr("Branches")}</h3>
             <ul className={w.out}>
               {page.work.trees.map((t) => (
                 <li key={t.task + " " + t.branch}>
@@ -262,7 +274,7 @@ function WorkBody({ page, reload, part }: { page: WorkPage; reload: () => void; 
             ))}
           </ol>
         ) : (
-          <p className={css.wait}>No step yet.</p>
+          <p className={css.wait}>{tr("No step yet.")}</p>
         )}
       </details>
     </>
@@ -275,92 +287,102 @@ function shortLink(l: string): string {
   return s.length > 70 ? s.slice(0, 69) + "…" : s;
 }
 
-// NeedBox is one thing asked of the owner, with the answers it can take: the recommended one, the offered ones, yes or no
-// when none is offered, seen for a look, or his own words. bare leaves the question out (the panel's head says it).
-export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; reload: () => void; bare?: boolean }) {
+// An actionable check is completed. A quiet result is only acknowledged.
+export function NeedBox({ n, crew, reload, bare }: { n: Need; crew: string; reload: (receipt: string) => void; bare?: boolean }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
-  const send = async (action: "yes" | "answer" | "done", answer = "") => {
-    setBusy(true);
-    setSaid("sending…");
-    try {
-      await post("api/todo", { crew, id: n.id, action, text: answer });
-      setSaid("sent");
-      setTimeout(reload, 400);
-    } catch (e) {
-      setSaid("not sent: " + errText(e));
-      setBusy(false);
-    }
-  };
   const [reply, setReply] = useState(false);
+  const pending = useRef(false);
   const check = n.kind === "check";
   const recommended = n.plain?.rec || n.rec;
   const options = n.options || [];
   const labels = n.plain?.options?.length === options.length ? n.plain.options : options;
-  const matching = options.findIndex((o, i) => o === n.rec || labels[i] === recommended);
+  // Labels can be rewritten or repeated. Bind the recommendation to its original option only.
+  const matching = options.findIndex(o => o === n.rec);
+  const choices = options.map((value, i) => ({ value, label: labels[i] || value, i }))
+    .sort((a, b) => Number(b.i === matching) - Number(a.i === matching));
+  const send = async (action: "yes" | "answer" | "done", answer = "", label = answer) => {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setSaid(tr("sending…"));
+    try {
+      await post("api/todo", { crew, id: n.id, action, text: action === "yes" ? n.rec : answer });
+    } catch (e) {
+      setSaid(tr("not sent") + " · " + errText(e));
+      pending.current = false;
+      setBusy(false);
+      return;
+    }
+    const verb = action === "done" ? (n.quiet ? "Marked as seen" : "Marked done") : "Answered";
+    const receipt = [tr(verb), n.id, label].filter(Boolean).join(" · ");
+    setSaid(receipt);
+    reload(receipt);
+  };
   const answer = () => text.trim() && send("answer", text.trim());
   if (n.quiet && check) return (
     <div className={bare ? w.inlineNeed : w.need}>
       <p className={w.needX}>{n.text}</p>
       <div className={w.needA}>
-        <button type="button" disabled={busy} onClick={() => send("done")}>Mark as seen</button>
-        <span className={w.needS}>{said}</span>
+        <button type="button" disabled={busy} onClick={() => send("done")}>{tr("Mark as seen")}</button>
+        <span className={w.needS} role="status">{said}</span>
       </div>
     </div>
   );
   return (
     <div className={bare ? w.inlineNeed : w.need}>
       {!bare && <p className={w.needT}>{n.plain?.question || n.title || n.text}</p>}
-      {(n.plain?.question || (!bare && n.title && n.text && n.text !== n.title)) && (
-        <details className={w.needMore}>
-          <summary>as the role wrote it</summary>
-          <p className={w.needX}>{[n.title, n.note || n.text].filter(Boolean).join("\n\n")}</p>
-        </details>
-      )}
-      <MoreContext key={n.id} at={crew} id={n.id} />
-      {recommended && matching < 0 && <p className={w.needR}>Recommended: {recommended}</p>}
+      {recommended && matching < 0 && <p className={w.needR}>{tr("Recommended")} · {recommended}</p>}
       {n.reason && n.reason !== recommended && <p className={w.needX}>{n.reason}</p>}
       <div className={w.needA}>
         {check && (
-          <button type="button" className={w.primary} disabled={busy} onClick={() => send("done")}>Mark as seen</button>
+          <button type="button" className={w.primary} disabled={busy} onClick={() => send("done")}>{tr("Mark done")}</button>
         )}
         {n.rec && matching < 0 && (
-          <button type="button" className={w.yes} disabled={busy} onClick={() => send("yes")}>
-            Accept recommendation
+          <button type="button" className={w.yes} disabled={busy} onClick={() => send("yes", "", recommended)}>
+            {tr("Accept recommendation")}
           </button>
         )}
         {!check && !n.rec && !options.length && n.kind === "decision" && (
           <>
-            <button type="button" className={w.yes} disabled={busy} onClick={() => send("answer", "yes")}>Answer yes</button>
-            <button type="button" disabled={busy} onClick={() => send("answer", "no")}>Answer no</button>
+            <button type="button" className={w.yes} disabled={busy} onClick={() => send("answer", "yes", tr("yes"))}>{tr("Answer yes")}</button>
+            <button type="button" disabled={busy} onClick={() => send("answer", "no", tr("no"))}>{tr("Answer no")}</button>
           </>
         )}
-        {options.map((o, i) => (
-          <button key={o} type="button" className={i === matching ? w.yes : ""} disabled={busy} title={o}
-            onClick={() => i === matching && n.rec ? send("yes") : send("answer", o)}>
-            {labels[i]}{i === matching ? " · recommended" : ""}
+        {choices.map(({ value, label, i }) => (
+          <button key={i} type="button" className={i === matching ? w.yes : ""} disabled={busy} title={value}
+            onClick={() => i === matching ? send("yes", "", label) : send("answer", value, label)}>
+            {label}{i === matching ? " · " + tr("recommended") : ""}
           </button>
         ))}
         {(check || n.rec || options.length > 0) && !reply ? (
-          <button type="button" disabled={busy} onClick={() => setReply(true)}>{check ? "Reply" : "Other answer"}</button>
+          <button type="button" disabled={busy} onClick={() => setReply(true)}>{tr(check ? "Reply" : "Other answer")}</button>
         ) : <>
         <input
           className={w.ans}
           type="text"
-          placeholder="Your answer"
-          aria-label="Your answer"
+          autoFocus={reply}
+          placeholder={tr("Your answer")}
+          aria-label={tr("Your answer")}
           value={text}
           disabled={busy}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && answer()}
+          onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && answer()}
         />
-        <button type="button" disabled={busy} onClick={answer}>
-          Answer
+        <button type="button" disabled={busy || !text.trim()} onClick={answer}>
+          {tr("Answer")}
         </button>
         </>}
         <span className={w.needS} role="status">{said}</span>
       </div>
+      {(n.plain?.question || (!bare && n.title && n.text && n.text !== n.title)) && (
+        <details className={w.needMore}>
+          <summary>{tr("as the role wrote it")}</summary>
+          <p className={w.needX}>{[n.title, n.note || n.text].filter(Boolean).join("\n\n")}</p>
+        </details>
+      )}
+      <MoreContext key={n.id} at={crew} id={n.id} />
     </div>
   );
 }
@@ -423,7 +445,7 @@ function Leg({ leg, at }: { leg: Leg; at: string }) {
   const [open, setOpen] = useState(false);
   const going = !leg.to;
   return (
-    <div className={`${w.leg} ${going ? w.legGoing : ""}`} onClick={() => setOpen(!open)}>
+    <div className={`${w.leg} ${going ? w.legGoing : ""}`}>
       <div className={w.legTop}>
         <span className={w.route}>
           {leg.steps.map((x, i) => {
@@ -433,19 +455,21 @@ function Leg({ leg, at }: { leg: Leg; at: string }) {
                 {i > 0 && <span className={w.arrow}>→</span>}
                 <span className={w.hopWho} title={x.role + (v ? " · " + v : "") + (x.plain?.did ? " — " + x.plain.did : "")}>
                   <StepFace at={at} role={x.role} now={isOpen(x)} />
-                  {v === "accept" && <span className={w.ok} aria-label="accepted">✓</span>}
-                  {v === "reject" && <span className={w.back} aria-label="sent back">↩</span>}
+                  {v === "accept" && <span className={w.ok} aria-label={tr("accepted")}>✓</span>}
+                  {v === "reject" && <span className={w.back} aria-label={tr("sent back")}>↩</span>}
                 </span>
               </span>
             );
           })}
         </span>
         <span className={w.legWhen}>
-          {going ? "now" : clock(leg.to!)}
+          {going ? tr("now") : clock(leg.to!)}
           {leg.cost > 0 && " · " + money(leg.cost)}
         </span>
       </div>
-      <p className={`${w.legDid} ${open ? w.legAll : ""}`}>{leg.did}</p>
+      <button type="button" className={`${w.legDid} ${open ? w.legAll : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {leg.did}
+      </button>
     </div>
   );
 }
@@ -504,7 +528,7 @@ function Cast({ steps, at }: { steps: Step[]; at: string }) {
   for (let t = Math.ceil(t0 / every) * every; t <= t1; t += every) ticks.push({ f: (t - t0) / (t1 - t0), at: new Date(t).toISOString() });
   return (
     <section className={css.sec}>
-      <h3>Who worked on it</h3>
+      <h3>{tr("Who worked on it")}</h3>
       <div className={w.cast}>
         {rows.map(([role, r]) => (
           <div key={role} className={w.castOne}>
@@ -515,15 +539,15 @@ function Cast({ steps, at }: { steps: Step[]; at: string }) {
                   key={i}
                   className={x.open ? w.spanOpen : w.span}
                   style={{ left: pos(x.from) + "%", width: Math.min(Math.max(pos(x.to) - pos(x.from), 0.6), 100 - pos(x.from)) + "%" }}
-                  title={clock(x.from) + "–" + (x.open ? "now" : clock(x.to))}
+                  title={clock(x.from) + "–" + (x.open ? tr("now") : clock(x.to))}
                 />
               ))}
             </span>
-            <span className={w.castNum}>{r.n} {r.n === 1 ? "step" : "steps"}</span>
+            <span className={w.castNum}>{stepCount(r.n)}</span>
             <span className={w.castNum}>{r.took > 0 ? took(r.took) : ""}</span>
             <span className={w.castNum}>{r.cost > 0 ? money(r.cost) : ""}</span>
             <span className={w.castLine}>
-              {r.n} {r.n === 1 ? "step" : "steps"}
+              {stepCount(r.n)}
               {r.took > 0 && " · " + took(r.took)}
               {r.cost > 0 && " · " + money(r.cost)}
             </span>
@@ -563,7 +587,7 @@ function PartRow({ p, crew }: { p: Part; crew: string }) {
         </span>
         <Mark kind={partMark(p)} className={w.partMark} />
         <span className={w.partT}>{p.gets || p.title}</span>
-        <span className={w.partN}>{p.status.state === "done" ? "done" : p.now_plain || p.status.now || ""}</span>
+        <span className={w.partN}>{p.status.state === "done" ? tr("done") : p.now_plain || p.status.now || ""}</span>
         <span className={w.partM}>
           {n ? p.status.steps_done + p.status.parts_done + "/" + n : ""}
           {p.totals?.cost ? " · " + money(p.totals.cost) : ""}
@@ -588,7 +612,7 @@ function PartPage({ at, id }: { at: string; id: string }) {
   return (
     <div className={w.kidPage}>
       {failed ? (
-        <p className={css.wait}>Could not read it: {failed}</p>
+        <p className={css.wait}>{tr("Could not read it")} · {failed}</p>
       ) : !page ? (
         <Loading />
       ) : (
@@ -601,8 +625,8 @@ function PartPage({ at, id }: { at: string; id: string }) {
 // StepRow is one step on one line (when, who, what, how long, what it cost); it opens to what it handed over.
 function StepRow({ st }: { st: Step }) {
   const kind =
-    st.kind === "review" ? "review" + (st.verdict ? ": " + (st.verdict === "accept" ? "ok" : "back") : "") : st.kind === "verify" ? "check of a review" : "";
-  const end = st.end ? " – " + (new Date(st.end).toDateString() === new Date(st.start).toDateString() ? clock(st.end) : when(st.end)) : " – now";
+    st.kind === "review" ? tr("review") + (st.verdict ? " · " + tr(st.verdict === "accept" ? "ok" : "back") : "") : st.kind === "verify" ? tr("check of a review") : "";
+  const end = st.end ? " – " + (new Date(st.end).toDateString() === new Date(st.start).toDateString() ? clock(st.end) : when(st.end)) : " – " + tr("now");
   const h = st.handoff;
   const keys = h ? (st.keys?.length ? st.keys : Object.keys(h)).filter((k) => (h[k] || "").trim()) : [];
   const note = (st.state === "open" || st.state === "waiting") && st.note ? st.note : "";
@@ -626,7 +650,7 @@ function StepRow({ st }: { st: Step }) {
           <dl className={w.hand}>
             {keys.map((k) => (
               <div key={k} className={w.handRow}>
-                <dt>{HANDOFF_WORDS[k] || k.replace(/_/g, " ")}</dt>
+                <dt>{HANDOFF_WORDS[k] ? tr(HANDOFF_WORDS[k]) : k.replace(/_/g, " ")}</dt>
                 <dd>{h![k]}</dd>
               </div>
             ))}

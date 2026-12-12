@@ -21,12 +21,22 @@ type Fact struct {
 	Card         string `json:"card,omitempty"`
 	Title        string `json:"title"`
 	Detail       string `json:"detail"`
+	Review       bool   `json:"review,omitempty"`
 	rank, impact int
+}
+
+// Readiness counts signals before question-specific ranking and clipping.
+// It describes the current snapshot only. It cannot predict later failures.
+type Readiness struct {
+	Crews      int  `json:"crews"`
+	Signals    int  `json:"signals"`
+	Incomplete bool `json:"incomplete"`
 }
 
 // Diagnosis is one reading of the board. The counts cover all current cards,
 // even when only the highest priority facts fit in the prompt.
 type Diagnosis struct {
+	Night     Readiness `json:"night"`
 	Now       time.Time `json:"now"`
 	Summary   string    `json:"summary"`
 	OwnerLang string    `json:"-"`
@@ -119,7 +129,7 @@ func Diagnose(s Snapshot, orgs []MapOrg, org, card, question string) Diagnosis {
 		d.Facts = append(d.Facts, f)
 	}
 	if !selected {
-		return Diagnosis{Now: s.Now, Partial: true, Summary: "This card is no longer available in the current view. Close it and refresh the board.", Facts: []Fact{}}
+		return Diagnosis{Now: s.Now, Partial: true, Night: Readiness{Incomplete: true}, Summary: "This card is no longer available in the current view. Close it and refresh the board.", Facts: []Fact{}}
 	}
 	for _, c := range s.Crews {
 		if !current[c.Key] {
@@ -146,7 +156,12 @@ func Diagnose(s Snapshot, orgs []MapOrg, org, card, question string) Diagnosis {
 				Detail: "Check the reminder’s delivery status before sending it again.", rank: 3})
 		}
 	}
+	d.Night = Readiness{Crews: len(current), Incomplete: d.Partial || len(current) == 0}
 	for i, f := range d.Facts {
+		if f.Review || f.Card == "" && f.rank <= 3 {
+			d.Night.Signals++
+			d.Facts[i].Review = true
+		}
 		if f.rank >= 0 && (slices.Contains(words, strings.ToLower(f.Crew)) || slices.Contains(words, strings.ToLower(f.Role))) {
 			d.Facts[i].rank -= 10
 		}
@@ -204,7 +219,7 @@ func cardFact(c Card, w WorkItem, holds bool, now time.Time) Fact {
 	case BoardYou:
 		f.Kind, f.rank, f.Detail = "request", 2, "Open Todo to see the question and the available choices."
 		if c.NeedKind == "check" {
-			f.Kind, f.rank, f.Detail = "check", 4, "A check is ready for review in Todo."
+			f.Kind, f.rank, f.Detail = "check", 3, "A check is ready for review in Todo."
 			if c.Kind == "ask" {
 				f.Title = c.ID + " Check"
 			}
@@ -244,11 +259,11 @@ func cardFact(c Card, w WorkItem, holds bool, now time.Time) Fact {
 		}
 		switch {
 		case w.AnsweredWait:
-			f.Detail = "Already answered. The team has the next move."
+			f.rank, f.Detail = 4, "Already answered. The team has the next move."
 		case w.Status.WaitsOn == "ledger":
 			f.rank, f.Detail = 2, "Incomplete records. Check unreadable tasks, works and questions before closing."
 		case w.Status.Ready:
-			f.Detail = "Ready to close on the next sweep."
+			f.rank, f.Detail = 4, "Ready to close on the next sweep."
 		case w.Status.Idle:
 			f.rank, f.Detail = 3, "No active step. Check whether to add a step or close the work."
 		}
@@ -269,6 +284,7 @@ func cardFact(c Card, w WorkItem, holds bool, now time.Time) Fact {
 	if !c.Since.IsZero() && now.Sub(c.Since) >= time.Minute {
 		f.Detail += " Board timestamp " + txt.Age(now.Sub(c.Since)) + " ago."
 	}
+	f.Review = f.rank <= 3
 	return f
 }
 

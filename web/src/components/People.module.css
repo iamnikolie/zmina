@@ -1,6 +1,5 @@
-/* People (D-23): the organization's crews as faces, a crew as tiles and lanes, one agent's day. One column, quiet;
-   the one colour is the ring and the lanes of work. */
-.view { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem 1.5rem 3rem; }
+/* People (D-23): the organization's crews as faces, a crew as tiles and lanes, one agent's day. Status colours belong to rings and lanes. */
+.view { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem 1.5rem 3rem; container-type: inline-size; }
 
 /* n1: where he is, a step up is a link. */
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem; margin-bottom: 1.1rem; font-size: 13px; }
@@ -16,14 +15,22 @@
 .empty { margin: .2rem 0; font-size: 13px; color: var(--faint); }
 
 /* n2: the organization, one section per crew. */
-.levels { display: flex; flex-direction: column; gap: 1.75rem; max-width: 1100px; }
-.org { display: flex; flex-direction: column; gap: 1.25rem; }
-.org h2 { margin: 0; font: 600 13px var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
-.crew header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .75rem; margin-bottom: .75rem; font-size: 13px; }
-.crewName { padding: 0; border: 0; background: none; color: var(--ink); font: 600 15px var(--sans); cursor: pointer; }
+.levels { display: grid; gap: 2rem; }
+.org { min-width: 0; }
+.org h2 { margin: 0 0 .75rem; font: 600 13px var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); overflow-wrap: anywhere; }
+.crews { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.crew { min-width: 0; border-top: 1px solid var(--line); padding-top: .75rem; }
+.crew header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; margin-bottom: .75rem; font-size: 13px; overflow-wrap: anywhere; }
+.crewName { padding: 0; border: 0; background: none; color: var(--ink); font: 600 15px var(--sans); cursor: pointer; text-align: left; }
+@container (min-width: 720px) {
+  .crews { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 2rem; }
+}
+@container (min-width: 1180px) {
+  .crews { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .crewName:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
-.line { color: var(--muted); font-variant-numeric: tabular-nums; }
-.faces { display: grid; grid-template-columns: repeat(auto-fill, 80px); gap: .9rem .5rem; }
+.line { flex-basis: 100%; color: var(--muted); font-variant-numeric: tabular-nums; }
+.faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: .75rem .5rem; }
 .person {
   --gap: var(--bg);
   display: flex; flex-direction: column; align-items: center; gap: .3rem; min-width: 0; padding: .45rem .1rem; border: 0; border-radius: 10px;
@@ -76,15 +83,39 @@
 .laneLabel { flex: none; width: 7rem; display: flex; align-items: center; gap: .35rem; padding: 0; border: 0; background: none; color: var(--muted); font: 12px var(--sans); cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .laneLabel:hover { color: var(--ink); }
 .laneBox { flex: 1; min-width: 0; }
-.lane { position: relative; border-radius: 4px; background: var(--panel); }
+.chart { position: relative; container-type: inline-size; }
+.lane { position: relative; height: 10px; border-radius: 4px; background: var(--panel); }
 .block {
-  position: absolute; top: 0; bottom: 0; min-width: 3px; padding: 0; border: 0; border-radius: 3px;
-  background: color-mix(in srgb, var(--work) 55%, transparent); cursor: pointer;
+  position: absolute; top: 0; bottom: 0; min-width: 1px; border-radius: 2px;
+  background: color-mix(in srgb, var(--work) 55%, transparent);
 }
-.block:hover { background: color-mix(in srgb, var(--work) 80%, transparent); }
+.block button { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.block:has(button:hover) { background: color-mix(in srgb, var(--work) 80%, transparent); }
 .block.current { background: var(--work); }
 .ticks { position: relative; height: 18px; border-top: 1px solid var(--line); margin-top: 3px; }
 .ticks span { position: absolute; top: 3px; transform: translateX(-50%); font: 11px var(--mono); color: var(--faint); }
+@container (max-width: 560px) {
+  .ticks:has(span:nth-child(6)) span:nth-child(even) { display: none; }
+}
+@container (max-width: 310px) {
+  .ticks:has(span:nth-child(5)) span:not(:nth-child(4n+1)) { display: none; }
+}
+.runsToggle, .runs { display: none; }
+@media (max-width: 900px) {
+  .chart { min-height: 44px; padding: 6px 24px 6px 0; display: flex; flex-direction: column; justify-content: center; }
+  .block button { display: none; }
+  .runsToggle {
+    display: flex; align-items: center; justify-content: flex-end; position: absolute; inset: 0; width: 100%;
+    padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer;
+  }
+  .runsToggle[aria-expanded=true] svg { transform: rotate(180deg); }
+  .runs { display: block; margin: 0; padding: 0; list-style: none; }
+  .runs li { border-top: 1px solid var(--line); }
+  .runs :is(button, span) { display: flex; align-items: center; min-height: 44px; width: 100%; padding: .5rem 0; border: 0; background: none; color: var(--muted); font: 13px/1.4 var(--sans); text-align: left; overflow-wrap: anywhere; }
+  .runs button { cursor: pointer; color: var(--ink); }
+  .runs button::after { content: "›"; margin-left: auto; padding-left: 8px; }
+  .runs button:hover { background: var(--panel2); }
+}
 
 /* a3.3: finished work as rows. */
 .row {
@@ -120,10 +151,14 @@
   .crewTiles > * { width: auto; }
 }
 @media (max-width: 900px) {
-  .view { padding: .8rem 1rem 5rem; }
+  .view { padding: .8rem 1rem 2rem; }
+  .crew { padding-top: .25rem; }
+  .crew header { margin-bottom: .5rem; row-gap: 0; }
+  .crewName { min-width: 44px; }
   .head { flex-wrap: wrap; }
-  .readouts { width: 100%; justify-content: flex-start; }
-  .readout { align-items: flex-start; }
+  .readouts { width: 100%; justify-content: flex-start; flex-wrap: wrap; gap: 1rem 1.25rem; }
+  .readout { align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
+  .readout b { font-size: clamp(22px, 7vw, 28px); }
   .laneLabel { width: 4.5rem; }
   .costRow { grid-template-columns: minmax(0, 1fr) 80px 4rem; }
 }
@@ -152,17 +187,19 @@
 .order.quiet .orderText, .order.quiet .orderText small { color: var(--faint); }
 .order .mono { padding-top: .15rem; }
 .chip { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: none; font: 11px var(--mono); color: var(--muted); white-space: nowrap; }
-span[role="link"].chip { cursor: pointer; }
-span[role="link"].chip:hover { color: var(--ink); border-color: var(--muted); }
+button.chip { position: relative; z-index: 2; cursor: pointer; }
+button.chip:hover { color: var(--ink); border-color: var(--muted); }
 .order > .chip { margin-top: .15rem; }
 .note { margin: 0; padding: .3rem 0; font-size: 14px; color: var(--ink); }
 .limits { margin: .9rem 0 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .limits b { font-weight: 400; color: var(--ink); }
+.expandStep { position: absolute; inset: 0; width: 100%; z-index: 1; padding: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
 .step {
-  display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) auto; grid-template-areas: "time text who"; align-items: start; gap: .25rem .75rem;
+  position: relative; isolation: isolate; display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) auto; grid-template-areas: "time text who"; align-items: start; gap: .25rem .75rem;
   width: 100%; padding: .5rem .5rem; margin: 0 -.5rem; border: 0; border-radius: 8px; background: none; color: var(--ink); text-align: left; cursor: pointer;
 }
 .step:hover { background: var(--panel2); }
+@media (max-width: 900px) { .step { min-height: 44px; } }
 .stepTime { grid-area: time; padding-top: .15rem; font: 12px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 .stepText { grid-area: text; font: 14px/1.4 var(--sans); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .stepOpen .stepText { display: block; -webkit-line-clamp: unset; overflow: visible; }

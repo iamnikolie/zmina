@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 // The sessions: the owner's own Claude Code sessions in a terminal beside the board, one at first and more as he opens
 // them (+), each a tab of the column and a name of its own on his phone (zmina-ui, zmina-ui-2). Each keeps running when
 // the column closes, the page goes or another tab is in front; opening it attaches again. × ends one (the last stays). A file dropped on it is kept beside the session and its
@@ -55,7 +56,7 @@ const picked = () => {
 export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
   const termBox = useRef<HTMLDivElement>(null);
   const s = useRef<{ term?: Terminal; fit?: FitAddon; ws: WebSocket | null; retry: number; timer: number }>({ ws: null, retry: 0, timer: 0 });
-  const [status, setStatus] = useState<Status>({ text: "starting" });
+  const [status, setStatus] = useState<Status>({ text: tr("starting") });
   const [dropping, setDropping] = useState(0);
   const [seats, setSeats] = useState<SeatInfo[]>([{ n: 1, remote: "zmina-ui" }]);
   const [n, setN] = useState(picked);
@@ -108,7 +109,7 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
   }, []);
   const type = useCallback((text: string) => {
     if (!ready()) {
-      setStatus({ text: "not connected: reopen the session", tone: "bad" });
+      setStatus({ text: tr("not connected: reopen the session"), tone: "bad" });
       return false;
     }
     s.current.ws!.send(enc.encode(text));
@@ -163,7 +164,7 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
       const term = me.term;
       if (gone || me.ws || !term) return;
       me.fit?.fit();
-      setStatus({ text: "connecting" });
+      setStatus({ text: tr("connecting") });
       const q = new URLSearchParams(Object.entries(clampSize(term)).map(([k, v]) => [k, String(v)]));
       q.set("n", String(shown));
       const base = location.pathname.replace(/[^/]*$/, "");
@@ -185,7 +186,7 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
         }
         if (m.status === "connected") {
           me.retry = 0;
-          setStatus({ text: "connected", tone: "on" });
+          setStatus({ text: tr("connected"), tone: "on" });
           size();
           const draft = pending.current;
           pending.current = null;
@@ -199,7 +200,7 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
         pending.current = null;
         if (gone) return;
         me.retry = Math.min(me.retry + 1, 6);
-        setStatus({ text: (failed || "connection lost") + ", again in " + me.retry * 2 + "s", tone: "bad" });
+        setStatus({ text: (failed || tr("connection lost")) + tr(", again in ") + me.retry * 2 + tr("s"), tone: "bad" });
         me.timer = window.setTimeout(connect, me.retry * 2000);
       };
     };
@@ -229,10 +230,10 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
     }
     for (const f of files) {
       if (f.size > 8 << 20) {
-        setStatus({ text: f.name + " is over 8 MiB", tone: "bad" });
+        setStatus({ text: f.name + tr(" is over 8 MiB"), tone: "bad" });
         continue;
       }
-      setStatus({ text: "handing over " + f.name });
+      setStatus({ text: tr("handing over ") + f.name });
       try {
         const data = await new Promise<string>((ok, no) => {
           const r = new FileReader();
@@ -242,7 +243,7 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
         });
         const { path } = await post<{ path: string }>("api/seat/file?n=" + shown, { name: f.name, data });
         type(path + " ");
-        setStatus({ text: "connected", tone: "on" });
+        setStatus({ text: tr("connected"), tone: "on" });
       } catch (err) {
         setStatus({ text: f.name + ": " + errText(err), tone: "bad" });
       }
@@ -254,7 +255,7 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
     <aside
       className={`${css.seat} ${narrow ? css.narrow : ""}`}
       hidden={!open}
-      aria-label="Your session"
+      aria-label={tr("Your session")}
       onDragEnter={(e) => {
         e.preventDefault();
         setDropping((n) => n + 1);
@@ -267,42 +268,42 @@ export function Seat({ ref, open, narrow, onOpen, named, namedDoc }: Props) {
       onDrop={drop}
     >
       <header className={css.head}>
-        <div className={css.tabs} role="tablist" aria-label="Sessions">
+        <div className={css.tabs} role="tablist" aria-label={tr("Sessions")}>
           {seats.map((x) => (
             <span key={x.n} className={css.tab} aria-selected={x.n === shown} role="tab">
-              <button type="button" title={"Session " + x.n + ", on the phone as " + x.remote} onClick={() => pick(x.n)}>
-                {seats.length > 1 ? "Session " + x.n : "Session"}
+              <button type="button" title={tr("Session") + " " + x.n + tr(", on the phone as ") + x.remote} onClick={() => pick(x.n)}>
+                {seats.length > 1 ? tr("Session") + " " + x.n : tr("Session")}
               </button>
               {x.n === shown && seats.length > 1 && (
-                <button type="button" className={css.end} aria-label={"End session " + x.n} title={"End session " + x.n + " (its conversation is kept)"} onClick={() => close(x.n)}>
+                <button type="button" className={css.end} aria-label={tr("End session") + " " + x.n} title={tr("End session") + " " + x.n + tr(" (its conversation is kept)")} onClick={() => close(x.n)}>
                   ×
                 </button>
               )}
             </span>
           ))}
-          <button type="button" className={css.add} aria-label="Open another session" title="Open another session" onClick={add}>
+          <button type="button" className={css.add} aria-label={tr("Open another session")} title={tr("Open another session")} onClick={add}>
             +
           </button>
         </div>
         <span className={`${css.status} ${status.tone ? css[status.tone] : ""}`}>{status.text}</span>
         {chip && (
-          <button type="button" className={css.ref} title={"Name " + chip.id + " in the session"} onClick={() => type(cardRef(chip))}>
+          <button type="button" className={css.ref} title={tr("Name ") + chip.id + tr(" in the session")} onClick={() => type(cardRef(chip))}>
             @ {chip.id}
           </button>
         )}
         {namedDoc && (
-          <button type="button" className={css.ref} title={"Name " + namedDoc.name + " in the session"} onClick={() => type(docRef(namedDoc))}>
+          <button type="button" className={css.ref} title={tr("Name ") + namedDoc.name + tr(" in the session")} onClick={() => type(docRef(namedDoc))}>
             @ {namedDoc.name}
           </button>
         )}
         {narrow && (
-          <button type="button" className={css.x} aria-label="Close" title="Close (the session keeps running)" onClick={() => onOpen(false)}>
+          <button type="button" className={css.x} aria-label={tr("Close")} title={tr("Close (the session keeps running)")} onClick={() => onOpen(false)}>
             ×
           </button>
         )}
       </header>
       <div className={css.term} ref={termBox} />
-      {dropping > 0 && <div className={css.drop}>Drop a file to hand it to the session, or a card or a document to name it</div>}
+      {dropping > 0 && <div className={css.drop}>{tr("Drop a file to hand it to the session, or a card or a document to name it")}</div>}
     </aside>
   );
 }

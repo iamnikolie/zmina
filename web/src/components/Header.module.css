@@ -55,3 +55,47 @@
   .views button { grid-column: span 2; font-size: 12px; }
   .views button:nth-child(n+4) { grid-column: span 3; }
 }
+
+.tools .search, .tools .session { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; }
+.search kbd { font: 12px var(--mono); color: var(--faint); }
+.session svg { display: none; }
+.language { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 14px 0 2px; margin-top: 12px; border-top: 1px solid var(--line); }
+.language select { background: var(--panel2); color: var(--ink); }
+.top .lost { position: absolute; z-index: 8; top: var(--head-h); left: 50%; transform: translateX(-50%); background: var(--panel); padding: 4px 12px; border: 1px solid var(--line2); border-radius: 0 0 10px 10px; width: max-content; max-width: 98vw; }
+@media (max-width: 1400px) {
+  .top { gap: 12px; padding-inline: 12px; }
+  .live:not(.lost) span:last-child, .brand span, .search kbd { display: none; }
+}
+@media (max-width: 1100px) {
+  .session span { display: none; }
+  .session svg { display: block; }
+  .tools select { flex: 1; min-width: 78px; }
+  .tools .filtered { max-width: 90px; }
+}
+@media (max-width: 900px) {
+  .top { gap: 6px; padding-inline: 8px; }
+  .tools { gap: 2px; }
+  .tools button { padding-inline: 5px; }
+  .tools select { flex: 1 1 70px; max-width: min(45vw, 240px); font-size: 16px; }
+  .tools button.filtered { max-width: 20vw; }
+  .views { background: var(--panel); }
+  .views button { position: relative; font-weight: 500; }
+  .views button[aria-selected=true] { background: transparent; }
+  .views button[aria-selected=true]::before { content: ""; position: absolute; top: -4px; inset-inline: 8%; height: 2px; background: var(--ink); }
+  .views b { font-size: 12px; }
+}
+@media (max-width: 400px) {
+  .top { padding-inline: 5px; gap: 4px; }
+  .views button { font-size: 11px; }
+}
+
+@media (min-width: 1150px) {
+  .top .search kbd { display: inline; }
+}
+@media (min-width: 901px) {
+  .top .tools select { max-width: 160px; }
+}
+@media (max-width: 440px) {
+  .tools select { font-size: 15px; }
+  .tools button:not(:last-child) { max-width: 25vw; }
+}

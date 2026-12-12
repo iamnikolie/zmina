@@ -1,10 +1,10 @@
 /* Terminal bytes stay bytes: xterm renders output; nothing from a role becomes HTML. */
 (() => {
   "use strict";
+  const ui = window.zminaChatText;
   const params = new URLSearchParams(location.search);
   // Embedded (the cockpit's Workspace frames it): the page has no header of its own, takes the cockpit's colours and
-  // attaches to the role the address names, again whenever the connection drops. ?embed=1&node=<node>&target=<role>,
-  // with &crew=<crew> when the role's name is in more than one crew.
+  // attaches to the role the address names, again whenever the connection drops. ?embed=1&node=<node>&crew=<crew>&target=<role>.
   const embed = params.get("embed") === "1";
   if (!embed && params.get("view") !== "terminal") { location.replace("chat.html" + location.search); return; }
   const byId = id => document.getElementById(id);
@@ -52,7 +52,7 @@
     draftPanel.hidden = !listening && !draft.value;
     sendDraft.hidden = !draft.value.trim();
     byId("clear-draft").disabled = !draft.value && !clearedDraft;
-    byId("clear-draft").textContent = clearedDraft ? "Undo clear" : "Clear message";
+    byId("clear-draft").textContent = clearedDraft ? ui("Undo clear") : ui("Clear message");
     sendDraft.disabled = !connected || listening || !draft.value.trim() || draftSession !== currentSession;
     byId("edit-draft").disabled = listening || !draft.value;
     byId("draft-destination").textContent = draft.value || listening ? `· ${draftLabel}` : "";
@@ -63,7 +63,7 @@
     byId("keyboard").setAttribute("aria-pressed", String(enabled));
     if (enabled) { showLive(); terminal.focus(); } else terminal.blur();
   }
-  function micState(active) { mic.setAttribute("aria-label", active ? "Stop dictation" : "Dictate"); mic.setAttribute("title", active ? "Stop dictation" : "Dictate"); mic.setAttribute("aria-pressed", String(active)); }
+  function micState(active) { mic.setAttribute("aria-label", active ? ui("Stop dictation") : ui("Dictate")); mic.setAttribute("title", active ? ui("Stop dictation") : ui("Dictate")); mic.setAttribute("aria-pressed", String(active)); }
   function finishSpeech(abort = false) {
     if (!recognition) return;
     if (abort) {
@@ -87,28 +87,83 @@
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { wear(); terminal.options.theme = theme(); });
   terminal.onData(data => { if (socket?.readyState === WebSocket.OPEN) socket.send(encoder.encode(data)); });
   terminal.onBinary(data => { if (socket?.readyState === WebSocket.OPEN) socket.send(Uint8Array.from(data, char => char.charCodeAt(0))); });
-  function save() { const chosen = targets[Number(target.value)]; const state = new URLSearchParams({view: "terminal"}); if (node.value) state.set("node", node.value); if (chosen) { state.set("crew", chosen.crew); state.set("role", chosen.role); } history.replaceState(null, "", location.pathname + "?" + state); const chatState = new URLSearchParams(state); chatState.delete("view"); byId("chat-link").href = "chat.html?" + chatState; }
-  async function loadTargets() {
-    stop(); const generation = ++loading; target.replaceChildren(new Option("Loading roles…", "")); connect.disabled = true; report("Loading roles…");
-    try {
-      const response = await fetch("/api/terminal/targets?" + new URLSearchParams({node: node.value}));
-      if (!response.ok) throw new Error(await response.text());
-      const rows = await response.json(); if (generation !== loading) return;
-      targets = rows; target.replaceChildren(new Option("Choose a role", ""));
-      rows.forEach((row, index) => { const option = new Option(`${row.crew} / ${row.role} · ${row.state}`, String(index)); option.disabled = row.state !== "up"; target.add(option); });
-      const wantRole = params.get("role") || (embed ? params.get("target") : null);
-      const wanted = rows.findIndex(row => (row.crew === params.get("crew") || (embed && !params.get("crew"))) && row.role === wantRole && row.state === "up");
-      if (wanted >= 0) target.value = String(wanted);
-      connect.disabled = !target.value; report(rows.some(row => row.state === "up") ? "Choose a role, then connect." : "No running roles. Start a role, then refresh.");
-    } catch (error) { if (generation !== loading) return; target.replaceChildren(new Option("Roles unavailable", "")); report(error.message, true); }
+  // An empty node means local. Preserve the requested name while a peer is unavailable.
+  let nodeName = params.get("node") || "";
+  const role = params.get("role") ?? params.get("target");
+  let wanted = params.has("crew") || role !== null
+    ? {crew: params.get("crew"), role: params.has("target") && params.get("target") !== role ? null : role}
+    : null;
+  function selected() {
+    if (node.selectedIndex < 0 || !target.value) return null;
+    const row = targets[Number(target.value)];
+    return row?.state === "up" && row.crew && row.role ? row : null;
   }
-  // Embedded there is no Connect button to press: the role is attached as soon as it is up (looked for again every few
-  // seconds while it is not), and a dropped connection is made again, a little later each time.
-  async function embedStart() {
-    if (target.value) { connect.click(); return; }
-    const role = params.get("role") || params.get("target");
-    if (role) report(role + " is not running. Waiting for it.", true);
-    retryTimer = setTimeout(async () => { await loadTargets(); embedStart(); }, 5000);
+  function save() {
+    const state = new URLSearchParams();
+    if (nodeName) state.set("node", nodeName);
+    if (wanted) { state.set("crew", wanted.crew); state.set("role", wanted.role); }
+    byId("chat-link").href = "chat.html?" + state;
+    if (!embed) {
+      state.set("view", "terminal");
+      history.replaceState(null, "", location.pathname + "?" + state);
+    }
+  }
+  async function loadTargets() {
+    clearTimeout(retryTimer);
+    stop();
+    const generation = ++loading;
+    targets = [];
+    target.replaceChildren(new Option(ui("Loading roles…"), ""));
+    connect.disabled = true;
+    title.textContent = ui("Choose a role");
+    if (wanted || nodeName) byId("chat-link").removeAttribute("href");
+    report(ui("Loading roles…"));
+    try {
+      const response = await fetch("/api/terminal/nodes", {cache: "no-store"});
+      if (!response.ok) throw new Error(ui("Nodes unavailable. Reload the page."));
+      const nodes = await response.json();
+      if (generation !== loading) return;
+      node.replaceChildren();
+      nodes.forEach(row => node.add(new Option(row.local ? `${row.name || ui("This node")}${ui(" · local")}` : row.name, row.local ? "" : row.name)));
+      node.selectedIndex = nodes.findIndex(row => nodeName ? row.name === nodeName : row.local);
+      if (node.selectedIndex < 0) {
+        target.replaceChildren(new Option(ui("Choose a node"), ""));
+        report((nodeName || ui("This node")) + ui(" is unavailable"), true);
+        return;
+      }
+      const result = await fetch("/api/terminal/targets?" + new URLSearchParams({node: nodeName}), {cache: "no-store"});
+      if (!result.ok) throw new Error(await result.text());
+      const rows = await result.json();
+      if (generation !== loading) return;
+      targets = rows;
+      target.replaceChildren(new Option(ui("Choose a role"), ""));
+      rows.forEach((row, index) => {
+        const option = new Option(`${row.crew} / ${row.role} · ${ui(row.state)}`, String(index));
+        option.disabled = row.state !== "up";
+        target.add(option);
+      });
+      if (!wanted) {
+        if (nodeName) save();
+        report(rows.some(row => row.state === "up") ? ui("Choose a role, then connect.") : ui("No running roles. Start a role, then refresh."));
+        return;
+      }
+      if (!wanted.crew || !wanted.role) { report(ui("The link needs a crew and role."), true); return; }
+      const index = rows.findIndex(row => row.crew === wanted.crew && row.role === wanted.role && row.state === "up");
+      if (index < 0) { report(ui("Role unavailable") + " · " + wanted.crew + " / " + wanted.role, true); return; }
+      target.value = String(index);
+      connect.disabled = false;
+      save();
+      report(ui("Ready to connect."));
+      if (embed) connect.click();
+    } catch (error) {
+      if (generation !== loading) return;
+      target.replaceChildren(new Option(ui("Roles unavailable"), ""));
+      report(error.message, true);
+    } finally {
+      // Only a complete address can recover automatically. Recheck both the node and the role.
+      if (generation === loading && embed && wanted?.crew && wanted.role && !target.value)
+        retryTimer = setTimeout(loadTargets, 5000);
+    }
   }
   // A dropped connection is made again, a little later each time.
   let retries = 0, retryTimer = 0;
@@ -116,19 +171,20 @@
     clearTimeout(retryTimer);
     if (!embed || !target.value) return;
     retries = Math.min(retries + 1, 6);
-    report((why || "Disconnected") + ", again in " + retries * 2 + "s", true);
-    retryTimer = setTimeout(() => { if (!socket && target.value) connect.click(); }, retries * 2000);
+    report((why || ui("Disconnected")) + ui(", again in ") + retries * 2 + ui("s"), true);
+    retryTimer = setTimeout(loadTargets, retries * 2000);
   }
   connect.addEventListener("click", () => {
     clearTimeout(retryTimer);
-    const chosen = targets[Number(target.value)]; if (!chosen) return;
-    stop(); save(); terminal.reset(); fit.fit(); report("Connecting…"); connect.disabled = true;
-    currentSession = JSON.stringify([node.value, chosen.crew, chosen.role]);
+    const chosen = selected();
+    if (!chosen || chosen.crew !== wanted?.crew || chosen.role !== wanted.role) return;
+    stop(); save(); terminal.reset(); fit.fit(); report(ui("Connecting…")); connect.disabled = true;
+    currentSession = JSON.stringify([nodeName, chosen.crew, chosen.role]);
     inputRuntime = chosen.runtime || "claude";
-    liveTarget = {node: node.value, crew: chosen.crew, role: chosen.role};
-    currentLabel = `${node.options[node.selectedIndex]?.textContent.replace(" · local", "") || "local"} / ${chosen.crew} / ${chosen.role}`;
+    liveTarget = {node: nodeName, crew: chosen.crew, role: chosen.role};
+    currentLabel = `${node.options[node.selectedIndex]?.textContent.replace(ui(" · local"), "") || "local"} / ${chosen.crew} / ${chosen.role}`;
     title.textContent = currentLabel;
-    const query = new URLSearchParams({node: node.value, crew: chosen.crew, role: chosen.role, cols: Math.max(2, Math.min(terminal.cols, 500)), rows: Math.max(2, Math.min(terminal.rows, 300))});
+    const query = new URLSearchParams({node: nodeName, crew: chosen.crew, role: chosen.role, cols: Math.max(2, Math.min(terminal.cols, 500)), rows: Math.max(2, Math.min(terminal.rows, 300))});
     const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/terminal/connect?${query}`);
     socket = ws; ws.binaryType = "arraybuffer";
     let lastError = "";
@@ -137,30 +193,42 @@
       if (typeof event.data !== "string") { terminal.write(new Uint8Array(event.data)); return; }
       const message = JSON.parse(event.data);
       if (message.error) { lastError = message.error; report(message.error, true); }
-      if (message.status === "connected") { retries = 0; keys(true); disconnect.disabled = false; report(`Connected · ${chosen.crew} / ${chosen.role}`); size(); settings.open = false; if (keyboard) terminal.focus(); }
+      if (message.status === "connected") { retries = 0; keys(true); disconnect.disabled = false; report(`${ui("Connected")} · ${chosen.crew} / ${chosen.role}`); size(); settings.open = false; if (keyboard) terminal.focus(); }
     };
-    ws.onclose = () => { if (socket !== ws) return; stop(); report(lastError || "Disconnected. Reconnect to the same role; it keeps running.", true); again(lastError); };
-    ws.onerror = () => { if (socket === ws) report("Connection failed. Check this node’s connection, then reconnect.", true); };
+    ws.onclose = () => { if (socket !== ws) return; stop(); report(lastError || ui("Disconnected. Reconnect to the same role; it keeps running."), true); again(lastError); };
+    ws.onerror = () => { if (socket === ws) report(ui("Connection failed. Check this node’s connection, then reconnect."), true); };
   });
-  disconnect.addEventListener("click", () => { stop(); report("Disconnected. The role keeps running."); });
+  disconnect.addEventListener("click", () => { stop(); report(ui("Disconnected. The role keeps running.")); });
   byId("refresh").addEventListener("click", loadTargets);
-  node.addEventListener("change", loadTargets);
-  target.addEventListener("change", () => { stop(); save(); report("Ready to connect."); });
+  node.addEventListener("change", () => {
+    nodeName = node.value;
+    wanted = null;
+    save();
+    loadTargets();
+  });
+  target.addEventListener("change", () => {
+    stop();
+    wanted = selected();
+    connect.disabled = !wanted;
+    title.textContent = ui("Choose a role");
+    save();
+    report(wanted ? ui("Ready to connect.") : ui("Choose a role, then connect."));
+  });
   const sequences = {"clear-input": "\x05\x15", "restore-input": "\x19", escape: "\x1b", tab: "\t", interrupt: "\x03", up: "\x1b[A", down: "\x1b[B", enter: "\r"};
   document.querySelectorAll("[data-key]").forEach(button => button.addEventListener("click", () => { if (socket?.readyState === WebSocket.OPEN) { showLive(); socket.send(encoder.encode(sequences[button.dataset.key])); } if (keyboard) terminal.focus(); }));
   byId("keyboard").addEventListener("click", () => { finishSpeech(); setKeyboard(!keyboard); });
   mic.addEventListener("click", () => {
     if (recognition) { finishSpeech(); return; }
-    if (!window.isSecureContext) { speechReport("Dictation needs HTTPS. Open the private Tailscale HTTPS link.", true); return; }
-    if (!Recognition) { speechReport("Dictation is unavailable in this browser. Open this page in Safari, or use Keyboard.", true); return; }
-    if (draft.value && draftSession !== currentSession) { speechReport("A draft belongs to another role. Clear it before dictating here.", true); return; }
+    if (!window.isSecureContext) { speechReport(ui("Dictation needs HTTPS. Open the private Tailscale HTTPS link."), true); return; }
+    if (!Recognition) { speechReport(ui("Dictation is unavailable in this browser. Open this page in Safari, or use Keyboard."), true); return; }
+    if (draft.value && draftSession !== currentSession) { speechReport(ui("A draft belongs to another role. Clear it before dictating here."), true); return; }
     setKeyboard(false); draft.readOnly = true; draft.blur();
     clearedDraft = null; draftSession = currentSession; draftLabel = currentLabel; baseDraft = draft.value.trim();
     const active = new Recognition(); recognition = active; listening = true; micState(true); draftState();
     active.lang = language.value; active.continuous = false; active.interimResults = true; active.maxAlternatives = 1;
     active.onstart = () => {
       if (recognition !== active) return;
-      listening = true; micState(true); speechReport("Listening… Tap Stop dictation when finished."); draftState();
+      listening = true; micState(true); speechReport(ui("Listening… Tap Stop dictation when finished.")); draftState();
     };
     active.onresult = event => {
       if (recognition !== active) return;
@@ -169,8 +237,8 @@
     };
     active.onerror = event => {
       if (recognition !== active) return;
-      const errors = {"not-allowed": "Allow microphone and speech recognition in Safari’s website settings, then try again.", "service-not-allowed": "Enable Siri or Dictation in iPhone Settings, then try again.", "audio-capture": "Microphone unavailable. Check its permission, then try again.", "no-speech": "No speech heard. Tap Dictate to try again.", "network": "Speech recognition lost its connection. Your draft is kept; try again.", "language-not-supported": "This dictation language is unavailable. Choose another in Session."};
-      if (event.error !== "aborted") speechReport(errors[event.error] || "Dictation stopped. Your draft is kept; try again.", true);
+      const errors = {"not-allowed": ui("Allow microphone and speech recognition in Safari’s website settings, then try again."), "service-not-allowed": ui("Enable Siri or Dictation in iPhone Settings, then try again."), "audio-capture": ui("Microphone unavailable. Check its permission, then try again."), "no-speech": ui("No speech heard. Tap Dictate to try again."), "network": ui("Speech recognition lost its connection. Your draft is kept; try again."), "language-not-supported": ui("This dictation language is unavailable. Choose another in Session.")};
+      if (event.error !== "aborted") speechReport(errors[event.error] || ui("Dictation stopped. Your draft is kept; try again."), true);
     };
     active.onend = () => {
       if (recognition !== active) return;
@@ -178,7 +246,7 @@
       if (!speechStatus.classList.contains("failed")) speechReport("");
       draftState();
     };
-    try { active.start(); } catch (_) { recognition = null; listening = false; micState(false); speechReport("Could not start dictation. Check Safari’s microphone permission and try again.", true); draftState(); }
+    try { active.start(); } catch (_) { recognition = null; listening = false; micState(false); speechReport(ui("Could not start dictation. Check Safari’s microphone permission and try again."), true); draftState(); }
   });
   byId("edit-draft").addEventListener("click", () => { finishSpeech(); clearedDraft = null; draft.readOnly = false; draft.focus(); draftState(); });
   draft.addEventListener("input", () => { if (!draftSession) { draftSession = currentSession; draftLabel = currentLabel; } draftState(); });
@@ -203,7 +271,7 @@
   async function showHistory(distance = 120) {
     if (!connected || !liveTarget || !historyView.hidden) return;
     setKeyboard(false); historyView.hidden = false; historyToggle.setAttribute("aria-pressed", "true");
-    historyReady = false; historyText.textContent = "Loading terminal history…";
+    historyReady = false; historyText.textContent = ui("Loading terminal history…");
     const request = new AbortController(); historyRequest = request;
     const forSession = currentSession;
     try {
@@ -211,12 +279,12 @@
       if (!response.ok) throw new Error(await response.text());
       const snapshot = await response.json();
       if (request.signal.aborted || forSession !== currentSession) return;
-      historyText.textContent = snapshot.text || "No terminal history has been retained yet.";
+      historyText.textContent = snapshot.text || ui("No terminal history has been retained yet.");
       historyText.scrollTop = Math.max(0, historyText.scrollHeight - historyText.clientHeight - distance);
       requestAnimationFrame(() => { if (!historyView.hidden && forSession === currentSession) historyReady = true; });
     } catch (error) {
       if (request.signal.aborted) return;
-      historyText.textContent = "History unavailable: " + error.message + "\n\nReturn to Latest, then try History again.";
+      historyText.textContent = ui("History unavailable: ") + error.message + ui("\n\nReturn to Latest, then try History again.");
     }
   }
   historyToggle.addEventListener("click", () => { historyView.hidden ? showHistory() : showLive(); });
@@ -242,14 +310,5 @@
   }, {capture: true, passive: false});
   screen.addEventListener("touchend", () => { touchY = null; }, {capture: true, passive: true});
   window.addEventListener("pagehide", stop);
-  (async () => {
-    try {
-      const response = await fetch("/api/terminal/nodes"); if (!response.ok) throw new Error("Nodes unavailable. Reload the page.");
-      const nodes = await response.json(); node.replaceChildren();
-      nodes.forEach(row => node.add(new Option(row.local ? `${row.name || "This node"} · local` : row.name, row.local ? "" : row.name)));
-      if ([...node.options].some(option => option.value === params.get("node"))) node.value = params.get("node");
-      await loadTargets();
-      if (embed) embedStart();
-    } catch (error) { report(error.message, true); }
-  })();
+  loadTargets();
 })();

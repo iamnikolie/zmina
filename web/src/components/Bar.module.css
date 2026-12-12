@@ -1,4 +1,4 @@
-.bar { position: relative; grid-column: 1 / 3; grid-row: 1; min-width: 0; max-height: 36dvh; overflow-y: auto; flex: none; display: flex; flex-direction: column; gap: .55rem; padding: .8rem 1.25rem .75rem; border-bottom: 1px solid var(--line); }
+.bar { position: relative; grid-column: 1 / 3; grid-row: 1; min-width: 0; max-height: 36dvh; overflow-y: auto; flex: none; display: flex; flex-direction: column; gap: .5rem; padding: .25rem 1rem; container-type: inline-size; border-bottom: 1px solid var(--line); }
 
 .busy { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
 .busy h2 { flex: none; margin: 0; font-size: 15px; font-weight: 600; color: var(--work); }
@@ -42,31 +42,76 @@
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
 
-/* Inactive agents stay accessible without taking space from current work. */
-.rest, .members { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.rest:empty { display: none; }
-.rest button, .member { display: inline-flex; gap: 8px; align-items: center; padding: 6px; cursor: pointer; text-align: left; background: none; color: var(--muted); font: 500 13px var(--sans); border-radius: 6px; border: 0; }
-.rest b, .waiting b, .waits b { font: 600 13px var(--mono); }
+/* Summary counts refer to requests and visible cards. The separate roster counts agents. */
+.summary, .members { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+.summary { margin-inline: -.5rem; }
+.summary button, .member {
+  display: inline-flex; gap: .5rem; align-items: center; padding: .5rem; cursor: pointer; text-align: left;
+  background: none; color: var(--muted); font: 500 13px var(--sans); border-radius: 6px; border: 0;
+}
+.summary b, .waits b { font: 600 13px var(--mono); color: var(--ink); }
+.summary b.active { color: var(--work); }
+.summary b.attention { color: var(--you); }
+.summary .rest { margin-left: auto; }
+.summary .rest + .rest { margin-left: 0; }
+.rest b { color: var(--muted); }
 .member { max-width: 100%; color: var(--ink); overflow-wrap: anywhere; }
-.member > span:last-child { min-width: 0; }
-.question { display: block; max-width: min(320px, 72vw); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.identity { min-width: 0; display: grid; gap: .25rem; }
 .member small { display: block; font-size: 12px; color: var(--muted); }
-.rest button:hover, .member:hover, .rest button[aria-expanded=true] { background: var(--panel2); color: var(--ink); }
-.waiting h2 { font-size: 15px; color: var(--you); margin: 0 0 4px; }
-.waiting b { margin-left: 8px; }
+.summary button:hover, .member:hover, .summary button[aria-expanded=true] { background: var(--panel2); color: var(--ink); }
+.waiting { margin: 0 0 .5rem; }
+.waiting h2 { font-size: 14px; color: var(--you); margin: 0 .25rem .5rem; }
+.waiting h2 b { margin-left: .5rem; color: var(--muted); font: 500 12px var(--sans); }
+.waiting .members { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: .5rem; }
+.waiting .member {
+  --gap: color-mix(in srgb, var(--you) 7%, var(--panel));
+  align-self: stretch; gap: .875rem; padding: .75rem 1rem; background: var(--gap); border-radius: 8px;
+}
+.waiting .member:hover { --gap: color-mix(in srgb, var(--you) 12%, var(--panel2)); }
+.waiting small { display: inline; font-weight: 400; margin-left: .25rem; }
+.question { font: 600 15px/1.4 var(--sans); text-wrap: pretty; }
+.answer, .profile { margin-left: auto; flex: none; }
+.answer { padding: .5rem .875rem; border-radius: 6px; color: var(--bg); background: var(--you); font: 600 13px var(--sans); }
+.waiting .members .member:not(:first-child) .answer { color: var(--you); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--you) 50%, transparent); }
+.profile { color: var(--muted); }
+.requestHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
+.requestHead h2 { margin-bottom: 0; }
+.requestHead button { background: none; border: 0; padding: 4px; color: var(--muted); font: 500 13px var(--sans); cursor: pointer; }
+.requestHead button:hover { color: var(--ink); }
+.request { width: 100%; }
+@media (min-width: 901px) {
+  .summary button, .summary b { font-size: 14px; }
+  .waiting h2 { font-size: 15px; }
+}
+.busy { padding-block: .5rem; }
 .filters { display: grid; gap: 12px; }
+.filterLabel { font-size: 13px; color: var(--muted); margin-top: .25rem; }
 .project select { width: 100%; border: 1px solid var(--line2); }
 .waits { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px; }
-.waits button { display: flex; align-items: center; justify-content: space-between; }
+.waits button { display: flex; align-items: center; justify-content: space-between; gap: .25rem; text-align: left; white-space: normal; }
 .waits button[aria-pressed=true] { color: var(--ink); background: var(--line2); }
-@media (min-width: 901px) {
-  .bar:has(.waiting) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
-  .waiting { grid-column: 1; }
-  .waiting ~ .rest { grid-row: 1; grid-column: 2; }
-  .waiting ~ :is(.busy, .members) { grid-column: 1 / -1; }
-}
 @media (max-width: 900px) {
-  .bar { max-height: none; overflow: visible; padding: 12px 16px; }
+  .bar { max-height: none; overflow: visible; padding: 0 16px 4px; }
+  .answer { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .requestHead { margin-block: -.5rem 0; }
+  .waiting .members { max-height: max(160px, 30dvh); overflow-y: auto; }
+  .waiting .member:focus-visible { outline-offset: -2px; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%,158px),1fr)); }
   .tile { column-gap: 8px; padding: 6px; }
+}
+@container (max-width: 470px) {
+  .summary { gap: 0; justify-content: space-between; }
+  .summary button { padding: .375rem; gap: .25rem; }
+  .summary .rest { margin-left: 0; }
+  .waiting .member { gap: .75rem; padding: .75rem; }
+  .answer { padding: .5rem .625rem; }
+}
+@container (max-width: 460px) {
+  .summary button { flex-direction: column; font-size: 12px; gap: .125rem; padding-inline: .25rem; }
+}
+@container (max-width: 350px) {
+  .waiting .member { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: start; }
+  .waiting .noFace { grid-template-columns: minmax(0, 1fr); }
+  .waiting .noFace .answer { grid-column: 1; }
+  .answer, .profile { grid-column: 2; margin-left: 0; justify-self: start; }
 }

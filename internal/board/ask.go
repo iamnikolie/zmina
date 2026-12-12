@@ -16,6 +16,7 @@ type AskIn struct {
 }
 
 type AskOut struct {
+	Night   Readiness `json:"night"`
 	Now     time.Time `json:"now"`
 	Source  string    `json:"source"`
 	Reply   string    `json:"reply"`
@@ -35,7 +36,7 @@ const AskSchema = `{"type":"object","additionalProperties":false,"required":["re
 // Answer selects only verified references and falls back to the local overview
 // if none of the references resolve. A nil answer means a local read.
 func (d Diagnosis) Answer(a *AskAnswer) AskOut {
-	out := AskOut{Now: d.Now, Source: "local", Reply: d.Summary, Partial: d.Partial, Facts: d.Facts[:min(4, len(d.Facts))]}
+	out := AskOut{Night: d.Night, Now: d.Now, Source: "local", Reply: d.Summary, Partial: d.Partial, Facts: d.Facts[:min(4, len(d.Facts))]}
 	if a == nil {
 		return out
 	}

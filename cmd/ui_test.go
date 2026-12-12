@@ -208,7 +208,8 @@ func TestUIAnswerGoesToItsOwnCrew(t *testing.T) {
 		"the default crew has no A-1")
 	assert.Equal(t, http.StatusConflict, post(`{"crew":"../x","id":"A-1","action":"yes"}`, true).StatusCode)
 	assert.Equal(t, http.StatusBadRequest, post(`{"crew":"ops","id":"A-1","action":"keys"}`, true).StatusCode)
-	assert.Equal(t, http.StatusOK, post(`{"crew":"ops","id":"A-1","action":"yes"}`, true).StatusCode)
+	assert.Equal(t, http.StatusConflict, post(`{"crew":"ops","id":"A-1","action":"yes","text":"A"}`, true).StatusCode, "a stale recommendation stays open")
+	assert.Equal(t, http.StatusOK, post(`{"crew":"ops","id":"A-1","action":"yes","text":"B"}`, true).StatusCode)
 
 	out, _, err := zm(t, crewPathOf(t, "ops"), "queue", "ls")
 	require.NoError(t, err)
@@ -343,7 +344,7 @@ func TestUITaskIDIsNeverAPath(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, resp.StatusCode)
 }
 
-func TestUISpeaksEnglishOnly(t *testing.T) {
+func TestUIBrowserLanguage(t *testing.T) {
 	uiHome(t)
 
 	srv, _ := uiServer(t, true, "")
@@ -367,7 +368,9 @@ func TestUISpeaksEnglishOnly(t *testing.T) {
 	assert.NotContains(t, page, `id="langs"`, "the header has no language switch")
 	assert.NotContains(t, js, `get("lang")`, "no ?lang= override")
 	assert.NotContains(t, js, `getItem("zmina.lang")`, "a remembered language is not read")
-	assert.NotRegexp(t, `\p{Cyrillic}`, page+js, "the page's words are English")
+	assert.Contains(t, page, `lang="en"`, "English is the default")
+	assert.Contains(t, js, "zmina.ui.lang", "UI language is browser-local")
+	assert.Contains(t, js, "Interface language")
 	assert.NotContains(t, body("/api/state"), `"lang"`)
 
 	_, _, err := zm(t, "", "ui", "--lang", "ru", "--no-open")

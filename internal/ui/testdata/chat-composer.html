@@ -38,7 +38,8 @@
       window.fetch = async (url) => {
         const json = (body, status = 200) => new Response(typeof body === "string" ? body : JSON.stringify(body), {status, headers: {"Content-Type": "application/json"}});
         const path = String(url).split("?")[0];
-        if (path === "/api/terminal/nodes" || path === "/api/terminal/targets") return json([]);
+        if (path === "/api/terminal/nodes") return json([{name: "", local: true}]);
+        if (path === "/api/terminal/targets") return json([{crew: new URLSearchParams(location.search).get("crew"), role: "dev", state: "up"}]);
         if (path === "/api/chat") return json(fixture.snapshot());
         if (path === "/api/items") return json({items: {}});
         return json("not in this fixture", 404);

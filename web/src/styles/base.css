@@ -43,3 +43,13 @@ summary { cursor: pointer; }
   #root :is(input:not([type=checkbox],[type=radio]), textarea):not(.xterm *) { min-height: 44px; font-size: 16px; }
   #root summary { padding-block: 10px; }
 }
+
+:root { color-scheme: dark light; }
+button, select, summary { touch-action: manipulation; }
+button:disabled { cursor: default; }
+button:not(:disabled), select, a { transition: color .12s, background-color .12s; }
+[role="status"], button, time { font-variant-numeric: tabular-nums; }
+@media (forced-colors: active) {
+  :focus-visible, [aria-selected=true], [aria-pressed=true] { outline: 2px solid Highlight; }
+  button { border: 1px solid ButtonText; }
+}

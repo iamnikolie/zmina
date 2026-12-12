@@ -59,3 +59,10 @@
 .term-embed, .term-embed #terminal { background: var(--bg); }
 .term-embed #terminal { padding-top: 6px; }
 .term-embed .term-footer { background: var(--bg); }
+
+/* Russian connection controls need two rows on a phone. Keep both actions in view. */
+@media (max-width: 500px) {
+  :lang(ru) .term-actions:has(#connect) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); }
+  :lang(ru) .term-actions:has(#connect) #refresh { grid-column: 1 / -1; }
+  :lang(ru) .term-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

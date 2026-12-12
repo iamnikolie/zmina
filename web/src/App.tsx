@@ -1,14 +1,18 @@
 // zmina ui — the board. Every piece of work is a card in one of three columns: what a role is at now, what is handed
 // and waits, what was done today; what waits on the owner is the Todo view, one card at a time. The owner's own session is the column at
 // the right. The organization shown, the view and the open card stay in the address.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import css from "./App.module.css";
 import { Bar, Filters, pass } from "./components/Bar";
 import { Board, colOf, COLUMNS } from "./components/Board";
 import { Docs } from "./components/Docs";
 import { Drawer } from "./components/Drawer";
 import { FaceSprite, PersonContext, seatKey, SeatsContext } from "./components/Face";
-import { AskZmina } from "./components/AskZmina";
+import { CommandPalette, views } from "./components/CommandPalette";
+import { useBoardChanges } from "./hooks/useBoardChanges";
+import { tr } from "./i18n";
+import { pickedTopic } from "./contextHelp";
+import { AskZmina, type AskMode } from "./components/AskZmina";
 import { Header } from "./components/Header";
 import { People } from "./components/People";
 import { Seat, type SeatHandle } from "./components/Seat";
@@ -28,13 +32,18 @@ import { PHONE, open as openTab, useWorkspace, WorkspaceContext, type Kind } fro
 import { screenCard, startScreen, step, tell, type ScreenColumn } from "./screen";
 import type { Card } from "./types";
 
-const VIEW_NAMES = { board: "Board", todo: "Todo", people: "People", docs: "Docs", workspace: "Workspace" } as const;
 
 export function App() {
   const live = useBoard();
   const [place, go] = useHashState();
-  const [askOrg, setAskOrg] = useState<string>();
-  useEffect(() => setAskOrg(undefined), [place.org]);
+  const changes = useBoardChanges(live.board, place.org);
+  const stage = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { stage.current?.scrollTo(0, 0); }, [place.view, place.org, place.crew, place.seat, place.doc]);
+  const [palette, setPalette] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [ask, setAsk] = useState<{ org: string; mode: AskMode; card?: string; topic?: string }>();
+  const openAsk = (mode: AskMode = "ask") => setAsk({ org: place.org, mode });
+  useEffect(() => { setAsk(undefined); setPicking(false); setPalette(false); }, [place.org]);
   // The columns shown as a narrow strip until the owner opens them: Done today at first; the choice is kept.
   const [folded, toggleFold] = useStoredSet("zmina-folded", ["done"]);
   const [filter, setFilter] = useStoredFilter();
@@ -53,16 +62,23 @@ export function App() {
   const { open: seatOpen, setOpen: setSeatOpen, size, resize } = useSessionPane(width);
   const seat = useRef<SeatHandle>(null);
 
+  const jump = (target: Partial<typeof place>) => {
+    if (narrow && seatOpen) setSeatOpen(false);
+    go(target);
+  };
+
   // The open card, as the board last had it: a card that leaves the board keeps its panel until it is closed.
   const last = useRef<Card | undefined>(undefined);
-  const found = place.card ? live.board?.cards.find((c) => c.key === place.card) : undefined;
+  const found = place.card ? live.board?.cards.find((c) => c.key === place.card && (!place.org || place.org === c.org)) : undefined;
   if (found) last.current = found;
   // People opens finished tasks the board no longer shows: their card is made there and kept here while open.
   const [picked, setPicked] = useState<Card | undefined>(undefined);
-  const open =
+  const selected =
     place.card && place.view !== "todo" && place.view !== "docs"
       ? found || (last.current?.key === place.card ? last.current : picked?.key === place.card ? picked : undefined)
       : undefined;
+
+  const open = selected && (!place.org || selected.org === place.org) ? selected : undefined;
 
   // Esc closes an open card; on People it goes one step up, and from the top back to the board.
   const placeRef = useRef(place);
@@ -77,9 +93,9 @@ export function App() {
     }
     go({ card: "" });
   }, [go]);
-  const { people, cost } = usePeople(place.view === "people");
-  const docs = useDocs(place.view === "docs");
-  const openDoc = place.view === "docs" ? docs?.find((d) => docKey(d) === place.doc) : undefined;
+  const { people, cost, failed: peopleFailed } = usePeople(place.view === "people");
+  const { docs, failed: docsFailed, retry: retryDocs } = useDocs(place.view === "docs");
+  const openDoc = place.view === "docs" ? docs?.find((d) => docKey(d) === place.doc && (!place.org || place.org === d.org)) : undefined;
   const unread = (docs || []).filter((d) => d.unread && (!place.org || d.org === place.org)).length;
   const openPerson = useCallback((at: string, seat: string) => go({ view: "people", card: "", crew: at, seat }), [go]);
   useEffect(() => {
@@ -104,11 +120,58 @@ export function App() {
     });
   }, [live.board]);
   const shown = (live.board?.cards || []).filter(c => (!place.org || c.org === place.org) && !sent.includes(questionKey(c)));
+  const waiting = shown.filter(c => c.column === "you" && listOf(c) === "requests").length;
+  const checks = shown.filter(c => c.column === "you" && listOf(c) === "checks").length;
   const visible = shown.filter(c => pass(c, filter));
   const busy = (live.board?.busy || []).filter((r) => !place.org || r.org === place.org);
   const seats = (live.board?.seats || []).filter((x) => !place.org || x.org === place.org);
   const allSeats = useMemo(() => new Map((live.board?.seats || []).map((x) => [seatKey(x.at, x.role), x])), [live.board?.seats]);
   const now = live.board ? new Date(live.board.now).getTime() : Date.now();
+
+  useEffect(() => {
+    const search = () => {
+      if (!document.querySelector("dialog[open]")) {
+        setPicking(false);
+        setPalette(true);
+      }
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && picking) {
+        e.preventDefault();
+        setPicking(false);
+      } else if ((e.metaKey || e.ctrlKey) && (e.code === "KeyK" || e.key.toLowerCase() === "k")) {
+        e.preventDefault();
+        search();
+      }
+    };
+    const frame = (e: MessageEvent) => {
+      if (e.origin === location.origin && e.data === "zmina:search") search();
+    };
+    const inspect = (e: MouseEvent) => {
+      if ((!picking && !e.altKey) || !(e.target instanceof Element) || document.querySelector("dialog[open]")) return;
+      if (e.target.closest("[data-cancel-pick]")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPicking(false);
+      const node = e.target.closest<HTMLElement>("[data-card], [data-ask-card]");
+      const card = node?.dataset.card || node?.dataset.askCard;
+      const topic = pickedTopic(e.target, views[place.view]);
+      setAsk({ org: place.org, mode: "ask", card, topic });
+    };
+    const suppress = (e: PointerEvent) => {
+      if ((picking || e.altKey) && e.target instanceof Element && !e.target.closest("[data-cancel-pick], dialog")) e.preventDefault();
+    };
+    window.addEventListener("pointerdown", suppress, true);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("message", frame);
+    window.addEventListener("click", inspect, true);
+    return () => {
+      window.removeEventListener("pointerdown", suppress, true);
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("message", frame);
+      window.removeEventListener("click", inspect, true);
+    };
+  }, [picking, place.org, place.view]);
 
   // What he looks at, told to the session (screen.ts): where he is and his steps there.
   useEffect(startScreen, []);
@@ -121,7 +184,7 @@ export function App() {
   const openId = open ? open.id || open.key : openDoc ? "doc " + docKey(openDoc) : "";
   const was = useRef({ where: "", open: "" });
   useEffect(() => {
-    const where = VIEW_NAMES[place.view] + ", " + (place.org || "all");
+    const where = views[place.view] + ", " + (place.org || "all");
     if (was.current.open && was.current.open !== openId) step("closed " + was.current.open);
     if (where !== was.current.where) step(where);
     if (openId && openId !== was.current.open) step("opened " + openId);
@@ -176,16 +239,25 @@ export function App() {
     <SeatsContext value={allSeats}>
       <PersonContext value={openPerson}>
       <WorkspaceContext value={toWorkspace}>
-      <div className={css.app}>
+      <div className={css.app} data-picking={picking || undefined}>
         <FaceSprite />
-        <AskZmina key={place.org} open={askOrg === place.org} onClose={() => setAskOrg(undefined)} place={place} go={go} board={live.board} />
+        {picking && <div role="status" className={css.pick}>
+          {tr("Select an element to ask about it")} <button type="button" data-cancel-pick onClick={() => setPicking(false)}>{tr("Cancel")}</button>
+        </div>}
+        {palette && <CommandPalette cards={shown} seats={seats} docs={docs} place={place} go={jump}
+          ask={openAsk} pick={() => setPicking(true)} session={() => setSeatOpen(true)} close={() => setPalette(false)} />}
+        <AskZmina key={place.org} open={ask?.org === place.org} initial={ask?.mode} topic={ask?.topic}
+          cardKey={ask?.card} changes={changes} lost={live.lost}
+          onClose={() => setAsk(undefined)} place={place} go={jump} board={live.board} />
         <Header
-          onAsk={() => setAskOrg(place.org)}
+          onAsk={() => openAsk()}
           place={place}
           go={go}
           board={live.board}
-          waiting={shown.filter(c => c.column === "you" && listOf(c) === "requests").length}
-          checks={shown.filter(c => c.column === "you" && listOf(c) === "checks").length}
+          onSearch={() => setPalette(true)}
+          waiting={waiting}
+          checks={checks}
+          results={shown.filter(c => c.column === "result").length}
           session={seatOpen}
           toggleSession={() => setSeatOpen(!seatOpen)}
           filter={filter}
@@ -195,11 +267,23 @@ export function App() {
         >
           {place.view === "board" && live.board && <Filters cards={shown} filter={filter} setFilter={setFilter} />}
         </Header>
+        {place.view === "docs" && docsFailed && <div role="alert" className={css.warning}>
+          {tr("Could not update documents.")} <button type="button" onClick={retryDocs}>{tr("Retry")}</button>
+        </div>}
+        {place.view === "people" && peopleFailed && <div role="status" className={css.warning}>
+          {tr("Activity or cost unavailable. Retrying…")}
+        </div>}
         {inWorkspace && <Workspace layout={ws.layout} update={ws.update} phone={width <= PHONE} seats={allSeats} pickable={seats} ready={!!live.board} />}
-        <div className={css.stage} style={{ ...(s.narrow ? {} : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }), ...(inWorkspace ? { display: "none" } : {}) }}>
+        <div ref={stage} className={css.stage} style={{ ...(s.narrow ? {} : { gridTemplateColumns: `${s.left}px minmax(0, 1fr) ${s.seat}px` }), ...(inWorkspace ? { display: "none" } : {}) }}>
           {place.view === "board" && (
             <Bar
               busy={busy}
+              visible={visible}
+              folded={folded}
+              toggleFold={toggleFold}
+              requests={waiting}
+              onRequest={c => go({ view: "todo", list: "requests", card: "", item: c.key })}
+              onRequests={() => go({ view: "todo", list: "requests", card: "", item: "" })}
               cards={shown}
               work={folded.has("work") ? [] : visible.filter(c => colOf(c) === "work")}
               seats={seats}
@@ -214,6 +298,8 @@ export function App() {
             {place.view === "board" ? (
               <Board
                 cards={visible}
+                filter={filter}
+                setFilter={setFilter}
                 queuedTotal={shown.filter(c => c.column === "queue").length}
                 ready={!!live.board}
                 now={now}
@@ -239,7 +325,7 @@ export function App() {
                 }}
               />
             ) : place.view === "docs" ? (
-              <Docs docs={docs} place={place} go={go} narrow={s.narrow} width={width} onDrag={() => setSeatOpen(true)} />
+              <Docs docs={docs} place={place} go={go} narrow={s.narrow} width={s.left} onDrag={() => setSeatOpen(true)} />
             ) : (
               <Todo
                 place={place}
@@ -260,9 +346,9 @@ export function App() {
               />
             )}
           </div>
-          {open && <Drawer onAsk={() => setAskOrg(place.org)} key={open.key} card={open} self={live.board?.self || ""} onClose={close} />}
+          {open && <Drawer onAsk={() => openAsk()} key={open.key} card={open} self={live.board?.self || ""} onClose={close} />}
           {!s.narrow && seatOpen && (
-            <div className={css.grip} role="separator" aria-label="Resize session" aria-orientation="vertical"
+            <div className={css.grip} role="separator" aria-label={tr("Resize session")} aria-orientation="vertical"
               aria-valuenow={Math.round(s.seat)} aria-valuemin={340} aria-valuemax={width - 480} tabIndex={0}
               onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
               onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) resize(width - e.clientX, false); }}

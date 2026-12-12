@@ -13,3 +13,11 @@
 @container (max-width: 319px) {
   .app { --nav-height: calc(100px + env(safe-area-inset-bottom)); }
 }
+
+.pick { position: fixed; z-index: 20; bottom: calc(var(--nav-height) + 10px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: var(--ink); color: var(--bg); padding: 6px 6px 6px 14px; border-radius: 12px; width: max-content; max-width: 95vw; pointer-events: none; }
+.pick button { background: var(--bg); color: var(--ink); font: inherit; border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer; pointer-events: auto; }
+.app[data-picking] :is(button, a, select, [data-card], [aria-label]):hover { cursor: help; outline: 2px solid var(--you); }
+.app[data-picking] iframe { pointer-events: none; }
+
+.warning { display: flex; padding: 6px 16px; gap: 12px; align-items: center; background: var(--panel); color: var(--warn); border-bottom: 1px solid var(--line); }
+.warning button { font: inherit; color: var(--ink); background: var(--panel2); border: 1px solid var(--line2); border-radius: 6px; cursor: pointer; padding: 6px 12px; }

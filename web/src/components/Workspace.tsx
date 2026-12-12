@@ -2,6 +2,7 @@
 // pages zmina already serves (chat.html, terminals.html in embed mode); closing a tab never stops the session. The layout
 // is kept in the browser (workspace.ts). A phone has one pane.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { tr } from "../i18n";
 import { STATE_WORDS } from "../format";
 import type { Seat, SeatState } from "../types";
 import {
@@ -14,6 +15,7 @@ import {
   setOrient,
   setRatio,
   split,
+  splitView,
   tabKey,
   type Kind,
   type Layout,
@@ -44,11 +46,12 @@ const parts = (seat: string) => {
 };
 
 // frameSrc is the page a tab frames: the same pages and query the talk panel and the Terminals page take.
-function frameSrc(tab: Tab, crewName: string): string {
+function frameSrc(tab: Tab, seat: Seat): string {
   const { at, role } = parts(tab.seat);
   const node = at.includes("/") ? at.split("/")[0] : "";
-  const crew = crewName || (at.includes("/") ? at.slice(at.indexOf("/") + 1) : at);
-  if (tab.kind === "chat") return "chat.html?" + new URLSearchParams({ embed: "1", surface: "bg", node, crew, role });
+  // Terminal targets use the crew key on its own node. The display name may differ.
+  const crew = node ? at.slice(node.length + 1) : at;
+  if (tab.kind === "chat") return "chat.html?" + new URLSearchParams({ embed: "1", surface: "bg", node, crew, role, org: seat.org || "", face: String(seat.face || 0) });
   return "terminals.html?" + new URLSearchParams({ embed: "1", node, crew, target: role });
 }
 
@@ -60,13 +63,6 @@ export function Workspace({ layout, update, phone, seats, pickable, ready }: Pro
   const [sizing, setSizing] = useState(false);
   const room = useRef<HTMLDivElement>(null);
   const { orient, panes, focus } = layout;
-
-  // The roles that share a name across crews say which crew on their tabs.
-  const twins = useMemo(() => {
-    const n = new Map<string, number>();
-    for (const s of seats.values()) n.set(s.role, (n.get(s.role) || 0) + 1);
-    return new Set([...n].filter(([, c]) => c > 1).map(([r]) => r));
-  }, [seats]);
 
   // A frame never lets its page know it was clicked: the window loses focus to it, and that says which pane he is in.
   useEffect(() => {
@@ -83,8 +79,8 @@ export function Workspace({ layout, update, phone, seats, pickable, ready }: Pro
   useEffect(() => {
     const on = (e: MessageEvent) => {
       const d = e.data as { zmina?: string; node?: string; crew?: string; role?: string } | null;
-      if (e.origin !== location.origin || d?.zmina !== "talk" || !d.role) return;
-      const s = [...seats.values()].find((x) => x.role === d.role && x.crew === d.crew && (d.node ? x.at.startsWith(d.node + "/") : !x.at.includes("/")));
+      if (e.origin !== location.origin || d?.zmina !== "talk" || !d.crew || !d.role) return;
+      const s = seats.get([d.node, d.crew, d.role].filter(Boolean).join("/"));
       if (s) update((l) => open(l, { seat: s.at + "/" + s.role, kind: "chat" }));
     };
     addEventListener("message", on);
@@ -154,7 +150,7 @@ export function Workspace({ layout, update, phone, seats, pickable, ready }: Pro
   );
 
   return (
-    <main className={`${css.ws} ${phone ? css.phone : ""} ${sizing ? css.sizing : ""}`} aria-label="Workspace">
+    <main className={`${css.ws} ${phone ? css.phone : ""} ${sizing ? css.sizing : ""}`} aria-label={tr("Workspace")}>
       <div className={css.panes} ref={room} style={{ flexDirection: orient === "row" ? "row" : "column" }}>
         {panes.map((pane, p) => {
           const last = p === panes.length - 1;
@@ -172,7 +168,7 @@ export function Workspace({ layout, update, phone, seats, pickable, ready }: Pro
               <section
                 className={css.pane}
                 style={p === 0 && panes.length > 1 ? { flex: `0 0 calc(${layout.ratio * 100}% - .5px)` } : undefined}
-                aria-label={"Pane " + (p + 1)}
+                aria-label={tr("Pane") + " " + (p + 1)}
                 onPointerDown={() => update((l) => focusPane(l, p))}
               >
                 <Strip
@@ -184,7 +180,8 @@ export function Workspace({ layout, update, phone, seats, pickable, ready }: Pro
                   phone={phone}
                   orient={orient}
                   seats={seats}
-                  twins={twins}
+                  single={panes.length === 1}
+                  hasEmptyPane={panes.some(p => !p.tabs.length)}
                   unseen={unseen}
                   pickable={pickable}
                   ready={ready}
@@ -200,9 +197,9 @@ export function Workspace({ layout, update, phone, seats, pickable, ready }: Pro
                   {pane.tabs.length === 0 ? (
                     <div className={css.empty}>
                       {focus !== p && panes.every(other => !other.tabs.length) ? (
-                        <button className={css.openHere} type="button" onClick={() => update(l => focusPane(l, p))}>Open here</button>
+                        <button className={css.openHere} type="button" onClick={() => update(l => focusPane(l, p))}>{tr("Open here")}</button>
                       ) : <>
-                      <h2>Open a role</h2>
+                      <h2>{tr("Open a role")}</h2>
                       <Picker
                         inline
                         seats={pickable}
@@ -217,7 +214,16 @@ export function Workspace({ layout, update, phone, seats, pickable, ready }: Pro
                       const live = i === pane.active;
                       if (live) made.current.add(k);
                       if (!made.current.has(k)) return null;
-                      return <Frame key={k} tab={t} crew={seats.get(t.seat)?.crew || ""} pane={p} live={live} />;
+                      const seat = seats.get(t.seat);
+                      // Keep the tab when a crew disappears. Do not mount an addressed frame until the board knows it.
+                      if (!seat) return live && (
+                        <div key={k} className={css.empty}>
+                          <h2 role="status">{ready ? t.seat + " " + tr("is unavailable") : tr("Reading crews…")}</h2>
+                          {ready && <Picker inline seats={pickable} ready={ready}
+                            onPick={(s, kind) => update(l => open(focusPane(l, p), { seat: s.at + "/" + s.role, kind }))} />}
+                        </div>
+                      );
+                      return <Frame key={k} tab={t} seat={seat} pane={p} live={live} />;
                     })
                   )}
                   {drag && (
@@ -238,10 +244,14 @@ export function Workspace({ layout, update, phone, seats, pickable, ready }: Pro
 }
 
 // Frame is one tab's page. Chat and Terminal are the pages zmina serves, framed by the cockpit itself.
-function Frame({ tab, crew, pane, live }: { tab: Tab; crew: string; pane: number; live: boolean }) {
-  const src = useMemo(() => frameSrc(tab, crew), [tab, crew]);
-  const { role } = parts(tab.seat);
-  return <iframe className={live ? css.frame : css.off} data-pane={pane} src={src} title={(tab.kind === "chat" ? "Chat with " : "Terminal of ") + role} />;
+function Frame({ tab, seat, pane, live }: { tab: Tab; seat: Seat; pane: number; live: boolean }) {
+  return <iframe className={live ? css.frame : css.off} data-pane={pane} src={frameSrc(tab, seat)}
+    title={tr(tab.kind === "chat" ? "Chat with" : "Terminal of") + " " + tab.seat} />;
+}
+
+// The team filter applies to the picker only. The tab always names its own team and crew.
+function team(seat: Seat): string {
+  return seat.org && seat.org !== seat.at ? seat.org + " · " + seat.at : seat.at;
 }
 
 interface StripProps {
@@ -253,7 +263,8 @@ interface StripProps {
   phone: boolean;
   orient: Orient;
   seats: Map<string, Seat>;
-  twins: Set<string>;
+  single: boolean;
+  hasEmptyPane: boolean;
   unseen: Set<string>;
   pickable: Seat[];
   ready: boolean;
@@ -296,7 +307,7 @@ function Strip(p: StripProps) {
     const right = left + el.offsetWidth;
     if (left < box.scrollLeft) box.scrollLeft = left;
     else if (right > box.scrollLeft + box.clientWidth) box.scrollLeft = right - box.clientWidth;
-  }, [active, tabs.length, p.twins]);
+  }, [active, tabs, p.seats]);
 
   const openPicker = () => {
     const r = plus.current?.getBoundingClientRect();
@@ -318,13 +329,12 @@ function Strip(p: StripProps) {
       }}
       onDrop={p.onDrop}
     >
-      <div className={css.tabs} ref={strip} role="tablist" aria-label={"Tabs of pane " + (pane + 1)}>
+      <div className={css.tabs} ref={strip} role="tablist" aria-label={tr("Tabs of pane") + " " + (pane + 1)}>
         {tabs.map((t, i) => (
           <TabItem
             key={tabKey(t)}
             tab={t}
             seat={p.seats.get(t.seat)}
-            twin={p.twins.has(parts(t.seat).role)}
             active={i === active}
             focused={p.focused}
             unseen={p.unseen.has(tabKey(t))}
@@ -338,7 +348,7 @@ function Strip(p: StripProps) {
         ))}
         {p.over && <i className={css.drop} style={{ left: Math.max(0, p.over.x - 1) }} />}
       </div>
-      <button ref={plus} type="button" className={css.plus} aria-label="Open a role" aria-expanded={!!pick} title="Open a role" onClick={openPicker}>
+      <button ref={plus} type="button" className={css.plus} data-open-role="" aria-label={tr("Open a role")} aria-expanded={!!pick} title={tr("Open a role")} onClick={openPicker}>
         +
       </button>
       {!p.phone && <div className={css.gap} />}
@@ -355,12 +365,20 @@ function Strip(p: StripProps) {
           />
         </Popover>
       )}
-      {p.last && !p.phone && (
+      {p.last && !p.phone && (p.single || p.hasEmptyPane) && (
+        <button type="button" className={css.split} onClick={() => update(splitView)}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="2" /><path d="M8 3v10" />
+          </svg>
+          {tr(p.single ? "Split" : "Close split")}
+        </button>
+      )}
+      {p.last && !p.phone && !p.single && (
         <button
           type="button"
           className={css.toggle}
-          title={p.orient === "row" ? "Stack panes" : "Side by side"}
-          aria-label={p.orient === "row" ? "Stack panes" : "Side by side"}
+          title={tr(p.orient === "row" ? "Stack panes" : "Side by side")}
+          aria-label={tr(p.orient === "row" ? "Stack panes" : "Side by side")}
           onClick={() => update((l) => setOrient(l, l.orient === "row" ? "col" : "row"))}
         >
           {p.orient === "row" ? "⇆" : "⇅"}
@@ -373,7 +391,6 @@ function Strip(p: StripProps) {
 interface TabItemProps {
   tab: Tab;
   seat?: Seat;
-  twin: boolean;
   active: boolean;
   focused: boolean;
   unseen: boolean;
@@ -388,6 +405,8 @@ interface TabItemProps {
 function TabItem(p: TabItemProps) {
   const { role, at } = parts(p.tab.seat);
   const s = p.seat;
+  const where = s ? team(s) : at;
+  const kind = tr(p.tab.kind === "chat" ? "Chat" : "Terminal");
   const mark = s?.state === "you" ? "you" : p.unseen ? "unseen" : "";
   return (
     <div
@@ -396,8 +415,8 @@ function TabItem(p: TabItemProps) {
       data-tab=""
       aria-selected={p.active}
       className={`${css.tab} ${p.active ? css.active : ""} ${p.active && p.focused ? css.focused : ""} ${p.dragging ? css.dragging : ""} ${mark === "you" ? css.waits : ""}`}
-      title={(s?.crew || at) + " / " + role + " · " + (p.tab.kind === "chat" ? "chat" : "terminal")}
-      aria-label={role + (p.twin && s ? " in " + s.crew : "") + ", " + (p.tab.kind === "chat" ? "chat" : "terminal")}
+      title={where + " / " + role + " · " + kind}
+      aria-label={role + " · " + where + ", " + kind}
       draggable={p.draggable}
       onClick={p.onSelect}
       onMouseDown={(e) => e.button === 1 && e.preventDefault()}
@@ -424,20 +443,20 @@ function TabItem(p: TabItemProps) {
       onDragEnd={p.onDragEnd}
     >
       <span className={`${css.face} ${s?.state === "off" ? css.stopped : ""}`}>
-        <Face seat={s || { role }} size={16} state={s?.state} still />
+        <Face seat={s || { role }} size={22} state={s?.state} still />
       </span>
-      {mark && <span className={`${css.mark} ${mark === "you" ? css.you : ""}`} title={mark === "you" ? "Waits on you" : "New since you looked"} />}
+      {mark && <span className={`${css.mark} ${mark === "you" ? css.you : ""}`} title={tr(mark === "you" ? "Waits on you" : "New since you looked")} />}
       {/* One line that ends in an ellipsis: the crew, after the name, is cut first. */}
       <span className={css.label}>
         <b>{role}</b>
-        {p.twin && s && <span className={css.crew}> {s.crew}</span>}
+        <span className={css.crew}> · {where}</span>
       </span>
       <KindGlyph kind={p.tab.kind} />
       <button
         type="button"
         className={css.x}
-        aria-label={"Close tab " + role}
-        title="Close tab · the session keeps running"
+        aria-label={tr("Close tab") + " " + role}
+        title={tr("Close tab · the session keeps running")}
         onClick={(e) => {
           e.stopPropagation();
           p.onClose();
@@ -503,7 +522,7 @@ function Divider({ orient, room, onSize, onSizing, onReset }: { orient: Orient; 
       className={`${css.divider} ${orient === "row" ? css.vert : css.horiz} ${on ? css.on : ""}`}
       role="separator"
       aria-orientation={orient === "row" ? "vertical" : "horizontal"}
-      aria-label="Resize panes"
+      aria-label={tr("Resize panes")}
       tabIndex={0}
       onPointerDown={start}
       onPointerMove={(e) => {
@@ -525,7 +544,7 @@ function Popover({ at, onClose, children }: { at: { top: number; left: number };
   useEffect(() => {
     const off = (e: PointerEvent) => {
       const t = e.target as Element;
-      if (!box.current?.contains(t) && !t.closest("[aria-label='Open a role']")) onClose();
+      if (!box.current?.contains(t) && !t.closest("[data-open-role]")) onClose();
     };
     document.addEventListener("pointerdown", off);
     return () => document.removeEventListener("pointerdown", off);
@@ -543,25 +562,23 @@ function Picker({ seats, ready, inline, onPick, onClose }: { seats: Seat[]; read
   const [q, setQ] = useState("");
   const [hi, setHi] = useState(0);
   const field = useRef<HTMLInputElement>(null);
+  const items = useRef<HTMLUListElement>(null);
   useEffect(() => {
     if (!inline) field.current?.focus();
   }, [inline]);
-  const twins = useMemo(() => {
-    const n = new Map<string, number>();
-    for (const s of seats) n.set(s.role, (n.get(s.role) || 0) + 1);
-    return n;
-  }, [seats]);
   const rows = useMemo(() => {
     const w = q.trim().toLowerCase();
     return seats
-      .filter((s) => !w || (s.role + " " + s.crew).toLowerCase().includes(w))
+      .filter((s) => !w || (s.role + " " + s.crew + " " + team(s)).toLowerCase().includes(w))
       .sort((a, b) => RANK[a.state] - RANK[b.state] || a.role.localeCompare(b.role, undefined, { numeric: true }) || a.crew.localeCompare(b.crew));
   }, [seats, q]);
   const at = Math.min(hi, Math.max(0, rows.length - 1));
   const key = (e: ReactKeyboardEvent) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      setHi(Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1))));
+      const next = Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)));
+      setHi(next);
+      items.current?.children[next]?.scrollIntoView({ block: "nearest" });
     } else if (e.key === "Enter" && rows[at]) {
       e.preventDefault();
       onPick(rows[at], e.metaKey || e.ctrlKey ? "chat" : "term");
@@ -576,8 +593,8 @@ function Picker({ seats, ready, inline, onPick, onClose }: { seats: Seat[]; read
         ref={field}
         className={css.find}
         type="text"
-        placeholder="Find a role"
-        aria-label="Find a role"
+        placeholder={tr("Find a role")}
+        aria-label={tr("Find a role")}
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
@@ -585,47 +602,49 @@ function Picker({ seats, ready, inline, onPick, onClose }: { seats: Seat[]; read
         }}
         onKeyDown={key}
       />
-      <ul className={css.list} role="listbox" aria-label="Roles">
+      <ul ref={items} className={css.list} aria-label={tr("Roles")}>
         {rows.map((s, i) => (
           <li
             key={s.at + "/" + s.role}
-            role="option"
-            aria-selected={i === at}
+            aria-current={i === at ? "true" : undefined}
             className={`${css.row} ${i === at ? css.hi : ""}`}
             onMouseMove={() => i !== at && setHi(i)}
+            title={s.role + " · " + team(s)}
             onClick={() => onPick(s, "term")}
           >
-            <Face seat={s} size={20} state={s.state} still />
+            <Face seat={s} size={28} state={s.state} still />
             <span className={css.who}>
               <b>
                 {s.role}
-                {(twins.get(s.role) || 0) > 1 && <i> · {s.crew}</i>}
+                <i> · {team(s)}</i>
               </b>
-              <span className={s.state === "you" ? css.you : s.state === "work" ? css.work : ""}>{STATE_WORDS[s.state]}</span>
+              <span className={s.state === "you" ? css.you : s.state === "work" ? css.work : ""}>{tr(STATE_WORDS[s.state])}</span>
             </span>
             <span className={css.pick}>
               <button
                 type="button"
+                aria-label={tr("Chat") + " · " + s.role + " · " + team(s)}
                 onClick={(e) => {
                   e.stopPropagation();
                   onPick(s, "chat");
                 }}
               >
-                Chat
+                {tr("Chat")}
               </button>
               <button
                 type="button"
+                aria-label={tr("Terminal") + " · " + s.role + " · " + team(s)}
                 onClick={(e) => {
                   e.stopPropagation();
                   onPick(s, "term");
                 }}
               >
-                Terminal
+                {tr("Terminal")}
               </button>
             </span>
           </li>
         ))}
-        {rows.length === 0 && <li className={css.none}>{!ready ? "Reading crews…" : q ? "No role by that name" : "No roles"}</li>}
+        {rows.length === 0 && <li className={css.none}>{tr(!ready ? "Reading crews…" : q ? "No role by that name" : "No roles")}</li>}
       </ul>
     </div>
   );

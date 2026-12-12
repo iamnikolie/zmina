@@ -21,3 +21,10 @@ body { display: flex; flex-direction: column; height: 100vh; }
 .cap button:hover { border-color: var(--muted); }
 .spent { font: 13px var(--mono); color: var(--faint); }
 .set + .set { margin-top: 2.25rem; }
+
+#interface { display: flex; flex-wrap: wrap; gap: .6rem; }
+#interface button { min-width: 7rem; justify-content: center; }
+@media (max-width: 900px) {
+  .cap :is(input, button), .lang { min-height: 44px; }
+  .cap input { font-size: 16px; }
+}

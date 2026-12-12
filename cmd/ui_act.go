@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todoanswer"
@@ -35,7 +36,13 @@ func (a *app) localTodoAct(key, action, id, text string) (string, error) {
 		if action == "mine" {
 			line, err = c.takeBack(s, id)
 		} else {
-			line, err = todoanswer.AnswerTodo(s, "ui", "", action, id, text, "")
+			// A cockpit yes carries the original recommendation in Text through both
+			// local and peer routes. Older clients sent an empty string.
+			var sum string
+			if action == "yes" && text != "" {
+				sum, text = asks.RecSum(text), ""
+			}
+			line, err = todoanswer.AnswerTodo(s, "ui", "", action, id, text, sum)
 		}
 
 		return err

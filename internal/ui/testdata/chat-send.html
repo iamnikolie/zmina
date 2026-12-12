@@ -28,7 +28,8 @@
       const json = (body, status = 200) => new Response(typeof body === "string" ? body : JSON.stringify(body), {status, headers: {"Content-Type": "application/json"}});
       const later = (ms) => new Promise(r => setTimeout(r, ms));
       const path = String(url).split("?")[0];
-      if (path === "/api/terminal/nodes" || path === "/api/terminal/targets") return json([]);
+      if (path === "/api/terminal/nodes") return json([{name: "", local: true}]);
+      if (path === "/api/terminal/targets") return json([{crew: new URLSearchParams(location.search).get("crew"), role: "dev", state: "up"}]);
       if (path === "/api/chat") return json(fixture.snapshot());
       if (path === "/api/chat/send") { const b = JSON.parse(options.body); await later(600); fixture.sends.push(b); fixture.messages.push({id: "web:" + b.id, role: "user", text: b.text, at: new Date().toISOString(), attachments: [{id: b.files[0], name: "shot.png", size: 3, type: "image/png", width: 600, height: 400}]}); return json(fixture.snapshot()); }
       return json("not in this fixture", 404);

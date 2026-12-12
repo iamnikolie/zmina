@@ -1,0 +1,141 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Board, People and Docs layout checks</title>
+<link rel="stylesheet" href="../static/app/index.css">
+<div id="root"></div>
+<script type="module">
+// Run the actual cockpit in a resizable frame. All data is local to this fixture.
+const question = "Which changes belong in the release notes?";
+if (window !== parent) {
+  const ago = min => new Date(Date.now() - min * 60000).toISOString();
+  const base = { at: "office", crew: "office", role: "dev", since: ago(12) };
+  const board = {
+    version: "fixture", now: ago(0), orgs: [], busy: [],
+    seats: [{...base, state: "you"}, {...base, at: "lab", crew: "lab", state: "idle"}],
+    cards: [
+      {...base, kind: "task", key: "office/T-1", id: "T-1", column: "work", title: "Write release notes",
+        asks: {crew: "office", role: "dev", question, id: "q1", kind: "question"}},
+      {...base, kind: "task", key: "office/T-2", id: "T-2", column: "queue", title: "Check the new build", waits: "later", on: "later"}
+    ]
+  };
+  const lane = [1, 2].map(n => ({
+    from: ago(20-n), to: ago(19-n), task: "T-"+n, cost: 0.1, turns: 1
+  }));
+  window.EventSource = class extends EventTarget {
+    constructor() {
+      super();
+      const publish = snapshot => this.dispatchEvent(new MessageEvent("state", {data: JSON.stringify(snapshot)}));
+      window.requestsOnly = () => publish({...board, seats: [{...base, state:"idle"}],
+        cards: [1,2,3].map(n => ({...base, column:"you", kind:"ask", key:"office/A-"+n, id:"A-"+n,
+          title:"Request number "+n, need_kind:n === 3 ? "check" : "decision",
+          impact:{score:n, revision:"r1", reasons:["blocks reviewer"]}}))});
+      window.restoreBoard = () => publish(board);
+      queueMicrotask(window.restoreBoard);
+    }
+    close() {}
+  };
+  window.fetch = async path => {
+    if (path === "api/docs") return Response.json([{...base, name: "notes", title: "Release notes", unread: true, n: 1, at: ago(5)}]);
+    if (path === "api/people") return Response.json({ready: true, seats: {"office/dev": {
+      lane, days: [0,0,0,0,0,0,0], tasks: {}, today: 0, active: 2, turns: 2
+    }}, done: []});
+    if (path === "api/cost") return Response.json({ready: true, crews: {}});
+    if (path.startsWith("api/dispatch")) return Response.json([]);
+    if (path === "api/seats") return Response.json({open: []});
+    return Response.json({});
+  };
+  await import("../static/app/board.js");
+} else {
+  const frame = document.createElement("iframe");
+  frame.style.border = "0";
+  frame.width = 390;
+  frame.height = 844;
+  const doc = () => frame.contentDocument;
+  const get = selector => doc()?.querySelector(selector);
+  const assert = (ok, why) => { if (!ok) throw Error(why); };
+  const wait = async fn => {
+    for (let i = 0; i < 160; i++) {
+      if (fn()) return;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    throw Error("Timeout " + fn + " " + doc().body.innerText.slice(0, 250));
+  };
+  const saved = new Map(["zmina-filter", "zmina-folded", "zmina.session.open", "zmina.org", "zmina.ui.lang"].map(k => [k, localStorage.getItem(k)]));
+  try {
+    localStorage.setItem("zmina-filter", JSON.stringify({waits:"delivery"}));
+    localStorage.setItem("zmina-folded", JSON.stringify(["queue","done"]));
+    localStorage.setItem("zmina.session.open", "false");
+    localStorage.setItem("zmina.ui.lang", "en");
+    frame.src = "board-views.html?scene#org=";
+    document.body.append(frame);
+    const summary = '[aria-label="Board summary"]';
+    await wait(() => get(summary));
+    const card = get('[data-card="office/T-1"]');
+    const activate = card.querySelector("button");
+    const profile = card.querySelector('[role="link"]');
+    assert(activate && profile && !profile.closest('button,[role="button"]'), "Profile nested in card control");
+    const box = card.getBoundingClientRect();
+    const face = profile.getBoundingClientRect();
+    assert(doc().elementFromPoint(box.right - 5, box.bottom - 5) === activate, "Dead area on card");
+    assert(profile.contains(doc().elementFromPoint(face.x + face.width/2, face.y + face.height/2)), "Card covers profile link");
+    assert(doc().body.innerText.split(question).length === 2, "Question should appear once");
+    assert(get('[aria-label="Waiting for you"] button')?.textContent.includes("Answer"), "Missing Answer");
+    assert(get(summary+" button")?.textContent.includes("0"), "Waiting agent counted as a request");
+    get(summary+" button:nth-child(3)").click();
+    const queue = '[data-col="queue"]';
+    await wait(() => get(queue) && doc().activeElement === get(queue));
+    assert(get(queue).textContent.includes("No matches for Delivery"), "Filtered queue looks empty");
+    assert(get(summary+" button:nth-child(3)").textContent.includes("0/1"), "Hidden queue total missing");
+    get(queue+" [data-cards] button").click();
+    await wait(() => get(queue+" [data-card]"));
+    assert(get(queue).textContent.includes("Parked"), "Missing wait reason");
+    frame.contentWindow.requestsOnly();
+    await wait(() => doc().body.innerText.includes("Request number 2"));
+    const request = get('[aria-label="Waiting for you"]');
+    assert(request.textContent.includes("blocks reviewer") && request.textContent.includes("All requests 2"), "Missing impact or total");
+    assert(!request.textContent.includes("Request number 3"), "Check promoted above a request");
+    const answer = [...request.querySelectorAll("button")].find(b => b.textContent.includes("Answer"));
+    assert(answer.lastElementChild.offsetHeight >= 44, "Small Answer target");
+    answer.click();
+    await wait(() => new URLSearchParams(frame.contentWindow.location.hash.slice(1)).get("item") === "office/A-2");
+    frame.contentWindow.restoreBoard();
+    frame.contentWindow.location.hash = "view=people&org=&crew=office&seat=dev";
+    const toggle = 'button[aria-label="Show activity runs"]';
+    await wait(() => get(toggle));
+    assert(doc().body.innerText.includes(question), "Waiting agent shown as idle on profile");
+    const chart = get(toggle).parentElement;
+    for (const w of [390,768,1280]) {
+      frame.width = w;
+      await wait(() => frame.contentWindow.innerWidth === w);
+      const track = chart.firstElementChild;
+      assert(track.childElementCount === 2, "Lost an interval");
+      for (const run of track.children) {
+        assert(run.offsetWidth < 5 && run.offsetHeight === 10, "Touch target distorted duration");
+        assert(run.getBoundingClientRect().bottom <= track.nextElementSibling.getBoundingClientRect().top, "Overlapping time labels");
+      }
+      if (w < 900) assert(get(toggle).offsetHeight >= 44, "Small activity target");
+    }
+    frame.width = 390;
+    await wait(() => get(toggle).offsetHeight >= 44);
+    get(toggle).click();
+    await wait(() => chart.nextElementSibling?.querySelectorAll("button").length === 2);
+    const runs = [...chart.nextElementSibling.querySelectorAll("button")];
+    assert(runs.every((b, i) => b.offsetHeight >= 44 && b.textContent.includes("T-" + (i+1))), "Adjacent tasks cannot be picked");
+    frame.contentWindow.location.hash = "view=docs&org=";
+    const index = 'nav[aria-label="Documents"]';
+    await wait(() => get(index+" button"));
+    assert(!get("iframe"), "Unread document auto-opened");
+    get(index+" button").click();
+    await wait(() => get("iframe") && !get(index));
+    frame.width = 1280;
+    await wait(() => get(index) && get("iframe"));
+    assert(get(index).getBoundingClientRect().right <= get("iframe").getBoundingClientRect().left, "Reader should sit beside index");
+    window.boardViewsResults = {passed:true};
+  } catch (e) {
+    window.boardViewsResults = {passed:false, error:String(e)};
+  } finally {
+    frame.remove();
+    for (const [k,v] of saved) v === null ? localStorage.removeItem(k) : localStorage.setItem(k,v);
+  }
+}
+</script>

@@ -76,6 +76,20 @@ html.chat-document { height: 100%; overflow: hidden; }
 .message-state { color: var(--faint); font: 12px var(--sans); margin-top: 6px; text-align: right; }.message-state.failed { color: var(--late); }
 #empty-chat { color: var(--muted); font-size: 16px; max-width: 800px; margin: 16px auto; }
 .chat-error { margin: 0; padding: 8px 12px; color: var(--late); font-size: 14px; overflow-wrap: anywhere; }
+/* The address stays visible even when the owner has typed over the placeholder. */
+#recipient { width: calc(100% - 64px); max-width: 46rem; margin: 0 auto 8px; padding: 0 6px; box-sizing: border-box; display: flex; align-items: center; gap: 8px;
+  color: var(--muted); font: 13px/1.35 var(--sans); overflow-wrap: anywhere; }
+#recipient[hidden], #retry-target[hidden] { display: none; }
+.chat-page.embed:not(.phone) #recipient { width: calc(100% - 2 * var(--gutter)); }
+.chat-page.phone #recipient { width: calc(100% - 16px); }
+.chat-page:has(#chat-latest:not([hidden])) #recipient { padding-right: 64px; }
+#recipient-role { color: var(--ink); font-weight: 500; }
+#recipient-face { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; overflow: hidden;
+  color: var(--face-ink, var(--ink)); background: var(--face-bg, var(--panel2)); font-size: 11px; }
+#recipient-face svg { display: block; width: 100%; height: 100%; }
+#retry-target { display: block; margin: 0 auto; min-height: 44px; padding: 0 18px; border-radius: 8px; }
+.chat-page.unavailable #empty-chat { margin-top: 12vh; text-align: center; overflow-wrap: anywhere; }
+.chat-page.unavailable .composer-box { opacity: .6; }
 /* D-08 k1–k4 · the composer: one rounded box, the field on top, the tools inside along its bottom */
 .chat-composer { position: relative; padding: 0 max(32px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(32px, env(safe-area-inset-left)); }
 .composer-box { max-width: 46rem; margin: 0 auto; padding: 12px 10px 8px 16px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 20px; transition: border-color 120ms var(--ease); }
@@ -205,7 +219,7 @@ html.chat-document { height: 100%; overflow: hidden; }
 .chat-page.embed:not(.phone) { --gutter: clamp(8px, (100vw - 368px) / 2, 2.5rem); }
 .chat-page.embed:not(.phone) #conversation { padding-inline: var(--gutter); }
 .chat-page.embed:not(.phone) .chat-composer { --side: var(--gutter); padding-inline: var(--side); }
-.chat-page.embed:not(.phone) :is(#messages, .composer-box, .chat-question, .chat-working, #composer-status, #empty-chat) { max-width: 760px; }
+.chat-page.embed:not(.phone) :is(#messages, #recipient, .composer-box, .chat-question, .chat-working, #composer-status, #empty-chat) { max-width: 760px; }
 .chat-page.embed:not(.phone) #chat-latest { right: calc(var(--side) + max(0px, (100% - 2 * var(--side) - 760px) / 2) + 16px); }
 /* k5 · touch: 44 px targets; phone: 16 px gutters */
 @media (pointer: coarse) { .chat-page .ib, .chat-page .send, .message-meta .ib { width: 44px; height: 44px; } .chat-state button { height: 44px; } }

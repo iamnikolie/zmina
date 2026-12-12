@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">
+<title>Workspace layout and identity checks</title>
+<link rel="stylesheet" href="../static/app/index.css">
+<div id="root"></div>
+<script type="module">
+// Only the parent frame is under test here. chat-recipient.html exercises the embedded page separately.
+const storage = "zmina.workspace.v1", saved = localStorage.getItem(storage);
+const dev = {at:"edge/office", crew:"Office display name", role:"dev", org:"Atlas", face:7, state:"idle"};
+const ops = {at:"lab", crew:"lab", role:"ops", org:"Boreal", face:8, state:"idle"};
+let stream;
+const publish = seats => stream.dispatchEvent(new MessageEvent("state",{data:JSON.stringify({
+  version:"fixture", now:new Date().toISOString(), cards:[], orgs:["Atlas","Boreal"], busy:[], seats
+})}));
+window.EventSource = class extends EventTarget {
+  constructor() { super(); stream = this; queueMicrotask(() => publish([dev,ops])); }
+  close() {}
+};
+window.WebSocket = class { close() {} };
+window.fetch = async url => Response.json(url === "api/seats" ? {open:[]} : url === "api/docs" ? [] : {});
+const wait = async predicate => {
+  for (let i = 0; i < 160; i++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve,25));
+  }
+  throw new Error("Timeout " + predicate + " " + document.body.innerText.slice(0,200));
+};
+const panes = () => document.querySelectorAll('main[aria-label="Workspace"] section').length;
+const button = name => [...document.querySelectorAll("main button")].find(b => b.textContent.trim() === name);
+try {
+  location.hash = "view=workspace&org=";
+  localStorage.removeItem(storage);
+  await import("../static/app/board.js");
+  await wait(() => panes() === 1 && button("Chat"));
+  button("Chat").click();
+  await wait(() => document.querySelector("iframe[data-pane]") && button("Split"));
+  const frame = document.querySelector("iframe[data-pane]"), query = new URL(frame.src).searchParams;
+  if (panes() !== 1 || query.get("node") !== "edge" || query.get("crew") !== "office" || query.get("role") !== "dev" ||
+      query.get("org") !== "Atlas" || query.get("face") !== "7") throw new Error("First chat lost identity or width");
+  button("Split").click();
+  await wait(() => panes() === 2 && button("Close split"));
+  button("Close split").click();
+  await wait(() => panes() === 1);
+  location.hash = "view=workspace&org=Boreal";
+  await wait(() => document.querySelector("[data-tab]").textContent.includes("Atlas") && frame.isConnected);
+  publish([ops]);
+  await wait(() => !frame.isConnected && document.body.innerText.includes("edge/office/dev is unavailable"));
+  window.workspaceResults = {passed:true};
+} catch (e) { window.workspaceResults = {passed:false,error:String(e)}; }
+finally {
+  if (saved === null) localStorage.removeItem(storage); else localStorage.setItem(storage,saved);
+}
+</script>

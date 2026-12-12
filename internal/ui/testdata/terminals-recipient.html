@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Terminal recipient regression checks</title>
+<pre id="result">Checking terminal selection…</pre>
+<script>
+(async () => {
+  const page = await (await fetch("../static/terminals.html")).text();
+  const assert = (ok, text) => { if (!ok) throw new Error(text); };
+  const wait = async predicate => {
+    for (let i = 0; i < 160; i++) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    throw new Error("Timeout " + predicate);
+  };
+  const frames = [];
+  async function open(address, edge = false) {
+    const frame = document.createElement("iframe");
+    frames.push(frame);
+    document.body.append(frame);
+    const fixture = {address, reads: [], opens: [], nodes: [{name:"home", local:true}],
+      roles: [{crew:"other", role:"dev", state:"up"}, {crew:"office", role:"dev", state:"up"}]};
+    if (edge) fixture.nodes.push({name:"edge",local:false});
+    frame.contentWindow.fixture = fixture;
+    const stub = '<base href="../static/"><script>(' + function() {
+      history.replaceState(null, "", location.pathname + "?" + fixture.address);
+      window.fetch = async url => {
+        const [path, query] = url.split("?");
+        if (path === "/api/terminal/nodes") return Response.json(fixture.nodes);
+        if (path !== "/api/terminal/targets") throw new Error("Unexpected request " + path);
+        fixture.reads.push(new URLSearchParams(query).get("node"));
+        return Response.json(fixture.roles);
+      };
+      window.WebSocket = class {
+        static OPEN = 1;
+        constructor(url) { fixture.socket = this; fixture.opens.push(Object.fromEntries(new URL(url).searchParams)); }
+        close() {}
+      };
+    }.toString() + ')();<\/script>';
+    const doc = frame.contentDocument;
+    doc.open(); doc.write(page.replace("<head>", "<head>" + stub)); doc.close();
+    const get = id => doc.getElementById(id);
+    const ready = () => get("status") && !get("status").textContent.startsWith("Loading");
+    await wait(ready);
+    return {get, fixture, ready};
+  }
+  function blocked({get, fixture}) {
+    assert(!get("target").value && get("connect").disabled, "Selected a substitute for " + fixture.address);
+    assert(!fixture.opens.length && get("status").classList.contains("failed"), "Missing failure for " + fixture.address);
+  }
+  function choose(el, value) {
+    el.value = value;
+    el.dispatchEvent(new Event("change"));
+  }
+  try {
+    const peer = await open("view=terminal&node=edge&crew=office&role=dev");
+    blocked(peer);
+    assert(peer.get("node").selectedIndex === -1 && !peer.fixture.reads.length, "Peer fell back to local");
+    peer.fixture.nodes.push({name:"edge",local:false});
+    peer.get("refresh").click();
+    await wait(peer.ready);
+    assert(peer.get("target").value === "1" && peer.fixture.reads.join() === "edge", "Refresh lost the address");
+    peer.fixture.roles.pop();
+    peer.get("refresh").click();
+    await wait(peer.ready);
+    blocked(peer);
+    choose(peer.get("node"), "");
+    await wait(peer.ready);
+    assert(!peer.get("target").value && peer.get("connect").disabled, "Changing nodes auto-selected a role");
+    choose(peer.get("target"), "0");
+    assert(!peer.get("connect").disabled, "Deliberate local choice disabled");
+    peer.get("connect").click();
+    const local = peer.fixture.opens[0];
+    assert(local.node === "" && local.crew === "other" && local.role === "dev", "Manual choice changed");
+    choose(peer.get("target"), "");
+    assert(peer.get("connect").disabled && !peer.get("chat-link").href.includes("role="), "Empty target became first row");
+    blocked(await open("embed=1&node=edge&crew=office&target=dev"));
+    blocked(await open("embed=1&target=dev"));
+    blocked(await open("view=terminal&role=dev"));
+    blocked(await open("view=terminal&crew=office"));
+    blocked(await open("view=terminal&crew=office&role=dev&target=ops"));
+    blocked(await open("view=terminal&crew=gone&role=dev"));
+    const exact = await open("embed=1&node=edge&crew=office&target=dev", true);
+    const first = exact.fixture.opens[0];
+    assert(exact.fixture.opens.length === 1 && first.node === "edge" && first.crew === "office" && first.role === "dev", "Wrong embedded destination");
+    exact.fixture.nodes.pop();
+    exact.fixture.socket.onclose();
+    await wait(() => exact.get("node").selectedIndex === -1);
+    assert(exact.fixture.opens.length === 1 && exact.fixture.reads.length === 1 && exact.get("connect").disabled, "Reconnect fell back to local");
+    const plain = await open("view=terminal", true);
+    assert(plain.get("node").value === "" && plain.fixture.reads[0] === "" && !plain.get("target").value && plain.get("connect").disabled, "Unaddressed start changed");
+    window.terminalsRecipientResults = {passed:true};
+  } catch(e) { window.terminalsRecipientResults = {passed:false,error:String(e)}; }
+  finally {
+    for (const frame of frames) frame.remove();
+    document.getElementById("result").textContent = JSON.stringify(window.terminalsRecipientResults);
+  }
+})();
+</script>

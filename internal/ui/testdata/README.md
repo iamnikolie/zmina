@@ -106,3 +106,11 @@ by the row; the phone's field has no clear-draft ✕, the desktop keeps it; the 
 composer's top edge and 16 px in from its right, keeping that as files go; on the phone it hides while the field has
 the focus. The phone frame has `embed=1`: open the page inside a 390 px frame for the phone case (at full width
 both frames are desktops).
+
+## Owner cockpit checks
+
+Run `go test -tags browser -count=1 -run TestBrowserFixtures ./internal/ui` after `make ui-build`.
+The fixtures use disposable browser storage and local data. They exercise recipient identity in
+Chat and Terminal, a saved Workspace split, board actions and document previews, scoped search,
+keyboard selection, changes between visits, incomplete overnight readings, and opening a search
+result outside a timed Todo review. The cockpit fixture also checks the receipt and completion paths.

@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Chat recipient regression checks</title>
+<pre id="result">Checking recipient selection…</pre>
+<script>
+(async () => {
+  const page = await (await fetch("../static/chat.html")).text();
+  const assert = (ok, text) => { if (!ok) throw new Error(text); };
+  const wait = async predicate => {
+    for (let i = 0; i < 160; i++) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    throw new Error("Timeout " + predicate);
+  };
+  const frames = [];
+  let search = 0;
+  addEventListener("message", e => { if (e.origin === location.origin && e.data === "zmina:search") search++; });
+  function open(address, lang = "en") {
+    const frame = document.createElement("iframe");
+    frames.push(frame);
+    document.body.append(frame);
+    const fixture = {address, reads: [], posts: [], nodes: [{name:"local", local:true}],
+      roles: [{crew:"other", role:"dev", state:"up"}, {crew:"office", role:"ops", state:"up"}]};
+    frame.contentWindow.fixture = fixture;
+    // The local duplicate and the first running role must never substitute for the requested recipient.
+    const stub = `<base href="../static/"><script>
+      history.replaceState(null, "", location.pathname + "?embed=1&org=Atlas&" + fixture.address);
+      window.fetch = async (url, options = {}) => {
+        const [path, query] = url.split("?");
+        if (path === "/api/terminal/nodes") return Response.json(fixture.nodes);
+        if (path === "/api/terminal/targets") return Response.json(fixture.roles);
+        if (path === "/api/chat") {
+          fixture.reads.push(Object.fromEntries(new URLSearchParams(query)));
+          return Response.json({state:"up", role:fixture.role || "dev", session:"fixture", messages:[], pending:[]});
+        }
+        if (options.method === "POST") fixture.posts.push(JSON.parse(options.body));
+        return Response.json({});
+      };
+    <\/script>`;
+    localStorage.setItem("zmina.ui.lang",lang);
+    const doc = frame.contentDocument;
+    doc.open(); doc.write(page.replace("<head>", "<head>" + stub)); doc.close();
+    return {fixture, doc, get:id => doc.getElementById(id)};
+  }
+  async function blocked({get, fixture}, expectedReads = 0) {
+    await wait(() => get("retry-target") && !get("retry-target").hidden);
+    assert(get("message").disabled && get("send-message").disabled, "unresolved composer accepts input");
+    get("message").value = "Example";
+    get("message").dispatchEvent(new Event("input"));
+    get("composer").requestSubmit();
+    assert(fixture.reads.length === expectedReads && !fixture.posts.length, "unresolved role fell back or submitted");
+  }
+  const lang = localStorage.getItem("zmina.ui.lang");
+  try {
+    const missing = open("crew=office&role=dev");
+    await blocked(missing);
+    const peer = open("node=edge&crew=office&role=dev","ru");
+    peer.fixture.roles.push({crew:"office",role:"dev",state:"up"});
+    await blocked(peer);
+    assert(peer.doc.documentElement.lang === "ru" && peer.get("retry-target").textContent === "Повторить", "language");
+    peer.fixture.nodes.push({name:"edge",local:false});
+    peer.get("retry-target").click();
+    await wait(() => peer.fixture.reads.length && !peer.get("message").disabled);
+    assert(peer.fixture.reads.every(x => x.node === "edge" && x.crew === "office" && x.role === "dev"), "peer retry changed address");
+    assert(peer.get("recipient-team").textContent === "Atlas · edge/office" && peer.get("recipient-role").textContent === "dev", "missing identity");
+    peer.get("message").dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"k",metaKey:true}));
+    await wait(() => search === 1);
+    const wrong = open("crew=office&role=dev");
+    wrong.fixture.roles.push({crew:"office",role:"dev",state:"up"});
+    wrong.fixture.role = "ops";
+    await blocked(wrong,1);
+    assert(!missing.fixture.posts.length && !peer.fixture.posts.length && !wrong.fixture.posts.length, "unexpected delivery");
+    window.chatRecipientResults = {passed:true};
+  } catch(e) { window.chatRecipientResults = {passed:false,error:String(e)}; }
+  finally {
+    for (const frame of frames) frame.remove();
+    if (lang === null) localStorage.removeItem("zmina.ui.lang"); else localStorage.setItem("zmina.ui.lang",lang);
+    document.getElementById("result").textContent = JSON.stringify(window.chatRecipientResults);
+  }
+})();
+</script>

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 // Loading stands where a page or card is being read: the shape of what comes (a label and lines of text, in a few
 // sections) with a light passing over it. It shows only after a moment, so a quick read does not flicker.
 import css from "./Loading.module.css";
@@ -13,7 +14,7 @@ const SHAPES: Record<"page" | "card", number[][]> = {
 
 export function Loading({ shape = "page" }: { shape?: "page" | "card" }) {
   return (
-    <div className={css.load} role="status" aria-label="Reading">
+    <div className={css.load} role="status" aria-label={tr("Reading")}>
       {SHAPES[shape].map((lines, i) => (
         <div key={i} className={css.sec}>
           {lines.map((w, k) => (

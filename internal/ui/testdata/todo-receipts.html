@@ -6,21 +6,35 @@
 <script type="module">
   // Only the production board bundle is real. Never connect to a crew or send an answer.
   const sent = [];
+  let stream;
   const card = { key: "office/A-1", at: "office", crew: "office", kind: "ask", column: "result",
     result_of: "W-1", id: "A-1", title: "Published" };
   const need = { id: card.id, kind: "check", quiet: true, text: "The release page is live." };
   window.WebSocket = class { static OPEN = 1; readyState = 0; send() {} close() { this.readyState = 3; } };
+  const request = { ...card, id: "A-2", key: "office/A-2", column: "you", result_of: undefined,
+    title: "Pick the cover", need_kind: "decision", need_id: "A-2" };
+  const check = { ...request, id: "A-3", key: "office/A-3", title: "Confirm the proof arrived", need_kind: "check", need_id: "A-3" };
+  const publish = cards => stream.dispatchEvent(new MessageEvent("state", {data: JSON.stringify({
+    version: "fixture", now: new Date().toISOString(), cards, orgs: [], busy: [], seats: []
+  })}));
   window.EventSource = class extends EventTarget {
     constructor() {
       super();
-      queueMicrotask(() => this.dispatchEvent(new MessageEvent("state", {data: JSON.stringify({
-        version: "fixture", now: new Date().toISOString(), cards: [card], orgs: [], busy: [], seats: []
-      })})));
+      stream = this;
+      queueMicrotask(() => publish([card]));
     }
     close() {}
   };
   window.fetch = async (url, opts = {}) => {
-    if (url.startsWith("api/board/card?")) return Response.json({ kind: "ask", needs: need });
+    if (url.startsWith("api/board/card?")) {
+      const id = new URL(url, location.href).searchParams.get("id");
+      if (id === request.id) return Response.json({ kind: "ask", needs: {
+        id, kind: "decision", text: request.title, rec: "blue", options: ["green", "blue"],
+        plain: { options: ["Forest", "Ocean"], rec: "Ocean" }, reason: "Blue matches the print proof."
+      }});
+      if (id === check.id) return Response.json({ kind: "ask", needs: {id, kind: "check", text: check.title} });
+      return Response.json({ kind: "ask", needs: need });
+    }
     if (url.startsWith("api/work?")) return Response.json({
       crew: "office", work: { id: "W-1", title: "Ship release", created: "2026-01-02T10:00:00Z",
         closed: { state: "done", at: "2026-01-02T12:00:00Z", proof: [{ task: "T-1", into: "main", commit: "abcdef123456789" }] } },
@@ -45,7 +59,7 @@
     await wait("Nothing waits on you.");
     find("Results 1").click();
     await wait(need.text);
-    if (find("Yes") || find("No") || find("Answer") || !find("Open work")) throw new Error("Wrong result controls");
+    if (find("Yes") || find("No") || find("Answer") || find("Mark done") || !find("Open work")) throw new Error("Wrong result controls");
     // The source work closed before today, so it has no card of its own.
     find("Open work").click();
     await wait("2h elapsed");
@@ -58,6 +72,26 @@
     await wait("No unread results.");
     if (sent.length !== 1 || sent[0].action !== "done" || sent[0].id !== card.id || sent[0].crew !== card.at)
       throw new Error("Unexpected actions " + JSON.stringify(sent));
+    await wait("Marked as seen · A-1");
+    publish([request, check]);
+    await wait("Requests 1");
+    find("Requests 1").click();
+    await wait("Ocean · recommended");
+    if (!(find("Ocean · recommended").compareDocumentPosition(find("Forest")) & Node.DOCUMENT_POSITION_FOLLOWING))
+      throw new Error("Recommended choice did not lead");
+    find("Forest").click();
+    await wait("Answered · A-2 · Forest");
+    await wait("Review check (1)");
+    if (document.body.innerText.includes("Nothing waits on you.") || document.body.innerText.includes("The previous item left"))
+      throw new Error("False all-clear or generic notice after an answer");
+    if (sent.length !== 2 || sent[1].action !== "answer" || sent[1].text !== "green" || sent[1].id !== request.id)
+      throw new Error("Display order changed the submitted answer");
+    find("Review check (1)").click();
+    await wait("Mark done");
+    if (find("Mark as seen")) throw new Error("A real check cannot be dismissed as seen");
+    find("Mark done").click();
+    await wait("Marked done · A-3");
+    if (sent.length !== 3 || sent[2].id !== check.id || sent[2].action !== "done") throw new Error("Wrong check completion");
     window.todoReceiptsResults = { passed: true };
   } catch (e) {
     window.todoReceiptsResults = { passed: false, error: String(e) };

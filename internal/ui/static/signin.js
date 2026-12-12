@@ -5,6 +5,20 @@
 "use strict";
 (() => {
   const $ = (id) => document.getElementById(id);
+  let ru = false;
+  try { ru = localStorage.getItem("zmina.ui.lang") === "ru"; } catch { /* English */ }
+  const ui = (en, russian) => ru ? russian : en;
+  if (ru) {
+    document.documentElement.lang = "ru";
+    document.title = "Вход · zmina";
+    $("head").textContent = "Вход на этом устройстве";
+    $("lead").replaceChildren("Zmina пришлёт одноразовый код. Можно получить его командой ", $("lead").querySelector("code"), " на машине, где работает Zmina.");
+    $("send").textContent = "Получить код";
+    $("have").textContent = "У меня есть код";
+    document.querySelector("label[for=code]").textContent = "Код";
+    $("go").textContent = "Войти";
+    $("again").textContent = "Получить новый код";
+  }
   const KEY = "zmina.signin", TTL = 5 * 60e3, GAP = 60;
   const keep = (v) => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (_) { /* this visit only */ } };
   const kept = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_) { return null; } };
@@ -15,15 +29,15 @@
   function say(id, text, bad) { $(id).textContent = text; $(id).classList.toggle("bad", !!bad); }
   function invalid(on) { field.setAttribute("aria-invalid", on ? "true" : "false"); }
 
-  // countdown keeps «Send a new code» plain text, «New code in N s», for the seconds left.
+  // Show the remaining wait until another code can be sent.
   function countdown(s) {
     clearInterval(timer);
     const b = $("again");
     let left = Math.max(0, Math.ceil(s));
     const tick = () => {
-      if (left <= 0) { clearInterval(timer); b.disabled = false; b.textContent = "Send a new code"; return; }
+      if (left <= 0) { clearInterval(timer); b.disabled = false; b.textContent = ui("Send a new code", "Получить новый код"); return; }
       b.disabled = true;
-      b.textContent = "New code in " + left + " s";
+      b.textContent = ui("New code in ", "Новый код через ") + left + ui(" s", " с");
       left--;
     };
     tick();
@@ -34,8 +48,8 @@
   function step2(wait) {
     $("ask").hidden = true;
     $("enter").hidden = false;
-    $("head").textContent = "Code sent";
-    $("lead").textContent = "Enter the 6 digits. The code works once, for 5 minutes.";
+    $("head").textContent = ui("Code sent", "Код отправлен");
+    $("lead").textContent = ui("Enter the 6 digits. The code works once, for 5 minutes.", "Введите 6 цифр. Одноразовый код действует 5 минут.");
     field.value = "";
     invalid(false);
     field.focus();
@@ -46,11 +60,11 @@
   function typing(sends) {
     $("ask").hidden = true;
     $("enter").hidden = false;
-    $("head").textContent = "Sign in on this device";
-    $("lead").textContent = "On the machine where zmina runs, run zmina ui connect and enter the 6 digits it prints. " +
-      "The code works once, for 5 minutes.";
+    $("head").textContent = ui("Sign in on this device", "Вход на этом устройстве");
+    $("lead").textContent = ui("On the machine where zmina runs, run zmina ui connect and enter the 6 digits it prints. ", "Выполните zmina ui connect на машине, где работает Zmina, и введите 6 цифр. ") +
+      ui("The code works once, for 5 minutes.", "Одноразовый код действует 5 минут.");
     $("again").hidden = !sends;
-    if (sends) { clearInterval(timer); $("again").disabled = false; $("again").textContent = "Send a code instead"; }
+    if (sends) { clearInterval(timer); $("again").disabled = false; $("again").textContent = ui("Send a code instead", "Получить код"); }
     field.value = "";
     invalid(false);
     field.focus();
@@ -59,7 +73,7 @@
   async function ask(status) {
     const button = status === "ask-status" ? $("send") : $("again");
     button.disabled = true;
-    say(status, "Sending…");
+    say(status, ui("Sending…", "Отправка…"));
     try {
       const r = await post("/api/signin/code");
       const data = await r.json().catch(() => ({}));
@@ -67,16 +81,16 @@
         // A code went out a moment ago (this page reloaded, or another one asked): its field is the way on.
         if (status === "ask-status") { button.disabled = false; step2(data.wait || GAP); }
         else countdown(data.wait || GAP);
-        say("status", "A code was sent a moment ago. Use it, or wait for a new one.", true);
+        say("status", ui("A code was sent a moment ago. Use it, or wait for a new one.", "Код уже отправлен. Введите его или дождитесь нового."), true);
         return;
       }
-      if (!r.ok) { say(status, "The code could not be sent. Try again in a minute.", true); button.disabled = false; return; }
+      if (!r.ok) { say(status, ui("The code could not be sent. Try again in a minute.", "Не удалось отправить код. Повторите через минуту."), true); button.disabled = false; return; }
       keep({ sentAt: Date.now() });
       say("ask-status", "");
       say("status", "");
       step2(GAP);
     } catch (_) {
-      say(status, "No connection. Try again.", true);
+      say(status, ui("No connection. Try again.", "Нет связи. Повторите попытку."), true);
       button.disabled = false;
     }
   }
@@ -102,26 +116,26 @@
   $("enter").addEventListener("submit", async (e) => {
     e.preventDefault();
     const code = field.value;
-    if (!/^\d{6}$/.test(code)) { invalid(true); say("status", "The code is 6 digits.", true); return; }
+    if (!/^\d{6}$/.test(code)) { invalid(true); say("status", ui("The code is 6 digits.", "Код состоит из 6 цифр."), true); return; }
     $("go").disabled = true;
-    say("status", "Checking…");
+    say("status", ui("Checking…", "Проверка…"));
     try {
       const r = await post("/api/signin/verify", { code });
-      if (r.ok) { keep(null); say("status", "Signed in. Opening…"); open(); return; }
+      if (r.ok) { keep(null); say("status", ui("Signed in. Opening…", "Вход выполнен. Открываем…")); open(); return; }
       if (r.status === 429) {
         const data = await r.json().catch(() => ({}));
-        say("status", "Too many wrong tries. Wait " + (data.wait || 60) + " seconds and try again.", true);
+        say("status", ui("Too many wrong tries. Wait ", "Слишком много попыток. Подождите ") + (data.wait || 60) + ui(" seconds and try again.", " с и повторите попытку."), true);
         field.value = "";
         $("go").disabled = false;
         return;
       }
       invalid(true);
-      say("status", $("again").hidden ? "Wrong or expired code. Check it, or run zmina ui connect again." :
-        "Wrong or expired code. Check it, or send a new one.", true);
+      say("status", $("again").hidden ? ui("Wrong or expired code. Check it, or run zmina ui connect again.", "Код неверный или устарел. Проверьте код или повторите zmina ui connect.") :
+        ui("Wrong or expired code. Check it, or send a new one.", "Код неверный или устарел. Проверьте код или запросите новый."), true);
       field.value = "";
       field.focus();
     } catch (_) {
-      say("status", "No connection. Try again.", true);
+      say("status", ui("No connection. Try again.", "Нет связи. Повторите попытку."), true);
     }
     $("go").disabled = false;
   });

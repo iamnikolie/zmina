@@ -1,4 +1,4 @@
-/* The Workspace (D-24 w1-w8): two panes under the header, each a strip of tabs over a body. The strip sits on --panel, the
+/* The Workspace (D-24 w1-w8): one or two panes under the header, each a strip of tabs over a body. The strip sits on --panel, the
    body on --bg, and the active tab is --bg too, so it opens into the body. */
 .ws { flex: 1; min-height: 0; min-width: 0; display: flex; background: var(--bg); }
 .panes { flex: 1; min-width: 0; min-height: 0; display: flex; }
@@ -11,7 +11,7 @@
 .tabs { position: relative; z-index: 1; flex: 0 1 auto; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tab {
-  position: relative; flex: none; max-width: 240px; height: 36px; display: flex; align-items: center; gap: .45rem; padding: 0 .7rem;
+  position: relative; flex: none; max-width: min(320px, 100%); height: 36px; display: flex; align-items: center; gap: .45rem; padding: 0 .7rem;
   color: var(--muted); cursor: pointer; user-select: none; outline-offset: -2px;
 }
 .tab:hover { color: var(--ink); }
@@ -24,7 +24,7 @@
 .tab.active.focused.waits { box-shadow: inset 0 2px 0 var(--ink), inset 0 0 0 1px var(--you), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
 .face { flex: none; display: inline-flex; }
 .face.stopped { opacity: .45; }
-/* The tab is as wide as its content, up to 240px; the name is 500 13px and the crew after it 12px --faint, cut first (D-24 ws1). */
+/* The tab is as wide as its content, up to 320px; the name is 500 13px and the crew after it 12px --faint, cut first (D-24 ws1). */
 .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px var(--sans); }
 .label b { font-weight: 500; }
 .crew { font: 400 12px var(--sans); color: var(--faint); }
@@ -32,7 +32,7 @@
 .mark { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
 .mark.you { background: var(--you); }
 .x {
-  flex: none; width: 14px; height: 14px; margin-right: -.2rem; padding: 0; display: grid; place-items: center; border: 0; border-radius: 3px;
+  flex: none; width: 24px; height: 24px; margin-right: -.2rem; padding: 0; display: grid; place-items: center; border: 0; border-radius: 3px;
   background: none; color: var(--faint); font: 14px/1 var(--sans); cursor: pointer; opacity: 0;
 }
 .tab:hover .x, .tab.active .x, .x:focus-visible { opacity: 1; }
@@ -47,6 +47,12 @@
 .plus:hover, .plus[aria-expanded="true"] { color: var(--ink); background: var(--panel2); }
 .toggle { color: var(--faint); margin-left: auto; margin-right: .4rem; font-size: 15px; }
 .toggle:hover { color: var(--ink); }
+.split {
+  position: relative; z-index: 1; flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 28px; padding: 0 8px; margin: 0 6px; border: 0; border-radius: 6px;
+  font: 500 13px var(--sans); color: var(--muted); background: transparent; cursor: pointer;
+}
+.split:hover { color: var(--ink); background: var(--panel2); }
 .gap { flex: 1; min-width: 0; }
 
 /* The body */
@@ -61,7 +67,7 @@
 /* Nothing open in a pane: the roles to choose from, in the middle. */
 .empty { height: 100%; overflow-y: auto; display: flex; flex-direction: column; align-items: center; padding: min(12vh, 5rem) 1rem 2rem; }
 .empty h2 { margin: 0 0 1rem; font: 400 14px var(--sans); color: var(--muted); }
-.empty .picker { width: 360px; max-width: 100%; flex: none; }
+.empty .picker { width: 440px; max-width: 100%; flex: none; }
 
 /* The divider: 1px, with an 8px hit area. */
 .divider { position: relative; z-index: 2; flex: none; background: var(--line2); touch-action: none; outline: none; }
@@ -98,7 +104,7 @@
 .who span.work { color: var(--work); }
 .pick { display: flex; gap: .3rem; flex: none; }
 .pick button {
-  padding: .2rem .5rem; border: 1px solid var(--line2); border-radius: 6px; background: none; color: var(--muted); font: 500 12px var(--sans); cursor: pointer;
+  min-height: 30px; padding: .2rem .5rem; border: 1px solid var(--line2); border-radius: 6px; background: none; color: var(--muted); font: 500 12px var(--sans); cursor: pointer;
 }
 .pick button:hover { color: var(--ink); border-color: var(--muted); }
 .none { padding: .8rem .4rem; font-size: 13px; color: var(--faint); }
@@ -106,10 +112,10 @@
 /* A phone: one pane, tabs 44px, the strip scrolls sideways and the plus stays at the right. */
 .phone .strip { height: 44px; }
 .phone .tabs { flex: 1; }
-.phone .tab { height: 44px; max-width: 240px; padding: 0 .9rem; }
-.phone .x { opacity: 0; width: 24px; height: 24px; }
+.phone .tab { height: 44px; max-width: min(320px, 100%); padding: 0 .9rem; }
+.phone .x { opacity: 0; width: 44px; height: 44px; }
 .phone .tab.active .x { opacity: 1; }
-.phone .plus { width: 36px; height: 36px; margin: 0 .3rem; }
+.phone .plus { width: 44px; height: 44px; margin: 0 .3rem; }
 .phone .pop { left: .5rem !important; right: .5rem; width: auto; }
 .openHere { padding: 12px 18px; font: 500 14px var(--sans); color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .openHere:hover { color: var(--ink); background: var(--panel2); }
@@ -117,4 +123,6 @@
   .empty { padding: 16px; }
   .row { padding: 4px; gap: 6px; }
   .who { min-width: 0; }
+  .find, .pick button { min-height: 44px; }
+  .find { font-size: 16px; }
 }

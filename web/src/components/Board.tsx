@@ -1,17 +1,17 @@
 // The three columns: at work, queued, done today. What waits on the owner is on the Todo view, not here. A folded
 // column is a narrow strip with its name and count; today's done list shows its newest and folds the rest.
-import { useState, type DragEvent } from "react";
+import { tr } from "../i18n";
+import { useId, useState, type DragEvent } from "react";
 import { ago, clock, headline, STALE, who } from "../format";
 import { STRIP } from "../layout";
 import { cardRef } from "./Seat";
 import type { Card, ColumnKey } from "../types";
 import { Face, useSeat } from "./Face";
 import { Mark } from "./Mark";
+import { colOf, questionCrew, WAITS, type Filter } from "./Bar";
 import css from "./Board.module.css";
 
-// colOf is the column the board shows a card in: one on the owner's list whose role stands at a question on its screen
-// shows at work, marked, as well as on Todo.
-export const colOf = (c: Card): ColumnKey => (c.asks && c.column === "you" ? "work" : c.column);
+export { colOf };
 
 export const COLUMNS: { key: ColumnKey; name: string; empty: string }[] = [
   { key: "work", name: "At work", empty: "No role is at work." },
@@ -25,6 +25,8 @@ const DONE_SHOWN = 12;
 interface Props {
   cards: Card[];
   queuedTotal: number;
+  filter: Filter;
+  setFilter: (filter: Partial<Filter>) => void;
   ready: boolean;
   now: number;
   allOrgs: boolean;
@@ -58,23 +60,23 @@ export function Board(p: Props) {
     e.dataTransfer.effectAllowed = "copy";
     p.onDrag();
   };
-  const item = (c: Card) => <CardItem key={c.key} c={c} {...p} onDragStart={drag(c)} />;
+  const item = (c: Card) => <CardItem key={c.key} c={c} {...p} onDragStart={drag(c)} board />;
 
   return (
     <main
       className={css.board}
-      aria-label="Board"
+      aria-label={tr("Board")}
       style={{ gridTemplateColumns: COLUMNS.map((c) => (p.folded.has(c.key) ? STRIP + "px" : `minmax(0, ${p.col}px)`)).join(" ") }}
     >
       {COLUMNS.map((col) => {
         // A card whose role stands at a question on its screen leads its column.
         const mine = p.cards.filter((c) => colOf(c) === col.key).sort((a, b) => Number(!!b.asks) - Number(!!a.asks));
         const count = col.key === "queue" && mine.length < p.queuedTotal
-          ? mine.length + " of " + p.queuedTotal : mine.length;
+          ? mine.length + " " + tr("of") + " " + p.queuedTotal : mine.length;
         if (p.folded.has(col.key)) {
           return (
-            <button key={col.key} type="button" className={`${css.strip} ${css[col.key] || ""}`} aria-expanded="false" title={"Open " + col.name} onClick={() => p.toggleFold(col.key)}>
-              <span>{col.name}</span>
+            <button key={col.key} type="button" className={`${css.strip} ${css[col.key] || ""}`} aria-expanded="false" title={tr("Open") + " " + tr(col.name)} onClick={() => p.toggleFold(col.key)}>
+              <span>{tr(col.name)}</span>
               <b className={mine.length ? "" : css.zero}>{count}</b>
             </button>
           );
@@ -85,22 +87,33 @@ export function Board(p: Props) {
           body = [
             ...(open ? body : body.slice(0, DONE_SHOWN)),
             <button key="g:done" type="button" className={css.fold} aria-expanded={open} onClick={() => flip("done")}>
-              <span>{open ? "Show fewer" : "Earlier today"}</span>
+              <span>{open ? tr("Show fewer") : tr("Earlier today")}</span>
               {!open && <b>{mine.length - DONE_SHOWN}</b>}
-              <span className={css.foldW}>{open ? "hide" : "show"}</span>
+              <span className={css.foldW}>{open ? tr("hide") : tr("show")}</span>
             </button>,
           ];
         }
+        const wait = col.key === "queue" && p.filter.waits;
+        const scope = [p.filter.project, wait && tr(WAITS.find(w => w.key === wait)?.name || wait)].filter(Boolean).join(" · ");
         return (
-          <section key={col.key} className={`${css.col} ${css[col.key] || ""}`} aria-label={col.name} data-col={col.key}>
+          <section key={col.key} tabIndex={-1} className={`${css.col} ${css[col.key] || ""}`} aria-label={tr(col.name)} data-col={col.key}>
             <header className={css.colH}>
-              <h2>{col.name}</h2>
+              <h2>{tr(col.name)}</h2>
               <b className={mine.length ? "" : css.zero}>{count}</b>
-              <button type="button" className={css.colFold} aria-label={"Fold " + col.name} title="Fold into a strip" onClick={() => p.toggleFold(col.key)}>
+              <button type="button" className={css.colFold} aria-label={tr("Fold") + " " + tr(col.name)} title={tr("Fold into a strip")} onClick={() => p.toggleFold(col.key)}>
                 ‹›
               </button>
             </header>
-            <div className={css.cards}>{mine.length ? body : p.ready ? <p className={css.empty}>{col.empty}</p> : <Ghosts n={col.key === "done" ? 6 : 3} />}</div>
+            <div className={css.cards} data-cards>
+              {mine.length ? body : !p.ready ? <Ghosts n={col.key === "done" ? 6 : 3} /> : scope ? (
+                <div className={css.empty}>
+                  {tr("No matches for")} {scope}.
+                  <button type="button" onClick={() => p.setFilter({ project: "", ...(col.key === "queue" && { waits: "" }) })}>
+                    {tr("Show all")}
+                  </button>
+                </div>
+              ) : <p className={css.empty}>{tr(col.empty)}</p>}
+            </div>
           </section>
         );
       })}
@@ -110,24 +123,31 @@ export function Board(p: Props) {
 
 interface ItemProps extends Pick<Props, "now" | "allOrgs" | "openKey" | "onOpen"> {
   c: Card;
+  board?: boolean;
   onDragStart: (e: DragEvent) => void;
 }
 
-// CardItem is one piece of work, said as a tracker says it: a status mark and the title, then one quiet line of who
-// holds it (and its organization while all are shown), whom it waits on, and its age only once an ask has waited too
-// long. The id, crew and place are in the panel.
-function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) {
+// Only the board has a separate waiting roster. People still shows the question in full.
+function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart, board }: ItemProps) {
+  const q = c.asks;
+  const asking = useSeat(q ? questionCrew(q) : "", q?.role);
+  const featured = board && asking?.state === "you";
+  const repeated = featured && q?.question && q.question.trim() === c.title.trim();
+  const title = repeated ? (c.kind === "talk" ? tr("Live conversation") : c.id || tr("Live question")) : headline(c.title);
   const sel = c.key === openKey ? css.sel : "";
-  const common = { role: "button", tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => {
-    if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpen(c); }
-  }, draggable: true, onDragStart, onClick: () => onOpen(c), "data-card": c.key };
+  const titleId = useId();
+  const common = { draggable: true, onDragStart, "data-card": c.key };
+  // The card and its profile links are independent tab stops. The card button
+  // covers the row, with the links above it so faces keep their own action.
+  const open = <button type="button" className={css.openCard} aria-labelledby={titleId} onClick={() => onOpen(c)} />;
   if (c.column === "done" || c.column === "result") {
     return (
       <div className={`${css.line} ${sel}`} title={(c.id ? c.id + " · " : "") + c.title} {...common}>
+        {open}
         <span className={css.age}>{c.since ? clock(c.since) : ""}</span>
-        <span className={css.lt}>{headline(c.title)}</span>
+        <span id={titleId} className={css.lt}>{headline(c.title)}</span>
         {c.kind === "work" ? (
-          <span className={`${css.role} ${css.mono}`}>{c.of ? (c.done || 0) + "/" + c.of : "work"}</span>
+          <span className={`${css.role} ${css.mono}`}>{c.of ? (c.done || 0) + "/" + c.of : tr("work")}</span>
         ) : (
           c.role && <Who at={c.at} role={c.role} size={16} />
         )}
@@ -135,44 +155,57 @@ function CardItem({ c, now, allOrgs, openKey, onOpen, onDragStart }: ItemProps) 
     );
   }
   const old = c.since && c.column === "you" && now - new Date(c.since).getTime() > STALE;
+  const waitingOnRole = c.column === "queue" && c.kind !== "work" && c.waits === "role" && c.on === c.role && !!c.role;
+  const explainsWait = c.kind === "work" && !q && /^waiting (for|on) /i.test(c.now || "") && (!c.on || c.on === c.waits);
   const meta = (
     <div className={css.meta}>
       {c.kind === "work" && <Roles at={c.at} roles={c.roles || []} />}
-      {c.kind === "work" && <Progress c={c} />}
-      {c.kind !== "work" && c.role && <Who at={c.at} role={c.role} size={20} />}
-      {c.kind === "talk" && c.from && !c.asks && <span>talking with {who(c.from)}</span>}
+      {c.kind !== "work" && c.role && (
+        <span className={css.who}>
+          {waitingOnRole && tr("Waiting for")}
+          <Who at={c.at} role={c.role} size={20} />
+        </span>
+      )}
+      {q && <b className={css.marker}>{q.kind === "permission" ? tr("Permission") : tr("Question")}</b>}
+      {c.kind === "talk" && c.from && !c.asks && <span>{tr("talking with")} {who(c.from)}</span>}
       {allOrgs && c.org && <span>{c.org}</span>}
-      {c.on && <span className={css.on} title={"waits on " + c.on}>→ {words(c)}</span>}
-      {c.since && (old || colOf(c) === "work") &&
+      {c.column === "queue" && !waitingOnRole && !explainsWait && <span className={css.on}>{waitReason(c)}</span>}
+      {c.kind === "work" && <Progress c={c} />}
+      {c.since && (old || colOf(c) === "work" || c.column === "queue") &&
         <span className={`${css.age} ${old ? css.old : ""}`}>{ago(c.since, now)}</span>}
     </div>
   );
   return (
-    <article className={`${css.card} ${sel} ${c.asks ? css.asks : ""}`} title={c.title} {...common}>
+    <article className={`${css.card} ${sel}`} title={c.title} {...common}>
+      {open}
       <div className={css.cTop}>
         <Mark kind={c.asks ? "you" : c.kind === "talk" ? "talk" : c.column} />
-        <p className={css.title}>{headline(c.title)}</p>
+        <p id={titleId} className={css.title}>{title}</p>
       </div>
-      {c.asks ? <Asks c={c} /> : c.kind === "work" && <WorkNow c={c} />}
+      {q ? !featured && q.question && q.question !== c.title && <p className={css.wNow}>{q.question}</p>
+        : c.kind === "work" && <WorkNow c={c} />}
       {meta}
     </article>
   );
 }
 
-// Asks is the question a card's role stands at on its screen, on the card itself: who asks and the question's words.
-function Asks({ c }: { c: Card }) {
-  const q = c.asks!;
-  const who = q.role === c.role ? "" : q.role + " · ";
-  return (
-    <p className={css.qLine}>
-      <b>{who}{q.kind === "permission" ? "Permission" : "Question"}</b>
-      {c.kind !== "talk" && q.question && q.question !== c.title ? " · " + q.question : ""}
-    </p>
-  );
+// Keep concrete dependencies, dates and names when the server includes them.
+function waitReason(c: Card) {
+  const on = c.on?.trim() || "";
+  const reason = c.waits || "";
+  const detail = on.startsWith(reason + " ") ? on.slice(reason.length + 1) : on === reason ? "" : on;
+  switch (c.waits) {
+    case "role": return on ? tr("Waiting for") + " " + on : tr("Waiting for a team member");
+    case "pace": return tr("Plan limit") + (detail ? " · " + detail : "");
+    case "work": return detail ? tr("Waiting for") + " " + detail : tr("Waiting for other work");
+    case "delivery": return tr("Delivery pending") + (detail ? " · " + detail : "");
+    case "owner": return tr("Waiting for you") + (detail ? " · " + detail : "");
+    case "outside": return detail ? tr("Waiting for") + " " + detail : tr("Waiting for external input");
+    case "date": return detail ? tr("Scheduled for") + " " + detail : tr("Scheduled for later");
+    case "later": return tr("Parked") + (detail ? " · " + detail : "");
+    default: return on ? tr("Waiting for") + " " + on : tr("Waiting its turn");
+  }
 }
-
-// words is what a card waits on as the filter says it: pace reads plan limits.
-const words = (c: Card) => (c.waits === "pace" ? c.on!.replace(/^pace\b/, "plan limits") : c.on);
 
 // Who is a role as a person: its face, with the ring while it is at work now, and its name; bare, the face alone.
 function Who({ at, role, size, bare }: { at: string; role: string; size: number; bare?: boolean }) {
@@ -204,7 +237,7 @@ function Roles({ at, roles }: { at: string; roles: string[] }) {
 function WorkNow({ c }: { c: Card }) {
   let line = c.column === "you" && c.asked ? c.asked : c.now || "";
   const said = line.replace(/^[^:]{1,40}:\s*/, "").trim().toLowerCase();
-  if (said && c.title.toLowerCase().startsWith(said.replace(/[….]+$/, ""))) line = /^parked/i.test(line) ? "parked for later" : "";
+  if (said && c.title.toLowerCase().startsWith(said.replace(/[….]+$/, ""))) line = /^parked/i.test(line) ? tr("parked for later") : "";
   if (!line) return null;
   return <p className={`${css.wNow} ${c.column === "you" ? css.ask : ""}`}>{line}</p>;
 }
@@ -214,7 +247,7 @@ function Progress({ c }: { c: Card }) {
   if (!c.of || !(c.done || c.of > 1)) return null;
   const done = c.done || 0;
   return (
-    <span className={`${css.prog} ${c.column === "you" ? css.progYou : ""}`} title={`${done} of ${c.of} steps and parts done`}>
+    <span className={`${css.prog} ${c.column === "you" ? css.progYou : ""}`} title={`${done} ${tr("of")} ${c.of} ${tr("steps and parts done")}`}>
       <i>
         <b style={{ width: Math.round((100 * done) / c.of) + "%" }} />
       </i>
@@ -226,7 +259,7 @@ function Progress({ c }: { c: Card }) {
 // Ghosts are a column's cards before the first board: their shapes, a light passing over them.
 function Ghosts({ n }: { n: number }) {
   return (
-    <div role="status" aria-label="Reading the crews" className={css.ghosts}>
+    <div role="status" aria-label={tr("Reading the crews")} className={css.ghosts}>
       {Array.from({ length: n }, (_, i) => (
         <div key={i} className={css.ghost} style={{ animationDelay: i * 90 + "ms" }}>
           <i style={{ width: 70 - (i % 3) * 12 + "%" }} />

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 // A role as a person: one of the 24 drawn faces in a disc, the ring around it saying what the role is doing. The faces
 // are bundled with the page and drawn from one sprite (FaceSprite, once in the page); they take the disc's colours.
 import { createContext, useContext } from "react";
@@ -74,7 +75,7 @@ export function Face(p: Props) {
       className={css.link}
       role="link"
       tabIndex={0}
-      title={"Open " + (p.family ? seat.slice(0, -1) + " family" : seat)}
+      title={tr("Open") + " " + (p.family ? seat.slice(0, -1) + " " + tr("family") : seat)}
       onClick={go}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && go(e)}
     >

@@ -1,5 +1,6 @@
 // MoreContext is a card said at more length, asked for when its short line is not enough: what it is about, why it is
 // asked now, what each answer leads to, what the model would answer. Made once for each state of the card.
+import { tr } from "../i18n";
 import { useState } from "react";
 import { errText, get } from "../api";
 import css from "./MoreContext.module.css";
@@ -21,7 +22,7 @@ export function MoreContext({ at, id }: { at: string; id: string }) {
         setSaid(s);
         setState("");
       },
-      (e) => setState("Could not say more: " + errText(e)),
+      (e) => setState(tr("Could not say more") + " · " + errText(e)),
     );
   };
   if (said)
@@ -42,7 +43,7 @@ export function MoreContext({ at, id }: { at: string; id: string }) {
   return (
     <div className={css.row}>
       <button type="button" className={css.btn} disabled={state === "asking"} onClick={ask}>
-        {state === "asking" ? "Saying more…" : "More context"}
+        {tr(state === "asking" ? "Saying more…" : "More context")}
       </button>
       {state && state !== "asking" && <span className={css.err}>{state}</span>}
     </div>

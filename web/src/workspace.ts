@@ -36,7 +36,7 @@ export const initial = (panes: number): Layout => ({ orient: "row", ratio: 0.5, 
 function read(key: string, panes: number): Layout {
   try {
     const v = JSON.parse(localStorage.getItem(key) || "null");
-    if (!v || !Array.isArray(v.panes)) return initial(panes);
+    if (!v || !Array.isArray(v.panes)) return initial(1);
     const seen = new Set<string>();
     const ps: Pane[] = v.panes.slice(0, panes).map((p: { tabs?: unknown[]; active?: unknown }) => {
       const tabs = (Array.isArray(p?.tabs) ? p.tabs : [])
@@ -57,7 +57,7 @@ function read(key: string, panes: number): Layout {
     const focus = typeof v.focus === "number" && v.focus >= 0 && v.focus < ps.length ? Math.floor(v.focus) : 0;
     return { orient: v.orient === "col" ? "col" : "row", ratio, panes: ps, focus };
   } catch {
-    return initial(panes);
+    return initial(1);
   }
 }
 
@@ -141,6 +141,19 @@ export function move(l: Layout, from: Where, to: Where): Layout {
   const out: Pane = { tabs: left, active: Math.min(src.active > from.at ? src.active - 1 : src.active, Math.max(0, left.length - 1)) };
   const into: Pane = { tabs: right, active: Math.min(to.at, right.length - 1) };
   return tidy({ ...l, panes: l.panes.map((x, i) => (i === from.pane ? out : i === to.pane ? into : x)), focus: to.pane });
+}
+
+// A deliberate split shares the space with a new picker when only one tab is open.
+// With multiple tabs, move the active one to the new pane. Closing an unused split never loses a tab.
+export function splitView(l: Layout): Layout {
+  if (l.panes.length === 2) {
+    const keep = l.panes.find(p => p.tabs.length);
+    return l.panes.every(p => p.tabs.length) ? l : { ...l, panes: [keep || blank()], focus: 0 };
+  }
+  const first = l.panes[0];
+  return first.tabs.length > 1
+    ? split(l, { pane: 0, at: first.active })
+    : { ...l, panes: [first, blank()], focus: 1 };
 }
 
 // split makes a second pane of one tab of the only pane, after it (to the right, or below).

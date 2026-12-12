@@ -177,3 +177,22 @@ func TestDiagnoseBlockingCheckAndNamedRole(t *testing.T) {
 	assert.Equal(t, "idle", Diagnose(s, nil, "", "", "Is dev working?").Facts[0].Kind)
 	assert.Equal(t, "off", Diagnose(s, nil, "", "", "Is review running?").Facts[0].Kind)
 }
+
+func TestDiagnoseNightCoverage(t *testing.T) {
+	s := Snapshot{Crews: []CrewView{{Key: "alpha", Org: "acme"}, {Key: "beta", Org: "other", Stale: true}}}
+	read := func(org string) Readiness { return Diagnose(s, nil, org, "", "").Answer(nil).Night }
+	assert.Equal(t, Readiness{Crews: 1}, read("acme"))
+	assert.True(t, read("").Incomplete)
+	assert.True(t, read("missing").Incomplete)
+	s.Work = []Work{{Crew: "alpha", ID: "T-1", Title: "Waiting"}}
+	assert.Zero(t, Diagnose(s, nil, "acme", "alpha/T-1", "T-1").Night.Signals)
+	for i := range maxFacts + 4 {
+		s.Todo = append(s.Todo, todolist.Item{Crew: "alpha", ID: fmt.Sprintf("A-%d", i+1), Kind: "check"})
+	}
+	d := Diagnose(s, nil, "acme", "", "")
+	assert.True(t, d.Truncated)
+	assert.Equal(t, Readiness{Crews: 1, Signals: maxFacts + 4}, d.Answer(nil).Night)
+	for _, f := range d.Answer(nil).Facts {
+		assert.True(t, f.Review)
+	}
+}

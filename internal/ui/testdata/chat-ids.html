@@ -53,7 +53,7 @@
         const [path, query] = String(url).split("?");
         // The node list comes late, after the first render, as it may on a slow mesh.
         if (path === "/api/terminal/nodes") { await new Promise(r => setTimeout(r, fixture.nodes.length ? 1500 : 300)); return json(fixture.nodes); }
-        if (path === "/api/terminal/targets") return json([]);
+        if (path === "/api/terminal/targets") return json([{crew: new URLSearchParams(location.search).get("crew"), role: "dev", state: "up"}]);
         // slow: the next read after a send takes 1.5 s, so the page shows what it has meanwhile.
         // paged: the read after a send gets a first page without the message (more history to come, as chat.Page
         // answers when the cursor is far behind), and the page after it, which has the message, takes 1.5 s.

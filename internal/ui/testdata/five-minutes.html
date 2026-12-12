@@ -17,17 +17,20 @@
   visit.gone = "removed";
   localStorage.setItem("zmina.todo.visit.v1.",JSON.stringify(visit));
   window.WebSocket=class { static OPEN=1;readyState=0;send(){}close(){} };
-  window.EventSource=class extends EventTarget {
-    constructor(){super();queueMicrotask(()=>this.dispatchEvent(new MessageEvent("state",{data:JSON.stringify({
+  let stream;
+  const publish=()=>stream.dispatchEvent(new MessageEvent("state",{data:JSON.stringify({
       version:"fixture",now:new Date().toISOString(),cards,orgs:[],busy:[],seats:[]
-    })})));}
+    })}));
+  window.EventSource=class extends EventTarget {
+    constructor(){super();stream=this;queueMicrotask(publish);}
     close(){}
   };
   let actions=0;
   window.fetch=async (url,opts={})=>{
     if(url.startsWith("api/board/card?")){
       const id=new URL(url,location.href).searchParams.get("id");
-      return Response.json({kind:"ask",needs:{id,kind:"decision",text:"Read "+id,options:["Allow","Wait"]}});
+      const current=cards.find(card=>card.id===id);
+      return Response.json({kind:"ask",needs:{id,kind:current.need_kind,text:"Read "+id,options:current.need_kind==="check"?[]:[current.impact.revision==="edited"?"Revised option":"Allow","Wait"]}});
     }
     if(url==="api/todo")actions++;
     if(url==="api/seats")return Response.json({open:[{n:1}]});
@@ -42,23 +45,56 @@
     }
     throw new Error("Missing "+text+" in "+document.body.innerText);
   };
+  const jump=async n=>{
+    document.querySelector('button[aria-label^="Search and commands"]').click();
+    await wait("Command");
+    const row=Array.from(document.querySelectorAll('dialog[open] [role=option]')).find(el=>el.firstElementChild.textContent==="Todo");
+    if(!row) throw new Error("Command palette did not open");
+    const input=document.querySelector('dialog[open] [role=combobox]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"A-"+n);
+    input.dispatchEvent(new Event("input",{bubbles:true}));
+    await wait("Task · A-"+n);
+    document.querySelector('dialog[open] [role=option]').click();
+    await wait("Read A-"+n);
+    if(new URLSearchParams(location.hash.slice(1)).get("item")!=="office/A-"+n || button("End focus") || actions!==0)
+      throw new Error("A hidden selection overrode the destination");
+  };
   try{
     location.hash="view=todo&org=";
     await import("../static/app/board.js");
     await wait("1 new · 1 changed · 1 left");
     button("Only updates").click();
     await wait("1 of 2");
-    button("5 minutes").click();
+    button("Focus for 5 minutes").click();
     await wait("1 of 5");
     await wait("Read A-6");
     await wait("blocks reviewer");
     await wait("5:00");
+    cards[5].impact.revision="edited";
+    publish();
+    await wait("Revised option");
+    await wait("This request changed. Review it again.");
+    if(button("Allow")||!document.body.innerText.includes("1 of 5")||actions!==0)throw new Error("Focus switched or stale option survived");
     Date.now=()=>clock()+301000;
     await wait("Five minutes finished");
-    if(button("Allow")||actions!==0)throw new Error("Expired focus exposed or sent an answer");
+    if(button("Allow")||button("Revised option")||actions!==0)throw new Error("Expired focus exposed or sent an answer");
     Date.now=clock;
     button("End focus").click();
     await wait("of 6");
+    button("Only updates").click();
+    await wait("1 of 2");
+    await jump(3);
+    button("Focus for 5 minutes").click();
+    await wait("1 of 5");
+    await jump(1);
+    cards.push({...make(7,0),need_kind:"check"},{...make(8,0),need_kind:"check"});
+    publish();
+    await wait("Checks 2");
+    button("Focus for 5 minutes").click();
+    await wait("1 of 5");
+    await jump(8);
+    await wait("2 of 2");
+    await wait("Mark done");
     const saved=localStorage.getItem("zmina.todo.visit.v1.");
     if(saved.includes("Request")||saved.includes("blocks reviewer")||saved.includes("older"))throw new Error("Visit leaked content or was not saved");
     window.fiveMinutesResults={passed:true};

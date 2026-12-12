@@ -16,19 +16,25 @@ export interface DocInfo {
 }
 
 // useDocs reads the documents, more often while the Docs view is open.
-export function useDocs(open: boolean): DocInfo[] | null {
+export function useDocs(open: boolean) {
   const [docs, setDocs] = useState<DocInfo[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let gone = false;
-    const read = () => get<DocInfo[]>("api/docs").then((d) => !gone && setDocs(d), () => {});
+    const read = () => get<DocInfo[]>("api/docs").then(d => {
+      if (gone) return;
+      setDocs(d || []);
+      setFailed(false);
+    }, () => { if (!gone) setFailed(true); });
     read();
     const t = window.setInterval(read, open ? 15_000 : 60_000);
     return () => {
       gone = true;
       clearInterval(t);
     };
-  }, [open]);
-  return docs;
+  }, [open, attempt]);
+  return { docs, failed, retry: () => setAttempt(n => n + 1) };
 }
 
 export const docKey = (d: { crew: string; name: string }) => d.crew + "/" + d.name;

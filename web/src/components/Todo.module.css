@@ -3,9 +3,9 @@
 .tabs, .bar, .foot, .meta, .find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tabs { border-bottom: 1px solid var(--line); }
 .visit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font: 13px/1.45 var(--sans); }
-.visit:not(:empty) { margin-top: 12px; }
+.visit:not(:empty) { margin-top: 8px; }
 .visit strong { color: var(--ink); font: 600 16px var(--mono); }
-.visit button { min-height: 36px; border: 1px solid var(--line2); border-radius: 6px; background: var(--panel); color: var(--ink); padding: 6px 12px; cursor: pointer; font: 500 14px var(--sans); }
+.visit button { min-height: 36px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); padding: 6px; cursor: pointer; font: 500 14px var(--sans); }
 .visit button[aria-pressed=true] { border-color: var(--ink); }
 .todo :is(.tabs, .bar, .foot, .find, [role=alert]) button {
   min-height: 36px; border: 0; padding: 6px 10px; font: 500 14px var(--sans); background: transparent;
@@ -13,12 +13,17 @@
 }
 .todo .tabs button { border-radius: 0; border-bottom: 2px solid transparent; }
 .todo .tabs button[aria-pressed=true] { border-color: var(--ink); color: var(--ink); }
-.todo button:hover:not(:disabled) { background: var(--panel2); color: var(--ink); }
-.bar { margin-block: 12px 24px; }
+.todo :is(.tabs, .bar, .visit, .foot, .find, [role=alert]) button:hover:not(:disabled) { background: var(--panel2); color: var(--ink); }
+.bar { margin-block: 8px 0; }
 .todo .bar button:first-child { margin-right: auto; background: var(--panel2); color: var(--ink); }
-.todo .bar button:disabled { opacity: .5; cursor: default; }
+.todo .bar button[aria-label] { min-width: 40px; font-size: 18px; }
 .count { font: 500 13px var(--mono); color: var(--muted); }
-.card { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; cursor: grab; overflow-wrap: anywhere; }
+.card { display: grid; grid-template-columns: minmax(0,1fr); margin-top: 20px; gap: 12px; cursor: grab; overflow-wrap: anywhere; }
+.card summary { cursor: pointer; }
+.receipt { font: 500 15px/1.45 var(--sans); margin-block: 14px 0; color: var(--work); overflow-wrap: anywhere; }
+.todo > [role=status]:empty { margin: 0; }
+.empty button { border: 1px solid var(--line2); border-radius: 6px; background: var(--panel); color: var(--ink); font: 500 15px var(--sans); padding: 8px 14px; min-height: 44px; cursor: pointer; }
+.empty button:hover { border-color: var(--muted); }
 .card details, .meta, .empty { color: var(--muted); font-size: 14px; }
 .meta { gap: 6px 12px; }
 .meta .decide { color: var(--you); font-weight: 600; }
@@ -33,9 +38,16 @@
 .row[aria-current=true] { background: var(--line); }
 .row span { display: block; margin-bottom: 4px; font-size: 13px; color: var(--muted); }
 @media (max-width: 900px) {
-  .visit button { min-height: 44px; }
+  .todo :is(.tabs, .visit, .bar, .empty, .foot, .find, [role=alert]) button { min-height: 44px; }
+  .todo .bar button[aria-label] { min-width: 44px; }
   .todo { overflow: visible; }
   .tabs { gap: 0; justify-content: space-between; }
   .todo .tabs button { padding: 4px; font-size: 13px; }
-  .bar { margin-block: 8px 16px; }
+  .card { margin-top: 14px; gap: 10px; }
+  .bar { gap: 4px; }
+  .visit { gap: 0 6px; margin-block: 0; }
+  .visit:not(:empty) { margin-top: 2px; }
+  .visit span { order: 2; }
+  .card summary { padding-block: 10px; min-height: 44px; }
+  .todo .foot button { padding-inline: 5px; }
 }

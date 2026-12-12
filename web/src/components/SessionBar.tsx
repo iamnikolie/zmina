@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 // A role's session buttons (D-24 s1-s3, placed by s1'): on People's head of one agent «Restart» «Stop» «Workspace» (an agent that is off
 // has «Start» instead), on a family's head, and on a role's with copies, «+ dev#6», the copy one more session starts. Stop
 // and Restart wait 5 s first: the head's state line says «Stopping in 5 s» and the button turns into «Undo». Under 861 px
@@ -12,7 +13,7 @@ import { seatKey } from "./Face";
 import css from "./SessionBar.module.css";
 
 type Act = "down" | "restart";
-const WORDS: Record<Act, string> = { down: "Stopping", restart: "Restarting" };
+const WORDS: Record<Act, string> = { down: tr("Stopping"), restart: tr("Restarting") };
 const UNDO_MS = 5000;
 const SAID_MS = 10000;
 
@@ -83,9 +84,9 @@ export function useSession(): Session {
   const up = useCallback((to: To) => void send(to, "up"), [send]);
 
   const status = wait
-    ? { text: WORDS[wait.act] + " in " + wait.left + " s", tone: css.wait }
+    ? { text: WORDS[wait.act] + tr(" in ") + wait.left + " " + tr("s"), tone: css.wait }
     : busy
-      ? { text: "Working on it…", tone: css.wait }
+      ? { text: tr("Working on it…"), tone: css.wait }
       : said
         ? { text: said.text, tone: said.bad ? css.bad : css.on }
         : null;
@@ -102,7 +103,7 @@ interface Props {
   remote?: boolean;
 }
 
-const NOT_HERE = "Not on this machine yet";
+const NOT_HERE = tr("Not on this machine yet");
 
 export function SessionRow({ seat, session, family, remote }: Props) {
   const toWorkspace = useContext(WorkspaceContext);
@@ -129,7 +130,7 @@ export function SessionRow({ seat, session, family, remote }: Props) {
   if (!copy && (family || (seat.instances || 0) > 1) && !(!family && off && next === seat.role)) {
     items.push({
       key: "add",
-      label: next ? "+ " + next : "+ session",
+      label: next ? "+ " + next : tr("+ session"),
       title: next ? undefined : seat.can_up || undefined,
       disabled: !next || locked,
       run: () => session.up(to),
@@ -138,19 +139,19 @@ export function SessionRow({ seat, session, family, remote }: Props) {
   if (!family) {
     const hold = (act: Act, label: string, stop?: boolean): Item =>
       wait?.act === act
-        ? { key: act, label: "Undo", disabled: false, undo: true, run: session.undo }
+        ? { key: act, label: tr("Undo"), disabled: false, undo: true, run: session.undo }
         : { key: act, label, disabled: locked || !!remote, title: remote ? NOT_HERE : undefined, stop, run: () => session.hold(to, act) };
     // A role that runs on another node says so as the reason (can_up) and has no seat to start here.
     const nowhere = !copy && !next;
     if (off)
       items.push({
         key: "start",
-        label: "Start",
+        label: tr("Start"),
         disabled: locked || !!remote || nowhere,
         title: remote ? NOT_HERE : nowhere ? seat.can_up || undefined : undefined,
         run: () => session.up(to),
       });
-    else items.push(hold("restart", "Restart"), hold("down", "Stop", true));
+    else items.push(hold("restart", tr("Restart")), hold("down", tr("Stop"), true));
   }
   const many = phone && items.length > 1;
 
@@ -159,11 +160,10 @@ export function SessionRow({ seat, session, family, remote }: Props) {
       {many ? (
         wait ? (
           <button type="button" className={`${css.btn} ${css.undo}`} onClick={session.undo}>
-            Undo
-          </button>
+            {tr("Undo")} </button>
         ) : (
           <>
-            <button type="button" className={`${css.btn} ${css.more}`} aria-label="Session actions" aria-expanded={menu} aria-haspopup="menu" disabled={busy} onClick={() => setMenu((m) => !m)}>
+            <button type="button" className={`${css.btn} ${css.more}`} aria-label={tr("Session actions")} aria-expanded={menu} aria-haspopup="menu" disabled={busy} onClick={() => setMenu((m) => !m)}>
               ⋯
             </button>
             {menu && (
@@ -212,9 +212,8 @@ export function SessionRow({ seat, session, family, remote }: Props) {
         ))
       )}
       {!family && toWorkspace && (
-        <button type="button" className={css.btn} title="Open this role in the Workspace" onClick={() => toWorkspace(seatKey(seat.at, seat.role), "term")}>
-          Workspace
-        </button>
+        <button type="button" className={css.btn} title={tr("Open this role in the Workspace")} onClick={() => toWorkspace(seatKey(seat.at, seat.role), "term")}>
+          {tr("Workspace")} </button>
       )}
     </div>
   );

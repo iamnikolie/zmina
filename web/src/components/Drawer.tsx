@@ -1,6 +1,7 @@
 // The panel: an open card covers the whole field left of the session. Its head leads with the person the card is with.
 // A card opens to what was asked and what it needs of the owner, said plainly, with the talk with its role open under
 // it; a work opens to its page (WorkPanel).
+import { tr } from "../i18n";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { errText, get } from "../api";
 import { ago, crewLine, place, subject, took, when } from "../format";
@@ -11,8 +12,7 @@ import { Face, useSeat } from "./Face";
 import { Loading } from "./Loading";
 import { Row } from "./Row";
 import { Question } from "./Question";
-import { NeedBox } from "./WorkPanel";
-import { WorkPanel } from "./WorkPanel";
+import { NeedBox, WorkPanel } from "./WorkPanel";
 
 interface Props {
   card: Card;
@@ -23,7 +23,7 @@ interface Props {
 
 export function Drawer(props: Props) {
   return (
-    <aside className={css.drawer} aria-label="Work">
+    <aside className={css.drawer} aria-label={tr("Work")}>
       {props.card.kind === "work" ? <WorkPanel {...props} /> : <CardPanel {...props} />}
     </aside>
   );
@@ -38,8 +38,8 @@ export function Head({ small, title, person, meta, onClose, onAsk }: { small: Re
       {person}
       {meta && <div className={css.meta}>{meta}</div>}
       <div className={css.actions}>
-        <button type="button" className={css.ask} onClick={onAsk} aria-haspopup="dialog">Ask Zmina</button>
-        <button type="button" className={css.close} aria-label="Close" title="Close (Esc)" onClick={onClose}>
+        <button type="button" className={css.ask} onClick={onAsk} aria-haspopup="dialog">{tr("Ask Zmina")}</button>
+        <button type="button" className={css.close} aria-label={tr("Close")} title={tr("Close (Esc)")} onClick={onClose}>
           ×
         </button>
       </div>
@@ -66,7 +66,7 @@ export function Person({ card: c, role, self }: { card: Card; role: string; self
       <div className={css.who}>
         <span className={css.name}>{role}</span>
         <span className={css.line}>
-          {state && <span className={css[state]}>{STATE_WORDS[state]}</span>}
+          {state && <span className={css[state]}>{tr(STATE_WORDS[state])}</span>}
           {seat?.since && <> · {ago(seat.since, now)}</>}
           <span className={css.crew}>
             {state ? " · " : ""}
@@ -110,7 +110,7 @@ function Asked({ name, text }: { name: string; text: string }) {
       </div>
       {over && !all && (
         <button type="button" className={css.more} onClick={() => setAll(true)}>
-          Show all
+          {tr("Show all")}
         </button>
       )}
     </section>
@@ -134,7 +134,7 @@ function Talk({ src, role, card: c }: { src: string; role: string; card: Card })
     const none = doc?.getElementById("empty-chat");
     if (!win || !conv || !msgs || !none) return;
     const read = () => {
-      const empty = msgs.childElementCount === 0 && !none.hidden && /^No saved messages yet/.test(none.textContent || "");
+      const empty = msgs.childElementCount === 0 && !none.hidden && none.dataset.empty === "true";
       const r = conv.getBoundingClientRect();
       setBare(empty ? { top: r.top, height: r.height } : null);
     };
@@ -152,16 +152,16 @@ function Talk({ src, role, card: c }: { src: string; role: string; card: Card })
   const busy = state === "work";
   return (
     <div className={css.talk}>
-      <iframe ref={frame} className={css.frame} src={src} title={"Talk with " + role} onLoad={watch} />
+      <iframe ref={frame} className={css.frame} src={src} title={tr("Talk with") + " " + role} onLoad={watch} />
       {bare && state && state !== "off" && (
         <div className={css.empty} style={{ top: bare.top, height: bare.height }}>
           <Face seat={seat} size={64} state={state} />
           <p className={css.emptyHead}>
             {role}{" "}
-            {c.asks?.role === role ? "asks you a question" : busy ? (c.column === "work" ? "is at work on this" : "is at work") : state === "you" ? "waits on you" : "is free"}
+            {tr(c.asks?.role === role ? "asks you a question" : busy ? (c.column === "work" ? "is at work on this" : "is at work") : state === "you" ? "waits on you" : "is free")}
           </p>
           <p className={css.emptyHint}>
-            {c.asks?.role === role ? "Answer it above; words of your own go here." : busy ? "Write here; it reads your line when its turn ends." : "Write here; it answers now."}
+            {tr(c.asks?.role === role ? "Answer above or write your own reply here." : busy ? "Your message will be read after the current turn." : "Write here for an immediate reply.")}
           </p>
         </div>
       )}
@@ -172,37 +172,58 @@ function Talk({ src, role, card: c }: { src: string; role: string; card: Card })
 function CardPanel({ card: c, self, onClose, onAsk }: Props) {
   const [info, setInfo] = useState<CardInfo | null>(null);
   const [failed, setFailed] = useState("");
+  const [receipt, setReceipt] = useState("");
   const title = subject(c.title);
   // A finished task also tells its story; one the board no longer has (People opens the week's) is read from it alone.
   const finished = c.column === "done" && c.kind === "task" && !!c.id;
   const [story, setStory] = useState<TaskStory | null>(null);
   useEffect(() => {
+    let active = true;
+    setFailed("");
+    const accept = (data: CardInfo) => {
+      if (!active) return;
+      if (c.need_id && data.needs?.id !== c.need_id) {
+        setFailed(tr("The question changed. Refresh its details."));
+        return;
+      }
+      setInfo(data);
+    };
     const board = get<CardInfo>("api/board/card", { at: c.at, id: c.id || "" });
     if (!finished) {
-      board.then(setInfo, (e) => setFailed(errText(e)));
-      return;
+      board.then(accept, (e) => active && setFailed(errText(e)));
+      return () => { active = false; };
     }
     const told = get<TaskStory>("api/task", { crew: c.at, id: c.id || "" }).then(
-      (s) => (setStory(s), s),
+      (s) => (active && setStory(s), s),
       () => null,
     );
-    board.then(setInfo, async (e) => {
+    board.then(accept, async (e) => {
       const s = await told;
+      if (!active) return;
       if (!s) return setFailed(errText(e));
       const t = s.task;
       setInfo({ kind: "task", id: t.id, title: t.title || t.asked, asked: t.asked, note: t.closed?.note || t.note, url: t.url, talk: { crew: c.at, role: t.role } });
     });
-  }, [c.at, c.id, finished]);
+    return () => { active = false; };
+  }, [c.at, c.id, c.need_id, c.impact?.revision, finished]);
+  // Keep the embedded chat mounted during edits, but never offer the previous question's controls.
+  useEffect(() => {
+    setInfo(old => old?.needs ? { ...old, needs: null } : old);
+    if (c.need_id) setReceipt("");
+  }, [c.need_id, c.impact?.revision]);
 
   const n = info?.needs;
   const need = n
-    ? [n.note || n.text, n.rec ? "Recommended: " + n.rec + (n.reason ? " — " + n.reason : "") : "", n.options?.length ? "Options: " + n.options.join(" · ") : ""]
+    ? [n.note || n.text, n.rec ? tr("Recommended") + " · " + n.rec + (n.reason ? " — " + n.reason : "") : "", n.options?.length ? tr("Options") + " · " + n.options.join(" · ") : ""]
         .filter(Boolean)
         .join("\n\n")
     : "";
   const t = info?.talk;
+  const seat = useSeat(c.at, t?.role);
   const talkSrc = () => {
     const q: Record<string, string> = { embed: "1", node: t!.node || "", crew: t!.crew, role: t!.role };
+    if (c.org) q.org = c.org;
+    if (seat?.face) q.face = String(seat.face);
     if (info!.kind !== "talk" && info!.id) {
       q.about = info!.id;
       q.about_title = info!.title || "";
@@ -213,12 +234,12 @@ function CardPanel({ card: c, self, onClose, onAsk }: Props) {
   const talk = info?.kind === "talk";
   const asked = (talk ? info?.title : info?.asked) || "";
   // What it was asked shows open unless a plain record already said it above; then it stays in the fold.
-  const open = !!info && !n && !!asked;
+  const open = !!info && !n && !!asked && asked.trim() !== title.trim();
 
   return (
     <>
       <Head
-        small={c.kind === "task" ? c.id : c.kind === "talk" ? "talk" : c.need_kind || n?.kind || "request"}
+        small={c.kind === "task" ? c.id : tr(c.kind === "talk" ? "talk" : c.need_kind || n?.kind || "request")}
         title={title}
         person={role && <Person card={c} role={role} self={self} />}
         meta={
@@ -234,26 +255,27 @@ function CardPanel({ card: c, self, onClose, onAsk }: Props) {
       />
       <div className={`${css.body} ${css.col} ${t?.role ? css.short : ""}`}>
         {failed ? (
-          <p className={css.wait}>Could not read it: {failed}</p>
+          <p className={css.wait}>{tr("Could not read it")} · {failed}</p>
         ) : !info ? (
           <Loading />
         ) : (
           <>
             {c.asks && <Question asks={c.asks} />}
-            {n && (
+            {receipt && <p className={css.receipt} role="status">{receipt}</p>}
+            {n && !receipt && (
               <div className={css.plain}>
-                {info.kind !== "ask" && <Row name="From you" text={n.plain?.question || n.title || n.text} className={css.need} />}
-                <NeedBox n={n} crew={c.at} reload={onClose} bare={info.kind === "ask"} />
+                {info.kind !== "ask" && <Row name={tr("From you")} text={n.plain?.question || n.title || n.text} className={css.need} />}
+                <NeedBox n={n} crew={c.need_at || c.at} reload={setReceipt} bare />
               </div>
             )}
-            {open && <Asked name={talk ? "The line it is on" : "What it is asked to do"} text={asked} />}
+            {open && <Asked name={tr(talk ? "The line it is on" : "What it is asked to do")} text={asked} />}
             {story && <Story s={story} />}
-            {(need || (!open && asked) || info.note || info.url) && (
+            {(need || (!open && asked && asked.trim() !== title.trim()) || info.note || info.url) && (
               <details className={css.raw}>
-                <summary>For the roles</summary>
-                <Section name="Asked of you" text={need} />
-                {!open && <Section name={talk ? "The line it is on" : "As written for the role"} text={asked} />}
-                <Section name="Latest note" text={info.note} />
+                <summary>{tr("For the roles")}</summary>
+                <Section name={tr("Asked of you")} text={need} />
+                {!open && asked.trim() !== title.trim() && <Section name={tr(talk ? "The line it is on" : "As written for the role")} text={asked} />}
+                <Section name={tr("Latest note")} text={info.note} />
                 {info.url && (
                   <p className={css.link}>
                     <a href={info.url} target="_blank" rel="noopener">
@@ -281,13 +303,13 @@ function Story({ s }: { s: TaskStory }) {
   return (
     <>
       <p className={css.outcome}>
-        <b className={t.state === "done" ? css.okWord : ""}>{t.state}</b>
+        <b className={t.state === "done" ? css.okWord : ""}>{tr(t.state)}</b>
         {s.cost && <span title={s.cost}>{s.cost.split(" · ")[0].replace(" API-equivalent", "")}</span>}
-        {took_ && <span>{took_} from start to close</span>}
+        {took_ && <span>{took_} {tr("from start to close")}</span>}
       </p>
       {(result.length > 0 || closing) && (
         <section className={css.asked}>
-          <h3>What came of it</h3>
+          <h3>{tr("What came of it")}</h3>
           {result.map(([k, v]) => (
             <div key={k} className={css.result}>
               <b>{k.replace(/_/g, " ")}</b>
@@ -298,8 +320,8 @@ function Story({ s }: { s: TaskStory }) {
         </section>
       )}
       {steps.length > 0 && (
-        <section className={css.asked}>
-          <h3>How it went</h3>
+        <details className={css.raw}>
+          <summary>{tr("How it went")} ({steps.length})</summary>
           <ol className={css.steps}>
             {steps.map((e, i) => (
               <li key={i}>
@@ -309,7 +331,7 @@ function Story({ s }: { s: TaskStory }) {
               </li>
             ))}
           </ol>
-        </section>
+        </details>
       )}
     </>
   );

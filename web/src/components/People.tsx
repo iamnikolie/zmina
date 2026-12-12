@@ -1,12 +1,13 @@
 // People (D-23): who works here, in three steps. The organization shows each crew's people as faces; a crew shows its
 // seats as tiles with their day as lanes; one agent (or a role's family of copies) shows what it does now, its day,
 // what it finished and what it cost. A breadcrumb and Esc go back up.
+import { lang, tr } from "../i18n";
 import { useState, type ReactNode } from "react";
 import { ago, clock, money, subject } from "../format";
 import { useDispatch, type DispatchInfo } from "../hooks/useDispatch";
 import type { Place } from "../hooks/useHashState";
 import type { BoardState, Busy, Card, CostState, Finished, PeopleState, Person, Seat, SeatState, Span } from "../types";
-import { Loading } from "./Bar";
+import { Loading, waitingCard } from "./Bar";
 import bar from "./Bar.module.css";
 import { CardView } from "./Board";
 import { Face, useSeat } from "./Face";
@@ -61,7 +62,7 @@ const DONE_SHOWN = 3;
 export const short = (t: string) => t.replace(/(^|[\s(«"'`=:])(?:~|\/)[^\s/]*(?:\/[^\s/]+)*\/([^\s/]+)/g, "$1$2");
 
 // hm is minutes as «6h 10m».
-const hm = (min: number) => (min < 60 ? min + "m" : Math.floor(min / 60) + "h" + (min % 60 ? " " + (min % 60) + "m" : ""));
+const hm = (min: number) => (min < 60 ? min + tr("m") : Math.floor(min / 60) + tr("h") + (min % 60 ? " " + (min % 60) + tr("m") : ""));
 
 export function People(props: Props) {
   // The crews' dispatchers are read while a crew or a seat is open: the crew level links to its dispatcher's page.
@@ -79,9 +80,9 @@ export function People(props: Props) {
       </div>
     );
   const seats = (board.seats || []).filter((s) => !place.org || s.org === place.org);
-  const crewSeats = place.crew ? (board.seats || []).filter((s) => s.at === place.crew) : [];
+  const crewSeats = place.crew ? seats.filter((s) => s.at === place.crew) : [];
   const crewName = crewSeats[0]?.crew || place.crew;
-  const orgName = place.org || "All";
+  const orgName = place.org || tr("All");
 
   // The breadcrumb is the way up; where he is now is the page's own heading, not said twice.
   const crumbs: { name: string; to: Partial<Place> }[] = [];
@@ -100,7 +101,7 @@ export function People(props: Props) {
   return (
     <div className={css.view}>
       {crumbs.length > 0 && (
-        <nav className={css.crumbs} aria-label="Up">
+        <nav className={css.crumbs} aria-label={tr("Up")}>
           {crumbs.map((c, i) => (
             <span key={i}>
               <button type="button" onClick={() => p.go(c.to)}>
@@ -131,7 +132,7 @@ const busyOf = (board: BoardState, at: string, role: string) => (board.busy || [
 function nodeOf(board: BoardState, at: string): string {
   const c = board.cards.find((x) => x.at === at && x.node);
   if (c?.node) return c.node;
-  return at.includes("/") ? at.split("/")[0] : "this machine";
+  return at.includes("/") ? at.split("/")[0] : tr("this machine");
 }
 
 // Readout is a figure with its label under it; a zero reads dark.
@@ -146,63 +147,84 @@ function Readout({ value, label, zero }: { value: ReactNode; label: string; zero
 
 // stateLine says what a seat does now: at work on what, idle since when, off.
 function stateLine(s: Seat | undefined, b: Busy | undefined, now: number): ReactNode {
-  if (!s) return <span className={css.faint}>not in the crew now</span>;
+  if (!s) return <span className={css.faint}>{tr("not in the crew now")}</span>;
   if (s.state === "work" || s.state === "you") {
-    const head = s.state === "you" ? "waits on you" : "at work";
+    const head = s.state === "you" ? tr("waits on you") : tr("at work");
     return (
       <>
         <span className={s.state === "you" ? css.you : css.work}>{head}</span>
         {(b?.since || s.since) && <span className={css.faint}> · {ago((b?.since || s.since)!, now)}</span>}
-        {b && <span className={css.faint}> · on {b.id ? b.id + " " : ""}{short(subject(b.title))}</span>}
+        {b && <span className={css.faint}> · {tr("on")} {b.id ? b.id + " " : ""}{short(subject(b.title))}</span>}
       </>
     );
   }
-  if (s.state === "idle") return <span className={css.faint}>idle{s.since ? " since " + clock(s.since) : ""}</span>;
-  return <span className={css.faint}>off</span>;
+  if (s.state === "idle") return <span className={css.faint}>{tr("idle")}{s.since ? " " + tr("since") + " " + clock(s.since) : ""}</span>;
+  return <span className={css.faint}>{tr("off")}</span>;
 }
 
-// Lane is a day as a strip: each run of replies a block as wide as its time, hour ticks under it.
-function Lane({ spans, from, to, height, ticks, onTask, label }: { spans: Span[]; from: number; to: number; height: number; ticks?: boolean; onTask: (task: string) => void; label?: ReactNode }) {
+// Paint intervals separately from their controls. On narrow screens the whole track opens
+// a list, so even two sub-pixel runs are distinct, full-size targets.
+function Lane({ spans, from, to, ticks, onTask, label }: { spans: Span[]; from: number; to: number; ticks?: boolean; onTask: (task: string) => void; label?: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
   const width = Math.max(to - from, 60_000);
-  const pos = (t: number) => ((t - from) / width) * 100;
+  const pos = (t: number) => Math.max(0, Math.min(100, ((t - from) / width) * 100));
   const hours: number[] = [];
   if (ticks) {
     const h = new Date(from);
     h.setMinutes(0, 0, 0);
-    for (let t = h.getTime() + 3600_000; t < to; t += 3600_000) if (new Date(t).getHours() % 2 === 0) hours.push(t);
+    for (let t = h.getTime() + 3600_000; t < to; t += 3600_000) {
+      if (new Date(t).getHours() % 2 === 0) hours.push(t);
+    }
   }
-  const last = spans.length - 1;
+  const runs = spans.map((s, i) => {
+    const start = pos(Date.parse(s.from));
+    const end = Date.parse(s.to);
+    const task = s.task === "untasked" ? "" : s.task;
+    const time = clock(s.from) + "–" + clock(s.to);
+    const detail = [time, task || tr("No task"), tr("Turns") + " " + s.turns, money(s.cost)].join(" · ");
+    return {
+      key: s.from + "/" + s.task + "/" + i, task, detail,
+      current: i === spans.length - 1 && to - end < 10 * 60_000,
+      style: { left: start + "%", width: Math.max(0, pos(end) - start) + "%" },
+    };
+  });
   return (
     <div className={css.laneRow}>
       {label}
       <div className={css.laneBox}>
-        <div className={css.lane} style={{ height }}>
-          {spans.map((s, i) => {
-            const a = new Date(s.from).getTime();
-            const b = Math.max(new Date(s.to).getTime(), a + 60_000);
-            const tasked = s.task !== "untasked";
-            const now = i === last && to - b < 10 * 60_000;
-            return (
-              <button
-                key={i}
-                type="button"
-                className={`${css.block} ${now ? css.current : ""}`}
-                style={{ left: pos(a) + "%", width: Math.max(pos(b) - pos(a), 0.4) + "%" }}
-                title={`${clock(s.from)}–${clock(s.to)} · ${tasked ? s.task : "no task"} · ${s.turns} turns · ${money(s.cost)}`}
-                onClick={() => tasked && onTask(s.task)}
-              />
-            );
-          })}
-        </div>
-        {ticks && (
-          <div className={css.ticks}>
-            {hours.map((t) => (
-              <span key={t} style={{ left: pos(t) + "%" }}>
-                {new Date(t).getHours()}:00
+        <div className={css.chart}>
+          <div className={css.lane}>
+            {runs.map(run => (
+              <span key={run.key} className={`${css.block} ${run.current ? css.current : ""}`} style={run.style} title={run.detail}>
+                {run.task && <button type="button" aria-label={run.detail} onClick={() => onTask(run.task)} />}
               </span>
             ))}
           </div>
-        )}
+          {ticks && (
+            <div className={css.ticks}>
+              {hours.map(t => (
+                <span key={t} style={{ left: `clamp(2.5ch, ${pos(t)}%, 100% - 2.5ch)` }}>
+                  {new Date(t).getHours()}:00
+                </span>
+              ))}
+            </div>
+          )}
+          <button type="button" className={css.runsToggle} aria-expanded={expanded}
+            aria-label={tr(expanded ? "Hide activity runs" : "Show activity runs")} onClick={() => setExpanded(!expanded)}>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" />
+            </svg>
+          </button>
+        </div>
+        {expanded && <ul className={css.runs}>
+          {runs.map(run => (
+            <li key={run.key}>
+              {run.task
+                ? <button type="button" onClick={() => onTask(run.task)}>{run.detail}</button>
+                : <span>{run.detail}</span>}
+            </li>
+          ))}
+        </ul>}
       </div>
     </div>
   );
@@ -254,7 +276,7 @@ function DoneRows({ p, done, copies, faces }: { p: Props; done: Finished[]; copi
   const before = done.filter((d) => !isToday(d.closed, p.now));
   const row = (d: Finished) => (
     <button key={d.at + d.id} type="button" className={css.row} onClick={() => openTask(p, d.at, d.id)} title={d.id + " · " + d.title}>
-      <span className={css.mono}>{isToday(d.closed, p.now) ? clock(d.closed) : new Date(d.closed).toLocaleDateString([], { day: "numeric", month: "short" })}</span>
+      <span className={css.mono}>{isToday(d.closed, p.now) ? clock(d.closed) : new Date(d.closed).toLocaleDateString(lang, { day: "numeric", month: "short" })}</span>
       {copies && <span className={`${css.mono} ${css.copyCol}`}>{copyOf(d.role) ? "#" + copyOf(d.role) : ""}</span>}
       {faces && <Closer at={d.at} role={d.role} />}
       <span className={css.rowTitle}>{subject(d.title)}</span>
@@ -265,25 +287,25 @@ function DoneRows({ p, done, copies, faces }: { p: Props; done: Finished[]; copi
   if (!dayIn(p))
     return (
       <section className={css.section}>
-        <h3>Done today</h3>
-        <p className={css.empty}>Reading the day…</p>
+        <h3>{tr("Done today")}</h3>
+        <p className={css.empty}>{tr("Reading the day…")}</p>
       </section>
     );
   return (
     <section className={css.section}>
       <h3>
-        Done today <b className={today.length ? "" : css.zeroN}>{today.length}</b>
+        {tr("Done today")} <b className={today.length ? "" : css.zeroN}>{today.length}</b>
       </h3>
-      {today.length ? shown.map(row) : <p className={css.empty}>Nothing finished yet today.</p>}
+      {today.length ? shown.map(row) : <p className={css.empty}>{tr("Nothing finished yet today.")}</p>}
       {today.length > DONE_SHOWN && (
         <button type="button" className={css.more} aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? "Show the newest " + DONE_SHOWN : "Show all " + today.length}
+          {all ? tr("Show the newest") + " " + DONE_SHOWN : tr("Show all") + " " + today.length}
         </button>
       )}
       {before.length > 0 && (
         <>
           <button type="button" className={css.more} aria-expanded={week} onClick={() => setWeek(!week)}>
-            Earlier this week <b>{before.length}</b>
+            {tr("Earlier this week")} <b>{before.length}</b>
           </button>
           {week && before.map(row)}
         </>
@@ -315,11 +337,11 @@ function CostRows({ p, at, persons }: { p: Props; at: string; persons: (Person |
   if (!persons.some(Boolean)) return null;
   return (
     <section className={css.section}>
-      <h3 title="What the replies would cost at API prices">Cost today</h3>
-      {rows.length === 0 && <p className={css.empty}>No replies today.</p>}
+      <h3 title={tr("What the replies would cost at API prices")}>{tr("Cost today")}</h3>
+      {rows.length === 0 && <p className={css.empty}>{tr("No replies today.")}</p>}
       {rows.map(([task, usd]) => (
         <div key={task} className={css.costRow}>
-          <span className={css.rowTitle}>{task === "untasked" ? "No task" : title(p.board!, p.people, at, task)}</span>
+          <span className={css.rowTitle}>{task === "untasked" ? tr("No task") : title(p.board!, p.people, at, task)}</span>
           <i>
             <b style={{ width: (usd / top) * 100 + "%" }} />
           </i>
@@ -332,7 +354,7 @@ function CostRows({ p, at, persons }: { p: Props; at: string; persons: (Person |
           <circle cx={pts[6].split(",")[0]} cy={pts[6].split(",")[1]} r="2.5" fill="var(--work)" />
         </svg>
         <span>
-          This week <b>{money(week)}</b>
+          {tr("This week")} <b>{money(week)}</b>
         </span>
       </div>
     </section>
@@ -361,18 +383,18 @@ function OrgLevel(p: Props & { seats: Seat[] }) {
           </button>
           <span className={css.faint}>{nodeOf(board, at)}</span>
           <span className={css.line}>
-            {waiting > 0 && <span className={css.you}>{waiting} waiting · </span>}
-            <span className={work ? "" : css.faint}>{work} at work</span>
+            {waiting > 0 && <span className={css.you}>{waiting} {tr("waiting")} · </span>}
+            <span className={work ? "" : css.faint}>{work} {tr("at work")}</span>
             {dayIn(p) && (
               <>
                 {" "}
-                · <span className={done ? "" : css.faint}>{done} done today</span>
+                · <span className={done ? "" : css.faint}>{done} {tr("done today")}</span>
               </>
             )}
             {p.cost?.ready && (
               <>
                 {" "}
-                · <span className={usd ? "" : css.faint}>{money(usd)} today</span>
+                · <span className={usd ? "" : css.faint}>{money(usd)} {tr("today")}</span>
               </>
             )}
           </span>
@@ -381,7 +403,8 @@ function OrgLevel(p: Props & { seats: Seat[] }) {
           {shown.map((g) => {
             const many = g.seats.length > 1;
             const b = busyOf(board, at, g.seats[0].role);
-            const line = g.state === "work" || g.state === "you" ? (b?.since ? ago(b.since, p.now) : g.state === "you" ? "waits" : "at work") : g.state;
+            const line = g.state === "work" ? (b?.since ? ago(b.since, p.now) : tr("at work"))
+              : g.state === "you" ? tr("waits") : tr(g.state);
             return (
               <button key={g.role} type="button" className={css.person} onClick={() => p.go({ crew: at, seat: many ? g.role + "*" : g.role })}>
                 <span className={many ? css.deckFace : ""}>
@@ -391,27 +414,29 @@ function OrgLevel(p: Props & { seats: Seat[] }) {
                   {g.role}
                   {many && <em> ×{g.seats.length}</em>}
                 </b>
-                <span>{many ? g.state === "you" ? g.seats.filter(s => s.state === "you").length + " waiting" : g.seats.filter(s => s.state === "work").length + " at work" : line}</span>
+                <span>{many ? g.state === "you" ? g.seats.filter(s => s.state === "you").length + " " + tr("waiting") : g.seats.filter(s => s.state === "work").length + " " + tr("at work") : line}</span>
               </button>
             );
           })}
           {off.length > 0 && (
-            <button type="button" className={css.offChip} onClick={() => p.go({ crew: at })} title={"Off: " + off.map((s) => s.role).join(", ")}>
-              +{off.length} off
+            <button type="button" className={css.offChip} onClick={() => p.go({ crew: at })} title={tr("Off") + " · " + off.map((s) => s.role).join(", ")}>
+              {tr("+{count} off").replace("{count}", String(off.length))}
             </button>
           )}
         </div>
       </section>
     );
   };
-  if (!crews.length) return <p className={css.empty}>No crew here.</p>;
-  if (p.place.org || orgs.length < 2) return <div className={css.levels}>{crews.map(crew)}</div>;
+  if (!crews.length) return <p className={css.empty}>{tr("No crew here.")}</p>;
+  if (p.place.org || orgs.length < 2) return <div className={css.crews}>{crews.map(crew)}</div>;
   return (
     <div className={css.levels}>
       {orgs.map((o) => (
         <div key={o} className={css.org}>
-          <h2>{o || "Other"}</h2>
-          {crews.filter((at) => (p.seats.find((s) => s.at === at)?.org || "") === o).map(crew)}
+          <h2>{o || tr("Other")}</h2>
+          <div className={css.crews}>
+            {crews.filter((at) => (p.seats.find((s) => s.at === at)?.org || "") === o).map(crew)}
+          </div>
         </div>
       ))}
     </div>
@@ -424,7 +449,7 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
   const board = p.board!;
   const at = p.place.crew;
   const [offOpen, setOffOpen] = useState(false);
-  if (!p.seats.length) return <p className={css.empty}>This crew is not on the board now.</p>;
+  if (!p.seats.length) return <p className={css.empty}>{tr("This crew is not on the board now.")}</p>;
   const ranked = [...p.seats].sort((a, b) => RANK[a.state] - RANK[b.state] || a.role.localeCompare(b.role));
   const on = ranked.filter((s) => s.state === "work" || s.state === "you");
   const idle = ranked.filter((s) => s.state === "idle");
@@ -437,7 +462,7 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
 
   const tile = (s: Seat) => {
     const b = busyOf(board, at, s.role);
-    const line = b ? short(subject(b.title)) : s.state === "idle" ? "idle" + (s.since ? " since " + clock(s.since) : "") : "off";
+    const line = b ? short(subject(b.title)) : stateLine(s, b, p.now);
     return (
       <button key={s.role} type="button" className={bar.tile} onClick={() => p.go({ seat: s.role })}>
         <Face seat={s} size={44} state={s.state} breath still />
@@ -459,15 +484,15 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
           </span>
         </div>
         <div className={css.readouts}>
-          <Readout value={work} label="at work now" zero={!work} />
-          <Readout value={you} label="wait on you" zero={!you} />
-          <Readout value={dayIn(p) ? doneToday.length : "–"} label="done today" zero={!doneToday.length} />
-          <Readout value={p.cost?.ready ? money(usd) : "–"} label="today" zero={!usd} />
+          <Readout value={work} label={tr("at work now")} zero={!work} />
+          <Readout value={you} label={tr("wait on you")} zero={!you} />
+          <Readout value={dayIn(p) ? doneToday.length : "–"} label={tr("done today")} zero={!doneToday.length} />
+          <Readout value={p.cost?.ready ? money(usd) : "–"} label={tr("today")} zero={!usd} />
         </div>
       </header>
       {disp && (
         <button type="button" className={css.routed} onClick={() => p.go({ seat: disp.dispatcher })}>
-          How work is routed ›
+          {tr("How work is routed")} ›
         </button>
       )}
       <div className={css.crewTiles}>
@@ -476,16 +501,16 @@ function CrewLevel(p: Props & { seats: Seat[] }) {
       </div>
       {(idle.length > 0 || off.length > 0) && (
         <div className={css.idleRow}>
-          {idle.length > 0 && <span className={css.idleWord}>idle</span>}
+          {idle.length > 0 && <span className={css.idleWord}>{tr("idle")}</span>}
           {idle.map((s) => (
-            <button key={s.role} type="button" className={css.idleSeat} onClick={() => p.go({ seat: s.role })} title={s.since ? "idle since " + clock(s.since) : "idle"}>
+            <button key={s.role} type="button" className={css.idleSeat} onClick={() => p.go({ seat: s.role })} title={s.since ? tr("idle since") + " " + clock(s.since) : tr("idle")}>
               <Face seat={s} size={24} state="idle" still />
               {s.role}
             </button>
           ))}
           {off.length > 0 && !offOpen && (
-            <button type="button" className={css.offChip} onClick={() => setOffOpen(true)} title={"Off: " + off.map((s) => s.role).join(", ")}>
-              +{off.length} off
+            <button type="button" className={css.offChip} onClick={() => setOffOpen(true)} title={tr("Off") + " · " + off.map((s) => s.role).join(", ")}>
+              {tr("+{count} off").replace("{count}", String(off.length))}
             </button>
           )}
         </div>
@@ -527,20 +552,23 @@ function AgentLevel(p: Props & { seat: Seat | undefined }) {
 // nowSection is what a seat does now: its card, its line, or idle since when with the last thing it finished.
 function nowSection(p: Props, s: Seat | undefined, done: Finished[]) {
   const b = busyOf(p.board!, p.place.crew, p.place.seat);
-  const card: Card | undefined = b?.card ? p.board!.cards.find((c) => c.key === b.card) : undefined;
+  const cards = p.board!.cards;
+  const card = (s && waitingCard(cards, s)) || (b?.card && cards.find(c => c.key === b.card));
   return (
     <section className={css.section}>
-      <h3>Now</h3>
+      <h3>{tr("Now")}</h3>
       {card ? (
         <div className={css.now}>
           <CardView c={card} now={p.now} onOpen={p.onCard} />
         </div>
       ) : b ? (
         <p className={css.nowLine}>{short(subject(b.title))}</p>
+      ) : s?.state === "you" || s?.state === "work" ? (
+        <p className={css.nowLine}>{stateLine(s, b, p.now)}</p>
       ) : (
         <p className={css.nowLine}>
-          {s?.state === "off" ? "Off" : "Idle" + (s?.since ? " since " + clock(s.since) : "")}
-          {done[0] && <span className={css.faint}> · last: {subject(done[0].title)}</span>}
+          {s?.state === "off" ? tr("Off") : tr("Idle") + (s?.since ? " " + tr("since") + " " + clock(s.since) : "")}
+          {done[0] && <span className={css.faint}> · {tr("last")} {subject(done[0].title)}</span>}
         </p>
       )}
     </section>
@@ -573,39 +601,30 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
   const today = (
     <section className={css.section}>
       <h3>
-        Today <b className={day.length ? "" : css.zeroN}>{day.length}</b>
+        {tr("Today")} <b className={day.length ? "" : css.zeroN}>{day.length}</b>
       </h3>
-      {day.length === 0 && <p className={css.empty}>Nothing done today.</p>}
+      {day.length === 0 && <p className={css.empty}>{tr("Nothing done today.")}</p>}
       {day.map((x, i) => {
-        const byOrder = ordered.has(x.by);
-        const who = byOrder ? (
-          <span
-            role="link"
-            tabIndex={0}
-            className={css.chip}
-            onClick={(e) => {
-              e.stopPropagation();
-              show(x.by);
-            }}
-            title="Show the order"
-          >
-            {x.by}
-          </span>
-        ) : null;
         return (
-          <button key={i} type="button" className={`${css.step} ${open === i ? css.stepOpen : ""}`} onClick={() => setOpen(open === i ? -1 : i)} aria-expanded={open === i}>
+          <div key={i} className={`${css.step} ${open === i ? css.stepOpen : ""}`}>
+            <button type="button" className={css.expandStep} aria-label={x.text}
+              onClick={() => setOpen(open === i ? -1 : i)} aria-expanded={open === i} />
             <span className={css.stepTime}>{clock(x.at)}</span>
             <span className={css.stepText}>{x.text}</span>
             <span className={css.stepWho}>
-              {who}
+              {ordered.has(x.by) && (
+                <button type="button" className={css.chip} onClick={() => show(x.by)} title={tr("Show the order")}>
+                  {x.by}
+                </button>
+              )}
               {x.cost ? <span className={css.stepCost}>{money(x.cost)}</span> : null}
             </span>
-          </button>
+          </div>
         );
       })}
       {d.runs > 0 && (
         <p className={css.dayCost}>
-          model today: {d.runs} {d.runs === 1 ? "run" : "runs"}, {money(d.cost)}
+          {tr("Model runs today")} {d.runs} · {money(d.cost)}
         </p>
       )}
     </section>
@@ -623,17 +642,17 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
 
   const rules = (
     <section className={css.section}>
-      <h3>Rules</h3>
-      <p className={css.rulesHint}>Change a rule by telling your session.</p>
-      {!d.applies && <p className={css.empty}>This dispatcher is a {d.runtime} session: it does not apply the standing orders below by itself.</p>}
-      <h4 className={css.sub}>Where work goes</h4>
+      <h3>{tr("Rules")}</h3>
+      <p className={css.rulesHint}>{tr("Change a rule by telling your session.")}</p>
+      {!d.applies && <p className={css.empty}>{d.runtime} · {tr("This session does not apply standing orders automatically.")}</p>}
+      <h4 className={css.sub}>{tr("Where work goes")}</h4>
       {d.routes.length === 0 ? (
-        <p className={css.empty}>No routes: the dispatcher picks the seat.</p>
+        <p className={css.empty}>{tr("No routes: the dispatcher picks the seat.")}</p>
       ) : (
         <div className={css.routes}>
           {groups.map(([g, rs]) => (
             <div key={g} className={css.routeGroup}>
-              <span className={css.groupLabel}>{g}</span>
+              <span className={css.groupLabel}>{tr(g)}</span>
               {rs.map((r, i) => (
                 <div key={i} className={css.route}>
                   <span title={r.what_said || undefined}>{r.what}</span>
@@ -645,21 +664,21 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
                       </span>
                     ))}
                   </span>
-                  <span className={css.mono}>{r.today ? "×" + r.today + " today" : ""}</span>
+                  <span className={css.mono}>{r.today ? "×" + r.today + " " + tr("today") : ""}</span>
                 </div>
               ))}
             </div>
           ))}
           {quiet > 0 && (
             <button type="button" className={css.moreRoutes} onClick={() => setAllRoutes(!allRoutes)} aria-expanded={allRoutes}>
-              {allRoutes ? "Fold the routes with no hits today" : (groups.length ? quiet + " more routes" : quiet + " routes") + ", no hits today"}
+              {allRoutes ? tr("Fold the routes with no hits today") : tr("Unused routes today") + " · " + quiet}
             </button>
           )}
         </div>
       )}
-      <h4 className={css.sub}>Standing orders</h4>
+      <h4 className={css.sub}>{tr("Standing orders")}</h4>
       {d.orders.length === 0 ? (
-        <p className={css.empty}>None yet: the model decides every line.</p>
+        <p className={css.empty}>{tr("None yet: the model decides every line.")}</p>
       ) : (
         d.orders.map((o) => {
           const [when, ...rest] = o.says.split(" → ");
@@ -679,14 +698,14 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
                 </span>
                 {o.why && <small title={o.why_said || undefined}>{o.why}</small>}
               </span>
-              <span className={css.mono}>×{o.week} this week</span>
+              <span className={css.mono}>×{o.week} {tr("this week")}</span>
             </div>
           );
         })
       )}
       {d.notes.length > 0 && (
         <>
-          <h4 className={css.sub}>Your notes</h4>
+          <h4 className={css.sub}>{tr("Your notes")}</h4>
           {d.notes.map((n, i) => (
             <p key={i} className={css.note} title={d.notes_said?.[i] || undefined}>
               {n}
@@ -695,7 +714,7 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
         </>
       )}
       <p className={css.limits}>
-        asks to you <b>{d.asks_today}</b> of {d.limits.owner} today · nudges <b>{d.nudged}</b> of {d.limits.nudges} per {d.limits.window}
+        {tr("Requests today")} <b>{d.asks_today}</b> / {d.limits.owner} · {tr("Nudges")} <b>{d.nudged}</b> / {d.limits.nudges} {tr("per")} {d.limits.window}
       </p>
     </section>
   );
@@ -706,17 +725,17 @@ function DispatcherLevel(p: Props & { seat: Seat | undefined; d: DispatchInfo })
         face={<Face seat={s || { role }} size={72} state={s?.state} breath still />}
         name={role}
         line={stateLine(s, busyOf(p.board!, at, role), p.now)}
-        sub={[s?.crew || at, nodeOf(p.board!, at), d.runtime === "pass" ? "built-in dispatcher" : d.runtime, d.dispatches].filter(Boolean).join(" · ")}
+        sub={[s?.crew || at, nodeOf(p.board!, at), d.runtime === "pass" ? tr("built-in dispatcher") : d.runtime, d.dispatches].filter(Boolean).join(" · ")}
         readouts={
           <>
-            <Readout value={money(d.cost)} label="today" zero={!d.cost} />
-            <Readout value={day.length} label="steps today" zero={!day.length} />
+            <Readout value={money(d.cost)} label={tr("today")} zero={!d.cost} />
+            <Readout value={day.length} label={tr("steps today")} zero={!day.length} />
             <div className={css.split}>
               <i aria-hidden="true">
                 <b style={{ width: (day.length ? (d.by_order / day.length) * 100 : 0) + "%" }} />
               </i>
               <span>
-                {d.by_order} by order · {d.by_model} by model
+                {d.by_order} {tr("by order")} · {d.by_model} {tr("by model")}
               </span>
             </div>
           </>
@@ -739,7 +758,6 @@ function SeatLevel(p: Props & { seat: Seat | undefined }) {
   const s = p.seat;
   const me = personOf(p.people, at, role);
   const b = busyOf(board, at, role);
-  const card: Card | undefined = b?.card ? board.cards.find((c) => c.key === b.card) : undefined;
   const done = doneOf(p.people, at, [role]);
   const doneToday = done.filter((d) => isToday(d.closed, p.now)).length;
   // A remote crew sends no per-seat figures; its role's spend today comes with the page's cost.
@@ -756,33 +774,19 @@ function SeatLevel(p: Props & { seat: Seat | undefined }) {
         actions={s && <SessionRow seat={s} session={session} remote={remote(board, s.at)} />}
         readouts={
           <>
-            <Readout value={dayIn(p) || p.cost?.ready ? money(usd) : "–"} label="spent today" zero={!usd} />
-            <Readout value={dayIn(p) ? doneToday : "–"} label="done today" zero={!doneToday} />
-            <Readout value={me ? hm(me.active) : "–"} label="at work today" zero={!me?.active} />
+            <Readout value={dayIn(p) || p.cost?.ready ? money(usd) : "–"} label={tr("spent today")} zero={!usd} />
+            <Readout value={dayIn(p) ? doneToday : "–"} label={tr("done today")} zero={!doneToday} />
+            <Readout value={me ? hm(me.active) : "–"} label={tr("at work today")} zero={!me?.active} />
           </>
         }
       />
+      {nowSection(p, s, done)}
       <section className={css.section}>
-        <h3>Now</h3>
-        {card ? (
-          <div className={css.now}>
-            <CardView c={card} now={p.now} onOpen={p.onCard} />
-          </div>
-        ) : b ? (
-          <p className={css.nowLine}>{short(subject(b.title))}</p>
-        ) : (
-          <p className={css.nowLine}>
-            {s?.state === "off" ? "Off" : "Idle" + (s?.since ? " since " + clock(s.since) : "")}
-            {done[0] && <span className={css.faint}> · last: {subject(done[0].title)}</span>}
-          </p>
-        )}
-      </section>
-      <section className={css.section}>
-        <h3>Today</h3>
+        <h3>{tr("Today")}</h3>
         {me?.lane.length ? (
-          <Lane spans={me.lane} from={from} to={to} height={10} ticks onTask={(t) => openTask(p, at, t)} />
+          <Lane spans={me.lane} from={from} to={to} ticks onTask={(t) => openTask(p, at, t)} />
         ) : (
-          <p className={css.empty}>{!dayIn(p) ? "Reading the day…" : me ? "No replies today." : "This crew's machine does not send its day yet."}</p>
+          <p className={css.empty}>{!dayIn(p) ? tr("Reading the day…") : me ? tr("No replies today.") : tr("This crew's machine does not send its day yet.")}</p>
         )}
       </section>
       <DoneRows p={p} done={done} />
@@ -797,7 +801,7 @@ function FamilyLevel(p: Props & { seats: Seat[] }) {
   const at = p.place.crew;
   const fam = p.place.seat.slice(0, -1);
   const seats = [...p.seats].sort((a, b) => copyOf(a.role) - copyOf(b.role));
-  if (!seats.length) return <p className={css.empty}>This family is not on the board now.</p>;
+  if (!seats.length) return <p className={css.empty}>{tr("This family is not on the board now.")}</p>;
   const persons = seats.map((s) => personOf(p.people, at, s.role));
   const roles = seats.map((s) => s.role);
   const done = doneOf(p.people, at, roles);
@@ -822,33 +826,33 @@ function FamilyLevel(p: Props & { seats: Seat[] }) {
             {seats.length > 1 && <em className={css.times}> ×{seats.length}</em>}
           </>
         }
-        line={said(session, <span className={work ? css.work : css.faint}>{work ? work + " at work" : "none at work"}</span>)}
+        line={said(session, <span className={work ? css.work : css.faint}>{work ? work + " " + tr("at work") : tr("none at work")}</span>)}
         sub={[seats[0].crew, nodeOf(board, at)].join(" · ")}
         actions={seats[0] && copyOf(seats[0].role) === 0 && <SessionRow seat={seats[0]} session={session} family remote={remote(board, seats[0].at)} />}
         readouts={
           <>
-            <Readout value={dayIn(p) || p.cost?.ready ? money(usd) : "–"} label="spent today" zero={!usd} />
-            <Readout value={dayIn(p) ? doneToday : "–"} label="done today" zero={!doneToday} />
-            <Readout value={dayIn(p) ? hm(active) : "–"} label="at work today" zero={!active} />
+            <Readout value={dayIn(p) || p.cost?.ready ? money(usd) : "–"} label={tr("spent today")} zero={!usd} />
+            <Readout value={dayIn(p) ? doneToday : "–"} label={tr("done today")} zero={!doneToday} />
+            <Readout value={dayIn(p) ? hm(active) : "–"} label={tr("at work today")} zero={!active} />
           </>
         }
       />
       <section className={css.section}>
-        <h3>Now</h3>
+        <h3>{tr("Now")}</h3>
         {seats.map((s) => {
           const b = busyOf(board, at, s.role);
           return (
             <button key={s.role} type="button" className={css.row} onClick={() => p.go({ seat: s.role })}>
               <Face seat={s} size={20} state={s.state} still />
               <span className={css.rowRole}>{s.role}</span>
-              <span className={css.rowTitle}>{b ? short(subject(b.title)) : s.state === "off" ? "off" : "idle"}</span>
+              <span className={css.rowTitle}>{b ? short(subject(b.title)) : s.state === "you" ? tr("waits on you") : tr(s.state)}</span>
               <span className={css.mono}>{b?.since ? ago(b.since, p.now) : s.since ? ago(s.since, p.now) : ""}</span>
             </button>
           );
         })}
       </section>
       <section className={css.section}>
-        <h3>Today</h3>
+        <h3>{tr("Today")}</h3>
         {persons.some((x) => x?.lane.length) ? (
           seats.map((s, i) =>
             persons[i]?.lane.length ? (
@@ -857,7 +861,6 @@ function FamilyLevel(p: Props & { seats: Seat[] }) {
                 spans={persons[i]!.lane}
                 from={from}
                 to={to}
-                height={10}
                 ticks={i === seats.length - 1}
                 onTask={(t) => openTask(p, at, t)}
                 label={
@@ -869,7 +872,7 @@ function FamilyLevel(p: Props & { seats: Seat[] }) {
             ) : null,
           )
         ) : (
-          <p className={css.empty}>{dayIn(p) ? "No replies today." : "Reading the day…"}</p>
+          <p className={css.empty}>{dayIn(p) ? tr("No replies today.") : tr("Reading the day…")}</p>
         )}
       </section>
       <DoneRows p={p} done={done} copies />

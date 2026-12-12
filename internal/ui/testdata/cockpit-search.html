@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Cockpit search and read-only views</title>
+<link rel="stylesheet" href="../static/app/index.css">
+<div id="root"></div>
+<script type="module">
+const one = selector => document.querySelector(selector);
+const shown = text => one("dialog[open]")?.innerText.includes(text);
+const assert = (ok, msg) => { if (!ok) throw Error(msg); };
+async function wait(test) {
+  for (let n = 0; n < 180; n++) {
+    if (test()) return;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw Error("Timeout " + test + " " + document.body.innerText.slice(0,200));
+}
+const key = (name, ctrlKey = false) => (one('[role="combobox"]') || window).dispatchEvent(
+  new KeyboardEvent("keydown", {key:name, ctrlKey, bubbles:true, cancelable:true}));
+const base = {org:"acme", crew:"office", at:"office", role:"writer"};
+const task = {...base, key:"office/T-1", id:"T-1", title:"Release notes", kind:"task", column:"work"};
+const other = {...base, org:"other", crew:"elsewhere", at:"elsewhere", role:"unrelated"};
+const board = {version:"fixture", now:new Date().toISOString(), orgs:["acme","other"],
+  cards:[task, {...task,...other,key:"elsewhere/T-1",title:"Unrelated task"}],
+  seats:[{...base,state:"work"},{...other,state:"idle"}], busy:[]};
+let stream, incomplete = true;
+const calls = [];
+window.EventSource = class extends EventTarget {
+  constructor() {
+    super();
+    stream = this;
+    queueMicrotask(() => this.dispatchEvent(new MessageEvent("state",{data:JSON.stringify(board)})));
+  }
+  close() {}
+};
+window.fetch = async (url, opts = {}) => {
+  if (url === "api/docs") return Response.json([{...base,title:"Team playbook",name:"notes",n:1},
+    {...other,title:"Unrelated document",name:"other",n:1}]);
+  if (url === "api/ask") {
+    calls.push(JSON.parse(opts.body));
+    return Response.json({source:"local", now:board.now,reply:"Local overview",facts:[],night:{signals:0,crews:1,incomplete}});
+  }
+  if (url === "api/people") return Response.json({ready:true,seats:{},done:[]});
+  if (url === "api/cost") return Response.json({ready:true,crews:{}});
+  if (url.startsWith("api/dispatch")) return Response.json([]);
+  if (url === "api/seats") return Response.json({open:[]});
+  return Response.json({});
+};
+const visit = "zmina.board.visit.v1.acme";
+const old = new Map(["zmina.org","zmina.ui.lang",visit,"zmina.session.open","zmina-folded"].map(k=>[k, localStorage.getItem(k)]));
+try {
+  history.replaceState(null,"","#org=acme");
+  localStorage.setItem(visit,JSON.stringify({at:"2025-01-01",cards:{"office/T-2":"old"}}));
+  localStorage.setItem("zmina.ui.lang","en");
+  localStorage.setItem("zmina.session.open","false");
+  localStorage.removeItem("zmina-folded");
+  await import("../static/app/board.js");
+  await wait(()=>one("[data-card]"));
+  key("k",true);
+  const input = () => one('[role="combobox"]');
+  await wait(()=>input() && document.activeElement===input());
+  function search(name) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input(),name);
+    input().dispatchEvent(new Event("input",{bubbles:true}));
+  }
+  search("unrelated");
+  await wait(()=>shown("No matches"));
+  search("release");
+  await wait(()=>shown("Release notes"));
+  search("playbook");
+  await wait(()=>shown("Team playbook"));
+  search("writer agent");
+  await wait(()=>one('[role="option"]')?.innerText.includes("writer"));
+  key("Enter");
+  await wait(()=>location.hash.includes("seat=writer"));
+  one("header [aria-label='Ask Zmina']").click();
+  await wait(()=>shown("Local overview"));
+  one('[data-mode="changes"]').click();
+  await wait(()=>shown("New 1") && shown("No longer on board 1") && shown("Release notes"));
+  one('[data-mode="night"]').click();
+  await wait(()=>shown("Not enough current data"));
+  incomplete = false;
+  [...one("dialog[open]").querySelectorAll("button")].find(b=>b.innerText==="Refresh overview").click();
+  await wait(()=>shown("No immediate blockers"));
+  stream.onerror();
+  await wait(()=>shown("Connection lost") && !shown("No immediate blockers"));
+  assert(calls.every(c=>!c.text && c.org==="acme"),"read-only local views");
+  one("dialog[open] [aria-label=Close]").click();
+  await wait(()=>!one("dialog[open]"));
+  window.dispatchEvent(new KeyboardEvent("keydown",{key:"л",code:"KeyK",ctrlKey:true,cancelable:true}));
+  await wait(()=>input());
+  one("dialog[open] [aria-label=Close]").click();
+  await wait(()=>!one("dialog[open]"));
+  const before = location.hash;
+  one('[role=tab]').dispatchEvent(new MouseEvent("click",{altKey:true,cancelable:true,bubbles:true}));
+  await wait(()=>one("dialog[open] textarea")?.value.includes("Board"));
+  one("dialog[open] [aria-label=Close]").click();
+  await wait(()=>!one("dialog[open]"));
+  document.querySelectorAll('[role=tab]')[1].dispatchEvent(new MouseEvent("click",{altKey:true,cancelable:true,bubbles:true}));
+  await wait(()=>one("dialog[open] textarea")?.value.includes("Todo"));
+  assert(location.hash===before,"Inspecting a control navigated");
+  window.dispatchEvent(new Event("pagehide"));
+  const saved = localStorage.getItem(visit);
+  assert(saved.includes("office/T-1") && !saved.includes("Release notes") && !saved.includes("elsewhere"),"visit privacy");
+  window.cockpitSearchResults = {passed:true};
+} catch (error) {
+  window.cockpitSearchResults = {passed:false,error:String(error)};
+} finally {
+  for (const [k,v] of old) v===null ? localStorage.removeItem(k) : localStorage.setItem(k,v);
+}
+</script>
+</html>

@@ -15,7 +15,14 @@ export function useBoard(): Live {
   useEffect(() => {
     const es = new EventSource("api/board/stream");
     es.addEventListener("state", (e) => {
-      const board = JSON.parse((e as MessageEvent<string>).data) as BoardState;
+      let board: BoardState;
+      try {
+        board = JSON.parse((e as MessageEvent<string>).data);
+        if (!board || !Array.isArray(board.cards)) throw new Error();
+      } catch {
+        setLive(l => ({ ...l, lost: true }));
+        return;
+      }
       if (!built.current) built.current = board.version || "";
       const newer = !!board.version && board.version !== built.current;
       if (newer && document.hidden) location.reload();
