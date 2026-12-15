@@ -66,7 +66,7 @@ func TestMapCountsTheFoldersPastTheCap(t *testing.T) {
 
 	line := "a/: AA, AB, AC, AD, AE, AF, AG, AH, AI\n"
 	note := "(2 more folders not listed: zmina map <folder>, or --max)\n"
-	max := len(mapHead) + len(line) + len(note) + 3
+	max := len(mapHead) + len(line) + len(note) + 4 // room kept for a five-digit count
 
 	out, err := Map(dir, max)
 	require.NoError(t, err)
