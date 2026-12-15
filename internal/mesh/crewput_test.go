@@ -80,10 +80,13 @@ func putWorld(t *testing.T) (owner, worker *Node, svc *putService, transport *bo
 	return owner, worker, svc, transport
 }
 
+// putCtx bounds one test's mesh calls. A session lives as long as the context it was dialed with, so the bound has to
+// outlast a whole test under the race detector on a loaded CI runner: at 5s, sessions closed mid-test (read/write on
+// closed pipe) on GitHub's runners.
 func putCtx(t *testing.T) context.Context {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	t.Cleanup(cancel)
 
 	return ctx
