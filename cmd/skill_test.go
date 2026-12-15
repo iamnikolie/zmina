@@ -559,6 +559,33 @@ func TestSkillPlannerPrintsTheShippedNeutralText(t *testing.T) {
 	}
 }
 
+// zmina skill dev and zmina skill reviewer print the built-in developer's and reviewer's texts, whole, in any case;
+// like the planner's they name no home or user path and no seat's copy, and --page is refused.
+func TestSkillDevAndReviewerPrintTheShippedTexts(t *testing.T) {
+	for name, text := range map[string]string{"dev": devDoc, "reviewer": reviewerDoc} {
+		out, errOut, err := skill(t, name)
+		require.NoError(t, err)
+		assert.Empty(t, errOut)
+		assert.Equal(t, text, out, name)
+
+		upper, _, err := skill(t, strings.ToUpper(name))
+		require.NoError(t, err)
+		assert.Equal(t, text, upper, name)
+
+		_, _, err = skill(t, name, "--page", "2")
+		require.EqualError(t, err, "zmina skill "+name+" prints whole and has no pages: drop --page")
+
+		for _, path := range []string{"~/", "/Users/", "/home/"} {
+			assert.NotContains(t, text, path, name)
+		}
+
+		assert.NotRegexp(t, `\w#\d`, text, "a seat's copy")
+	}
+
+	assert.Contains(t, devDoc, "zmina map", "the developer's text points at the map")
+	assert.Contains(t, reviewerDoc, "nobody asked for", "the reviewer's text looks for unrequested additions")
+}
+
 // Every form zmina skill took before prints what it printed: no argument is the reference's front, all is the whole
 // reference, a topic is its section, and planner beside another word is looked up as a topic, as before.
 func TestSkillOtherFormsAreAsBefore(t *testing.T) {

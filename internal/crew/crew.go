@@ -81,10 +81,11 @@ type Role struct {
 	Session string `yaml:"session"`
 	// Dir is the working directory (default: the crew's dir).
 	Dir string `yaml:"dir"`
-	// Boot is the first message (default: with builtin: planner the planner's start line, else read the role's
-	// AGENT.md and boot, when there is one).
+	// Boot is the first message (default: read the role's AGENT.md and boot, when there is one). With builtin: it
+	// comes after the built-in text's start line, so the role runs both.
 	Boot string `yaml:"boot"`
-	// Builtin names a role text zmina ships (Builtins: planner) that the role runs; empty: none.
+	// Builtin names a role text zmina ships (Builtins: planner, dev, reviewer) that the role runs first; empty: none,
+	// the role runs its own text alone.
 	Builtin string `yaml:"builtin"`
 	// Keep is manual or always; the dispatcher is always.
 	Keep Keep `yaml:"keep"`
@@ -1164,13 +1165,11 @@ func (c *Crew) complete() {
 			}
 		}
 
-		if r.Boot == "" && r.Builtin == BuiltinPlanner {
-			r.Boot = c.plannerBoot()
-		}
-
 		if r.Boot == "" {
 			r.Boot = c.defaultBoot(r)
 		}
+
+		r.Boot = c.builtinBoot(r, r.Boot)
 
 		if r.ownsSettings() && r.IsClaude() && or(r.Delivery, or(c.Delivery, DeliveryNative)) == DeliveryNative {
 			c.Warnings = append(c.Warnings, fmt.Sprintf("role %s: args has --settings, so zmina's own settings "+

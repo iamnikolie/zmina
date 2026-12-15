@@ -152,8 +152,10 @@ roles:
     pace: off                            # its runs (and its task new --loop) go ahead of the weekly pace: urgent work (default on: they wait; see Limits)
     fresh_each_run: true                 # a run finds it plainly idle at or over restart_done (any size if off): restarted fresh first, no note
   planner:
-    builtin: planner                     # runs a role text zmina ships (planner, the only one); another value is a load error and fails doctor
-                                         # with no boot: it starts on "run zmina skill planner and work by the text it prints; this crew's values: slice: …; specs: <absolute dir>; answer_by: …"; a boot: of its own replaces that line
+    builtin: planner                     # runs a role text zmina ships first (planner, dev, reviewer); another value is a load error and fails doctor
+                                         # three ways: built-in alone (builtin:, no boot: and no AGENT.md), mixed (builtin: and a boot: or AGENT.md of its own), its own alone (no builtin:)
+                                         # the start line: "run zmina skill planner and work by the text it prints; this crew's values: slice: …; specs: <absolute dir>; answer_by: …"
+                                         # (dev, reviewer: "run zmina skill dev and work by the rules it prints"); mixed adds "; then, this crew's own instructions, which win where they differ: <its boot>"
 ```
 
 **Recommended context sizes**: `context_max: 250k`, `restart_at: 180k`, `restart_done: 60k`. Every turn of a Claude role

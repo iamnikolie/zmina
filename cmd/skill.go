@@ -46,6 +46,19 @@ func joinSkill(fsys embed.FS) string {
 //go:embed planner.md
 var plannerDoc string
 
+// devDoc is the developer's role text: crew-neutral, printed whole by zmina skill dev.
+//
+//go:embed dev.md
+var devDoc string
+
+// reviewerDoc is the reviewer's role text: crew-neutral, printed whole by zmina skill reviewer.
+//
+//go:embed reviewer.md
+var reviewerDoc string
+
+// roleDocs are the role texts zmina ships, by the builtin: name a role runs them by (crew.Builtins).
+var roleDocs = map[string]*string{"planner": &plannerDoc, "dev": &devDoc, "reviewer": &reviewerDoc}
+
 // skillCap is the most characters one print of the reference may have: a tool result is cut near 30k characters
 // (Claude Code's default), and a role that reads a cut reference does not know what it missed.
 const skillCap = 25000
@@ -57,14 +70,14 @@ func (a *app) skillCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "skill [topic...]",
-		Short: "Print the agent reference: its topics, one topic, or all of it; planner prints the planner's role text",
+		Short: "Print the agent reference: its topics, one topic, or all of it; planner, dev or reviewer prints that role's text",
 		Long: `Print the agent reference for this CLI. With no topic: a short introduction and the list of topics (the
 dispatcher's section is "for-the-dispatcher"). With topics: those sections (a topic is matched by its name or a word
 of it, "task" finds "tasks"). A topic longer than one tool result holds (25k characters) prints in pages, cut between
 paragraphs: every page but the last ends with the line (continued: zmina skill <topic> --page 2 of 3), and --page N
 prints page N (with several topics, page N of each). "all" prints the whole reference, over 800k characters: pipe it
-(zmina skill all | grep -n word), a tool result is cut near 30k. "planner" alone prints the planner's role text that
-ships with zmina, whole.`,
+(zmina skill all | grep -n word), a tool result is cut near 30k. "planner", "dev" or "reviewer" alone prints that
+built-in role's text that ships with zmina, whole.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.printSkill(parseSkill(skillDoc), args, page, cmd.Flags().Changed("page"))
 		},
@@ -75,7 +88,7 @@ ships with zmina, whole.`,
 	return cmd
 }
 
-// printSkill is zmina skill: the front with no topic, the whole reference or the planner's text for those words alone,
+// printSkill is zmina skill: the front with no topic, the whole reference or a built-in role's text for those words alone,
 // else each topic named, page `page` of it (the first unless asked, paged is true when it was asked).
 func (a *app) printSkill(doc skillRef, args []string, page int, paged bool) error {
 	if page < 1 {
@@ -102,14 +115,16 @@ func (a *app) printSkill(doc skillRef, args []string, page int, paged bool) erro
 		return nil
 	}
 
-	if len(args) == 1 && strings.EqualFold(args[0], "planner") {
-		if paged {
-			return fmt.Errorf("zmina skill planner prints whole and has no pages: drop --page")
+	if len(args) == 1 {
+		if text, ok := roleDocs[strings.ToLower(args[0])]; ok {
+			if paged {
+				return fmt.Errorf("zmina skill %s prints whole and has no pages: drop --page", strings.ToLower(args[0]))
+			}
+
+			fmt.Fprint(a.out, *text)
+
+			return nil
 		}
-
-		fmt.Fprint(a.out, plannerDoc)
-
-		return nil
 	}
 
 	var out strings.Builder

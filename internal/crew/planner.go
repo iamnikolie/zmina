@@ -8,11 +8,15 @@ import (
 	"time"
 )
 
-// BuiltinPlanner is the planner role text zmina ships: a role with builtin: planner runs it.
-const BuiltinPlanner = "planner"
+// The role texts zmina ships: a role with builtin: <name> runs it (zmina skill <name> prints it).
+const (
+	BuiltinPlanner  = "planner"
+	BuiltinDev      = "dev"
+	BuiltinReviewer = "reviewer"
+)
 
 // Builtins are the role texts zmina ships, the values a role's builtin: may name.
-var Builtins = []string{BuiltinPlanner}
+var Builtins = []string{BuiltinPlanner, BuiltinDev, BuiltinReviewer}
 
 // The planner's values when the crew file's planner: block leaves them out.
 const (
@@ -59,8 +63,30 @@ func (c *Crew) PlannerAnswerBy() string {
 	return DefaultPlannerAnswerBy
 }
 
-// plannerBoot is the start line of a role with builtin: planner and no boot: of its own. It runs the shipped text and
-// gives the crew's values on the same line: the slice on one line, the specs directory as an absolute path.
+// builtinBoot is the start line of role r whose own start line is own: with no builtin:, own alone (the role's own
+// text); with one, the built-in text's start line, then own when there is one (mixed: the shipped text first, the
+// crew's own after it, and the crew's wins where they differ).
+func (c *Crew) builtinBoot(r *Role, own string) string {
+	var start string
+
+	switch r.Builtin {
+	case BuiltinPlanner:
+		start = c.plannerBoot()
+	case BuiltinDev, BuiltinReviewer:
+		start = "run zmina skill " + r.Builtin + " and work by the rules it prints"
+	default:
+		return own
+	}
+
+	if own = strings.TrimSpace(own); own == "" {
+		return start
+	}
+
+	return start + "; then, this crew's own instructions, which win where they differ: " + own
+}
+
+// plannerBoot is the start line of a role with builtin: planner. It runs the shipped text and gives the crew's values
+// on the same line: the slice on one line, the specs directory as an absolute path.
 func (c *Crew) plannerBoot() string {
 	return fmt.Sprintf("run zmina skill planner and work by the text it prints; this crew's values: slice: %s; "+
 		"specs: %s; answer_by: %s", strings.Join(strings.Fields(c.PlannerSlice()), " "), c.PlannerSpecs(),
