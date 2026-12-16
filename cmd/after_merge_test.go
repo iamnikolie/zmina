@@ -397,7 +397,7 @@ func TestAfterMergeBeatWaitsForThePassThatRuns(t *testing.T) {
 
 	git(repo, "merge", "-q", "--no-ff", "-m", "merge", afterMergeTask(t, file, "T-1").Branch)
 
-	unlock, err := tryLockFile(mustCrew(t, file).Layout().AfterMergeLock())
+	unlock, err := cli.TryLockFile(mustCrew(t, file).Layout().AfterMergeLock())
 	require.NoError(t, err)
 
 	afterMergeBeatAt(t, file, time.Now())

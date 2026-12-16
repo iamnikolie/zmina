@@ -91,7 +91,7 @@ func TestPriorityOthersReadsTheCrewsOfThisMachine(t *testing.T) {
 	require.NoError(t, os.MkdirAll(broken.StateDir(), 0o700))
 	require.NoError(t, os.WriteFile(broken.Layout().State(), []byte("{"), 0o600))
 
-	held, unread := priorityOthers(paths["acme-office"], now)
+	held, unread := cli.PriorityOthers(paths["acme-office"], now)
 
 	require.Len(t, held, 2, "%+v", held)
 
@@ -112,14 +112,14 @@ func TestPriorityOthersReadsTheCrewsOfThisMachine(t *testing.T) {
 	self, err := crew.Load(paths["acme-office"])
 	require.NoError(t, err)
 
-	p := priorityFor(self)
+	p := cli.PriorityFor(self)
 	require.NotNil(t, p)
 	assert.Equal(t, crew.RuleShadow, p.Mode)
 	assert.Equal(t, "acme-office", p.Crew)
 
 	acmeCrew, err := crew.Load(paths["acme"])
 	require.NoError(t, err)
-	assert.Nil(t, priorityFor(acmeCrew), "the kind off: nothing runs")
+	assert.Nil(t, cli.PriorityFor(acmeCrew), "the kind off: nothing runs")
 }
 
 // On in the file reads as shadow in this build: the rule holds no start back until the owner's hand on it is checked.
@@ -128,5 +128,5 @@ func TestPriorityOnReadsAsShadow(t *testing.T) {
 
 	c, err := crew.Load(paths["acme"])
 	require.NoError(t, err)
-	assert.Equal(t, crew.RuleShadow, priorityFor(c).Mode)
+	assert.Equal(t, crew.RuleShadow, cli.PriorityFor(c).Mode)
 }

@@ -13,10 +13,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
-	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/mesh"
-	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -43,20 +41,11 @@ type app struct {
 	// machine; tests set fakes).
 	loopSpawn func(c *crew.Crew) error
 	loopNew   func(c *crew.Crew) *loop.Loop
-	// ruleEnvFor is git and make as the rules' facts are gathered with (nil: this machine's, as the merge loop's; tests set a fake).
-	ruleEnvFor func(c *crew.Crew) loop.Env
-	// ruleHost is the host the seat rule reads memory of (nil: this machine; tests set a fake).
-	ruleHost *rulework.RuleHost
 	// moveFault is where a test makes a node's process die in the middle of a move: it names a phase and returns the error that ends the
 	// step there (nil: never).
 	moveFault func(phase string) error
-	// ruleFault is where a test makes a rule's take stop between its intent and its end: it names the step (before: the intent
-	// kept, the effect not begun; effect: the effect done, its record not) and returns the error that ends the take there.
-	ruleFault func(step string) error
 	// clock is the time a command that waits tells and spends (nil: the real one; tests set a fake that waits for nothing).
 	clock *pollClock
-	// checker runs the checker of zmina criteria check (nil: criteria.Exec, the model's CLI; tests set a fake that spends nothing).
-	checker criteria.Runner
 }
 
 // copy is a with a run of its own: a command that runs another one quietly changes the copy's writers, never a's.

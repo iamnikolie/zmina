@@ -674,3 +674,54 @@ func (a *App) ReportLine(s *shift.Shift, key, text string) error {
 	fmt.Fprintf(a.Out, "report %s · queued: %t\n", key, q)
 	return nil
 }
+
+// RouteLine is what a task keeps of the routes' answer, in a line: the rule and why, and where the hand pick left it.
+func RouteLine(r *task.Route) string {
+	out := fmt.Sprintf("rule %d", r.Rule)
+	if r.Name != "" {
+		out += " " + r.Name
+	}
+
+	if r.Why != "" {
+		out += ": " + r.Why
+	}
+
+	switch {
+	case r.Said != "" && r.Override != "":
+		return fmt.Sprintf("the routes said %s (%s); override: %s", r.Said, out, r.Override)
+	case r.Said != "":
+		return fmt.Sprintf("the routes said %s (%s); picked by hand, no reason given", r.Said, out)
+	}
+
+	return out
+}
+
+// ReopenSeat is the seat a task that is reopened goes to, to go on in the task's own conversation: its own, while that is an
+// instance of a role with instances: that is gone, or down holding no other task, or up on that conversation still (it closed
+// this task last and holds no other). Else an instance that is down, or a new one, starts on it and resumes the conversation
+// (route.InstanceToResume: never an idle one, whose conversation is another's); full: every one is busy, it queues at the least
+// loaded.
+func (a *App) ReopenSeat(s *shift.Shift, t task.Task) (role string, full bool) {
+	r, err := s.Role(t.Role)
+	if err != nil || r.Instances == 0 {
+		return t.Role, false
+	}
+
+	env := route.Env{Seats: a.RouteSeats(s, s.Now()), Dispatcher: s.Crew.Dispatcher, MaxCopy: crew.MaxInstance}
+
+	i := slices.IndexFunc(env.Seats, func(seat route.Seat) bool { return seat.Name == t.Role })
+	if i < 0 {
+		return t.Role, false
+	}
+
+	seat := env.Seats[i]
+	other := slices.ContainsFunc(seat.Tasks, func(id string) bool { return id != t.ID })
+
+	if !other && (seat.State == route.StateDown || seat.Done == t.ID) {
+		return t.Role, false
+	}
+
+	to, _, _, full := route.InstanceToResume(route.Base(t.Role), env)
+
+	return to, full
+}

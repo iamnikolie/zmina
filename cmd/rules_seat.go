@@ -10,10 +10,10 @@ import (
 // pressure and the resident memory of every live seat; macOS: the pressure level and the starts the start guard held), and the
 // role's plan against its pace line and checkpoint share. Nothing is started: the rule only judges.
 
-// hostForRules is the host the rules read (a.ruleHost, nil: this machine).
+// hostForRules is the host the rules read (a.RuleHost, nil: this machine).
 func (a *app) hostForRules() rulework.RuleHost {
-	if a.ruleHost != nil {
-		return *a.ruleHost
+	if a.RuleHost != nil {
+		return *a.RuleHost
 	}
 
 	return rulework.RuleHost{Figures: host.Figures, RSS: host.RSS}

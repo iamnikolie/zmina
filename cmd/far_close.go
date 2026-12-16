@@ -43,7 +43,7 @@ func (a *app) farCloseBeat() {
 		}
 
 		var err error
-		if unlock, err = tryLockFile(s.Crew.Layout().FarCloseLock()); err != nil {
+		if unlock, err = cli.TryLockFile(s.Crew.Layout().FarCloseLock()); err != nil {
 			return nil //nolint:nilerr // busy: the pass that runs looks
 		}
 
@@ -79,7 +79,7 @@ func (a *app) farCloseBeat() {
 
 		if sig := a.farCloseRun(t.ID, f); sig != nil {
 			unlock()
-			raise(sig)
+			cli.Raise(sig)
 		}
 	}
 }
@@ -137,7 +137,7 @@ func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 	})
 
 	if err == nil && plan != nil {
-		ctx, stop := signalContext(cli.CheckSignals...)
+		ctx, stop := cli.SignalContext(cli.CheckSignals...)
 
 		release, terr := a.checkTurn(ctx, l, plan, crewPath)
 		if terr == nil {

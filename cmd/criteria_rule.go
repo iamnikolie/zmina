@@ -65,7 +65,7 @@ func (a *app) criteriaGather(ctx context.Context, c *crew.Crew, held asks.Ask, n
 	ask.Kind, ask.Draft, ask.By, ask.Task, ask.AskID, ask.At = k, held.Rule.Draft, "zmina rules", held.Task, held.ID, now
 	ask.Budget, ask.Namespace = criteria.DefaultBudget, crew.ExpandHome(c.Namespace)
 
-	run := a.checker
+	run := a.Checker
 	if run == nil {
 		run = criteria.Exec
 	}

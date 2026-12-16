@@ -117,7 +117,7 @@ func (a *app) farWorkWrite(ref work.Ref, action, note, yes string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), cli.PeerActTimeout)
 	defer cancel()
 
-	res, err := me.WorkAct(ctx, a.meshTransport(), ref.Node, req)
+	res, err := me.WorkAct(ctx, a.MeshTransport(), ref.Node, req)
 
 	var none *mesh.WorkNoReceipt
 

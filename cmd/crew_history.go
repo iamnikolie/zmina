@@ -252,7 +252,7 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 
 	crew.LogVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(abs)}.Events()}, saved.Versions)
 
-	a.warnCrewHistory(saved)
+	a.WarnCrewHistory(saved)
 
 	fmt.Fprintf(a.Out, "restored version %d (%s) as %s; the file it replaced is version 1\n", n, whenLocal(v), path)
 
@@ -261,17 +261,6 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 	}
 
 	return nil
-}
-
-// warnCrewHistory says on stderr that a change was made but its version could not be kept.
-func (a *app) warnCrewHistory(s crew.Saved) {
-	if s.HistoryErr != nil {
-		fmt.Fprintln(a.Err, "zmina: warning:", s.HistoryErr)
-	}
-
-	if s.SourceErr != nil {
-		fmt.Fprintln(a.Err, "zmina: warning:", s.SourceErr)
-	}
 }
 
 // crewCommandOf is the command a seat edit ran, as the history names it.

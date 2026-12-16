@@ -42,7 +42,7 @@ func stopAt(step string) func(string) error {
 func passStopped(t *testing.T, a *app, step string) {
 	t.Helper()
 
-	a.ruleFault = stopAt(step)
+	a.RuleFault = stopAt(step)
 
 	lines, err := a.rulesPass(context.Background())
 	require.NoError(t, err)
@@ -70,10 +70,10 @@ func TestRuleSeatStoppedAfterItsEffectIsRecorded(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, ruleHost: &rulework.RuleHost{
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, RuleHost: &rulework.RuleHost{
 		Figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
 		RSS:     func(int) (int64, bool) { return 0, false },
-	}}
+	}}}
 
 	passStopped(t, a, "effect")
 
@@ -112,9 +112,9 @@ func TestCriteriaRuleStoppedAfterItsEffectIsRecorded(t *testing.T) {
 
 	var out bytes.Buffer
 
-	passStopped(t, &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, checker: func(context.Context, criteria.Run) (criteria.Reply, error) {
+	passStopped(t, &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, Checker: func(context.Context, criteria.Run) (criteria.Reply, error) {
 		return criteria.Reply{Answer: []byte(cardsPass)}, nil
-	}}, "effect")
+	}}}, "effect")
 
 	assert.Equal(t, asks.Yes, ruleAskOf(t, file, "A-1").State)
 	assert.Equal(t, 1, askCount(t, file), "no sample yet")
@@ -146,9 +146,9 @@ func acceptOnCrew(t *testing.T) (string, *app) {
 
 	var out bytes.Buffer
 
-	return file, &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, ruleEnvFor: func(c *crew.Crew) loop.Env {
-		return &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}}
-	}}
+	return file, &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, RuleEnvFor: func(c *crew.Crew) loop.Env {
+		return &testLoopEnv{LoopEnv: &cli.LoopEnv{C: c, Env: os.Environ(), Tmp: t.TempDir()}}
+	}}}
 }
 
 // The accept rule moved main and stopped before its record: the next pass finds the merge in main and writes the task's merge,
@@ -248,10 +248,10 @@ func TestRuleSeatRecoveryLeavesANumberAPersonSet(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, ruleHost: &rulework.RuleHost{
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, RuleHost: &rulework.RuleHost{
 		Figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
 		RSS:     func(int) (int64, bool) { return 0, false },
-	}}
+	}}}
 
 	passStopped(t, a, "effect")
 	require.Equal(t, 3, mustCrew(t, file).Roles["dev"].Instances)

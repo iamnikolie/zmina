@@ -358,10 +358,10 @@ func TestRuleSeatTakeReadsTheMaxWithTheMode(t *testing.T) {
 	edited := strings.Replace(strings.Replace(string(raw), "instances: 2", "instances: 3", 1), "max: 3", "max: 9", 1)
 	require.NoError(t, os.WriteFile(file, []byte(edited), 0o600))
 
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}, ruleHost: &rulework.RuleHost{
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file, RuleHost: &rulework.RuleHost{
 		Figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
 		RSS:     func(int) (int64, bool) { return 0, false },
-	}}
+	}}}
 
 	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		tk, err := cli.TaskStore(s.Crew).Get("T-2")

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -22,7 +23,7 @@ import (
 func mainOf(t *testing.T, file string) string {
 	t.Helper()
 
-	env := &loopEnv{env: os.Environ()}
+	env := &cli.LoopEnv{Env: os.Environ()}
 	out, err := env.Git(context.Background(), filepath.Join(filepath.Dir(file), "api"), "rev-parse", "main")
 	require.NoError(t, err)
 

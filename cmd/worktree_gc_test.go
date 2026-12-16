@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
@@ -244,7 +245,7 @@ func TestSweepPassIsOneAtATime(t *testing.T) {
 	c, err := crew.Load(sc.file)
 	require.NoError(t, err)
 
-	unlock, err := tryLockFile(c.Layout().WorktreeSweepLock())
+	unlock, err := cli.TryLockFile(c.Layout().WorktreeSweepLock())
 	require.NoError(t, err)
 
 	out, _, err := zm(t, sc.file, "_worktree-sweep")

@@ -75,7 +75,7 @@ func (a *app) targetNow(ctx context.Context, act asks.Action, raw []byte) string
 	ctx, cancel := context.WithTimeout(ctx, cli.PeerActTimeout)
 	defer cancel()
 
-	res, err := me.CrewPut(ctx, a.meshTransport(), act.Node, mesh.TerminalRequest{Crew: act.Crew, Payload: raw, Base: cli.PullBase})
+	res, err := me.CrewPut(ctx, a.MeshTransport(), act.Node, mesh.TerminalRequest{Crew: act.Crew, Payload: raw, Base: cli.PullBase})
 
 	var conflict *mesh.CrewConflict
 

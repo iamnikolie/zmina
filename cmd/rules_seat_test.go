@@ -57,10 +57,10 @@ func seatRulePass(t *testing.T, file string, m host.Memory) {
 
 	var out bytes.Buffer
 
-	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, ruleHost: &rulework.RuleHost{
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, RuleHost: &rulework.RuleHost{
 		Figures: func() host.Memory { return m },
 		RSS:     func(int) (int64, bool) { return 0, false },
-	}}
+	}}}
 
 	_, err := a.rulesPass(context.Background())
 	require.NoError(t, err, out.String())

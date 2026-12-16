@@ -369,7 +369,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 
 			switch {
 			case branch != "" && ruleKind != rule.KindAccept:
-				return errBranchForm
+				return cli.ErrBranchForm
 			case branch != "" && ask.Task != "":
 				return errors.New("--branch is about a branch, not a task: --task names nothing for it, give one or the other")
 			case repo != "" && branch == "":
@@ -409,7 +409,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 
 				if r := ask.Rule; r != nil && r.Branch != "" {
 					var why string
-					if r.Snapshot, why = rulework.SnapshotBatch(cmd.Context(), s, a.ruleEnv(s.Crew), *r, filedFrom); r.Snapshot == nil {
+					if r.Snapshot, why = rulework.SnapshotBatch(cmd.Context(), s, a.RuleEnv(s.Crew), *r, filedFrom); r.Snapshot == nil {
 						unstored = "nothing stored: the rule will say owner (" + why + ")"
 					}
 				}

@@ -21,7 +21,7 @@ import (
 // files as they are now, and only when they all pass is the ask closed by the rule, spent as his yes would be, and the push handed
 // back to run once outside the state lock. It says why it took nothing, "" when it hands the push back. The caller holds the state
 // lock.
-func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, error) {
+func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*cli.ActionRun, string, error) {
 	act := ask.Action
 	switch {
 	case act == nil || act.Kind != asks.ActionCrewPush:
@@ -30,14 +30,14 @@ func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, er
 		return nil, "the ask does not hold together: its sum is not the one of its action", nil
 	}
 
-	set, why := a.actionWhy(*act)
+	set, why := a.ActionWhy(*act)
 	if why != "" {
 		return nil, why, nil
 	}
 
 	by := rulework.RuleVersion(ask.Rule)
-	run := &actionRun{id: ask.ID, via: by, task: ask.Task, act: *act, set: set}
-	run.act.Result = asks.ActionPushing
+	run := &cli.ActionRun{ID: ask.ID, Via: by, Task: ask.Task, Act: *act, Set: set}
+	run.Act.Result = asks.ActionPushing
 
 	if err := rulework.RuleIntent(s, ask, rulework.RulesEntry{}); err != nil {
 		return nil, "", err
@@ -48,7 +48,7 @@ func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, er
 		return nil, "", err
 	}
 
-	closed.Action = &run.act
+	closed.Action = &run.Act
 	if err := cli.AskStore(s.Crew).Put(closed); err != nil {
 		return nil, "", err
 	}
@@ -66,10 +66,10 @@ func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, er
 // crewSyncTaken is the trail of a push the crew-sync rule ran: the result on the ask, the event, and, when it pushed, the decided
 // item for the owner's digest; a push refused or failed took nothing, and the dispatcher is told how to ask again. The caller holds
 // the state lock.
-func crewSyncTaken(s *shift.Shift, run *actionRun, result string) error {
+func crewSyncTaken(s *shift.Shift, run *cli.ActionRun, result string) error {
 	store := cli.AskStore(s.Crew)
 
-	ask, err := store.Get(run.id)
+	ask, err := store.Get(run.ID)
 	if err != nil {
 		return err
 	}
@@ -83,25 +83,25 @@ func crewSyncTaken(s *shift.Shift, run *actionRun, result string) error {
 		return err
 	}
 
-	act := run.act
-	s.Log("zmina", "crew-push", run.task, run.id+" "+result)
+	act := run.Act
+	s.Log("zmina", "crew-push", run.Task, run.ID+" "+result)
 
 	if !strings.HasPrefix(result, "pushed") {
-		s.Log("zmina", "rule-not-taken", run.task, fmt.Sprintf("%s · %s said yes, the push %s", run.id, run.via, result))
+		s.Log("zmina", "rule-not-taken", run.Task, fmt.Sprintf("%s · %s said yes, the push %s", run.ID, run.Via, result))
 
 		if _, err := s.Note("zmina", fmt.Sprintf("%s · crew push %s by %s: %s; a new ask shows the diff as it is now: zmina todo add "+
-			"--rule crew-sync --action crew-push %s", run.id, act.Node, run.via, result, act.Node), false); err != nil {
+			"--rule crew-sync --action crew-push %s", run.ID, act.Node, run.Via, result, act.Node), false); err != nil {
 			return err
 		}
 
-		return rulework.RuleEnd(s, rule.KindCrewSync, run.id, rulework.RuleNotTaken, "the push "+result)
+		return rulework.RuleEnd(s, rule.KindCrewSync, run.ID, rulework.RuleNotTaken, "the push "+result)
 	}
 
 	if err := rulework.RuleRecordedOnce(s, ask, rulework.CrewSyncRecord(act, result)); err != nil {
 		return err
 	}
 
-	return rulework.RuleEnd(s, rule.KindCrewSync, run.id, rulework.RuleTaken, "")
+	return rulework.RuleEnd(s, rule.KindCrewSync, run.ID, rulework.RuleTaken, "")
 }
 
 // seatBackBeat is the ticker's look at the instances the seat rule added: each still waits until nothing has waited at its role and

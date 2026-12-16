@@ -6,10 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/signal"
 	"strings"
-	"sync"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -426,7 +423,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 
 		// Another pass runs: it has read the ledger, and this one would run what it runs.
 		var err error
-		if unlock, err = tryLockFile(s.Crew.Layout().AfterMergeLock()); err != nil {
+		if unlock, err = cli.TryLockFile(s.Crew.Layout().AfterMergeLock()); err != nil {
 			return nil //nolint:nilerr // busy: the pass that runs looks
 		}
 
@@ -461,7 +458,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 
 	defer unlock()
 
-	ctx, stop := signalContext(cli.CheckSignals...)
+	ctx, stop := cli.SignalContext(cli.CheckSignals...)
 	found, next := afterMergeLookAt(ctx, c, view, pending, now)
 
 	lctx, lcancel := context.WithTimeout(ctx, afterMergeGit)
@@ -503,7 +500,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 
 	if sig != nil {
 		unlock()
-		raise(sig)
+		cli.Raise(sig)
 	}
 }
 
@@ -594,98 +591,6 @@ func afterMergeLookAt(ctx context.Context, c *crew.Crew, v reached.View, pending
 	}
 
 	return found, next
-}
-
-// tryLockFile takes the lock at path without waiting; errBusy when another process holds it. The func lets it go; once is enough,
-// and a second call does nothing.
-func tryLockFile(path string) (func(), error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = f.Close()
-
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, errBusy
-		}
-
-		return nil, err
-	}
-
-	var once sync.Once
-
-	return func() {
-		once.Do(func() {
-			_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-			_ = f.Close()
-		})
-	}, nil
-}
-
-// errBusy is a lock another process holds.
-var errBusy = errors.New("another pass is running")
-
-// signalContext is a context one of sigs ends. Its stop stops listening and says which signal came, nil when none did: the caller,
-// having ended what it ran in good order, raises it again (raise), so that the process ends by it as it would have.
-func signalContext(sigs ...os.Signal) (context.Context, func() os.Signal) {
-	ctx, cancel := context.WithCancel(context.Background())
-	ch := make(chan os.Signal, 1)
-	done := make(chan struct{})
-	exited := make(chan struct{})
-	got := make(chan os.Signal, 1)
-
-	signal.Notify(ch, sigs...)
-
-	go func() {
-		defer close(exited)
-
-		select {
-		case sig := <-ch:
-			got <- sig
-
-			cancel()
-		case <-done:
-		}
-	}()
-
-	return ctx, func() os.Signal {
-		signal.Stop(ch)
-		close(done)
-		<-exited
-		cancel()
-
-		select {
-		case sig := <-got:
-			return sig
-		case sig := <-ch:
-			return sig
-		default:
-			return nil
-		}
-	}
-}
-
-// raiseWait is how long raise waits for the signal it sent to end the process before it ends the process itself.
-const raiseWait = time.Second
-
-// raise sends sig to this process again, its handling given back to the default, and does not return: the signal reaches a
-// Go process on another thread a while after the kill, and the caller going on meanwhile would run what the signal stops
-// (the rest of the tick) and could end with 0. Should the signal not have ended the process within raiseWait, it ends with
-// 128+sig, as a shell reports a process a signal ended.
-func raise(sig os.Signal) {
-	n, ok := sig.(syscall.Signal)
-	if !ok {
-		return
-	}
-
-	signal.Reset(n)
-
-	_ = syscall.Kill(os.Getpid(), n)
-
-	time.Sleep(raiseWait)
-	os.Exit(128 + int(n))
 }
 
 // afterMergeSpec is the check as the beat runs it: its own timeout within afterMergeMaxTimeout, afterMergeTimeout when it names none.

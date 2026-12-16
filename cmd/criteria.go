@@ -216,7 +216,7 @@ func (a *app) criteriaCheckCommand() *cobra.Command {
 
 				ask.Kind, ask.Draft, ask.Model, ask.Budget, ask.At = kind, draft, model, budget, s.Now()
 
-				run := a.checker
+				run := a.Checker
 				if run == nil {
 					run = criteria.Exec
 				}

@@ -398,7 +398,7 @@ func (a *app) editSeatIn(role, detail string, temp bool, fn func(s *shift.Shift,
 // savedSeat tells what a saved edit of the crew file did: its versions and event, and where the change has still to go.
 func (a *app) savedSeat(s *shift.Shift, e *crew.Edit, role, did, detail string) {
 	crew.LogVersions(cli.EventLog(s.Crew), e.Saved.Versions)
-	a.warnCrewHistory(e.Saved)
+	a.WarnCrewHistory(e.Saved)
 
 	s.Log(role, "seat", "", strings.TrimSpace(did+" "+detail))
 	fmt.Fprintf(a.Out, "%s %s in %s (the version it replaced is kept: zmina crew history)\n", role, did, s.Crew.Path)

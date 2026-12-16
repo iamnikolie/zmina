@@ -57,7 +57,7 @@ func (a *app) workTrees(now time.Time, only string) []string {
 			return nil
 		}
 
-		if unlock, err = tryLockFile(s.Crew.Layout().WorkTreesLock()); err != nil {
+		if unlock, err = cli.TryLockFile(s.Crew.Layout().WorkTreesLock()); err != nil {
 			return nil //nolint:nilerr // busy: the pass that runs takes these
 		}
 

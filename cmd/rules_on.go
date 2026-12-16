@@ -159,7 +159,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 				}
 
 				crew.LogVersions(cli.EventLog(s.Crew), e.Saved.Versions)
-				a.warnCrewHistory(e.Saved)
+				a.WarnCrewHistory(e.Saved)
 
 				if len(e.Saved.Versions) == 0 {
 					fmt.Fprintf(a.Out, "rules: %s is %s already\n", kind, mode)
@@ -295,7 +295,7 @@ func (a *app) rulesSetPings(word string) error {
 		}
 
 		crew.LogVersions(cli.EventLog(s.Crew), e.Saved.Versions)
-		a.warnCrewHistory(e.Saved)
+		a.WarnCrewHistory(e.Saved)
 
 		if len(e.Saved.Versions) == 0 {
 			fmt.Fprintf(a.Out, "rules: pings is %d already\n", n)

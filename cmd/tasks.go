@@ -747,7 +747,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				}
 
 				if t.Route != nil {
-					fmt.Fprintln(a.Out, "route:", routeLine(t.Route))
+					fmt.Fprintln(a.Out, "route:", cli.RouteLine(t.Route))
 				}
 
 				if line := cli.ClassLine(t); line != "" {
@@ -1409,7 +1409,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 		var full, kept bool
 
 		if held, gerr := s.Tasks.Get(id); gerr == nil && st == task.Open && o.role == "" && !held.State.Active() {
-			role, f := a.reopenSeat(s, held)
+			role, f := a.ReopenSeat(s, held)
 			if role != held.Role {
 				o.role, full = role, f
 			}

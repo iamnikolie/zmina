@@ -356,7 +356,7 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *r
 	}
 
 	// An instance busy with another task by now hands the reopened one to a free instance of its role.
-	role, full := a.reopenSeat(s, root)
+	role, full := a.ReopenSeat(s, root)
 	if role == root.Role {
 		role = ""
 	}

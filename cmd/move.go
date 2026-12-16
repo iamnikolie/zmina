@@ -264,7 +264,7 @@ func (a *app) runMove(ctx context.Context, role, target string, wait time.Durati
 		}
 	}
 
-	key, err := a.pushKey()
+	key, err := a.PushKey()
 	if err != nil {
 		return err
 	}

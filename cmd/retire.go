@@ -102,7 +102,7 @@ func (a *app) setRetired(date, movedTo string) error {
 		}
 
 		crew.LogVersions(cli.EventLog(s.Crew), e.Saved.Versions)
-		a.warnCrewHistory(e.Saved)
+		a.WarnCrewHistory(e.Saved)
 
 		if date != "" {
 			s.Stop()

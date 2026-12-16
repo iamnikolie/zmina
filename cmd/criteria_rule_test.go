@@ -68,7 +68,7 @@ func rulesPassCheck(t *testing.T, file, answer string, runs *[]criteria.Run) {
 		return criteria.Reply{Answer: []byte(answer)}, nil
 	}
 
-	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, checker: fake}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, Checker: fake}}
 
 	_, err := a.rulesPass(context.Background())
 	require.NoError(t, err, out.String())
@@ -359,14 +359,14 @@ func TestCriteriaRuleOffGathersNothing(t *testing.T) {
 	// A pass that listed the ask before the kind was set off reads the crew file again before it gathers.
 	var out bytes.Buffer
 
-	pass := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, checker: func(_ context.Context, r criteria.Run) (criteria.Reply, error) {
+	pass := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, Checker: func(_ context.Context, r criteria.Run) (criteria.Reply, error) {
 		runs = append(runs, r)
 
 		return criteria.Reply{Answer: []byte(cardsPass)}, nil
-	}}
+	}}}
 
 	c := mustCrew(t, file)
-	line, err := pass.gatherRule(context.Background(), c, pass.ruleEnv(c), "A-1")
+	line, err := pass.gatherRule(context.Background(), c, pass.RuleEnv(c), "A-1")
 	require.NoError(t, err)
 	assert.Empty(t, line)
 	assert.Empty(t, runs)
@@ -426,15 +426,15 @@ func TestCriteriaRuleOffDuringTheCheckKeepsNoVerdict(t *testing.T) {
 
 	var out bytes.Buffer
 
-	pass := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, checker: func(context.Context, criteria.Run) (criteria.Reply, error) {
+	pass := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, Checker: func(context.Context, criteria.Run) (criteria.Reply, error) {
 		_, _, err := zm(t, file, "rules", "set", "criteria:card", "off")
 		require.NoError(t, err)
 
 		return criteria.Reply{Answer: []byte(cardsPass)}, nil
-	}}
+	}}}
 
 	c := mustCrew(t, file)
-	_, err = pass.gatherRule(context.Background(), c, pass.ruleEnv(c), "A-1")
+	_, err = pass.gatherRule(context.Background(), c, pass.RuleEnv(c), "A-1")
 	require.NoError(t, err)
 
 	a := ruleAskOf(t, file, "A-1")

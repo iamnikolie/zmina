@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
@@ -90,5 +89,3 @@ func (a *app) rulePassDone(id string) (bool, error) {
 
 	return false, nil
 }
-
-var errBranchForm = errors.New("--branch is the batch form of --rule accept: zmina todo decided --rule accept --branch <branch>")

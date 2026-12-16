@@ -1595,7 +1595,7 @@ func (a *app) tickCommand() *cobra.Command {
 					}
 
 					s.MemoryLow, s.Woke = low, woke
-					s.Priority = priorityFor(s.Crew)
+					s.Priority = cli.PriorityFor(s.Crew)
 
 					return fn(s)
 				})

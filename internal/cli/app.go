@@ -7,7 +7,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/criteria"
+	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -50,6 +53,17 @@ type App struct {
 	Root func(run *App) *cobra.Command
 	// Beats are the areas' work for the ticker's beat by name (Registry.AddBeat), set by cmd.
 	Beats map[string]func(a *App, now time.Time)
+	// The rules' seams: tests set fakes.
+	// RuleEnvFor is git and make as the rules' facts are gathered with (nil: this machine's, as the merge loop's; tests set a fake).
+	RuleEnvFor func(c *crew.Crew) loop.Env
+	// RuleHost is the host the seat rule reads memory of (nil: this machine; tests set a fake).
+	RuleHost *rulework.RuleHost
+	// RuleFault is where a test makes a rule's take stop between its intent and its end: it names the step (before: the intent
+	// kept, the effect not begun; effect: the effect done, its record not) and returns the error that ends the take there.
+	RuleFault func(step string) error
+	// Checker runs the checker of zmina criteria check (nil: criteria.Exec, the model's CLI; tests set a fake that spends nothing).
+	Checker criteria.Runner
+
 	// Checks are the areas' doctor checks by name (Registry.AddCheck), set by cmd.
 	Checks map[string]func(a *App, c *crew.Crew, st *shift.State, add Add)
 	Wire   func(run *App)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"time"
 
@@ -19,7 +18,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
-	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
 // Decisions by rules, in shadow (see Rules in the skill reference). A role asks a typed question (zmina todo add --rule accept --task T-n);
@@ -50,7 +48,7 @@ func (a *app) ruleBeat() {
 		return
 	}
 
-	unlock, err := tryLockFile(c.Layout().RulesLock())
+	unlock, err := cli.TryLockFile(c.Layout().RulesLock())
 	if err != nil {
 		return
 	}
@@ -77,14 +75,14 @@ func (a *app) rulesCommand() *cobra.Command {
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			ctx, stop := signalContext(cli.CheckSignals...)
+			ctx, stop := cli.SignalContext(cli.CheckSignals...)
 			lines, err := a.rulesPass(ctx)
 			sig := stop()
 
 			a.PrintTick(lines)
 
 			if sig != nil {
-				raise(sig)
+				cli.Raise(sig)
 			}
 
 			return err
@@ -100,14 +98,14 @@ func (a *app) rulesPass(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 
-	unlock, err := tryLockFile(c.Layout().RulesLock())
+	unlock, err := cli.TryLockFile(c.Layout().RulesLock())
 	if err != nil {
 		return nil, nil //nolint:nilerr // busy: the pass that runs gathers them
 	}
 
 	defer unlock()
 
-	env := a.ruleEnv(c)
+	env := a.RuleEnv(c)
 
 	var lines []string
 
@@ -139,24 +137,6 @@ func (a *app) rulesPass(ctx context.Context) ([]string, error) {
 	}
 
 	return lines, nil
-}
-
-// ruleEnv is git and make as the rules run them: the merge loop's (nil ruleEnvFor: this machine's), git on the objects alone. The
-// gate's done_check is told so too (GIT_NO_REPLACE_OBJECTS=1): a git it runs reads the objects as the rule's own git does.
-func (a *app) ruleEnv(c *crew.Crew) loop.Env {
-	var env loop.Env = newLoopEnv(c, append(tmux.CleanEnv(os.Environ(), c.DropEnv), "GIT_NO_REPLACE_OBJECTS=1"))
-	if a.ruleEnvFor != nil {
-		env = a.ruleEnvFor(c)
-	}
-
-	if dc, ok := env.(rulework.DoneChecker); ok {
-		return struct {
-			rulework.NoReplace
-			rulework.DoneChecker
-		}{rulework.NoReplace{Env: env}, dc}
-	}
-
-	return rulework.NoReplace{Env: env}
 }
 
 // errNotTyped is an ask that has no rule waiting for its facts any more: another pass gathered them, or its kind is off now, or the
@@ -301,7 +281,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	var (
 		line  string
 		taken bool
-		push  *actionRun
+		push  *cli.ActionRun
 	)
 
 	err = a.WithState(func(s *shift.Shift) error {
@@ -385,7 +365,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 
 	if err == nil && push != nil {
 		// The one try, outside the lock, as the owner's yes runs it.
-		result, _ := a.actionPush(ctx, push)
+		result, _ := a.ActionPush(ctx, push)
 
 		err = a.WithState(func(s *shift.Shift) error { return crewSyncTaken(s, push, result) })
 		line = "rules " + id + ": " + v.By() + " ran the push: " + result

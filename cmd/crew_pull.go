@@ -78,7 +78,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return fmt.Errorf("the crew file is %d bytes: a request carries at most %d", len(local), mesh.CrewFileMax)
 			}
 
-			key, err := a.pushKey()
+			key, err := a.PushKey()
 			if err != nil {
 				return err
 			}

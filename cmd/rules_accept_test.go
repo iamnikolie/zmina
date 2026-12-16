@@ -42,7 +42,7 @@ func ruleCrew(t *testing.T, mode, review string) string {
 	require.NoError(t, os.WriteFile(file, append(raw, []byte(extra)...), 0o600))
 
 	tk := afterMergeTask(t, file, "T-1")
-	env := &loopEnv{env: os.Environ()}
+	env := &cli.LoopEnv{Env: os.Environ()}
 	head, err := env.Git(context.Background(), tk.Worktree, "rev-parse", "HEAD")
 	require.NoError(t, err)
 
@@ -77,11 +77,11 @@ func rulesPassWith(t *testing.T, file string, env *testLoopEnv) {
 
 	var out bytes.Buffer
 
-	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, ruleEnvFor: func(c *crew.Crew) loop.Env {
-		env.loopEnv = &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, RuleEnvFor: func(c *crew.Crew) loop.Env {
+		env.LoopEnv = &cli.LoopEnv{C: c, Env: os.Environ(), Tmp: t.TempDir()}
 
 		return env
-	}}
+	}}}
 
 	_, err := a.rulesPass(context.Background())
 	require.NoError(t, err, out.String())
@@ -349,7 +349,7 @@ func TestRuleGateDoneCheckReadsNoReplaceObjects(t *testing.T) {
 		`done_check: 'test "$GIT_NO_REPLACE_OBJECTS" = 1'`, 1)), 0o600))
 
 	c := mustCrew(t, file)
-	check := rulework.AcceptCheck(c, (&app{App: &cli.App{}}).ruleEnv(c))
+	check := rulework.AcceptCheck(c, (&app{App: &cli.App{}}).RuleEnv(c))
 	require.NotNil(t, check.Run)
 
 	out, err := check.Run(context.Background(), t.TempDir())

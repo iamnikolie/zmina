@@ -89,14 +89,14 @@ func (a *app) worktreeSweepCommand() *cobra.Command {
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			ctx, stop := signalContext(cli.CheckSignals...)
+			ctx, stop := cli.SignalContext(cli.CheckSignals...)
 			lines := a.worktreeSweepPass(ctx)
 			sig := stop()
 
 			a.PrintTick(lines)
 
 			if sig != nil {
-				raise(sig)
+				cli.Raise(sig)
 			}
 
 			return nil
@@ -119,8 +119,8 @@ func (a *app) worktreeSweepPass(ctx context.Context) []string {
 		return []string{"worktree sweep: " + err.Error()}
 	}
 
-	unlock, err := tryLockFile(s.Crew.Layout().WorktreeSweepLock())
-	if errors.Is(err, errBusy) {
+	unlock, err := cli.TryLockFile(s.Crew.Layout().WorktreeSweepLock())
+	if errors.Is(err, cli.ErrBusy) {
 		return []string{"worktree sweep: another pass is running, this one does nothing"}
 	}
 

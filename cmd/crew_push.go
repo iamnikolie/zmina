@@ -82,7 +82,7 @@ func (a *app) crewPushCommand() *cobra.Command {
 				return fmt.Errorf("the crew file is %d bytes: a push carries at most %d", len(raw), mesh.CrewFileMax)
 			}
 
-			key, err := a.pushKey()
+			key, err := a.PushKey()
 			if err != nil {
 				return err
 			}
@@ -141,7 +141,7 @@ func (a *app) crewPushCommand() *cobra.Command {
 				fmt.Fprintf(a.Err, "zmina: warning: the sum of the file now on %s could not be kept (%v): the next push to it asks for --base\n", target, err)
 			}
 
-			fmt.Fprintln(a.Out, pushedLine(target, key, res))
+			fmt.Fprintln(a.Out, cli.PushedLine(target, key, res))
 
 			if create {
 				fmt.Fprintf(a.Out, "no ticker is installed on %s for %s: there, run %s (a crew with no ticker runs nothing there until it is)\n", target, key,
@@ -158,24 +158,6 @@ func (a *app) crewPushCommand() *cobra.Command {
 	return c
 }
 
-// pushKey is the name the other node knows this crew by: its directory under ~/.zmina (default for the default crew). A crew
-// file anywhere else has no name there to push to.
-func (a *app) pushKey() (string, error) {
-	path := a.CrewPath()
-	if abs, err := filepath.Abs(path); err == nil {
-		path = abs
-	}
-
-	for _, c := range cli.LocalCrews("") {
-		if c.Path == path {
-			return c.Key, nil
-		}
-	}
-
-	return "", fmt.Errorf("%s is not one of this node's crews (~/.zmina/crew.yaml, or ~/.zmina/<name>/crew.yaml): a push goes to the crew "+
-		"of the same name on the other node", path)
-}
-
 // tickerInstallLine is the command that installs the ticker of the crew with this key on the node it was made on.
 func tickerInstallLine(key string) string {
 	if key == "default" {
@@ -183,19 +165,6 @@ func tickerInstallLine(key string) string {
 	}
 
 	return "zmina --config " + key + " ticker install"
-}
-
-// pushedLine says what the node did.
-func pushedLine(target, key string, res mesh.CrewPutResult) string {
-	switch {
-	case res.Status == mesh.PutSame:
-		return fmt.Sprintf("%s already holds this file (%s): nothing written", target, txt.Short12(res.Sum))
-	case res.Was == "":
-		return fmt.Sprintf("pushed %s to %s: crew made, file %s", key, target, txt.Short12(res.Sum))
-	}
-
-	return fmt.Sprintf("pushed %s to %s: file %s, which replaced %s (kept in its history: zmina crew history there)", key, target,
-		txt.Short12(res.Sum), txt.Short12(res.Was))
 }
 
 // pushConflict is what a refused push shows: which file the node holds against which this node sent, and the difference. The
