@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/flow"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // flowLookback includes earlier task creation, handoff and send-back events in the measurements.
@@ -83,7 +84,7 @@ func (a *app) flowCommand() *cobra.Command {
 		Short: "Time from task creation to integration, checks and repeat reviews by cause, a line per day (--since 7d, --json)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			d, err := parseAge(since)
+			d, err := txt.ParseAge(since)
 			if err != nil {
 				return err
 			}

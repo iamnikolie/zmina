@@ -1,4 +1,4 @@
-package cmd
+package simulate
 
 import (
 	"bytes"
@@ -20,6 +20,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/sim"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // simJob is one profile run, as a child process gets it on its stdin.
@@ -34,7 +35,7 @@ type simJob struct {
 
 // simJobCommand runs one profile run and prints its metrics as JSON: what sim whatif and sim replay run in a process
 // each (the commands a run plays share the process's environment, so two runs never share a process).
-func (a *app) simJobCommand() *cobra.Command {
+func (a *area) simJobCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:    "_job",
 		Short:  "Run one what-if or replay run read from stdin and print its metrics (sim whatif runs it)",
@@ -46,7 +47,7 @@ func (a *app) simJobCommand() *cobra.Command {
 				return err
 			}
 
-			m, err := runSimJob(j)
+			m, err := a.runSimJob(j)
 			if err != nil {
 				return err
 			}
@@ -56,8 +57,8 @@ func (a *app) simJobCommand() *cobra.Command {
 	}
 }
 
-func runSimJob(j simJob) (*sim.Metrics, error) {
-	res, _, err := runSimWith(simRun{base: j.Base, seed: j.Seed, roles: j.Roles, profile: j.Profile, replay: j.Replay, days: j.Days})
+func (a *area) runSimJob(j simJob) (*sim.Metrics, error) {
+	res, _, err := a.runSimWith(simRun{base: j.Base, seed: j.Seed, roles: j.Roles, profile: j.Profile, replay: j.Replay, days: j.Days})
 	if err != nil {
 		return nil, err
 	}
@@ -73,13 +74,13 @@ const simJobTimeout = time.Hour
 
 // runSimJobs runs the jobs, parallel ones in child processes of this zmina; one at a time in this process when parallel
 // is 1 (or this is a test binary, which is no zmina).
-func runSimJobs(jobs []simJob, parallel int) ([]*sim.Metrics, error) {
+func (a *area) runSimJobs(jobs []simJob, parallel int) ([]*sim.Metrics, error) {
 	out := make([]*sim.Metrics, len(jobs))
 
 	exe, err := os.Executable()
 	if parallel <= 1 || err != nil || strings.HasSuffix(exe, ".test") {
 		for i, j := range jobs {
-			if out[i], err = runSimJob(j); err != nil {
+			if out[i], err = a.runSimJob(j); err != nil {
 				return nil, err
 			}
 		}
@@ -140,7 +141,7 @@ func runSimJobs(jobs []simJob, parallel int) ([]*sim.Metrics, error) {
 	return out, nil
 }
 
-func (a *app) simWhatifCommand() *cobra.Command {
+func (a *area) simWhatifCommand() *cobra.Command {
 	var (
 		crewFile, vs, profileFile, since string
 		days                             float64
@@ -177,7 +178,7 @@ and spread over the runs.`,
 				files = append(files, vs)
 			}
 
-			res, err := simCompare(files, p, seed, runs, days, false, parallel, a.Err)
+			res, err := a.simCompare(files, p, seed, runs, days, false, parallel, a.Err)
 			if err != nil {
 				return err
 			}
@@ -208,7 +209,7 @@ and spread over the runs.`,
 }
 
 // simLoadProfile is a saved profile, or this crew's history since.
-func (a *app) simLoadProfile(file, since string) (*sim.Profile, error) {
+func (a *area) simLoadProfile(file, since string) (*sim.Profile, error) {
 	if file != "" {
 		raw, err := os.ReadFile(file)
 		if err != nil {
@@ -223,7 +224,7 @@ func (a *app) simLoadProfile(file, since string) (*sim.Profile, error) {
 		return &p, nil
 	}
 
-	d, err := parseAge(since)
+	d, err := txt.ParseAge(since)
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +239,7 @@ type simSide struct {
 }
 
 // simCompare runs each crew file runs times, the same seeds for each, so that the files meet the same work.
-func simCompare(files []string, p *sim.Profile, seed uint64, runs int, days float64, replay bool, parallel int, warn io.Writer) ([]simSide, error) {
+func (a *area) simCompare(files []string, p *sim.Profile, seed uint64, runs int, days float64, replay bool, parallel int, warn io.Writer) ([]simSide, error) {
 	var jobs []simJob
 
 	for i, f := range files {
@@ -254,7 +255,7 @@ func simCompare(files []string, p *sim.Profile, seed uint64, runs int, days floa
 		}
 	}
 
-	got, err := runSimJobs(jobs, parallel)
+	got, err := a.runSimJobs(jobs, parallel)
 	if err != nil {
 		return nil, err
 	}

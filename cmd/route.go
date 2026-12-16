@@ -89,7 +89,7 @@ Exit 0 with an answer, 2 when no rule matched (pick by hand) or the crew file ha
 				if err == nil && !d.Matched() {
 					cmd.SilenceErrors = true
 
-					return &exitError{code: exitNoRoute}
+					return &cli.ExitError{Code: exitNoRoute}
 				}
 
 				return err

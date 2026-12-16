@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -194,9 +195,9 @@ func TestNoteIfUpExitsThree(t *testing.T) {
 
 	_, _, err := zm(t, crewFile, "note", "--if-up", "--from", "mr-watch", "!35")
 
-	var ee *exitError
+	var ee *cli.ExitError
 	require.True(t, errors.As(err, &ee))
-	assert.Equal(t, exitDown, ee.code)
+	assert.Equal(t, exitDown, ee.Code)
 
 	out, _, err := zm(t, crewFile, "note", "--from", "mr-watch", "!35")
 	require.NoError(t, err)

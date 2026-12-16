@@ -66,7 +66,7 @@ type app struct {
 func (a *app) copy() app {
 	c := *a
 	run := *a.App
-	run.Compose = nil // the copy's shifts are composed over the copy (wired)
+	run.Compose, run.Root, run.Wire = nil, nil, nil // the copy is composed over itself (wired)
 	c.App = &run
 
 	return c
@@ -77,6 +77,14 @@ func (a *app) wired() *cli.App {
 	a.Version = version
 	if a.Compose == nil {
 		a.Compose = a.composeShift
+	}
+
+	if a.Root == nil {
+		a.Root = func(run *cli.App) *cobra.Command { return newRoot(&app{App: run}) }
+	}
+
+	if a.Wire == nil {
+		a.Wire = func(run *cli.App) { (&app{App: run}).wired() }
 	}
 
 	return a.App
@@ -121,6 +129,8 @@ func NewRoot(out, errw io.Writer) *cobra.Command {
 
 // newRoot builds the command tree over an app (tests set its fakes).
 func newRoot(a *app) *cobra.Command {
+	a.wired()
+
 	out, errw := a.Out, a.Err
 
 	root := &cobra.Command{
@@ -198,14 +208,6 @@ func (a *app) versionCommand() *cobra.Command {
 	}
 }
 
-// exitError ends the command with its own exit code (cobra prints the message).
-type exitError struct {
-	code int
-	msg  string
-}
-
-func (e *exitError) Error() string { return e.msg }
-
 // Execute runs the command line.
 func Execute() {
 	a := &app{App: &cli.App{Out: os.Stdout, Err: os.Stderr}}
@@ -219,9 +221,9 @@ func Execute() {
 	}()
 
 	if err := runLine(newRoot(a), os.Args[1:]); err != nil {
-		var ee *exitError
+		var ee *cli.ExitError
 		if errors.As(err, &ee) {
-			os.Exit(ee.code)
+			os.Exit(ee.Code)
 		}
 
 		os.Exit(1)

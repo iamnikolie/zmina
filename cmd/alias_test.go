@@ -65,14 +65,14 @@ func TestAliasRunsTheNewCommand(t *testing.T) {
 	want, wantErrOut, wantErr := zmAliased(t, "--crew", file, "note", "--if-up", "hello")
 	got, gotErrOut, gotErr := zmAliased(t, "remark", "--if-up", "--crew", file, "hello")
 
-	var we, ge *exitError
+	var we, ge *cli.ExitError
 	require.ErrorAs(t, wantErr, &we)
 	require.ErrorAs(t, gotErr, &ge)
-	assert.Equal(t, exitDown, ge.code)
-	assert.Equal(t, we.msg, ge.msg)
+	assert.Equal(t, exitDown, ge.Code)
+	assert.Equal(t, we.Msg, ge.Msg)
 	assert.Equal(t, want, got)
-	assert.Equal(t, 1, strings.Count(gotErrOut, "Error: "+we.msg), "the error is printed once: %s", gotErrOut)
-	assert.Equal(t, 1, strings.Count(wantErrOut, "Error: "+we.msg))
+	assert.Equal(t, 1, strings.Count(gotErrOut, "Error: "+we.Msg), "the error is printed once: %s", gotErrOut)
+	assert.Equal(t, 1, strings.Count(wantErrOut, "Error: "+we.Msg))
 }
 
 // An old name says what it is now once a day for each crew and name, and never on a hook's run.

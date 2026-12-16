@@ -66,6 +66,41 @@ func TestTwoCommandsOfOneNameFail(t *testing.T) {
 }
 
 // The plumbing a hook runs is known by its name, and the SessionStart hook's brief by its flag.
+// A command registered under a parent is added to that parent alone, never to the root; a second one of its word fails.
+func TestACommandUnderAParentHangsThereOnly(t *testing.T) {
+	var r Registry
+
+	leaf := func(name string) func(*App) *cobra.Command {
+		return func(*App) *cobra.Command { return &cobra.Command{Use: name} }
+	}
+	r.Add(GroupSetup, leaf("top"))
+	r.AddUnder("sys", leaf("sim"))
+
+	a := &App{}
+	root := &cobra.Command{Use: "zmina"}
+	AddGroups(root)
+	sys := &cobra.Command{Use: "sys"}
+	root.AddCommand(sys)
+
+	require.NoError(t, AddTo(root, a, r.Commands()))
+	require.NoError(t, AddChildren(sys, a, r.Commands()))
+
+	var top, under []string
+	for _, c := range root.Commands() {
+		top = append(top, c.Name())
+	}
+
+	for _, c := range sys.Commands() {
+		under = append(under, c.Name())
+	}
+
+	assert.ElementsMatch(t, []string{"sys", "top"}, top)
+	assert.Equal(t, []string{"sim"}, under)
+
+	r.AddUnder("sys", leaf("sim"))
+	assert.ErrorContains(t, AddChildren(&cobra.Command{Use: "sys"}, a, r.Commands()), "two commands named sim")
+}
+
 func TestIsHookRun(t *testing.T) {
 	assert.True(t, IsHookRun(&cobra.Command{Use: "_read-guard"}))
 	assert.False(t, IsHookRun(&cobra.Command{Use: "read"}))

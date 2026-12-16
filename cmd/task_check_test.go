@@ -70,9 +70,9 @@ func commit(t *testing.T, wt, name string) string {
 func exitCodeOf(t *testing.T, err error) int {
 	t.Helper()
 
-	var ee *exitError
+	var ee *cli.ExitError
 	if errors.As(err, &ee) {
-		return ee.code
+		return ee.Code
 	}
 
 	return 1

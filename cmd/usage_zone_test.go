@@ -67,7 +67,7 @@ func TestUsageDaysOfSeveralCrewsAreEachOwn(t *testing.T) {
 	tokyo := usageZoneCrew(t, time.UTC, "timezone: Asia/Tokyo\n", replied)
 	local := usageZoneCrew(t, time.UTC, "", replied)
 
-	prices, err := cost.Load(pricesPath())
+	prices, err := cost.Load(cli.PricesPath())
 	require.NoError(t, err)
 
 	cells, problems := usage.Cells([]uiCrew{{Key: "tokyo", Path: tokyo}, {Key: "local", Path: local}}, "", time.Time{}, prices)

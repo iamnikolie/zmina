@@ -60,9 +60,9 @@ func zmCode(t *testing.T, file, stdin string, args ...string) (string, string, i
 	if err := runLine(root, append([]string{"--crew", file}, args...)); err != nil {
 		code = 1
 
-		var ee *exitError
+		var ee *cli.ExitError
 		if errors.As(err, &ee) {
-			code = ee.code
+			code = ee.Code
 		}
 	}
 

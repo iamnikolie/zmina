@@ -76,7 +76,7 @@ func TestLimitsShowsAgyPoolsOfACrewWithAnAntigravitySeat(t *testing.T) {
 	// The beat's snapshot takes the kept reading.
 	a := &app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}}
 
-	snap := a.limitsSnapshot(time.Now())
+	snap := a.LimitsSnapshot(time.Now())
 	require.NotNil(t, snap)
 	require.NotNil(t, snap.AntigravityGemini)
 	assert.Equal(t, 2, agyCalls(t, calls), "within five minutes the beat does not run agy")

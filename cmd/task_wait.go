@@ -143,7 +143,7 @@ func (a *app) waitLoop(ctx context.Context, span time.Duration, look func() (don
 // waitStopped is the end of a wait its caller stopped, or whose context ended.
 func waitStopped(err error, left string) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return &exitError{code: taskWaitStopped, msg: "stopped waiting: " + left}
+		return &cli.ExitError{Code: taskWaitStopped, Msg: "stopped waiting: " + left}
 	}
 
 	return err
@@ -180,7 +180,7 @@ func (a *app) waitTask(parent context.Context, path, id string, span time.Durati
 
 	switch {
 	case timedOut:
-		return &exitError{code: taskWaitTimedOut, msg: fmt.Sprintf("no answer in %s: %s is still %s with %s; %s", span, id, t.State, t.Role, later)}
+		return &cli.ExitError{Code: taskWaitTimedOut, Msg: fmt.Sprintf("no answer in %s: %s is still %s with %s; %s", span, id, t.State, t.Role, later)}
 	case err != nil:
 		return waitStopped(err, later)
 	}
@@ -310,7 +310,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 			state = far + " is still open"
 		}
 
-		return &exitError{code: taskWaitTimedOut, msg: fmt.Sprintf("no answer in %s: %s on %s: %s; %s", span, x.rec.ToRole, x.node, state, later)}
+		return &cli.ExitError{Code: taskWaitTimedOut, Msg: fmt.Sprintf("no answer in %s: %s on %s: %s; %s", span, x.rec.ToRole, x.node, state, later)}
 	case err != nil:
 		return waitStopped(err, later)
 	case rec.Rejected != nil:

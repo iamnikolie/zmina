@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 )
 
@@ -19,9 +20,9 @@ import (
 func assertExitCode(t *testing.T, err error, code int) {
 	t.Helper()
 
-	var ee *exitError
+	var ee *cli.ExitError
 	require.True(t, errors.As(err, &ee), "an exit, not %v", err)
-	assert.Equal(t, code, ee.code)
+	assert.Equal(t, code, ee.Code)
 }
 
 // kitTestCrew is a crew whose library/ folder and namespace hold a few entries, with roles after the dispatcher.

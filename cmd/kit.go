@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -89,15 +90,15 @@ func (a *app) kitShowCommand() *cobra.Command {
 			}
 
 			if len(v.Missing) > 0 {
-				return &exitError{code: 1, msg: fmt.Sprintf("zmina kit show: %v", r.KitErr())}
+				return &cli.ExitError{Code: 1, Msg: fmt.Sprintf("zmina kit show: %v", r.KitErr())}
 			}
 
 			if v.Broken != "" {
-				return &exitError{code: 1, msg: "zmina kit show: role " + r.Name + ": " + v.Broken}
+				return &cli.ExitError{Code: 1, Msg: "zmina kit show: role " + r.Name + ": " + v.Broken}
 			}
 
 			if len(v.Unbuilt) > 0 {
-				return &exitError{code: 1, msg: "zmina kit show: role " + r.Name + ": kit " +
+				return &cli.ExitError{Code: 1, Msg: "zmina kit show: role " + r.Name + ": kit " +
 					strings.Join(v.Unbuilt, ", ") + ": not applied to " + crew.RuntimeArticle(v.Runtime) + " role by this zmina yet"}
 			}
 

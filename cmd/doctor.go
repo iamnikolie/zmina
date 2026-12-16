@@ -60,7 +60,7 @@ func (a *app) doctorCommand() *cobra.Command {
 
 			for _, c := range checks {
 				if c.Level == "fail" {
-					return &exitError{code: 1, msg: "zmina doctor: something needs fixing (fail above)"}
+					return &cli.ExitError{Code: 1, Msg: "zmina doctor: something needs fixing (fail above)"}
 				}
 			}
 

@@ -11,13 +11,25 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
+
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/simulate"
+	"github.com/iamnikolie/zmina/internal/sim"
 )
+
+// runSim runs one seed through a root of the whole command tree (simulate.Run over a run cmd wired).
+func runSim(base string, seed uint64, steps int, faults []string, roles string, keep bool) (sim.Result, string, error) {
+	a := &app{App: &cli.App{}}
+	a.wired()
+
+	return simulate.Run(a.App, base, seed, steps, faults, roles, keep)
+}
 
 // simTestEnv keeps what a run changes in the environment to the test.
 func simTestEnv(t *testing.T) {
 	t.Helper()
 
-	for _, k := range simEnv {
+	for _, k := range simulate.Env {
 		t.Setenv(k, "")
 	}
 }
@@ -29,12 +41,12 @@ func TestSimSeedsHold(t *testing.T) {
 	simTestEnv(t)
 
 	for _, seed := range []uint64{4, 3, 204} {
-		res, _, err := runSim(filepath.Join(t.TempDir(), "run"), seed, 150, nil, simCrew, false)
+		res, _, err := runSim(filepath.Join(t.TempDir(), "run"), seed, 150, nil, simulate.DefaultRoles, false)
 		require.NoError(t, err)
 
 		if res.Violation != nil {
 			var out bytes.Buffer
-			simReport(&out, res, "", "", 20)
+			simulate.Report(&out, res, "", "", 20)
 			t.Errorf("seed %d:\n%s", seed, out.String())
 		}
 	}
@@ -45,12 +57,12 @@ func TestSimSeedsHold(t *testing.T) {
 func TestSimForgottenCopyAccountsForItsQueue(t *testing.T) {
 	simTestEnv(t)
 
-	res, _, err := runSim(filepath.Join(t.TempDir(), "run"), 303, 209, nil, simCrew, false)
+	res, _, err := runSim(filepath.Join(t.TempDir(), "run"), 303, 209, nil, simulate.DefaultRoles, false)
 	require.NoError(t, err)
 
 	if res.Violation != nil {
 		var out bytes.Buffer
-		simReport(&out, res, "", "", 20)
+		simulate.Report(&out, res, "", "", 20)
 		t.Errorf("seed 303:\n%s", out.String())
 	}
 }
@@ -61,12 +73,12 @@ func TestSimForgottenCopyAccountsForItsQueue(t *testing.T) {
 func TestSimReopenedTaskNeverResumesAConversationAnotherInstanceRuns(t *testing.T) {
 	simTestEnv(t)
 
-	res, _, err := runSim(filepath.Join(t.TempDir(), "run"), 14, 402, []string{}, simCrew, false)
+	res, _, err := runSim(filepath.Join(t.TempDir(), "run"), 14, 402, []string{}, simulate.DefaultRoles, false)
 	require.NoError(t, err)
 
 	if res.Violation != nil {
 		var out bytes.Buffer
-		simReport(&out, res, "", "", 20)
+		simulate.Report(&out, res, "", "", 20)
 		t.Errorf("seed 14:\n%s", out.String())
 	}
 }
@@ -77,14 +89,14 @@ func TestSimReplaysExactly(t *testing.T) {
 
 	base := filepath.Join(t.TempDir(), "run")
 
-	a, _, err := runSim(base, 5, 120, nil, simCrew, false)
+	a, _, err := runSim(base, 5, 120, nil, simulate.DefaultRoles, false)
 	require.NoError(t, err)
 
-	b, _, err := runSim(base, 5, 120, nil, simCrew, false)
+	b, _, err := runSim(base, 5, 120, nil, simulate.DefaultRoles, false)
 	require.NoError(t, err)
 
 	require.Len(t, a.Steps, 120)
-	assert.Empty(t, simDiverged(a, b))
+	assert.Empty(t, simulate.Diverged(a, b))
 }
 
 // A seed's run does not depend on where it is run from: from a checkout with a built ./zmina in it and from a clean dir,
@@ -98,26 +110,16 @@ func TestSimIgnoresTheWorkingDirectory(t *testing.T) {
 
 	t.Chdir(checkout)
 
-	a, _, err := runSim(base, 5, 120, nil, simCrew, false)
+	a, _, err := runSim(base, 5, 120, nil, simulate.DefaultRoles, false)
 	require.NoError(t, err)
 
 	t.Chdir(clean)
 
-	b, _, err := runSim(base, 5, 120, nil, simCrew, false)
+	b, _, err := runSim(base, 5, 120, nil, simulate.DefaultRoles, false)
 	require.NoError(t, err)
 
 	require.Len(t, a.Steps, 120)
-	assert.Empty(t, simDiverged(a, b))
-}
-
-func TestSimFaultsFlag(t *testing.T) {
-	kinds, err := simFaults("none")
-	require.NoError(t, err)
-	assert.Empty(t, kinds)
-	assert.NotNil(t, kinds, "none is no fault, not every fault")
-
-	_, err = simFaults("ticker-dies,nope")
-	assert.ErrorContains(t, err, `no fault "nope"`)
+	assert.Empty(t, simulate.Diverged(a, b))
 }
 
 // simCmd runs zmina sim with args, its temp dirs under tmp, and gives back what it printed and its error.
@@ -185,7 +187,7 @@ roles:
 	assert.Contains(t, errs, "unknown_setting")
 	assert.Equal(t, before, snapshot(t, src), "the crew file's directory is left as it was")
 
-	made, err := os.ReadFile(filepath.Join(simBase(540001), "crew", "crew.yaml"))
+	made, err := os.ReadFile(filepath.Join(simulate.Base(540001), "crew", "crew.yaml"))
 	require.NoError(t, err, out)
 
 	var got struct {

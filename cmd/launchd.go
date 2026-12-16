@@ -149,7 +149,7 @@ func launchdUninstall(w io.Writer, c *crew.Crew, _ string) error {
 }
 
 func launchdStatus(w io.Writer, c *crew.Crew, _ string) error {
-	out, err := host.RunTool(serviceTimeout, true, "launchctl", "print", domain()+"/"+c.LaunchdLabel())
+	out, err := host.RunTool(host.ServiceTimeout, true, "launchctl", "print", domain()+"/"+c.LaunchdLabel())
 	if err != nil {
 		fmt.Fprintln(w, "ticker not loaded")
 	} else {
@@ -167,7 +167,7 @@ func launchdStatus(w io.Writer, c *crew.Crew, _ string) error {
 
 // launchdCourierStatus says whether the courier's agent is loaded and what launchd knows of its runs.
 func launchdCourierStatus(w io.Writer, c *crew.Crew) error {
-	out, err := host.RunTool(serviceTimeout, true, "launchctl", "print", domain()+"/"+c.CourierLabel())
+	out, err := host.RunTool(host.ServiceTimeout, true, "launchctl", "print", domain()+"/"+c.CourierLabel())
 	if err != nil {
 		fmt.Fprintln(w, courierNotLoaded(c, fileExists(plistPath(c.CourierLabel()))))
 
@@ -260,7 +260,7 @@ func plistPath(label string) string {
 func domain() string { return "gui/" + strconv.Itoa(os.Getuid()) }
 
 func launchctl(args ...string) error {
-	out, err := host.RunTool(serviceTimeout, true, "launchctl", args...)
+	out, err := host.RunTool(host.ServiceTimeout, true, "launchctl", args...)
 	if err != nil {
 		return fmt.Errorf("launchctl %s: %s: %w", args[0], bytes.TrimSpace(out), err)
 	}

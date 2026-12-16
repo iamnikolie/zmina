@@ -6,8 +6,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
 
@@ -70,7 +72,7 @@ func (a *app) morningTick(now time.Time) {
 		return
 	}
 
-	prices, err := cost.Load(pricesPath())
+	prices, err := cost.Load(cli.PricesPath())
 	if err != nil {
 		return
 	}
@@ -125,7 +127,7 @@ func morningLine(cells []cost.Cell, fills []usage.Fill, stretches []usage.Stretc
 		}
 	}
 
-	parts := []string{fmt.Sprintf("morning: yesterday %s API-equivalent, %d turns", dollars(total.Cost), total.Turns)}
+	parts := []string{fmt.Sprintf("morning: yesterday %s API-equivalent, %d turns", txt.Dollars(total.Cost), total.Turns)}
 	if len(wall) > 0 {
 		parts[0] += fmt.Sprintf(", %.1f h at work (%.1f sessions at once)", usage.StretchHours(len(wall)),
 			float64(total.Active)/float64(len(wall)))
@@ -210,7 +212,7 @@ func jumps(day, before []cost.Row) []string {
 
 		u, pu := r.Cost/float64(max(r.Turns-r.Unpriced, 1)), p.Cost/float64(max(p.Turns-p.Unpriced, 1))
 		if u >= jumpRatio*pu && u-pu >= jumpUSD {
-			out = append(out, fmt.Sprintf("%s %s -> %s a turn", r.Key, dollars(pu), dollars(u)))
+			out = append(out, fmt.Sprintf("%s %s -> %s a turn", r.Key, txt.Dollars(pu), txt.Dollars(u)))
 		}
 	}
 

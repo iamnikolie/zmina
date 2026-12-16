@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
 	"os"
 	"strings"
 	"testing"
@@ -18,9 +19,9 @@ func TestSendDispatcherSignalQueuesWhatNoteQueues(t *testing.T) {
 
 	_, _, err := zm(t, sent, "send", "dispatcher", "--when-idle", "--if-up", "L-3 is ready")
 
-	var ee *exitError
+	var ee *cli.ExitError
 	require.ErrorAs(t, err, &ee)
-	assert.Equal(t, exitDown, ee.code)
+	assert.Equal(t, exitDown, ee.Code)
 	assert.Empty(t, stateOf(t, sent).Signals, "nothing queued while the dispatcher is down")
 
 	got, _, err := zm(t, sent, "send", "dispatcher", "--when-idle", "--signal", "L-3 is ready")

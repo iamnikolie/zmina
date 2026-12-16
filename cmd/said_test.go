@@ -164,9 +164,9 @@ func TestTodoAddRefusesARepeat(t *testing.T) {
 	bin := labWorld(t)
 
 	refused := func(err error) bool {
-		var ee *exitError
+		var ee *cli.ExitError
 
-		return errors.As(err, &ee) && ee.code == word.RefusedExit
+		return errors.As(err, &ee) && ee.Code == word.RefusedExit
 	}
 
 	_, _, err := zmLine("acme", "office", "todo", "add", "Which supplier do we use for paper", "--rec", "the first", "--reason", "cheaper")
@@ -243,15 +243,15 @@ func TestPassTakesARefusedRepeatWhateverItsLength(t *testing.T) {
 
 	_, _, err = zmLine("acme", "todo", "add", "Когда можно выкатывать? "+long, "--about", "Окно деплоя", "--option", "сейчас", "--option", "потом")
 
-	var ee *exitError
+	var ee *cli.ExitError
 	require.ErrorAs(t, err, &ee)
-	require.Equal(t, word.RefusedExit, ee.code)
+	require.Equal(t, word.RefusedExit, ee.Code)
 
 	// todo add as a process: what it printed, and its exit code.
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "said"), []byte("Error: "+ee.msg+"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "said"), []byte("Error: "+ee.Msg+"\n"), 0o600))
 	script := filepath.Join(dir, "zmina")
-	require.NoError(t, os.WriteFile(script, []byte(fmt.Sprintf("#!/bin/sh\ncat %q\nexit %d\n", filepath.Join(dir, "said"), ee.code)), 0o700))
+	require.NoError(t, os.WriteFile(script, []byte(fmt.Sprintf("#!/bin/sh\ncat %q\nexit %d\n", filepath.Join(dir, "said"), ee.Code)), 0o700))
 
 	var kept string
 

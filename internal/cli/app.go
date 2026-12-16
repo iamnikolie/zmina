@@ -3,6 +3,8 @@ package cli
 import (
 	"io"
 
+	"github.com/spf13/cobra"
+
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -37,4 +39,9 @@ type App struct {
 	// crews of the organization, the scout's tasks, the machine's duties, the lines it admits (nil: none; cmd sets
 	// it for every run it builds).
 	Compose func(s *shift.Shift)
+	// Root builds the whole command tree over a run, and Wire composes a run as cmd composes its own (its version,
+	// Compose, Root, Wire): for a command that runs other command lines in this process, as zmina sim does (nil:
+	// none; cmd sets them for every run it builds).
+	Root func(run *App) *cobra.Command
+	Wire func(run *App)
 }

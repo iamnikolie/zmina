@@ -8,6 +8,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/benchmark"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/spf13/cobra"
 )
@@ -18,7 +19,7 @@ func (a *app) benchmarkCommand() *cobra.Command {
 	c := &cobra.Command{Use: "benchmark", Short: "Compare roles, models and team strategies on matched work"}
 	var since string
 	history := &cobra.Command{Use: "history", Short: "Summarize comparable closed tasks and show excluded work as JSON", Args: cobra.NoArgs, RunE: func(_ *cobra.Command, _ []string) error {
-		d, err := parseAge(since)
+		d, err := txt.ParseAge(since)
 		if err != nil {
 			return err
 		}
@@ -26,7 +27,7 @@ func (a *app) benchmarkCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		prices, err := cost.Load(pricesPath())
+		prices, err := cost.Load(cli.PricesPath())
 		if err != nil {
 			return err
 		}

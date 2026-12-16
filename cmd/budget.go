@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
 
@@ -55,7 +56,7 @@ func (a *app) budgetTick(now time.Time) {
 		return
 	}
 
-	prices, err := cost.Load(pricesPath())
+	prices, err := cost.Load(cli.PricesPath())
 	if err != nil {
 		return
 	}
@@ -128,15 +129,15 @@ func crossed(cells []cost.Cell, roles map[string]float64, tasks []task.Task, day
 	for _, name := range slices.Sorted(maps.Keys(roles)) {
 		if b := roles[name]; spent[name] > b {
 			out = append(out, over{key: "role:" + name + ":" + day, note: fmt.Sprintf(
-				"budget: %s spent %s today (API-equivalent), over its %s a day", name, dollars(spent[name]), dollars(b))})
+				"budget: %s spent %s today (API-equivalent), over its %s a day", name, txt.Dollars(spent[name]), txt.Dollars(b))})
 		}
 	}
 
 	for _, t := range tasks {
 		if ofTask[t.ID] > t.Budget {
 			out = append(out, over{key: fmt.Sprintf("task:%s:%g", t.ID, t.Budget), note: fmt.Sprintf(
-				"budget: %s (%s) cost %s so far (API-equivalent), over its %s", t.ID, t.Role, dollars(ofTask[t.ID]),
-				dollars(t.Budget))})
+				"budget: %s (%s) cost %s so far (API-equivalent), over its %s", t.ID, t.Role, txt.Dollars(ofTask[t.ID]),
+				txt.Dollars(t.Budget))})
 		}
 	}
 

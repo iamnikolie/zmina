@@ -28,10 +28,10 @@ func hangingTools(t *testing.T, names ...string) {
 
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	keepPS, keepService := cli.PSTimeout, serviceTimeout
-	cli.PSTimeout, serviceTimeout = 150*time.Millisecond, 150*time.Millisecond
+	keepPS, keepService := cli.PSTimeout, host.ServiceTimeout
+	cli.PSTimeout, host.ServiceTimeout = 150*time.Millisecond, 150*time.Millisecond
 
-	t.Cleanup(func() { cli.PSTimeout, serviceTimeout = keepPS, keepService })
+	t.Cleanup(func() { cli.PSTimeout, host.ServiceTimeout = keepPS, keepService })
 }
 
 // A program that does not answer is killed at its deadline, and the error says so.

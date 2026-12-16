@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 func init() { register(groupDispatcher, (*app).seatCommand) }
@@ -510,7 +511,7 @@ func (a *app) seatPromoteCommand() *cobra.Command {
 
 // expiry turns 3d or 12h into a date and time from now; dates and times are kept as given.
 func expiry(v string) (string, error) {
-	if d, err := parseAge(v); err == nil {
+	if d, err := txt.ParseAge(v); err == nil {
 		return time.Now().Add(d).Format("2006-01-02 15:04"), nil
 	}
 

@@ -30,11 +30,13 @@ func AddGroups(root *cobra.Command) {
 	}
 }
 
-// Command is a top-level command an area registered: how to build it over a run, and the help group it is listed in.
-// A factory, never a built command: every root is fresh.
+// Command is a command an area registered: how to build it over a run, and the help group it is listed in or the
+// command it hangs under. A factory, never a built command: every root is fresh.
 type Command struct {
 	Group string
-	Build func(*App) *cobra.Command
+	// Parent is the word of the command this one hangs under ("sys"); "" for a top-level command.
+	Parent string
+	Build  func(*App) *cobra.Command
 }
 
 // Registry is an area's top-level commands, added by each command's own file in its init: no shared list to edit. The
@@ -52,20 +54,41 @@ func (r *Registry) Add(group string, build func(*App) *cobra.Command) {
 // cobra lists commands by name).
 func (r *Registry) Commands() []Command { return r.commands }
 
-// AddTo builds every command over a and adds it to root in its help group. A path already on root fails: two areas
+// AddUnder registers a command that hangs under the command parent (zmina sys sim): build is its constructor over
+// the run.
+func (r *Registry) AddUnder(parent string, build func(*App) *cobra.Command) {
+	r.commands = append(r.commands, Command{Parent: parent, Build: build})
+}
+
+// AddTo builds every top-level command over a and adds it to root in its help group. A path already on root fails: two areas
 // that register one name would otherwise leave cobra to pick one.
 func AddTo(root *cobra.Command, a *App, commands []Command) error {
+	return addUnder(root, "", a, commands)
+}
+
+// AddChildren builds the commands that hang under parent (by its word) over a and adds them to it. A word parent
+// already has fails, as in AddTo.
+func AddChildren(parent *cobra.Command, a *App, commands []Command) error {
+	return addUnder(parent, parent.Name(), a, commands)
+}
+
+// addUnder adds to target the commands whose Parent is word.
+func addUnder(target *cobra.Command, word string, a *App, commands []Command) error {
 	for _, c := range commands {
+		if c.Parent != word {
+			continue
+		}
+
 		built := c.Build(a)
 		built.GroupID = c.Group
 
-		for _, have := range root.Commands() {
+		for _, have := range target.Commands() {
 			if have.Name() == built.Name() {
 				return fmt.Errorf("zmina: two commands named %s", built.Name())
 			}
 		}
 
-		root.AddCommand(built)
+		target.AddCommand(built)
 	}
 
 	return nil

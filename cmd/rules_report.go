@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rulework"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // The shadow report (see Typed asks in shadow, The shadow report, in the skill reference): per kind, how the rule's verdicts compared with the
@@ -50,7 +51,7 @@ func (a *app) rulesReportCommand() *cobra.Command {
 			var from time.Time
 
 			if since != "" {
-				d, err := parseAge(since)
+				d, err := txt.ParseAge(since)
 				if err != nil {
 					return fmt.Errorf("--since %w", err)
 				}

@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/planning"
 	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/spf13/cobra"
 )
 
@@ -66,7 +67,7 @@ func (a *app) planCommand() *cobra.Command {
 	var project, url, older string
 	var skipJSON bool
 	skip := &cobra.Command{Use: "skip [request]", Short: "Suggest possible duplicates, already delivered requests or old parked items for human review", Args: cobra.MaximumNArgs(1), RunE: func(_ *cobra.Command, args []string) error {
-		age, err := parseAge(older)
+		age, err := txt.ParseAge(older)
 		if err != nil || age <= 0 {
 			return errors.New("--older needs a positive duration such as 14d")
 		}

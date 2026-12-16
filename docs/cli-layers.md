@@ -1,6 +1,6 @@
 # The command line in layers
 
-Status: steps 0, 1 and the start of 2 are in (`internal/cli`, `clitest`, the `reading` area). The move lands in steps, each one a pull request with every test green and no change in behaviour.
+Status: steps 0, 1 and 2 are in (`internal/cli` with the run core: crew, shift, state, stores, actor, process table; `clitest`; the `reading` area). Step 4 has begun with `sim` (`internal/cli/simulate`). The move lands in steps, each one a pull request with every test green and no change in behaviour.
 
 ## Why
 
@@ -91,8 +91,12 @@ fields stay with the `ui` area, outside `App`.
   point, `Commands()`, that `cmd` calls. Factories, never built commands: every root is fresh. A duplicate path fails.
 - `cmd` composes: it builds the root, asks each area for its commands, hangs them under their parents (`sys` gathers
   children from several areas), adds aliases, help groups and the pre-run hook.
-- `sim` runs whole command lines through a fresh root (`sim.go` calls `newRoot`). It gets a root factory injected from
-  `cmd`, keeping the simulated shift's seams, stdin and a fresh root a command.
+- `sim` runs whole command lines through a fresh root. `cmd` puts its factories on the run: `App.Root` builds the
+  whole tree over a run, `App.Wire` composes a run as cmd's own (version, `App.Compose`), so the simulated shift keeps
+  its seams, stdin and a fresh root a command. An area registers a child of `sys` with `Registry.AddUnder`.
+- What a shift gets from areas still in `cmd` and from the mesh (its node, message reconciling, the other crews, the
+  scout's tasks, duties, admitted lines) is composed by `cmd` through `App.Compose`; each piece moves down as its owner
+  does.
 - The version stays stamped at `cmd.version` and is handed to `App`.
 - The run is shared by pointer: a command that copies its area's value to run another one quietly copies the run
   too (`app.copy` in cmd), or the copy's writers become the original's.

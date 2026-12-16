@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -64,7 +65,7 @@ func (a *app) lateReport(s *shift.Shift, t task.Task, what, revision string, st 
 		return err
 	}
 
-	return shift.Partial(&exitError{code: exitLate, msg: lateMessage(t.ID, what, revision, st)})
+	return shift.Partial(&cli.ExitError{Code: exitLate, Msg: lateMessage(t.ID, what, revision, st)})
 }
 
 // lateMessage is what the late caller is told: why it is late, which hand-out is current and for whom, what became of what it

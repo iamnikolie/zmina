@@ -39,3 +39,8 @@ func RunTool(timeout time.Duration, combined bool, name string, args ...string) 
 
 	return out.Bytes(), err
 }
+
+// ServiceTimeout is the deadline of launchctl, systemctl and loginctl (host.RunTool): starting or stopping a unit may
+// take a moment, and a service manager whose bus is gone must not hold the beat or a command for good. A variable, so
+// tests can shorten it.
+var ServiceTimeout = 30 * time.Second

@@ -3,8 +3,6 @@ package cmd
 import (
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -39,7 +37,7 @@ func (a *app) logCommand() *cobra.Command {
 				}
 
 				if since != "" {
-					d, err := parseAge(since)
+					d, err := txt.ParseAge(since)
 					if err != nil {
 						return err
 					}
@@ -101,25 +99,6 @@ func (a *app) logCommand() *cobra.Command {
 	c.Flags().BoolVar(&full, "full", false, "each event whole (default: one line of at most 160 characters)")
 
 	return c
-}
-
-// parseAge reads a Go duration (90m, 12h) or a number of days (3d).
-func parseAge(s string) (time.Duration, error) {
-	if days, ok := strings.CutSuffix(s, "d"); ok {
-		n, err := strconv.Atoi(days)
-		if err != nil || n < 0 {
-			return 0, fmt.Errorf("%q: 90m, 12h or 3d", s)
-		}
-
-		return time.Duration(n) * 24 * time.Hour, nil
-	}
-
-	d, err := time.ParseDuration(s)
-	if err != nil || d < 0 {
-		return 0, fmt.Errorf("%q: 90m, 12h or 3d", s)
-	}
-
-	return d, nil
 }
 
 // ledgerTitles are the titles of the tasks and parked items the events name, read only when one does: a line names

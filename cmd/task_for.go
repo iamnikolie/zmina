@@ -56,7 +56,7 @@ func (a *app) taskForCommand() *cobra.Command {
 						what = "no active task holds " + ref
 					}
 
-					return &exitError{code: exitNoHolder, msg: what}
+					return &cli.ExitError{Code: exitNoHolder, Msg: what}
 				}
 
 				if asJSON {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -66,7 +67,7 @@ func (a *app) noteLine(s *shift.Shift, from, text string, ifUp bool) error {
 
 	queued, err := s.Note(from, text, ifUp)
 	if errors.Is(err, shift.ErrNotUp) {
-		return &exitError{code: exitDown, msg: "the dispatcher is not up; nothing queued"}
+		return &cli.ExitError{Code: exitDown, Msg: "the dispatcher is not up; nothing queued"}
 	}
 
 	if err != nil {

@@ -555,9 +555,9 @@ func TestRulesWait(t *testing.T) {
 
 	_, _, err := zm(t, f.file, "rules", "wait", id, "--timeout", "10ms")
 
-	var ee *exitError
+	var ee *cli.ExitError
 	require.True(t, errors.As(err, &ee), "%v", err)
-	assert.Equal(t, rulesWaitTimedOut, ee.code)
+	assert.Equal(t, rulesWaitTimedOut, ee.Code)
 
 	rulesPassFake(t, f.file)
 

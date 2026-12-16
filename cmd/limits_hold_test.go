@@ -313,7 +313,7 @@ func TestLimitsSnapshotReadsOnlyThePlansTheCrewBills(t *testing.T) {
 
 	a := &app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}}
 
-	snap := a.limitsSnapshot(now)
+	snap := a.LimitsSnapshot(now)
 	require.NotNil(t, snap)
 	require.NotNil(t, snap.Claude)
 	assert.Equal(t, 97.0, snap.Claude.FiveHour.Used)
@@ -323,20 +323,20 @@ func TestLimitsSnapshotReadsOnlyThePlansTheCrewBills(t *testing.T) {
 	crewFile = testCrew(t, "  codex-dev:\n    runtime: codex\ntimezone: UTC\n")
 	limitsRollout(t, filepath.Join(os.Getenv("HOME"), ".codex"), now.Add(-time.Minute), 99, now.Add(24*time.Hour))
 
-	snap = (&app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}}).limitsSnapshot(now)
+	snap = (&app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}}).LimitsSnapshot(now)
 	require.NotNil(t, snap)
 	require.NotNil(t, snap.Codex)
 	assert.Equal(t, 99.0, snap.Codex.Week.Used)
 
 	// Every threshold off: nothing is judged, so nothing is read; the empty report still lets the beat end a hold on the book.
 	crewFile = testCrew(t, "limits:\n  claude: {warn: off, checkpoint: off, hold: off}\n  codex: {warn: off, checkpoint: off, hold: off}\n")
-	snap = (&app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}}).limitsSnapshot(now)
+	snap = (&app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}}).LimitsSnapshot(now)
 	require.NotNil(t, snap)
 	assert.Nil(t, snap.Claude)
 	assert.Nil(t, snap.Codex)
 
 	// A crew file that does not load: none either, and no error of its own.
-	assert.Nil(t, (&app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: filepath.Join(t.TempDir(), "none.yaml")}}).limitsSnapshot(now))
+	assert.Nil(t, (&app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: filepath.Join(t.TempDir(), "none.yaml")}}).LimitsSnapshot(now))
 }
 
 // The beat judges the thresholds: a Claude plan found at the hold share holds, tells, and starts nothing the ticker keeps up.

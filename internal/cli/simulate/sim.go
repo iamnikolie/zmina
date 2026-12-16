@@ -1,4 +1,4 @@
-package cmd
+package simulate
 
 import (
 	"bytes"
@@ -28,12 +28,12 @@ import (
 	"github.com/iamnikolie/zmina/internal/watch"
 )
 
-// simCrew is the crew zmina sim runs when none is given: a dispatcher, a dev of three instances whose conversations fill
+// DefaultRoles is the crew zmina sim runs when none is given: a dispatcher, a dev of three instances whose conversations fill
 // fast, so the ticker compacts them often, a designer the ticker restarts fresh from its note, by its thresholds, and a
 // reviewer the crew file calls of the other model family (the machine plays it as any seat: no Codex runs). The routes give
 // design work to the designer, a continuation to the seat that held the task, a review to the reviewer and the rest to the
 // pool; auto_review has the close of a worktree task reviewed.
-const simCrew = `roles:
+const DefaultRoles = `roles:
   dispatcher:
     boot: sim boot
     context_max: 200k
@@ -63,9 +63,9 @@ busy: copy-or-pool
 auto_review: on
 `
 
-// simEnv is the environment a run takes over: nothing of the session it is called from (its role, crew, Claude or Codex
+// Env is the environment a run takes over: nothing of the session it is called from (its role, crew, Claude or Codex
 // session) reaches the commands it runs, and HOME is the run's own, so no file of a real crew is read or written.
-var simEnv = []string{"HOME", "ZMINA_ROLE", "ZMINA_CREW", "ZMINA_PLUGIN", "ZMINA_UI_TOKEN", "CODEX_THREAD_ID", "CODEX_HOME",
+var Env = []string{"HOME", "ZMINA_ROLE", "ZMINA_CREW", "ZMINA_PLUGIN", "ZMINA_UI_TOKEN", "CODEX_THREAD_ID", "CODEX_HOME",
 	"CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "TMUX", "TMUX_PANE", "TMUX_TMPDIR",
 	"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE",
 	"GIT_CONFIG_NOSYSTEM", "GIT_DIR", "GIT_WORK_TREE"}
@@ -75,7 +75,7 @@ var simGit = map[string]string{"GIT_AUTHOR_NAME": "sim", "GIT_AUTHOR_EMAIL": "si
 	"GIT_COMMITTER_EMAIL": "sim@example.invalid", "GIT_AUTHOR_DATE": "2026-11-02T09:00:00Z", "GIT_COMMITTER_DATE": "2026-11-02T09:00:00Z",
 	"GIT_CONFIG_NOSYSTEM": "1"}
 
-func (a *app) simCommand() *cobra.Command {
+func (a *area) simCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "sim",
 		Short: "Run the shift against a made-up machine that breaks on purpose, and check what must never happen",
@@ -86,7 +86,7 @@ func (a *app) simCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) simRunCommand() *cobra.Command {
+func (a *area) simRunCommand() *cobra.Command {
 	var (
 		seed      uint64
 		seeds     int
@@ -131,7 +131,7 @@ left out), HOME is that dir: no real crew is read or written.`,
 				return err
 			}
 
-			roles := simCrew
+			roles := DefaultRoles
 			if crewFile != "" {
 				if roles, err = simRoles(crewFile, a.Err); err != nil {
 					return err
@@ -143,20 +143,20 @@ left out), HOME is that dir: no real crew is read or written.`,
 			for i := range max(seeds, 1) {
 				s := seed + uint64(i)
 
-				r := simRun{base: simBase(s), seed: s, steps: steps, faults: kinds, roles: roles, keep: keep, duration: duration}
-				res, dir, err := runSimWith(r)
+				r := simRun{base: Base(s), seed: s, steps: steps, faults: kinds, roles: roles, keep: keep, duration: duration}
+				res, dir, err := a.runSimWith(r)
 				if err != nil {
 					return err
 				}
 
 				if replay {
 					// Into the same dir: the files kept, when asked, are the replay's, the same byte for byte.
-					again, _, err := runSimWith(r)
+					again, _, err := a.runSimWith(r)
 					if err != nil {
 						return err
 					}
 
-					if at := simDiverged(res, again); at != "" {
+					if at := Diverged(res, again); at != "" {
 						fmt.Fprintf(a.Out, "seed %d: the replay diverged at %s\n", s, at)
 						failed++
 
@@ -184,7 +184,7 @@ left out), HOME is that dir: no real crew is read or written.`,
 
 				failed++
 
-				simReport(a.Out, res, faults, crewFile, lastShown)
+				Report(a.Out, res, faults, crewFile, lastShown)
 
 				if dir != "" {
 					fmt.Fprintf(a.Out, "the crew's files: %s\n", dir)
@@ -192,7 +192,7 @@ left out), HOME is that dir: no real crew is read or written.`,
 			}
 
 			if failed > 0 {
-				return &exitError{code: 1, msg: fmt.Sprintf("%d of %d seeds broke an invariant", failed, max(seeds, 1))}
+				return &cli.ExitError{Code: 1, Msg: fmt.Sprintf("%d of %d seeds broke an invariant", failed, max(seeds, 1))}
 			}
 
 			return nil
@@ -245,16 +245,17 @@ func containsString(list []string, s string) bool {
 	return false
 }
 
-// simBase is where a seed runs: always the same directory for one seed, since what zmina writes names its own paths (a
+// Base is where a seed runs: always the same directory for one seed, since what zmina writes names its own paths (a
 // task packet's id is the hash of its text) and a replay must write the same.
-func simBase(seed uint64) string {
+func Base(seed uint64) string {
 	return filepath.Join(os.TempDir(), "zmina-sim", fmt.Sprintf("seed-%d", seed))
 }
 
-// runSim runs one seed in a crew of its own under base, made anew (what an earlier run of the seed left there is
-// removed). The dir is removed after, unless kept or an invariant broke (then it is returned, for a look).
-func runSim(base string, seed uint64, steps int, faults []string, roles string, keep bool) (sim.Result, string, error) {
-	return runSimWith(simRun{base: base, seed: seed, steps: steps, faults: faults, roles: roles, keep: keep})
+// Run runs one seed in a crew of its own under base, made anew (what an earlier run of the seed left there is
+// removed), its command lines through run's root (cli.App.Root, which cmd sets). The dir is removed after, unless
+// kept or an invariant broke (then it is returned, for a look). cmd's tests run whole shifts with it.
+func Run(run *cli.App, base string, seed uint64, steps int, faults []string, roles string, keep bool) (sim.Result, string, error) {
+	return (&area{run}).runSimWith(simRun{base: base, seed: seed, steps: steps, faults: faults, roles: roles, keep: keep})
 }
 
 // simRun is one run: a fault run (steps, faults) or, with a profile, a what-if or a replay of days.
@@ -272,7 +273,7 @@ type simRun struct {
 	days    float64
 }
 
-func runSimWith(r simRun) (sim.Result, string, error) {
+func (a *area) runSimWith(r simRun) (sim.Result, string, error) {
 	base, seed, steps, faults, roles, keep := r.base, r.seed, r.steps, r.faults, r.roles, r.keep
 
 	if err := os.RemoveAll(base); err != nil {
@@ -311,7 +312,7 @@ func runSimWith(r simRun) (sim.Result, string, error) {
 		return sim.Result{}, "", err
 	}
 
-	c, err := (&app{App: &cli.App{CrewFile: file}}).LoadCrew()
+	c, err := (&cli.App{CrewFile: file}).LoadCrew()
 	if err != nil {
 		return sim.Result{}, "", fmt.Errorf("the sim's crew: %w", err)
 	}
@@ -349,7 +350,7 @@ func runSimWith(r simRun) (sim.Result, string, error) {
 		cfg.Until = cfg.Start.Add(r.duration)
 	}
 	e := sim.New(cfg)
-	d := &simDriver{file: file, self: self, w: e.World(), peer: e.Peer(), rnd: rand.New(rand.NewPCG(seed, 0x7a6d))}
+	d := &simDriver{parent: a.App, file: file, self: self, w: e.World(), peer: e.Peer(), rnd: rand.New(rand.NewPCG(seed, 0x7a6d))}
 
 	res := e.Run(d)
 
@@ -396,7 +397,7 @@ func simRepo(dir string) error {
 
 // simGitRun runs git in dir under serviceTimeout, as any program zmina waits for.
 func simGitRun(dir string, args ...string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), serviceTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), host.ServiceTimeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "git", args...)
@@ -414,7 +415,7 @@ func simGitRun(dir string, args ...string) error {
 func simIsolate(base string) func() {
 	was := map[string]*string{}
 
-	for _, k := range simEnv {
+	for _, k := range Env {
 		if v, ok := os.LookupEnv(k); ok {
 			was[k] = &v
 		} else {
@@ -522,7 +523,9 @@ func simRole(role map[string]any) map[string]any {
 
 // simDriver runs zmina in this process against the made-up machine.
 type simDriver struct {
-	file string
+	// parent is the sim command's run: its Root and Wire build and compose each simulated command's own.
+	parent *cli.App
+	file   string
 	// self is the sim's own zmina executable (a stub of its run's dir): the hooks check looks for it, and a bare word
 	// would be looked for in the cwd.
 	self string
@@ -543,15 +546,18 @@ func (d *simDriver) random(n int) string {
 	return string(b)
 }
 
-func (d *simDriver) app(out, errb io.Writer) *app {
-	return &app{App: &cli.App{Out: out, Err: errb, CrewFile: d.file, ShiftSeams: func(s *shift.Shift) {
+func (d *simDriver) app(out, errb io.Writer) *cli.App {
+	run := &cli.App{Out: out, Err: errb, CrewFile: d.file, ShiftSeams: func(s *shift.Shift) {
 		s.Tmux, s.Reg, s.Peer, s.CodexInbox, s.AntigravityInbox = d.w, d.w, d.peer, nil, nil
 		s.Now, s.Pause, s.Random = d.w.Now, func(time.Duration) {}, d.random
 		s.ProcArgs, s.Parent, s.HasTranscript, s.OtherCrews, s.PeerHeld, s.ReconcileMessages, s.Admitted = nil, nil, nil, nil, nil, nil, nil
 		s.Woke, s.Path, s.Self, s.Node = d.w.Woke(), "/usr/bin:/bin", d.self, ""
 		// The sim's crew file lies in a temp dir, in no clone: its seats start as a committed file's would.
 		s.SourceOf = nil
-	}}}
+	}}
+	d.parent.Wire(run)
+
+	return run
 }
 
 // Hook runs a role's session-start hook (zmina pending --brief) with what Claude Code gives it on its stdin.
@@ -582,7 +588,7 @@ func (d *simDriver) run(role, stdin string, args ...string) (out string, err err
 		}
 	}()
 
-	root := newRoot(d.app(&o, &e))
+	root := d.parent.Root(d.app(&o, &e))
 	root.SetArgs(append([]string{"--crew", d.file}, args...))
 	root.SetIn(strings.NewReader(stdin))
 	root.SetOut(&o)
@@ -613,7 +619,7 @@ func (d *simDriver) Beat(mark func(phase, detail string)) (died bool, out []stri
 		}
 	}
 
-	snap := a.limitsSnapshot(now)
+	snap := a.LimitsSnapshot(now)
 
 	locked := func(fn func(s *shift.Shift) error) error {
 		return a.WithState(func(s *shift.Shift) error {
@@ -649,8 +655,8 @@ func (d *simDriver) Beat(mark func(phase, detail string)) (died bool, out []stri
 	return died, out, err
 }
 
-// simDiverged says where a replay's steps differ from the first run's ("" when they match step for step).
-func simDiverged(a, b sim.Result) string {
+// Diverged says where a replay's steps differ from the first run's ("" when they match step for step).
+func Diverged(a, b sim.Result) string {
 	for i := range min(len(a.Steps), len(b.Steps)) {
 		x, y := a.Steps[i], b.Steps[i]
 		if x.Hash != y.Hash || x.Kind != y.Kind || x.Detail != y.Detail {
@@ -695,8 +701,8 @@ func simTrace(path string, res sim.Result) error {
 	return nil
 }
 
-// simReport prints a broken invariant: the seed, the step, what broke, the steps before it, and the command that replays it.
-func simReport(w io.Writer, res sim.Result, faults, crewFile string, last int) {
+// Report prints a broken invariant: the seed, the step, what broke, the steps before it, and the command that replays it.
+func Report(w io.Writer, res sim.Result, faults, crewFile string, last int) {
 	v := res.Violation
 	fmt.Fprintf(w, "seed %d: step %d: %s\n  %s\n", res.Seed, v.Step, v.Invariant, v.What)
 

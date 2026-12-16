@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -157,7 +158,7 @@ func (a *app) remote(cmd *cobra.Command, args []string, interactive bool) (bool,
 			// The far zmina said why on stderr already.
 			cmd.SilenceErrors, cmd.SilenceUsage = true, true
 
-			return true, nil, &exitError{code: ee.ExitCode(), msg: fmt.Sprintf("%s: exit %d", ad, ee.ExitCode())}
+			return true, nil, &cli.ExitError{Code: ee.ExitCode(), Msg: fmt.Sprintf("%s: exit %d", ad, ee.ExitCode())}
 		}
 
 		return true, nil, fmt.Errorf("%s: %w", ad, err)

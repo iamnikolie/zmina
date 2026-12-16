@@ -241,7 +241,7 @@ func (a *app) pluginTestCommand() *cobra.Command {
 			}
 
 			if !res.OK() {
-				return &exitError{code: 1, msg: fmt.Sprintf("%s: %s", pl.Name, res.Reason(pl.TimeoutD()))}
+				return &cli.ExitError{Code: 1, Msg: fmt.Sprintf("%s: %s", pl.Name, res.Reason(pl.TimeoutD()))}
 			}
 
 			return nil

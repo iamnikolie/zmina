@@ -1467,7 +1467,7 @@ func (a *app) checkEnvFault(f *ledger.EnvFault) error {
 		return err
 	})
 	if err != nil {
-		return &exitError{code: exitCheckEnv, msg: msg + "\nthe fault could not be kept on the task, and the dispatcher was not told: " + err.Error()}
+		return &cli.ExitError{Code: exitCheckEnv, Msg: msg + "\nthe fault could not be kept on the task, and the dispatcher was not told: " + err.Error()}
 	}
 
 	switch {
@@ -1483,13 +1483,13 @@ func (a *app) checkEnvFault(f *ledger.EnvFault) error {
 		}
 	}
 
-	return &exitError{code: exitCheckEnv, msg: msg}
+	return &cli.ExitError{Code: exitCheckEnv, Msg: msg}
 }
 
 // checkExit gives a refusal by the check its own exit code.
 func checkExit(err error) error {
 	if errors.Is(err, ledger.ErrCheckFailed) {
-		return &exitError{code: exitCheckFailed, msg: err.Error()}
+		return &cli.ExitError{Code: exitCheckFailed, Msg: err.Error()}
 	}
 
 	return err

@@ -1,4 +1,4 @@
-package cmd
+package simulate
 
 import (
 	"encoding/json"
@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/sim"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
 
@@ -28,7 +29,7 @@ const (
 	simWaitCap = 2 * time.Hour
 )
 
-func (a *app) simProfileCommand() *cobra.Command {
+func (a *area) simProfileCommand() *cobra.Command {
 	var (
 		since  string
 		asJSON bool
@@ -39,7 +40,7 @@ func (a *app) simProfileCommand() *cobra.Command {
 		Short: "What this crew's history says of each role's work: the seats a what-if runs (read-only, no model)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			d, err := parseAge(since)
+			d, err := txt.ParseAge(since)
 			if err != nil {
 				return err
 			}
@@ -70,13 +71,13 @@ func (a *app) simProfileCommand() *cobra.Command {
 
 // simProfile reads the crew's history between from and to: its sessions' replies as zmina usage reads them, its tasks,
 // reviews and owner asks, and the plan's last reading.
-func (a *app) simProfile(from, to time.Time) (*sim.Profile, error) {
+func (a *area) simProfile(from, to time.Time) (*sim.Profile, error) {
 	c, err := a.LoadCrew()
 	if err != nil {
 		return nil, err
 	}
 
-	prices, err := cost.Load(pricesPath())
+	prices, err := cost.Load(cli.PricesPath())
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +94,7 @@ func (a *app) simProfile(from, to time.Time) (*sim.Profile, error) {
 		}
 	}
 
-	sessions, ledgers, _, _, problems := usage.Sessions([]uiCrew{{Key: a.CrewKey(), Path: a.CrewPath()}}, "", readFrom, nil, nil, false)
+	sessions, ledgers, _, _, problems := usage.Sessions([]usage.Crew{{Key: a.CrewKey(), Path: a.CrewPath()}}, "", readFrom, nil, nil, false)
 	p.Notes = append(p.Notes, problems...)
 
 	tasks, err := cli.TaskStore(c).All()

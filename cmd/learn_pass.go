@@ -484,7 +484,7 @@ func (a *app) learnExamples(in *learn.Input, first, last string) map[string]map[
 
 // learnCost is what the tasks each signal fell on cost, from this node's transcripts since then.
 func (a *app) learnCost(tasks map[string]map[string]bool, since time.Time) []learn.SigCost {
-	prices, err := cost.Load(pricesPath())
+	prices, err := cost.Load(cli.PricesPath())
 	if err != nil {
 		return nil
 	}

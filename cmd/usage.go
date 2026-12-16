@@ -19,17 +19,14 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
-	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
-
-// pricesPath is the override file of the price table.
-func pricesPath() string { return crew.ExpandHome("~/.zmina/prices.json") }
 
 // usageReport is what usage --json prints.
 type usageReport struct {
@@ -91,7 +88,7 @@ func (a *app) usageCommand() *cobra.Command {
 			"API-equivalent dollars and the model mix, from the transcripts",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			d, err := parseAge(since)
+			d, err := txt.ParseAge(since)
 			if err != nil {
 				return err
 			}
@@ -100,7 +97,7 @@ func (a *app) usageCommand() *cobra.Command {
 				return fmt.Errorf("--by %q: one of %s, %s", by, strings.Join(cost.Views, ", "), toolView)
 			}
 
-			prices, err := cost.Load(pricesPath())
+			prices, err := cost.Load(cli.PricesPath())
 			if err != nil {
 				return err
 			}
@@ -438,7 +435,7 @@ func printUsage(out io.Writer, by string, rows []cost.Row, total cost.Row, manyC
 
 		waits := "0"
 		if r.Waits > 0 {
-			waits = strconv.Itoa(r.Waits) + " " + dollars(r.WaitCost)
+			waits = strconv.Itoa(r.Waits) + " " + txt.Dollars(r.WaitCost)
 		}
 
 		cols = append(cols, strconv.Itoa(r.Turns))
@@ -447,12 +444,12 @@ func printUsage(out io.Writer, by string, rows []cost.Row, total cost.Row, manyC
 		}
 
 		cols = append(cols, strconv.Itoa(r.Sub), waits, shift.Tokens(r.Tokens()), fmt.Sprintf("%.0f%%", 100*cached),
-			reread(r.Cell), dollars(r.Cost))
+			reread(r.Cell), txt.Dollars(r.Cost))
 		if by == "ctx" {
 			cols = append(cols, share(r.Cost, total.Cost))
 		}
 
-		cols = append(cols, dollars(r.Cost/float64(max(r.Turns-r.Unpriced, 1))), shift.Tokens(perTurn)+mark, r.Mix())
+		cols = append(cols, txt.Dollars(r.Cost/float64(max(r.Turns-r.Unpriced, 1))), shift.Tokens(perTurn)+mark, r.Mix())
 
 		if by == "task" {
 			cols = append(cols, r.HowMix())
@@ -498,17 +495,6 @@ func crewLabel(node, c string) string {
 	return node + "/" + c
 }
 
-func dollars(v float64) string {
-	switch {
-	case v >= 100:
-		return fmt.Sprintf("$%.0f", v)
-	case v >= 0.995 || v == 0:
-		return fmt.Sprintf("$%.2f", v)
-	default:
-		return fmt.Sprintf("$%.3f", v)
-	}
-}
-
 // staleAfter is how old the price table may get before usage says so.
 const staleAfter = 120 * 24 * time.Hour
 
@@ -524,12 +510,12 @@ func printUsageNotes(out io.Writer, prices cost.Table, total cost.Row, problems 
 
 	if age := prices.Age(time.Now()); age > staleAfter {
 		fmt.Fprintf(out, "The prices are %d days old: check them, newer ones go in %s.\n", int(age.Hours()/24),
-			pricesPath())
+			cli.PricesPath())
 	}
 
 	if total.Unpriced > 0 {
 		fmt.Fprintf(out, "%d turns unpriced, models %s: add them to %s.\n", total.Unpriced,
-			strings.Join(total.Unknowns, ", "), pricesPath())
+			strings.Join(total.Unknowns, ", "), cli.PricesPath())
 	}
 
 	for _, p := range problems {
@@ -552,7 +538,7 @@ const noTurns = "no turns of its own found"
 
 // taskCost is one task's cost line: its own turns, and the ones it shares with other tasks held at the same time.
 func (a *app) taskCost(t task.Task, s *shift.Shift) string {
-	prices, err := cost.Load(pricesPath())
+	prices, err := cost.Load(cli.PricesPath())
 	if err != nil {
 		return "cost: " + err.Error()
 	}
@@ -575,13 +561,13 @@ func (a *app) taskCost(t task.Task, s *shift.Shift) string {
 		return "cost: " + noTurns
 	}
 
-	line := fmt.Sprintf("cost: %s API-equivalent · %d turns", dollars(r.Cost), r.Turns)
+	line := fmt.Sprintf("cost: %s API-equivalent · %d turns", txt.Dollars(r.Cost), r.Turns)
 	if r.Turns > 0 {
 		line += " · " + r.Mix() + " · by " + r.HowMix()
 	}
 
 	if sh := cost.Total(shared); sh.Turns > 0 {
-		line += fmt.Sprintf(" · and %s in %d turns shared with other tasks held at once", dollars(sh.Cost), sh.Turns)
+		line += fmt.Sprintf(" · and %s in %d turns shared with other tasks held at once", txt.Dollars(sh.Cost), sh.Turns)
 	}
 
 	if r.Unpriced > 0 {
@@ -594,7 +580,7 @@ func (a *app) taskCost(t task.Task, s *shift.Shift) string {
 			state = "over"
 		}
 
-		line += fmt.Sprintf(" · %s its %s budget", state, dollars(t.Budget))
+		line += fmt.Sprintf(" · %s its %s budget", state, txt.Dollars(t.Budget))
 	}
 
 	return line

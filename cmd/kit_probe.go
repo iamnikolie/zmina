@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -134,12 +135,12 @@ func (a *app) kitProbeCommand() *cobra.Command {
 			}
 
 			if !probed {
-				return &exitError{code: 1, msg: "zmina kit probe: nothing was probed; " + probeVerdict(rows)}
+				return &cli.ExitError{Code: 1, Msg: "zmina kit probe: nothing was probed; " + probeVerdict(rows)}
 			}
 
 			for _, row := range rows {
 				if row.Error != "" || (row.Probed && !row.Probe.OK) || (len(args) > 0 && row.Skipped != "") {
-					return &exitError{code: 1, msg: "zmina kit probe: " + probeVerdict(rows)}
+					return &cli.ExitError{Code: 1, Msg: "zmina kit probe: " + probeVerdict(rows)}
 				}
 			}
 

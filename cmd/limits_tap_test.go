@@ -93,13 +93,13 @@ func TestTapPassesTheWrappedExitCodeAndStderrOn(t *testing.T) {
 	assert.Equal(t, "partial\n", out)
 	assert.Equal(t, "oops\n", errOut)
 
-	var ee *exitError
+	var ee *cli.ExitError
 	require.True(t, errors.As(err, &ee))
-	assert.Equal(t, 3, ee.code)
+	assert.Equal(t, 3, ee.Code)
 
 	_, errOut, err = tap(t, crewFile, tapStatusline, "--", "/nonexistent/statusline", "--flag")
 	require.True(t, errors.As(err, &ee))
-	assert.Equal(t, 127, ee.code, "a program that is not there, as a shell says it")
+	assert.Equal(t, 127, ee.Code, "a program that is not there, as a shell says it")
 	assert.Contains(t, errOut, "_limits-tap")
 	assert.FileExists(t, tapFile(t, crewFile), "the limits were recorded all the same")
 }
@@ -274,17 +274,17 @@ func TestTapKeepsTheWrappedExitCodeUnderTheTimeout(t *testing.T) {
 
 	a := &app{App: &cli.App{Out: &out, Err: &errOut}}
 
-	var ee *exitError
+	var ee *cli.ExitError
 
 	require.True(t, errors.As(a.runWrappedWithin([]string{"echo x; exit 4"}, nil, time.Minute), &ee))
-	assert.Equal(t, 4, ee.code)
+	assert.Equal(t, 4, ee.Code)
 	assert.Equal(t, "x\n", out.String())
 
 	require.True(t, errors.As(a.runWrappedWithin([]string{"kill -TERM $$"}, nil, time.Minute), &ee))
-	assert.Equal(t, 128+int(syscall.SIGTERM), ee.code, "ended by a signal of its own: as a shell says it")
+	assert.Equal(t, 128+int(syscall.SIGTERM), ee.Code, "ended by a signal of its own: as a shell says it")
 
 	require.True(t, errors.As(a.runWrappedWithin([]string{"/nonexistent/statusline"}, nil, time.Minute), &ee))
-	assert.Equal(t, 127, ee.code)
+	assert.Equal(t, 127, ee.Code)
 }
 
 // tapHelperEnv makes the test binary run as `zmina`: TestTapHelperProcess runs what follows `--` in its arguments.
@@ -308,9 +308,9 @@ func TestTapHelperProcess(t *testing.T) {
 	root.SetArgs(args)
 
 	if err := root.Execute(); err != nil {
-		var ee *exitError
+		var ee *cli.ExitError
 		if errors.As(err, &ee) {
-			os.Exit(ee.code)
+			os.Exit(ee.Code)
 		}
 
 		os.Exit(1)

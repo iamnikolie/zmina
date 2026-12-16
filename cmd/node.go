@@ -736,7 +736,7 @@ func (a *app) nodeSync() *cobra.Command {
 			}
 
 			if failed > 0 {
-				return &exitError{code: 1, msg: fmt.Sprintf("%d of %d peers failed", failed, len(ss))}
+				return &cli.ExitError{Code: 1, Msg: fmt.Sprintf("%d of %d peers failed", failed, len(ss))}
 			}
 
 			return nil

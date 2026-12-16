@@ -362,7 +362,7 @@ func (a *app) repeatOf(ctx context.Context, ask asks.Ask, now time.Time) (like *
 			todoflow.Quoted(s.About, 120), where, txt.Age(now.Sub(s.At)), todoflow.Quoted(s.Question, 200), todoflow.Quoted(s.Words, 600))
 	}
 
-	return nil, &exitError{code: word.RefusedExit, msg: fmt.Sprintf("%s. His word on a topic holds for %d days. Go on by it; "+
+	return nil, &cli.ExitError{Code: word.RefusedExit, Msg: fmt.Sprintf("%s. His word on a topic holds for %d days. Go on by it; "+
 		"if something changed since, ask again with --again \"<what changed>\"", what, int(word.MaxAge.Hours()/24))}
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/spf13/cobra"
 	"rsc.io/qr"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -273,7 +274,7 @@ func (a *app) connectFar(cmd *cobra.Command, node string, showQR bool) (bool, er
 			// The far zmina said why on stderr already.
 			cmd.SilenceErrors, cmd.SilenceUsage = true, true
 
-			return true, &exitError{code: ee.ExitCode(), msg: fmt.Sprintf("%s: exit %d", node, ee.ExitCode())}
+			return true, &cli.ExitError{Code: ee.ExitCode(), Msg: fmt.Sprintf("%s: exit %d", node, ee.ExitCode())}
 		}
 
 		return true, fmt.Errorf("%s: %w", node, err)

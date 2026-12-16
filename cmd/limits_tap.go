@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
 )
@@ -122,7 +123,7 @@ func (a *app) runWrappedWithin(wrapped []string, input []byte, timeout time.Dura
 		// The wrapped command could not be started at all (a program that is not there): say so as a shell does.
 		fmt.Fprintf(a.Err, "zmina: _limits-tap: %v\n", err)
 
-		return &exitError{code: 127}
+		return &cli.ExitError{Code: 127}
 	}
 
 	waited := make(chan error, 1)
@@ -150,7 +151,7 @@ func (a *app) runWrappedWithin(wrapped []string, input []byte, timeout time.Dura
 			code = 128 + int(sig)
 		}
 
-		return &exitError{code: code}
+		return &cli.ExitError{Code: code}
 	case ctx.Err() != nil, errors.Is(err, exec.ErrWaitDelay):
 		return nil
 	case err == nil:
@@ -161,8 +162,8 @@ func (a *app) runWrappedWithin(wrapped []string, input []byte, timeout time.Dura
 			code = 128 + int(ws.Signal())
 		}
 
-		return &exitError{code: code}
+		return &cli.ExitError{Code: code}
 	}
 
-	return &exitError{code: 1}
+	return &cli.ExitError{Code: 1}
 }

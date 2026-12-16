@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/pass"
 	"github.com/iamnikolie/zmina/internal/recovery"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 func init() { register(groupOwner, (*app).recoveryReportCommand) }
@@ -24,11 +25,11 @@ func (a *app) recoveryReportCommand() *cobra.Command {
 	var since, within, candidate, until string
 	var jsonOutput bool
 	run := func(replay bool) error {
-		age, err := parseAge(since)
+		age, err := txt.ParseAge(since)
 		if err != nil || age <= 0 {
 			return fmt.Errorf("--since needs a positive duration such as 7d")
 		}
-		window, err := parseAge(within)
+		window, err := txt.ParseAge(within)
 		if err != nil || window < time.Second {
 			return fmt.Errorf("--within needs at least one second")
 		}

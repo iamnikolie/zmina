@@ -49,7 +49,7 @@ func (a *app) rulesWaitCommand() *cobra.Command {
 				}
 
 				if !time.Now().Before(deadline) {
-					return &exitError{code: rulesWaitTimedOut, msg: fmt.Sprintf("zmina rules wait: %s: no pass in %s", id, timeout)}
+					return &cli.ExitError{Code: rulesWaitTimedOut, Msg: fmt.Sprintf("zmina rules wait: %s: no pass in %s", id, timeout)}
 				}
 
 				select {
