@@ -19,7 +19,7 @@ func (s *Shift) staleTaskPacket(name, line string) bool {
 	if err != nil {
 		return false
 	}
-	return !t.State.Active() || t.Role != name ||
+	return !t.State.Active() || t.Role != name || s.Crew.TakesNoTask(name) != "" ||
 		(t.Delivery != nil && t.Delivery.Line != "" && t.Delivery.Line != line)
 }
 

@@ -644,6 +644,11 @@ func (s *Shift) heldTasks(name string) []task.Task { return s.sessionHeld(name, 
 // sessionHeld narrows the active tasks a role holds (all) to those its session holds (heldTasks); ledger is every task, the
 // closed ones too, read here when nil.
 func (s *Shift) sessionHeld(name string, all, ledger []task.Task) []task.Task {
+	// A pass has no session to resume the tasks its old runtime held.
+	if len(all) > 0 && s.Crew.TakesNoTask(name) != "" {
+		return nil
+	}
+
 	if !s.instanced(name) {
 		return all
 	}

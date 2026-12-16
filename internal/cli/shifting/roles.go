@@ -553,6 +553,11 @@ func (a *area) upCommand() *cobra.Command {
 				var t task.Task
 
 				if taskID != "" {
+					// Even an explicit --resume must refuse before starting the role.
+					if why := s.Crew.TakesNoTask(names[0]); why != "" {
+						return errors.New(why)
+					}
+
 					if t, err = cli.TaskStore(s.Crew).Get(task.Normalize(taskID)); err != nil {
 						return err
 					}

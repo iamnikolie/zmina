@@ -154,3 +154,66 @@ func TestRuntimePass(t *testing.T) {
 		require.Error(t, err, body)
 	}
 }
+
+// A runtime: pass role takes no task, so no setting of the crew file may hand it work: the later sweep's role, a route's seat,
+// an order's task. Each is refused with the reason; the same file naming a seat that takes tasks loads.
+func TestPassRoleIsNoSettingsTaskTaker(t *testing.T) {
+	const roles = "namespace: /ns\nroles:\n  dispatcher:\n    runtime: pass\n  dev:\n  alex:\n"
+
+	for _, tc := range []struct{ block, bad, good string }{
+		{"later sweep", "later_sweep: {role: dispatcher}\n", "later_sweep: {role: dev}\n"},
+		{"a pool seat", "routes:\n  - pool: {seats: [dev, dispatcher]}\n", "routes:\n  - pool: {seats: [dev]}\n"},
+		{"a project's seat", "routes:\n  - project: {app: dispatcher}\n", "routes:\n  - project: {app: alex}\n"},
+		{"a kind's seat", "routes:\n  - kind: {design: dispatcher}\n", "routes:\n  - kind: {design: alex}\n"},
+		{"the first reviewer", "routes:\n  - review: {first: dispatcher}\n", "routes:\n  - review: {first: alex}\n"},
+		{"a reviewer again", "routes:\n  - review: {first: alex, again: [dispatcher]}\n", "routes:\n  - review: {first: alex, again: [dev]}\n"},
+		{"an order's task", "dispatch: {orders: [{id: a, when: {from: zmina}, do: {task: dispatcher, title: x}}]}\n",
+			"dispatch: {orders: [{id: a, when: {from: zmina}, do: {task: dev, title: x}}]}\n"},
+	} {
+		_, err := Load(write(t, tc.bad+roles))
+		require.Error(t, err, tc.block)
+		assert.Contains(t, err.Error(), "dispatcher runs runtime: pass", tc.block)
+		assert.Contains(t, err.Error(), "takes no task", tc.block)
+
+		_, err = Load(write(t, tc.good+roles))
+		require.NoError(t, err, tc.block)
+	}
+
+	c, err := Load(write(t, roles))
+	require.NoError(t, err)
+	assert.NotEmpty(t, c.TakesNoTask("dispatcher"))
+	assert.NotEmpty(t, c.TakesNoTask("dispatcher#2"), "a copy is of its role")
+	assert.Empty(t, c.TakesNoTask("dev"))
+	assert.Empty(t, c.TakesNoTask("nobody"), "no role: nothing to say here")
+}
+
+func TestPassScheduleAndAliases(t *testing.T) {
+	const roles = "roles:\n  dispatcher:\n    runtime: pass\n    was: [old]\n  dev:\n"
+	const run = "    schedule: '0 9 * * *'\n    prompt: Send the report\n"
+
+	_, err := Load(write(t, "roles:\n  dispatcher:\n    runtime: pass\n"+run))
+	require.ErrorContains(t, err, "schedule: dispatcher runs runtime: pass")
+
+	c, err := Load(write(t, roles+run))
+	require.NoError(t, err)
+	for _, name := range []string{"old", "old#2", "dispatcher", "dispatcher#2"} {
+		assert.Contains(t, c.TakesNoTask(name), "dispatcher runs runtime: pass", name)
+	}
+	assert.Empty(t, c.TakesNoTask("dev#2"))
+}
+
+func TestRouteOrderDoesNotNameADispatcherRole(t *testing.T) {
+	_, err := Load(write(t, `dispatcher: route
+roles:
+  route: {runtime: pass}
+  dev:
+routes:
+  - pool: {seats: [dev]}
+dispatch:
+  orders:
+    - id: plan
+      when: {from: zmina}
+      do: {task: route, title: Prepare a plan}
+`))
+	require.NoError(t, err, "task: route always asks the routes to pick")
+}

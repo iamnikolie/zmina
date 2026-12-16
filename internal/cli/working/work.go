@@ -81,6 +81,11 @@ func (a *area) workNewCommand() *cobra.Command {
 					return err
 				}
 
+				// Reject an impossible first step before a retry could file a second work.
+				if why := s.Crew.TakesNoTask(txt.IfEmpty(step, plan)); why != "" {
+					return errors.New(why)
+				}
+
 				w.By = s.By
 				if w.Lang == "" {
 					w.Lang = s.Crew.OwnerLang

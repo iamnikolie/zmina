@@ -332,5 +332,6 @@ func (a *App) Ledger(s *shift.Shift) *ledger.Ledger {
 		AutoReviewVerify: s.Crew.AutoReviewVerify(),
 		ReviewRounds:     func(t task.Task, crew int) int { return workops.Rounds(s.Crew, t, crew) },
 		Lead:             s.Crew.LeadOf,
+		NoTask:           s.Crew.TakesNoTask,
 	}
 }

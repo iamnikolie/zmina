@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"errors"
 	"fmt"
 	"github.com/iamnikolie/zmina/internal/handoff"
 	plaintext "github.com/iamnikolie/zmina/internal/plain"
@@ -233,6 +234,11 @@ func (s *Shift) HandTask(name string, t task.Task) (string, error) {
 // packetFile writes a task's packet (a file named by its content: the same task state is the same file) and returns its path,
 // its id and the line that locates it, which is what the role is handed.
 func (s *Shift) packetFile(name string, t task.Task) (path, id, line string, err error) {
+	// A task filed before this seat became a pass is still readable, but cannot be handed back to it.
+	if why := s.Crew.TakesNoTask(name); why != "" {
+		return "", "", "", errors.New(why)
+	}
+
 	p, err := s.TaskPacket(name, t)
 	if err != nil {
 		return "", "", "", err

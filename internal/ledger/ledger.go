@@ -142,6 +142,9 @@ type Ledger struct {
 	// hand files the worker's tasks (RefuseFiler), only whoever filed a worker's task or the owner closes it (refuseClose), and no review is
 	// made of them (the lead is their reviewer). nil: no role has a lead.
 	Lead func(role string) string
+	// NoTask says why a seat can hold no task (crew.Crew.TakesNoTask: a runtime: pass role), empty when it can: a task is
+	// not made for it, handed to it, or reopened at it, where it would wait unaccepted. nil: every seat takes tasks.
+	NoTask func(role string) string
 	// Hold runs fn under the crew's state lock. A collection (GCWith) holds no lock while git reads, minutes for many
 	// worktrees: it takes the lock for one task at a time, while it reads the task's record again and removes its worktree
 	// or writes its record, so no task is reopened while its worktree goes. nil: fn runs as it is.
@@ -208,6 +211,10 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 		if _, err := task.ParseClass(string(n.Class)); err != nil {
 			return task.Task{}, err
 		}
+	}
+
+	if err := l.refuseNoTaker(n.Role); err != nil {
+		return task.Task{}, err
 	}
 
 	if err := l.RefuseFiler(n.Role, n.By); err != nil {
@@ -626,6 +633,10 @@ func (l *Ledger) apply(t task.Task, c Change, preflight bool) (task.Task, []stri
 		return a.t, nil, err
 	}
 
+	if err := a.refuseNoTaker(); err != nil {
+		return a.t, nil, err
+	}
+
 	a.applyNote()
 	a.applyLabels()
 
@@ -886,6 +897,40 @@ func (a *applying) applyRole() error {
 
 		a.t.Role = c.Role
 		a.changes = append(a.changes, "role "+c.Role)
+	}
+
+	return nil
+}
+
+// refuseNoTaker refuses a change that leaves an active task with a seat that takes no task (NoTask) when the change put it
+// there. An explicit role hands the task out even when the name is unchanged. An old task can still be noted, closed
+// or handed on without handing it back to a seat that cannot accept it.
+func (a *applying) refuseNoTaker() error {
+	if !a.t.State.Active() || (a.c.Role == "" && a.was.State.Active()) {
+		return nil
+	}
+
+	return a.l.refuseNoTaker(a.t.Role)
+}
+
+// ErrNoTaker is a task made for, handed to or reopened at a seat that takes no task (Ledger.NoTask).
+var ErrNoTaker = errors.New("takes no task")
+
+// noTakerError is ErrNoTaker said with its reason alone.
+type noTakerError string
+
+func (e noTakerError) Error() string { return string(e) }
+
+func (noTakerError) Is(target error) bool { return target == ErrNoTaker }
+
+// refuseNoTaker refuses a task for role when role takes no task (NoTask), saying why.
+func (l *Ledger) refuseNoTaker(role string) error {
+	if l.NoTask == nil {
+		return nil
+	}
+
+	if why := l.NoTask(role); why != "" {
+		return noTakerError(why)
 	}
 
 	return nil

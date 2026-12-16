@@ -223,10 +223,11 @@ func (a *area) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Tim
 		return
 	}
 
+	// A role that takes no task (runtime: pass) drafts no reminder either: the owner is asked, as when no role worked on it.
 	role := work.LastRole(b.Steps(w.ID))
-	if _, err := s.Crew.Role(role); role == "" || err != nil {
+	if _, err := s.Crew.Role(role); role == "" || err != nil || s.Crew.TakesNoTask(role) != "" {
 		if workops.LimitAskFor(s, *w, "outside", fmt.Sprintf("No answer from %s by %s: remind, or wait longer?", what, cli.AlarmTime(s, wt.Until)),
-			fmt.Sprintf("%q waits on %s; no role worked on it to draft the reminder.", w.Title, what)) {
+			fmt.Sprintf("%q waits on %s. No previous assignee can draft the reminder.", w.Title, what)) {
 			w.Wait = nil
 		}
 

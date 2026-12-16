@@ -46,7 +46,7 @@ Closing the sweep: a sweep has no worktree to run a check in, so `task done`/`ta
 `later swept` and is refused (`has parked items without a verdict`) while an item has none, or while a file of the parked
 list does not read (it may be a stale item the sweep missed; mend or remove it); the owner and the dispatcher
 `--force` it, recorded as `unchecked`. Dropping a sweep is not asked anything. `later_sweep: {role, every, older, max}`
-in the crew file (role must be one of the roles; every default 7d, older 14d, max 1-25, 0 or absent 12; off when absent)
+in the crew file (role must be one of the roles, and not a `runtime: pass` one, which takes no task; every default 7d, older 14d, max 1-25, 0 or absent 12; off when absent)
 has the ticker make one after the beat's locked steps, when none is open, the newest sweep task is over `every` old (the
 ledger says; nothing is kept in `state.json`), at least 3 items qualify, the shift runs, no task file is unreadable and the
 role holds no active task: event `later-sweep`, a line in the tick output. `later-sweep.json` beside the crew file keeps

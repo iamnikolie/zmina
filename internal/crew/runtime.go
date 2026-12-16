@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 var codexProfileName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -18,6 +19,20 @@ func (r *Role) IsAntigravity() bool { return r.Runtime == "antigravity" }
 // IsPass reports whether this seat is zmina's own dispatcher pass (runtime: pass): a bridge with no model session behind
 // it, where every line that reaches it is one fresh headless run that remembers nothing of the last.
 func (r *Role) IsPass() bool { return r.Runtime == "pass" }
+
+// TakesNoTask says why the seat name (a role, a copy of one such as dev#2, or a role's old name) can hold no task, empty
+// when it can: a runtime: pass role is one headless run per batch of lines, with no session to accept a task's handoff in,
+// so a task given to it would wait unaccepted. The crew file's check refuses a setting that hands it work, and the ledger
+// a task made for it or handed to it.
+func (c *Crew) TakesNoTask(name string) string {
+	base, _, _ := strings.Cut(c.Canonical(strings.TrimSpace(name)), "#")
+
+	if r := c.Roles[base]; r == nil || !r.IsPass() {
+		return ""
+	}
+
+	return fmt.Sprintf("%s runs runtime: pass and takes no task because it has no session to accept a handoff. Choose another role", base)
+}
 
 // IsBridge reports whether this seat runs behind a bridge of zmina's rather than Claude Code in its pane: its own
 // registry, a file inbox, its boot in a --boot-file, and none of Claude's hooks, settings, status line or transcript.
