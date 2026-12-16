@@ -44,26 +44,31 @@ func TestProtectedPathsExist(t *testing.T) {
 // A protected file can still exist after the code that required approval moved out.
 func TestOwnerChecksStayInProtectedFiles(t *testing.T) {
 	root := filepath.Join("..", "..")
-	files, err := filepath.Glob(filepath.Join(root, "internal", "cli", "*.go"))
-	require.NoError(t, err)
-	areas, err := filepath.Glob(filepath.Join(root, "internal", "cli", "*", "*.go"))
-	require.NoError(t, err)
-	want := map[string]bool{"PriorityMode": true, "AskStore": true, "OwnerHand": true, "OwnerHandIn": true, "OwnerHandAs": true, "PriorityFor": true, "PriorityOthers": true, "PutAnswer": true}
-	for _, path := range append(files, areas...) {
-		if strings.HasSuffix(path, "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+	want := map[string]bool{
+		"PriorityMode": true, "PriorityFor": true, "PriorityOthers": true,
+		"OwnerHand": true, "OwnerHandIn": true, "OwnerHandAs": true,
+		"AskStore": true, "PutAnswer": true, "RuleEnv": true, "PluginVoice": true,
+		"ActionPush": true, "MeshTransport": true, "RecordTask": true, "BranchReviewOf": true,
+	}
+	for _, pattern := range []string{"cli/*.go", "cli/*/*.go", "cli/ops/*/*.go", "taskproof/*.go"} {
+		files, err := filepath.Glob(filepath.Join(root, "internal", pattern))
 		require.NoError(t, err)
-		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || !want[fn.Name.Name] {
+		for _, path := range files {
+			if strings.HasSuffix(path, "_test.go") {
 				continue
 			}
-			rel, err := filepath.Rel(root, path)
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 			require.NoError(t, err)
-			assert.NotEmpty(t, protectedWhy(filepath.ToSlash(rel)), "%s in %s needs owner approval", fn.Name, rel)
-			delete(want, fn.Name.Name)
+			for _, decl := range file.Decls {
+				fn, ok := decl.(*ast.FuncDecl)
+				if !ok || !want[fn.Name.Name] {
+					continue
+				}
+				rel, err := filepath.Rel(root, path)
+				require.NoError(t, err)
+				assert.NotEmpty(t, protectedWhy(filepath.ToSlash(rel)), "%s in %s needs owner approval", fn.Name, rel)
+				delete(want, fn.Name.Name)
+			}
 		}
 	}
 	assert.Empty(t, want, "missing owner checks")

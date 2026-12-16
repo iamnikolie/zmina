@@ -46,7 +46,3 @@ func (c *PollClock) Wait(ctx context.Context, d time.Duration) error {
 		return nil
 	}
 }
-
-// TaskWaitSync is how long a wait on a task of another node (zmina task wait) leaves between two rounds of the mesh
-// with that node (App.SyncNode); a variable so a test makes it short.
-var TaskWaitSync = 15 * time.Second

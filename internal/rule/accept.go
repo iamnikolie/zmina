@@ -393,7 +393,7 @@ var protected = []struct{ path, why string }{
 	{"internal/cli/shifting/priority.go", "priority inputs from other crews"},
 	{"internal/cli/running/action.go", "crew push in-flight window"},
 	{"internal/cli/tasking/loop.go", "merge loop result shown on a task"},
-	{"internal/cli/rules.go", "rules engine: the env its facts are gathered with, priority"},
+	{"internal/cli/rules.go", "rules engine: priority mode"},
 	{"internal/crew/rules.go", "rules: key and who wrote it"},
 	{"internal/crew/history.go", "crew history: who wrote each version"},
 	{"internal/crew/rank.go", "rank: key, owner-only keys"},
@@ -404,12 +404,10 @@ var protected = []struct{ path, why string }{
 	{"internal/cli/asking/todo_action.go", "crew push checks"},
 	{"internal/cli/ops/crewpush/", "crew file transfers and owner approval"},
 	{"internal/cli/ops/verdict/", "rule environment and answers"},
-	{"internal/cli/actions.go", "crew push checks"},
 	// Where the engine hooks into answers and the ledger: a redo's demotion and a verdict compared with the answer, an ask closed
 	// by the rule and the views that hide its verdict, who closed a task and whether that close was bound to its hand-out.
 	{"internal/cli/asking/todo.go", "answers: a redo's demotion, a verdict compared"},
 	{"internal/cli/ask_store.go", "asks: store used by rules and answers"},
-	{"internal/cli/answers.go", "answers: what a plugin's voice says of them"},
 	{"internal/cli/asking/todo_lead.go", "a lead's answers: a verdict compared"},
 	{"internal/asks/", "asks: closed by the rule, a verdict hidden"},
 	{"internal/ledger/", "ledger: who closed a task, bound or not"},
@@ -421,7 +419,7 @@ var protected = []struct{ path, why string }{
 	{"internal/worktree/land.go", "batch facts: a landing"},
 	{"internal/cli/crewing/crew_pull.go", "crew file in from a node: rules carried"},
 	{"internal/cli/crewing/crew_push.go", "crew file in from a node: a push put"},
-	{"internal/cli/crew_sync.go", "crew file in from a node: push key, pull base, refusal"},
+	{"internal/cli/crew_sync.go", "crew file transfers: transport and peer checks"},
 	{"internal/crew/put.go", "crew file put, with who wrote it"},
 	{"internal/crew/edit.go", "crew file edited by a command, with who"},
 	// The owner's criteria, the checker that holds drafts to them and the flow that accepts by them decide as the rules do.

@@ -331,7 +331,7 @@ func (a *area) todoDecidedCommand() *cobra.Command {
 
 			switch {
 			case branch != "" && ruleKind != rule.KindAccept:
-				return cli.ErrBranchForm
+				return errors.New("--branch is the batch form of --rule accept: zmina todo decided --rule accept --branch <branch>")
 			case branch != "" && ask.Task != "":
 				return errors.New("--branch is about a branch, not a task: --task names nothing for it, give one or the other")
 			case repo != "" && branch == "":

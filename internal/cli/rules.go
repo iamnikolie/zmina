@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"errors"
-
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -14,5 +12,3 @@ import (
 func PriorityMode(c *crew.Crew) crew.RuleMode {
 	return rulework.ReadRule(c, rule.KindPriority).Mode
 }
-
-var ErrBranchForm = errors.New("--branch is the batch form of --rule accept: zmina todo decided --rule accept --branch <branch>")

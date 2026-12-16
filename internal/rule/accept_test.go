@@ -158,7 +158,7 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"who closed", "rules", "internal/ledger/ledger.go (ledger: who closed a task, bound or not)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/ledger/ledger.go", Lines: []string{"\t\t\t\tUnbound: false}"}})
 		}},
-		{"priority mode", "rules", "internal/cli/rules.go (rules engine: the env its facts are gathered with, priority)", func(f *AcceptFacts) {
+		{"priority mode", "rules", "internal/cli/rules.go (rules engine: priority mode)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/cli/rules.go", Lines: []string{"return crew.RuleOff"}})
 		}},
 		{"ask store", "rules", "internal/cli/ask_store.go (asks: store used by rules and answers)", func(f *AcceptFacts) {

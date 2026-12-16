@@ -7,8 +7,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// Where a task or a line goes: the ask a route reads, the role it picks, the refusal it tells.
-
 // PlainWord is a word a shell takes as it is, with no quotes.
 var PlainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./~-]+$`)
 

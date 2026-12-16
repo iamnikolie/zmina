@@ -70,16 +70,6 @@ func (w *linesWorld) waitOnApp(node, role string, a *meshing.Mesh, clk *waitCloc
 	return out.String(), errb.String(), err
 }
 
-// everyLookSyncs makes a wait ask the other node at each look, as a clock that spends no time would never let it.
-func everyLookSyncs(t *testing.T) {
-	t.Helper()
-
-	keep := cli.TaskWaitSync
-	cli.TaskWaitSync = 0
-
-	t.Cleanup(func() { cli.TaskWaitSync = keep })
-}
-
 // answered is beta doing what it does after dev's request: its ticker makes T-1, analyst closes it as role with a result, its
 // ticker reports the outcome. Run in a pause of the wait on alpha.
 func (w *linesWorld) answered(summary, note string) {
@@ -112,8 +102,6 @@ func TestTaskNewWaitAcrossNodesPrintsTheAnswerOfATaskClosedOnTheOtherNode(t *tes
 			body := linesCrew("%s", linesNodes, linesRoles)
 			w := newLinesWorld(t, body, body)
 
-			everyLookSyncs(t)
-
 			clk := newWaitClock()
 			clk.OnPause = func(n int) {
 				if n == 1 {
@@ -126,7 +114,7 @@ func TestTaskNewWaitAcrossNodesPrintsTheAnswerOfATaskClosedOnTheOtherNode(t *tes
 
 			assert.Equal(t, "summary:\nThe table has 12 rows.\n\ndone:\nread the sheet\n\nremaining:\nnone\n\nopen_questions:\nnone\n\n"+
 				"artifacts:\nnone\n\nnext_step:\nnone\n", out)
-			assert.Len(t, clk.Pauses, 1, "the first look after the pause had it")
+			assert.Equal(t, []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 15 * time.Second}, clk.Pauses, "the first poll after the mesh interval brings the answer")
 			assert.Equal(t, 1, strings.Count(errOut, "waiting up to 10m0s for analyst on beta to close the task (request "), errOut)
 			assert.Regexp(t, `queued \S+: a task for analyst on beta`, errOut, "what the command says of the request goes to stderr")
 			assert.Empty(t, w.tasks("alpha"), "nothing is made on alpha's own ledger")
@@ -152,10 +140,12 @@ func TestTaskNewWaitAcrossNodesPrintsTheNoteOfAClosureWithNoResult(t *testing.T)
 	body := linesCrew("%s", linesNodes, linesRoles)
 	w := newLinesWorld(t, body, body)
 
-	everyLookSyncs(t)
-
 	clk := newWaitClock()
 	clk.OnPause = func(n int) {
+		if n != 1 {
+			return
+		}
+
 		w.beat("beta")
 
 		_, err := w.on("beta", "", "task", "drop", "T-1", "--note", "that is not ours")
@@ -175,8 +165,6 @@ func TestTaskNewWaitAcrossNodesPrintsTheNoteOfAClosureWithNoResult(t *testing.T)
 func TestTaskNewWaitAcrossNodesTimesOutWithTheTaskThere(t *testing.T) {
 	body := linesCrew("%s", linesNodes, linesRoles)
 	w := newLinesWorld(t, body, body)
-
-	everyLookSyncs(t)
 
 	clk := newWaitClock()
 	clk.OnPause = func(n int) {
@@ -205,8 +193,6 @@ func TestTaskNewWaitAcrossNodesSaysARefusalThere(t *testing.T) {
 	body := linesCrew("%s", linesNodes, linesRoles)
 	w := newLinesWorld(t, body, body)
 
-	everyLookSyncs(t)
-
 	clk := newWaitClock()
 	clk.OnPause = func(n int) { w.beat("beta") }
 
@@ -223,12 +209,14 @@ func TestTaskNewWaitAcrossNodesCutsAnAnswerThatIsTooLong(t *testing.T) {
 	body := linesCrew("%s", linesNodes, linesRoles)
 	w := newLinesWorld(t, body, body)
 
-	everyLookSyncs(t)
-
 	long := strings.Repeat("ж\n\"", 12000)
 
 	clk := newWaitClock()
 	clk.OnPause = func(n int) {
+		if n != 1 {
+			return
+		}
+
 		w.beat("beta")
 
 		_, err := w.on("beta", "", "task", "done", "T-1", "--note", long)
@@ -285,8 +273,6 @@ func TestTaskNewWaitAcrossNodesLeavesTheTickersRoundItsOwn(t *testing.T) {
 	body := linesCrew("%s", linesNodes, linesRoles)
 	w := newLinesWorld(t, body, body)
 
-	everyLookSyncs(t)
-
 	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
@@ -305,7 +291,7 @@ func TestTaskNewWaitAcrossNodesLeavesTheTickersRoundItsOwn(t *testing.T) {
 	out, errOut, err := w.waitOn("alpha", "dev", clk, "task", "new", "analyst", "How", "many", "rows?", "--wait", "10m")
 	require.NoError(t, err, errOut)
 	assert.Contains(t, out, "The table has 12 rows.")
-	assert.Len(t, clk.Pauses, 2, "it did sync: the answer came with the wait's own round")
+	assert.Len(t, clk.Pauses, 4, "the wait synced at the first poll after 15s")
 
 	assert.WithinDuration(t, old, me.LastSync(), time.Second, "the node's last sync is the ticker's, as it was")
 	assert.Greater(t, time.Since(me.LastSync()), meshing.SyncEvery, "the ticker's round is still due")
@@ -369,7 +355,6 @@ func TestTaskNewWaitAcrossNodesReachesAFarNodeOnlyThroughARelay(t *testing.T) {
 	body := linesCrew("%s", linesNodes, linesRoles)
 	w := newLinesWorld(t, body, body)
 
-	everyLookSyncs(t)
 	w.peers(nil, []string{"gamma"})
 
 	spy := &spyTransport{}
@@ -389,7 +374,6 @@ func TestTaskNewWaitAcrossNodesAsksOnlyTheFarNodeItHasAnAddressFor(t *testing.T)
 	body := linesCrew("%s", linesNodes, linesRoles)
 	w := newLinesWorld(t, body, body)
 
-	everyLookSyncs(t)
 	w.peers([]mesh.Addr{{Cmd: "beta-cmd"}}, nil)
 
 	spy := &spyTransport{}
@@ -408,8 +392,6 @@ func TestTaskNewWaitAcrossNodesAsksOnlyTheFarNodeItHasAnAddressFor(t *testing.T)
 func TestTaskNewWaitAcrossNodesSendsTheClosureWhateverItsGistIs(t *testing.T) {
 	body := linesCrew("%s", linesNodes, linesRoles)
 	w := newLinesWorld(t, body, body)
-
-	everyLookSyncs(t)
 
 	heavy := strings.Repeat(`<"`, 6000)
 

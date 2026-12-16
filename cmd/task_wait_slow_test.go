@@ -1,6 +1,6 @@
 //go:build slow
 
-// A wait on the real clock: another run closes the task while the command looks every few milliseconds. A loaded machine
+// A wait on the real clock: another run closes the task while the command polls for the result. A loaded machine
 // stretches the time it takes, so this runs in make test and make test-slow, not in the fast gate (see AGENTS.md, the slow tag);
 // the fast gate has the same wait on a clock that spends no time, with the other run in its pauses.
 
@@ -12,24 +12,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/cli/tasking"
-	"github.com/iamnikolie/zmina/internal/crew"
 )
 
 // TestTaskNewWaitHoldsNoLockWhileItWaits: on the real clock, another process closes the task, which takes the state lock; the
-// wait looks every few milliseconds and ends at once.
+// wait polls for the result and exits after the next poll.
 func TestTaskNewWaitHoldsNoLockWhileItWaits(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	as(t, "")
-
-	first, last := tasking.TaskWaitFirst, tasking.TaskWaitLast
-	tasking.TaskWaitFirst, tasking.TaskWaitLast = 5*time.Millisecond, 20*time.Millisecond
-
-	t.Cleanup(func() { tasking.TaskWaitFirst, tasking.TaskWaitLast = first, last })
 
 	var wg sync.WaitGroup
 
