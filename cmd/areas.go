@@ -20,9 +20,25 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli/working"
 )
 
-// areas are the command areas that moved out of cmd into internal/cli/<area> (docs/cli-layers.md): each one's
-// commands, added to the root over the same run, and its work for the ticker's beat.
-var areas = []*cli.Registry{reading.Area(), simulate.Area(), learning.Area(), checkup.Area(), spending.Area(), ruling.Area(), working.Area(), running.Area(), asking.Area(), tasking.Area(), showing.Area(), cockpit.Area(), shifting.Area(), crewing.Area(), messaging.Area(), meshing.Area()}
+// Each registry contributes command factories and callbacks to every fresh root.
+var areas = []*cli.Registry{
+	reading.Area(),
+	simulate.Area(),
+	learning.Area(),
+	checkup.Area(),
+	spending.Area(),
+	ruling.Area(),
+	working.Area(),
+	running.Area(),
+	asking.Area(),
+	tasking.Area(),
+	showing.Area(),
+	cockpit.Area(),
+	shifting.Area(),
+	crewing.Area(),
+	messaging.Area(),
+	meshing.Area(),
+}
 
 // composition is what cmd gathers from the areas besides their commands: their beats and doctor checks by name, their
 // parts of the services this node answers and of each new shift.

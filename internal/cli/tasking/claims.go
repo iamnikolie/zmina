@@ -17,8 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// marksShown is how many marks task show and a record's view print before they point at --full (cli.MarksAsked how many of
-// what is only claimed a review task's text lists).
+// marksShown limits the claims printed before task show points to --full.
 const marksShown = 10
 
 // premarked is a record's marks asked before the state lock, and what they were asked of (marksBasis).

@@ -51,7 +51,7 @@ func Rows(c *crew.Crew) ([]Row, []string) {
 	)
 
 	for _, pl := range c.Plugins {
-		row := Row{Name: pl.Name, Events: pl.Events(), QuietWhenActive: SpanOff(pl.QuietD()), Timeout: pl.TimeoutD().String(),
+		row := Row{Name: pl.Name, Events: pl.Events(), QuietWhenActive: spanOff(pl.QuietD()), Timeout: pl.TimeoutD().String(),
 			DialogAfter: pl.DialogAfterD().String()}
 
 		if prog, err := plugin.Resolve(pl, c.Layout().Dir); err != nil {
@@ -77,7 +77,7 @@ func Rows(c *crew.Crew) ([]Row, []string) {
 	return rows, warns
 }
 
-func SpanOff(d time.Duration) string {
+func spanOff(d time.Duration) string {
 	if d <= 0 {
 		return "off"
 	}
@@ -85,14 +85,14 @@ func SpanOff(d time.Duration) string {
 	return d.String()
 }
 
-// NotifyWait is how long the crew's notify command may take for one reminder.
-const NotifyWait = 30 * time.Second
+// notifyWait is how long the crew's notify command may take for one reminder.
+const notifyWait = 30 * time.Second
 
 // Notify runs the crew's Notify command for one event (crew.NotifyReminder, NotifyBlocking, NotifyAsk, in
 // $ZMINA_EVENT): the text is its last argument (for a shell string, $1) and $ZMINA_REMIND; $ZMINA_ALARM is the id of
 // what it is about (the alarm's, the todo items' separated by spaces).
 func Notify(c *crew.Crew, event, id, text string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), NotifyWait)
+	ctx, cancel := context.WithTimeout(context.Background(), notifyWait)
 	defer cancel()
 
 	line := c.Notify.ExecLine()

@@ -14,9 +14,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// ReviewMarks is what a review task's text says of the author's result: zmina marks it now (git, the file system and the check
+// reviewMarks is what a review task's text says of the author's result: zmina marks it now (git, the file system and the check
 // the task was closed on) and lists what it did not see itself, so that the reviewer starts from it.
-func ReviewMarks(stateDir string, of task.Task, crewCmd string) string {
+func reviewMarks(stateDir string, of task.Task, crewCmd string) string {
 	if of.Result == nil {
 		return ""
 	}
@@ -52,7 +52,7 @@ func ReviewMarks(stateDir string, of task.Task, crewCmd string) string {
 	b.WriteString(" Start from what zmina did not see itself:\n")
 
 	for i, m := range open {
-		if i == MarksAsked {
+		if i == marksAsked {
 			fmt.Fprintf(&b, "- … %d more: %s task show %s --full\n", len(open)-i, crewCmd, of.ID)
 			break
 		}
@@ -76,7 +76,7 @@ func ReviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, r
 
 	return func(id string) string {
 		return review.Asked(review.Text{ID: id, Of: root, Round: round, Rounds: rounds, Prev: prev, Crew: crewCmd, Verify: verify, Held: held,
-			Marks: ReviewMarks(s.Crew.StateDir(), root, crewCmd), Copy: cp, Deep: depth == task.DepthDeep})
+			Marks: reviewMarks(s.Crew.StateDir(), root, crewCmd), Copy: cp, Deep: depth == task.DepthDeep})
 	}
 }
 

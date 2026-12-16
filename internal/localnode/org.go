@@ -15,12 +15,12 @@ import (
 	"github.com/iamnikolie/zmina/internal/pass"
 )
 
-// OrgLineHold is mesh.Node.OrgHold: a line this node wrote from one of its crews to another crew's role waits in the
+// orgLineHold is mesh.Node.OrgHold: a line this node wrote from one of its crews to another crew's role waits in the
 // outbox, whether it goes to a peer or to a crew on this node, unless the rule reads it on: its own organization and rev
 // can be read on here (orgops.LineWait, toward its destination node), and its writing crew is registered here, its file
 // loads and still names that organization (orgWriterHere). Receipts go: they report, they open nothing. A line carried
 // for another node is its writer's to hold, and is read again where it lands.
-func OrgLineHold(me *mesh.Node, e mesh.Envelope) string {
+func orgLineHold(me *mesh.Node, e mesh.Envelope) string {
 	from, ferr := mesh.ParseAddress(e.From)
 	to, terr := mesh.ParseAddress(e.To)
 
@@ -54,12 +54,12 @@ func OrgLineHold(me *mesh.Node, e mesh.Envelope) string {
 		return why
 	}
 
-	return OrgWriterHere(from.Crew, p.Org)
+	return orgWriterHere(from.Crew, p.Org)
 }
 
-// OrgWriterHere is the writing crew's side of the rule on the node it wrote on: crew key is registered here, its file
+// orgWriterHere is the writing crew's side of the rule on the node it wrote on: crew key is registered here, its file
 // loads, and it still says org: name, the organization the line was written under. Else why the line waits.
-func OrgWriterHere(key, name string) string {
+func orgWriterHere(key, name string) string {
 	reg, err := LocalCrew(key)
 	if err != nil {
 		return fmt.Sprintf("its writing crew %s is not registered on this node, so where it stands in organization %s is not "+
@@ -73,14 +73,14 @@ func OrgWriterHere(key, name string) string {
 
 	if c.Org != name {
 		return fmt.Sprintf("crew %s's file says %s now, and the line was written under organization %s: it is not handed "+
-			"over on that", key, OrgSays(c.Org), name)
+			"over on that", key, orgSays(c.Org), name)
 	}
 
 	return ""
 }
 
-// OrgSays is a crew file's org: key as a reason quotes it.
-func OrgSays(name string) string {
+// orgSays is a crew file's org: key as a reason quotes it.
+func orgSays(name string) string {
 	if name == "" {
 		return "no org:"
 	}
@@ -88,9 +88,9 @@ func OrgSays(name string) string {
 	return "org: " + name
 }
 
-// HeldOrgRevs are the organizations this node holds a declaration of that reads and that owner signed, with their revs: what it tells
+// heldOrgRevs are the organizations this node holds a declaration of that reads and that owner signed, with their revs: what it tells
 // its peers under org_v1. A declaration that does not count is not told.
-func HeldOrgRevs(owner ed25519.PublicKey) []mesh.OrgRev {
+func heldOrgRevs(owner ed25519.PublicKey) []mesh.OrgRev {
 	return orgops.HeldRevs(OrgStore(), owner)
 }
 

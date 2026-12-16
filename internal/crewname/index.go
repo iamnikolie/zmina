@@ -209,8 +209,8 @@ func (n Index) Resolve(words []string) (hit Hit, ok bool, err error) {
 	}
 
 	hit.Org, words = words[0], words[1:]
-	if len(words) == 0 || IsFlagWord(words[0]) || slices.Contains(OrgViews, words[0]) {
-		hit.Rest = RestOf(words)
+	if len(words) == 0 || IsFlagWord(words[0]) || slices.Contains(orgViews, words[0]) {
+		hit.Rest = restOf(words)
 
 		return hit, true, nil
 	}
@@ -225,8 +225,8 @@ func (n Index) Resolve(words []string) (hit Hit, ok bool, err error) {
 		}
 
 		hit.Crew = hit.Org
-	case MemberNamed(hit.Org, members, w) != "":
-		hit.Crew, words = MemberNamed(hit.Org, members, w), words[1:]
+	case memberNamed(hit.Org, members, w) != "":
+		hit.Crew, words = memberNamed(hit.Org, members, w), words[1:]
 	case main && n.IsRole(hit.Org, w):
 		hit.Crew = hit.Org
 	default:
@@ -241,7 +241,7 @@ func (n Index) Resolve(words []string) (hit Hit, ok bool, err error) {
 		hit.Role, words = words[0], words[1:]
 	}
 
-	hit.Rest = RestOf(words)
+	hit.Rest = restOf(words)
 
 	return hit, true, nil
 }
@@ -280,7 +280,7 @@ func (n Index) Clashes() []string {
 			switch {
 			case c != o && n.Command(short):
 				out = append(out, fmt.Sprintf("zmina %s %s is the command %s, never crew %s", o, short, short, c))
-			case c != o && slices.Contains(OrgViews, short):
+			case c != o && slices.Contains(orgViews, short):
 				out = append(out, fmt.Sprintf("zmina %s %s is the organization's %s, never crew %s", o, short, short, c))
 			}
 		}
@@ -290,10 +290,10 @@ func (n Index) Clashes() []string {
 				switch {
 				case n.Command(r):
 					out = append(out, fmt.Sprintf("role %s of crew %s is a command: zmina %s runs the command", r, c, strings.Join(NameWords(o, c, r), " ")))
-				case c == o && slices.Contains(OrgViews, r):
+				case c == o && slices.Contains(orgViews, r):
 					out = append(out, fmt.Sprintf("zmina %s %s is the organization's %s, never role %s of crew %s", o, r, r, r, c))
-				case c == o && MemberNamed(o, members, r) != "":
-					out = append(out, fmt.Sprintf("zmina %s %s is crew %s, never role %s of crew %s", o, r, MemberNamed(o, members, r), r, c))
+				case c == o && memberNamed(o, members, r) != "":
+					out = append(out, fmt.Sprintf("zmina %s %s is crew %s, never role %s of crew %s", o, r, memberNamed(o, members, r), r, c))
 				}
 			}
 		}
@@ -373,8 +373,8 @@ func (n Index) Unknown(name string, members []string, w string) error {
 	return fmt.Errorf("%s has no %s %q, and zmina no command of that name (%s)", name, what, w, strings.Join(known, "; "))
 }
 
-// OrgViews are the words an organization answers itself, across its member crews.
-var OrgViews = []string{"asks", "files", "tasks"}
+// orgViews are the words an organization answers itself, across its member crews.
+var orgViews = []string{"asks", "files", "tasks"}
 
 // Hit is what the words named: an organization, the crew in it to run in ("" for the organization itself), the
 // role ("" for none), and the words left over, a command and its arguments or one of orgViews.
@@ -383,9 +383,9 @@ type Hit struct {
 	Rest            []string
 }
 
-// MemberNamed is the member crew of organization o that word w names, by its short or its whole name, "" for none.
+// memberNamed is the member crew of organization o that word w names, by its short or its whole name, "" for none.
 // The main crew is named by no word after the organization: it is the organization's own.
-func MemberNamed(o string, members []string, w string) string {
+func memberNamed(o string, members []string, w string) string {
 	for _, c := range members {
 		if c != o && (c == o+"-"+w || c == w) {
 			return c
@@ -426,8 +426,8 @@ func NameWords(o, c, r string) []string {
 	return []string{o, ShortOf(o, c), r}
 }
 
-// RestOf is the words left over, nil for none.
-func RestOf(words []string) []string {
+// restOf is the words left over, nil for none.
+func restOf(words []string) []string {
 	if len(words) == 0 {
 		return nil
 	}

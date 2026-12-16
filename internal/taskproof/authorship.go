@@ -27,10 +27,10 @@ var (
 	}
 )
 
-// ChangeOf says what a task's change in the log says of its criteria (what "criteria") or its check (what "check"): set (a part
+// changeOf says what a task's change in the log says of its criteria (what "criteria") or its check (what "check"): set (a part
 // that says so, with nothing but zmina's own words before it), ambiguous (the words are there and could be a note's, a title's or
 // a command's), or neither.
-func ChangeOf(detail, what string) (set, ambiguous bool) {
+func changeOf(detail, what string) (set, ambiguous bool) {
 	if !mentionRe[what].MatchString(detail) {
 		return false, false
 	}
@@ -82,7 +82,7 @@ func SetByFromLog(evs []events.Event, t task.Task, what string, until time.Time)
 			continue
 		}
 
-		switch set, ambiguous := ChangeOf(e.Detail, what); {
+		switch set, ambiguous := changeOf(e.Detail, what); {
 		case set:
 			by = e.By
 		case ambiguous:
@@ -113,7 +113,7 @@ func ClosedCheckSetBy(evs []events.Event, t task.Task) string {
 			return SetByFromLog(evs, t, "check", ran)
 		}
 
-		if set, ambiguous := ChangeOf(e.Detail, "check"); set || ambiguous {
+		if set, ambiguous := changeOf(e.Detail, "check"); set || ambiguous {
 			return ""
 		}
 	}
@@ -121,8 +121,8 @@ func ClosedCheckSetBy(evs []events.Event, t task.Task) string {
 	return ""
 }
 
-// ClosedCheckUnkept says t was closed past its own check, by a zmina that did not keep who had set it (Closure.CheckBy).
-func ClosedCheckUnkept(t task.Task) bool {
+// closedCheckUnkept says t was closed past its own check, by a zmina that did not keep who had set it (Closure.CheckBy).
+func closedCheckUnkept(t task.Task) bool {
 	return t.Closed != nil && t.Closed.Check != nil && t.Closed.Check.Source == donecheck.FromTask && t.Closed.CheckBy == ""
 }
 
@@ -135,7 +135,7 @@ func WithSetByFromLog(c *crew.Crew, tasks []task.Task) map[string]bool {
 	want := map[string]bool{}
 
 	for _, t := range tasks {
-		if (len(t.Criteria) > 0 && t.CriteriaBy == "") || (t.Check != nil && t.CheckBy == "") || ClosedCheckUnkept(t) {
+		if (len(t.Criteria) > 0 && t.CriteriaBy == "") || (t.Check != nil && t.CheckBy == "") || closedCheckUnkept(t) {
 			want[t.ID] = true
 
 			if since.IsZero() || t.Created.Before(since) {
@@ -182,7 +182,7 @@ func WithSetByFromLog(c *crew.Crew, tasks []task.Task) map[string]bool {
 		}
 
 		// The closure is a copy, so the task's own is not changed.
-		if ClosedCheckUnkept(*t) {
+		if closedCheckUnkept(*t) {
 			if by := ClosedCheckSetBy(byTask[t.ID], *t); by != "" {
 				closed := *t.Closed
 				closed.CheckBy, t.Closed = by, &closed

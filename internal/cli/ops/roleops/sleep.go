@@ -61,7 +61,7 @@ func SleepRole(a *cli.App, cmd *cobra.Command, name, until, note string, clear b
 		}
 
 		line = fmt.Sprintf("%s asleep until %s · %s", name, cli.AlarmTime(s, al.At), al.ID)
-		if tasks := HeldBy(s, name); len(tasks) > 0 {
+		if tasks := heldBy(s, name); len(tasks) > 0 {
 			line += " · holds " + strings.Join(tasks, ", ")
 		}
 
@@ -89,8 +89,8 @@ func SleepRole(a *cli.App, cmd *cobra.Command, name, until, note string, clear b
 	return nil
 }
 
-// HeldBy is the ids of the active tasks the role name holds.
-func HeldBy(s *shift.Shift, name string) []string {
+// heldBy is the ids of the active tasks the role name holds.
+func heldBy(s *shift.Shift, name string) []string {
 	var out []string
 
 	for _, t := range s.Tasks.Active() {

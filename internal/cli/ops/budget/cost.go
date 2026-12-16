@@ -98,8 +98,8 @@ func PacedFor(errw io.Writer, s *shift.Shift, role string, class task.Class) *ta
 	return &task.Paced{Since: s.Now(), Why: fmt.Sprintf("%s work waits while %s", class, p)}
 }
 
-// FlowLookback includes earlier task creation, handoff and send-back events in the measurements.
-const FlowLookback = 7 * 24 * time.Hour
+// flowLookback includes earlier task creation, handoff and send-back events in the measurements.
+const flowLookback = 7 * 24 * time.Hour
 
 // FlowDays is the flow of the days from the start of `from` (a day of the crew's zone) to the end of today.
 func FlowDays(c *crew.Crew, now, from time.Time) ([]flow.Day, error) {
@@ -107,7 +107,7 @@ func FlowDays(c *crew.Crew, now, from time.Time) ([]flow.Day, error) {
 	from = DayStart(from, loc)
 	end := DayStart(now, loc).AddDate(0, 0, 1)
 
-	evs, err := cli.EventLog(c).Read(events.Filter{Since: from.Add(-FlowLookback)})
+	evs, err := cli.EventLog(c).Read(events.Filter{Since: from.Add(-flowLookback)})
 	if err != nil {
 		return nil, err
 	}

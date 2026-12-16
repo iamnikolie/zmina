@@ -26,7 +26,7 @@ func LimitsSnapshot(a *cli.App, now time.Time) *limits.Report {
 	// The beat's first shift is built over this crew, not over a second parse of the file.
 	a.CrewOnce = c
 
-	if !c.LimitsThresholds().Any() && !PacesSchedules(c) {
+	if !c.LimitsThresholds().Any() && !pacesSchedules(c) {
 		return &limits.Report{Policy: c.LimitsPolicy()}
 	}
 
@@ -53,9 +53,9 @@ func LimitsSnapshot(a *cli.App, now time.Time) *limits.Report {
 	return &r
 }
 
-// PacesSchedules reports whether a scheduled run of the crew waits on the weekly pace: a role with a schedule, not pace: off, whose
+// pacesSchedules reports whether a scheduled run of the crew waits on the weekly pace: a role with a schedule, not pace: off, whose
 // plan the crew file paces.
-func PacesSchedules(c *crew.Crew) bool {
+func pacesSchedules(c *crew.Crew) bool {
 	p := c.LimitsPolicy()
 
 	for _, name := range c.Names() {

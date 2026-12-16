@@ -18,10 +18,10 @@ import (
 // PeerActTimeout is how long an answer to a peer's item may take: one session there, through its relays if any.
 const PeerActTimeout = 30 * time.Second
 
-// FarPlace is how to ask the zmina of p's node about p's crew: its address and the words that pick the crew there, over
+// farPlace is how to ask the zmina of p's node about p's crew: its address and the words that pick the crew there, over
 // the owner's command line to that node, the one zmina ls <node>/<crew> takes. me is nil when this machine is no node.
 // ctx can end the lookup sooner than zmina's own deadline.
-func FarPlace(ctx context.Context, me *mesh.Node, p orgops.Place) (mesh.Addr, []string, error) {
+func farPlace(ctx context.Context, me *mesh.Node, p orgops.Place) (mesh.Addr, []string, error) {
 	if me == nil {
 		return mesh.Addr{}, nil, fmt.Errorf("%s: this machine is no node of the mesh, so no other node is asked", p.Node)
 	}
@@ -39,13 +39,13 @@ func FarPlace(ctx context.Context, me *mesh.Node, p orgops.Place) (mesh.Addr, []
 // FarAskCtx is farAsk whose lookups and asks end with ctx too: a reader in a hurry (a question checked against the owner's
 // word) gives a far node less time than zmina's own deadline.
 func FarAskCtx(ctx context.Context, me *mesh.Node, p orgops.Place) (ask func(v any, words ...string) error, err error) {
-	addr, sel, err := FarPlace(ctx, me, p)
+	addr, sel, err := farPlace(ctx, me, p)
 	if err != nil {
 		return nil, err
 	}
 
 	return func(v any, words ...string) error {
-		if err := FarJSON(ctx, addr, append(slices.Clone(sel), words...), v); err != nil {
+		if err := farJSON(ctx, addr, append(slices.Clone(sel), words...), v); err != nil {
 			return fmt.Errorf("%s: %w", p.Node, err)
 		}
 
@@ -53,10 +53,10 @@ func FarAskCtx(ctx context.Context, me *mesh.Node, p orgops.Place) (ask func(v a
 	}, nil
 }
 
-// FarJSON runs the far zmina with words and reads its output as JSON into v; an error is the far side's last word on
+// farJSON runs the far zmina with words and reads its output as JSON into v; an error is the far side's last word on
 // stderr when it said one. parent can end it sooner than zmina's own deadline.
-func FarJSON(parent context.Context, addr mesh.Addr, words []string, v any) error {
-	ctx, cancel := context.WithTimeout(parent, RemoteLookup)
+func farJSON(parent context.Context, addr mesh.Addr, words []string, v any) error {
+	ctx, cancel := context.WithTimeout(parent, remoteLookup)
 	defer cancel()
 
 	c, err := mesh.OwnerCommand(ctx, addr, false, words...)
@@ -88,8 +88,8 @@ func FarJSON(parent context.Context, addr mesh.Addr, words []string, v any) erro
 	return nil
 }
 
-// RemoteLookup is how long the check of a far crew may take.
-const RemoteLookup = 30 * time.Second
+// remoteLookup is how long the check of a far crew may take.
+const remoteLookup = 30 * time.Second
 
 // PeerAddr is the address this node reaches a peer at, or why there is none.
 func PeerAddr(me *mesh.Node, name string) (mesh.Addr, error) {
@@ -110,7 +110,7 @@ func PeerAddr(me *mesh.Node, name string) (mesh.Addr, error) {
 
 	p := peers[i]
 	for _, ad := range p.Addrs {
-		if f := strings.Fields(ad.Cmd); slices.ContainsFunc(f, PicksCrew) {
+		if f := strings.Fields(ad.Cmd); slices.ContainsFunc(f, picksCrew) {
 			return mesh.Addr{}, fmt.Errorf("node %q: its address picks a crew itself (--crew or --config in %q), so no "+
 				"crew of it can be named; give it a command line that ends in zmina (zmina node peer add %s --cmd …)",
 				name, ad.Cmd, name)
@@ -130,8 +130,8 @@ func PeerAddr(me *mesh.Node, name string) (mesh.Addr, error) {
 	return p.Addrs[0], nil
 }
 
-// PicksCrew is a word of a command line that selects a crew file.
-func PicksCrew(w string) bool {
+// picksCrew is a word of a command line that selects a crew file.
+func picksCrew(w string) bool {
 	return w == "--crew" || w == "--config" || strings.HasPrefix(w, "--crew=") || strings.HasPrefix(w, "--config=")
 }
 
@@ -140,7 +140,7 @@ var FarPath = regexp.MustCompile(`^/[A-Za-z0-9._/-]+$`)
 
 // FarCrewCtx is farCrew within parent as well as zmina's own deadline for a lookup.
 func FarCrewCtx(parent context.Context, addr mesh.Addr, ad mesh.Address) ([]string, error) {
-	ctx, cancel := context.WithTimeout(parent, RemoteLookup)
+	ctx, cancel := context.WithTimeout(parent, remoteLookup)
 	defer cancel()
 
 	c, err := mesh.OwnerCommand(ctx, addr, false, "node", "ls", "--json")

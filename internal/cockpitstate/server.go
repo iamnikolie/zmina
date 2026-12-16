@@ -32,7 +32,7 @@ func Recorded() (Server, bool) {
 	}
 
 	// The handoff secret goes only to a cockpit still running, at an address of this machine.
-	if !Alive(r.PID) || !LocalURL(r.URL) {
+	if !alive(r.PID) || !localURL(r.URL) {
 		return Server{}, false
 	}
 
@@ -53,10 +53,10 @@ func Skew(r Server, this string) string {
 // InterfaceAddrs is this machine's interface addresses (a variable for tests).
 var InterfaceAddrs = net.InterfaceAddrs
 
-// LocalURL reports whether an address names this machine: loopback, or one of its interface addresses. A recorded
+// localURL reports whether an address names this machine: loopback, or one of its interface addresses. A recorded
 // cockpit elsewhere (a LAN address this machine no longer holds) is not asked: the handoff secret would go to
 // whatever answers there now.
-func LocalURL(raw string) bool {
+func localURL(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "http" {
 		return false
@@ -86,8 +86,8 @@ func LocalURL(raw string) bool {
 	return false
 }
 
-// Alive reports whether a process runs under pid.
-func Alive(pid int) bool {
+// alive reports whether a process runs under pid.
+func alive(pid int) bool {
 	if pid <= 0 {
 		return false
 	}

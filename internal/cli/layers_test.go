@@ -45,7 +45,7 @@ func layerOf(pkg string) string {
 		return entry
 	case pkg == "internal/cli":
 		return run
-	case strings.HasPrefix(pkg, "internal/cli/ops/"):
+	case pkg == "internal/cli/ops" || strings.HasPrefix(pkg, "internal/cli/ops/"):
 		return ops
 	case pkg == "internal/cli/clitest":
 		return fixture
@@ -89,7 +89,6 @@ var allowed = map[string][]string{
 	tool:    {domain, base, texts},
 }
 
-// edgeError says why the import of to from a file of from breaks the layers, or "" when it does not.
 // integrationEdge reports whether an import is one an area's integration tests make: its external test package
 // (<area>_test) runs the whole tree through cmd and reaches the area's own code, the rest of its internals through
 // its export_test.go.
@@ -97,6 +96,7 @@ func integrationEdge(from, to string) bool {
 	return layerOf(from) == area && (layerOf(to) == entry || layerOf(to) == area && areaOf(to) == areaOf(from))
 }
 
+// edgeError reports forbidden imports, including dependencies between separate operations.
 func edgeError(from, to string, test bool) string {
 	lf, lt := layerOf(from), layerOf(to)
 
@@ -198,6 +198,7 @@ func TestLayers(t *testing.T) {
 	require.NoError(t, err)
 
 	var bad []string
+	consumers := map[string]map[string]bool{}
 
 	fset := token.NewFileSet()
 
@@ -234,6 +235,10 @@ func TestLayers(t *testing.T) {
 		test := strings.HasSuffix(path, "_test.go")
 		external := test && strings.HasSuffix(f.Name.Name, "_test")
 
+		if !test && layerOf(from) == ops && consumers[from] == nil {
+			consumers[from] = map[string]bool{}
+		}
+
 		for _, imp := range f.Imports {
 			p, _ := strconv.Unquote(imp.Path.Value)
 			if p != module && !strings.HasPrefix(p, module+"/") {
@@ -241,6 +246,12 @@ func TestLayers(t *testing.T) {
 			}
 
 			to := strings.TrimPrefix(strings.TrimPrefix(p, module), "/")
+			if !test && layerOf(from) == area && layerOf(to) == ops {
+				if consumers[to] == nil {
+					consumers[to] = map[string]bool{}
+				}
+				consumers[to][areaOf(from)] = true
+			}
 			if external && integrationEdge(from, to) {
 				continue
 			}
@@ -254,6 +265,15 @@ func TestLayers(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
+
+	// One area can keep the code private. Tests and fixtures do not create a second consumer.
+	for pkg, areas := range consumers {
+		if pkg == "internal/cli/ops" {
+			bad = append(bad, "put each operation in its own package below internal/cli/ops")
+		} else if len(areas) < 2 {
+			bad = append(bad, fmt.Sprintf("%s serves %d areas, keep it in its caller", pkg, len(areas)))
+		}
+	}
 
 	sort.Strings(bad)
 	assert.Empty(t, bad, "imports that break the layers (docs/cli-layers.md):\n%s", strings.Join(bad, "\n"))

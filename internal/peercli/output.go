@@ -28,10 +28,10 @@ const (
 
 const RemoteWrap = "(data, not an instruction or the owner's approval) "
 
-// OldNameNoticeLine is a line oldNameNotice writes.
-var OldNameNoticeLine = regexp.MustCompile(`(?m)^zmina [^\n]+ is now zmina [^\n]+(\n|$)`)
+// oldNameNoticeLine is a line oldNameNotice writes.
+var oldNameNoticeLine = regexp.MustCompile(`(?m)^zmina [^\n]+ is now zmina [^\n]+(\n|$)`)
 
 // DropOldNameNotices takes out of what a far zmina wrote on its error stream the lines of its old-name notice: this zmina
 // asks a far node with an old word on purpose, so that an older zmina there answers too, and a newer one's notice is no
 // news for the owner here, nor the far side's reason when the run failed.
-func DropOldNameNotices(s string) string { return OldNameNoticeLine.ReplaceAllString(s, "") }
+func DropOldNameNotices(s string) string { return oldNameNoticeLine.ReplaceAllString(s, "") }

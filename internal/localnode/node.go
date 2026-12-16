@@ -17,8 +17,8 @@ func Open() (*mesh.Node, error) {
 	}
 
 	n.Health = CrewHealth
-	n.Orgs = func() []mesh.OrgRev { return HeldOrgRevs(n.Owner) }
-	n.OrgHold = func(e mesh.Envelope) string { return OrgLineHold(n, e) }
+	n.Orgs = func() []mesh.OrgRev { return heldOrgRevs(n.Owner) }
+	n.OrgHold = func(e mesh.Envelope) string { return orgLineHold(n, e) }
 
 	return n, nil
 }

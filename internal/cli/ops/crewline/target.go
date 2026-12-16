@@ -20,8 +20,8 @@ import (
 // FarIDRe is <node>/<id>: a node's name, a slash, and the rest.
 var FarIDRe = regexp.MustCompile(`^([^/\s]+)/(\S+)$`)
 
-// FarNumRe is the number of a far id.
-var FarNumRe = regexp.MustCompile(`^[0-9]{1,9}$`)
+// farNumRe is the number of a far id.
+var farNumRe = regexp.MustCompile(`^[0-9]{1,9}$`)
 
 // FarID reads id as <node>/<prefix><n> (T- or A-): ok is false for an id with no node, which is this node's as before. A node the
 // crew file does not list is refused.
@@ -41,7 +41,7 @@ func FarID(crewPath string, id, prefix string) (peercli.FarRef, bool, error) {
 		local = asks.Normalize(m[2])
 	}
 
-	if !strings.HasPrefix(local, prefix) || !FarNumRe.MatchString(strings.TrimPrefix(local, prefix)) {
+	if !strings.HasPrefix(local, prefix) || !farNumRe.MatchString(strings.TrimPrefix(local, prefix)) {
 		return peercli.FarRef{}, false, fmt.Errorf("%s: an id on another node is <node>/%s<n>", id, prefix)
 	}
 

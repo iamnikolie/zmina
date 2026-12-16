@@ -4,21 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
-	"sort"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
-	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
-	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/worktree"
 	"github.com/spf13/cobra"
@@ -30,7 +24,7 @@ type RouteAsk struct {
 	Rereview                               bool
 }
 
-// Flags adds the Flags that say what the work is and are not the task's own (--repo and --project are).
+// Flags adds the flags that say what the work is and are not the task's own (--repo and --project are).
 func (r *RouteAsk) Flags(c *cobra.Command) {
 	c.Flags().StringVar(&r.Kind, "kind", "", "the kind of work: design, film, code, review ... (a name the routes' kind: rule knows)")
 	c.Flags().StringVar(&r.After, "after", "", "the work goes on from this task: the seat that did it, a fresh copy when its context is full")
@@ -60,21 +54,21 @@ func (r RouteAsk) CheckBranch() error {
 // the routes said beside it when the crew file has routes.
 type RolePick struct {
 	Role, Asked string
-	// Routed is true when the crew file has routes; d is then what they said.
+	// Routed is true when the crew file has routes. Decision records their answer.
 	Routed   bool
 	Decision route.Decision
 	// ByRoute is true when the routes picked the role (--route); because is why a role picked by hand is not theirs.
 	ByRoute bool
 	Because string
-	// Outside is true when the hand picked a seat Outside the pool, said no kind of work, and only the pool
-	// answered: the pool shares the work among its own seats and has no word on a specialist. own is the rule that
+	// Outside is true when the hand picked a seat outside the pool, said no kind of work, and only the pool
+	// answered: the pool shares the work among its own seats and has no word on a specialist. Own is the rule that
 	// names the seat (a project's, a kind's, the first review's), empty when none does.
 	Outside bool
 	Own     string
 	// Full says every instance of a role with instances: is busy: the task queues at the least loaded one (role), and the
 	// dispatcher is told.
 	Full bool
-	// Instance is why a role with instances: named by hand went to the Instance it did, empty when none was picked.
+	// Instance is why a role with instances: named by hand went to the instance it did, empty when none was picked.
 	Instance string
 }
 
@@ -217,151 +211,6 @@ func routeInput(s *shift.Shift, ask RouteAsk) (route.Input, error) {
 	return in, nil
 }
 
-// RouteSeats is every seat of the crew and every live copy, as the routes see them.
-func RouteSeats(s *shift.Shift, now time.Time) []route.Seat {
-	views := s.Views()
-	seats := make([]route.Seat, 0, len(views))
-	spent := s.Spent()
-
-	for _, v := range views {
-		budget, family, instances := 0, "", 0
-		if r, err := s.Role(v.Role); err == nil {
-			budget = r.ContextBudget()
-			// The model family is the crew file's word on the seat: its runtime and the model it names, never its name.
-			family = route.Family(r.Runtime, crew.PinnedModel(r))
-			instances = r.Instances
-		}
-
-		seat := SeatFromView(v, budget, now)
-		seat.Family, seat.Instances, seat.Lead = family, instances, v.Lead
-
-		// An instance that closed its task goes down for a fresh one: its conversation is no place for the next, idle or still in
-		// the turn that closed it.
-		if id := spent[v.Role]; id != "" && (seat.State == route.StateIdle || seat.State == route.StateBusy) {
-			seat.State, seat.Note, seat.Done = route.StateBusy, "done with "+id+": goes down for a fresh instance", id
-			if slices.Contains(seat.Tasks, id) {
-				seat.Note = "idle in another conversation: goes down to start " + id + " in its own"
-			}
-		}
-
-		// A seat the crew file places on another node is that node's: work for it is asked of that node (task new --route
-		// carries it there), never made here.
-		if r, err := s.Role(v.Role); err == nil && v.Away {
-			seat.Away = s.Crew.RoleTell(r)
-			seat.State, seat.Note = route.StateUnavailable, "placed on "+v.Place
-		}
-
-		seats = append(seats, seat)
-	}
-
-	return append(seats, heldInstances(s, seats)...)
-}
-
-// heldInstances are the instances of roles with instances: that hold an active task and are no seat yet: never started on it (a
-// task a role gave, or reconcile: assign off) or gone without their state. Each is busy, so that no second task is given to it and
-// its number is not given to a new one. None for a crew without the key.
-func heldInstances(s *shift.Shift, seats []route.Seat) []route.Seat {
-	if s.Tasks == nil || !slices.ContainsFunc(s.Crew.Names(), func(n string) bool { return s.Crew.Roles[n].Instances > 0 }) {
-		return nil
-	}
-
-	known := map[string]bool{}
-	for _, seat := range seats {
-		known[seat.Name] = true
-	}
-
-	held := map[string][]string{}
-
-	var names []string
-
-	for _, t := range s.Tasks.Active() {
-		r, err := s.Role(t.Role)
-		if err != nil || r.Instances == 0 || known[t.Role] || !strings.Contains(t.Role, "#") {
-			continue
-		}
-
-		if held[t.Role] == nil {
-			names = append(names, t.Role)
-		}
-
-		held[t.Role] = append(held[t.Role], t.ID)
-	}
-
-	sort.Strings(names)
-
-	out := make([]route.Seat, 0, len(names))
-
-	for _, name := range names {
-		r, _ := s.Role(name)
-
-		runtime := r.Runtime
-		if runtime == "" {
-			runtime = "claude"
-		}
-
-		out = append(out, route.Seat{Name: name, Runtime: runtime, Family: route.Family(r.Runtime, crew.PinnedModel(r)), State: route.StateBusy,
-			Note: "busy: holds " + strings.Join(held[name], ", ") + " while down", Tasks: held[name], Instances: r.Instances, Lead: r.Lead})
-	}
-
-	return out
-}
-
-// SeatFromView is how a seat stands for the routes: idle (up, between turns, holding no task), busy (up and working
-// or waiting on a dialog, or holding an active task), down (no session, holding nothing), or unavailable (asleep,
-// broken, outside zmina, its directory gone, not readable).
-func SeatFromView(v shift.View, budget int, now time.Time) route.Seat {
-	s := route.Seat{Name: v.Role, Runtime: v.Runtime, State: route.StateIdle, Tasks: v.Tasks, Context: v.Context, ContextBudget: budget}
-	if s.Runtime == "" {
-		s.Runtime = "claude"
-	}
-
-	busyOn := func() string {
-		switch len(v.Tasks) {
-		case 0:
-			return "busy"
-		case 1:
-			return "busy on " + v.Tasks[0]
-		}
-
-		return "busy on " + strings.Join(v.Tasks, ", ")
-	}
-
-	switch {
-	case !v.Asleep.IsZero():
-		s.State, s.Note = route.StateUnavailable, "asleep until "+cli.ReaderClock(v.Asleep, now)
-	case v.Broken:
-		s.State, s.Note = route.StateUnavailable, "broken: it dies on boot (zmina ls)"
-	case v.State == shift.PresenceOutside:
-		s.State, s.Note = route.StateUnavailable, "running outside zmina"
-	case v.State == shift.PresenceUnknown:
-		s.State, s.Note = route.StateUnavailable, "not readable: "+v.Problem
-	case v.State == shift.PresenceUp:
-		switch {
-		case len(v.Tasks) > 0 || v.Status == "busy" || v.Status == "shell" || v.Status == "working":
-			s.State, s.Note = route.StateBusy, busyOn()
-		case v.Prompt:
-			noun := "a dialog"
-			switch v.WaitingFor {
-			case shift.WaitQuestion:
-				noun = "a question"
-			case shift.WaitPermission:
-				noun = "a permission prompt"
-			}
-
-			s.State, s.Note = route.StateBusy, "busy: "+noun+" waits on its screen"
-		}
-	case len(v.Tasks) > 0:
-		// Down, but it holds work: a second task would queue behind it.
-		s.State, s.Note = route.StateBusy, "busy: holds "+strings.Join(v.Tasks, ", ")+" while down"
-	case v.Problem != "":
-		s.State, s.Note = route.StateUnavailable, v.Problem
-	default:
-		s.State = route.StateDown
-	}
-
-	return s
-}
-
 // PickRole decides the role of a new task from its arguments: --route leaves the role out and the routes pick it;
 // otherwise the first argument is the role, and when the crew file has routes they are asked all the same, so the
 // event log shows where the table and the hand disagree. Without routes nothing is asked.
@@ -400,7 +249,7 @@ func PickRole(errw io.Writer, s *shift.Shift, ask RouteAsk, useRoute bool, becau
 	}
 
 	if !useRoute && ask.Kind == "" {
-		p.Outside, p.Own = OutsidePool(s.Crew.RouteTable(), d, p.Role)
+		p.Outside, p.Own = outsidePool(s.Crew.RouteTable(), d, p.Role)
 	}
 
 	if useRoute {
@@ -477,10 +326,10 @@ func pickInstance(s *shift.Shift, p *RolePick) error {
 	return nil
 }
 
-// OutsidePool reports whether the pool's answer d has no word on role: the pool is what answered and role is not one
+// outsidePool reports whether the pool's answer d has no word on role: the pool is what answered and role is not one
 // of its seats (a copy is its role). own is how the table names the seat elsewhere: the project, kind or review rule
 // it stands in, so the reader sees which flag would have asked that rule.
-func OutsidePool(t route.Table, d route.Decision, role string) (outside bool, own string) {
+func outsidePool(t route.Table, d route.Decision, role string) (outside bool, own string) {
 	if !d.Matched() || d.Rule != route.Pool.Number() || d.Agrees(role) {
 		return false, ""
 	}
@@ -497,7 +346,7 @@ func OutsidePool(t route.Table, d route.Decision, role string) (outside bool, ow
 			}
 		case route.Project, route.WorkKind:
 			for name, seat := range r.Owners {
-				if seat == base && (own == "" || name < OwnName(own)) {
+				if seat == base && (own == "" || name < ownName(own)) {
 					own = fmt.Sprintf("rule %d %s %s", r.Kind.Number(), r.Kind.Label(), name)
 				}
 			}
@@ -511,63 +360,5 @@ func OutsidePool(t route.Table, d route.Decision, role string) (outside bool, ow
 	return true, own
 }
 
-// OwnName is the name a rule line of outsidePool ends on.
-func OwnName(own string) string { return own[strings.LastIndex(own, " ")+1:] }
-
-// OpenTask records a task for the role picked, as task new does: the role must exist and tmux must answer about it, the
-// task is made and, when the crew has routes, the route event is logged. n names the rest of the task; its role, asked
-// text, author and route are the pick's. The task exists on the ledger even when the error says something went wrong after
-// it was made (a worktree that could not be made: its id is in the error and the task, dropped, is on the ledger).
-func OpenTask(a *cli.App, s *shift.Shift, pick RolePick, n ledger.NewTask) (task.Task, tmux.Pane, error) {
-	if _, err := s.Role(pick.Role); err != nil {
-		return task.Task{}, tmux.Pane{}, err
-	}
-
-	// A task for a role the crew file places on another node is that node's ledger's: asked of it there (taskAcross), never here.
-	if line := s.PlacedAway(pick.Role); line != "" {
-		return task.Task{}, tmux.Pane{}, errors.New(line)
-	}
-
-	// Nor to one that is being moved: what is given to a role that is going down would be left behind.
-	if line := s.MovingLine(pick.Role); line != "" {
-		return task.Task{}, tmux.Pane{}, errors.New(line)
-	}
-
-	pane, err := s.Tmux.Probe(pick.Role)
-	if err != nil {
-		return task.Task{}, pane, err
-	}
-
-	n.Role, n.Asked, n.By, n.Route = pick.Role, pick.Asked, s.By, pick.Record()
-
-	t, err := a.Ledger(s).New(n)
-	if t.ID != "" {
-		pick.Log(s, t)
-		TellFull(a.Err, s, pick, t)
-	}
-
-	return t, pane, err
-}
-
-// TellFull tells the dispatcher that a task for a role with instances: queues at its least loaded instance because every
-// one of them is busy; the dispatcher that made the task reads it in the command's answer.
-func TellFull(errw io.Writer, s *shift.Shift, pick RolePick, t task.Task) {
-	// A worker's task is filed by its lead or the owner, who read it in the command's answer.
-	if !pick.Full || s.By == s.Crew.Dispatcher || s.Crew.LeadOf(t.Role) != "" {
-		return
-	}
-
-	text := fmt.Sprintf("%s queues at %s: every instance of %s is busy (instances: %s)", t.ID, t.Role, route.Base(t.Role), InstancesOf(s, t.Role))
-	if _, err := s.Note("zmina", text, false); err != nil {
-		fmt.Fprintln(errw, "zmina: warning:", err)
-	}
-}
-
-// InstancesOf is the instances: key of a seat's role, as a word.
-func InstancesOf(s *shift.Shift, name string) string {
-	if r, err := s.Role(name); err == nil {
-		return strconv.Itoa(r.Instances)
-	}
-
-	return "?"
-}
+// ownName is the name a rule line of outsidePool ends on.
+func ownName(own string) string { return own[strings.LastIndex(own, " ")+1:] }

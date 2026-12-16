@@ -39,19 +39,19 @@ type Env struct {
 // fails in the gate and passes in a check run elsewhere. The worktrees are not in the temp dir because macOS clears what it holds
 // that was not touched for about 3 days, and a gate whose worktree went in an idle weekend builds cold.
 func New(c *crew.Crew, env []string) *Env {
-	tmp := ResolvedDir(os.TempDir())
+	tmp := resolvedDir(os.TempDir())
 
 	var cache string
 
 	if dir, err := os.UserCacheDir(); err == nil && dir != "" {
-		cache = ResolvedDir(dir)
+		cache = resolvedDir(dir)
 	}
 
 	return &Env{C: c, Env: append(tmux.WithoutEnv(env, []string{"TMPDIR"}), "TMPDIR="+tmp), Tmp: tmp, Cache: cache}
 }
 
-// ResolvedDir is dir with its links resolved, or as it is when they cannot be.
-func ResolvedDir(dir string) string {
+// resolvedDir is dir with its links resolved, or as it is when they cannot be.
+func resolvedDir(dir string) string {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		return real
 	}
@@ -171,12 +171,12 @@ func (e *Env) GateDir(repo string) (string, func(), error) {
 		root = os.TempDir()
 	}
 
-	root = ResolvedDir(root)
+	root = resolvedDir(root)
 
 	folder := filepath.Join(root, loop.TempGateDirName)
 
 	if e.Cache != "" {
-		if cached := filepath.Join(ResolvedDir(e.Cache), loop.GateDirName); os.MkdirAll(cached, 0o700) == nil {
+		if cached := filepath.Join(resolvedDir(e.Cache), loop.GateDirName); os.MkdirAll(cached, 0o700) == nil {
 			folder = cached
 		}
 	}

@@ -48,9 +48,9 @@ func OtherCrews(key string, skip mesh.Address) []string {
 	return out
 }
 
-// HeldWithin is how old what a peer told of the roles it has up may be before it is no evidence of what runs there now: the
+// heldWithin is how old what a peer told of the roles it has up may be before it is no evidence of what runs there now: the
 // ticker syncs every minute, so a peer silent this long is not known to run anything.
-const HeldWithin = 10 * time.Minute
+const heldWithin = 10 * time.Minute
 
 // PeersHeld is which other nodes lately told the roles of the crew called key up, role -> node names, from the address book.
 func PeersHeld(key string, now time.Time) map[string][]string {
@@ -63,7 +63,7 @@ func PeersHeld(key string, now time.Time) map[string][]string {
 	out := map[string][]string{}
 
 	for _, p := range book {
-		if p.CrewsAt.IsZero() || now.Sub(p.CrewsAt) > HeldWithin {
+		if p.CrewsAt.IsZero() || now.Sub(p.CrewsAt) > heldWithin {
 			continue
 		}
 

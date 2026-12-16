@@ -54,12 +54,12 @@ func LateReport(s *shift.Shift, t task.Task, what, revision string, st ledger.St
 		return err
 	}
 
-	return shift.Partial(&cli.ExitError{Code: ExitLate, Msg: LateMessage(t.ID, what, revision, st)})
+	return shift.Partial(&cli.ExitError{Code: ExitLate, Msg: lateMessage(t.ID, what, revision, st)})
 }
 
-// LateMessage is what the late caller is told: why it is late, which hand-out is current and for whom, what became of what it
+// lateMessage is what the late caller is told: why it is late, which hand-out is current and for whom, what became of what it
 // did, and what to do.
-func LateMessage(id, what, revision string, st ledger.Standing) string {
+func lateMessage(id, what, revision string, st ledger.Standing) string {
 	msg := st.Err(id).Error()
 
 	if revision == "" {

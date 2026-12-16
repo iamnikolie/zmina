@@ -16,8 +16,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
-// MarksAsked is how many of what is only claimed a review task's text lists.
-const MarksAsked = 12
+// marksAsked is how many of what is only claimed a review task's text lists.
+const marksAsked = 12
 
 // World is what is so for a task's record: git in the task's repo for commits, the task's worktree for relative paths.
 type World struct {
@@ -105,7 +105,7 @@ func (w *World) Exists(p string) (bool, error) {
 		}
 
 		if ok, err := w.walk(base); err != nil || !ok {
-			if err != nil && strings.Contains(err.Error(), GuardedWords) {
+			if err != nil && strings.Contains(err.Error(), guardedWords) {
 				return false, err
 			}
 
@@ -124,7 +124,7 @@ func (w *World) Exists(p string) (bool, error) {
 func (w *World) walk(p string) (bool, error) {
 	for hops := 0; ; {
 		p = filepath.Clean(p)
-		if err := NotGuarded(p); err != nil {
+		if err := notGuarded(p); err != nil {
 			return false, err
 		}
 
@@ -138,7 +138,7 @@ func (w *World) walk(p string) (bool, error) {
 			}
 
 			next := filepath.Join(at, part)
-			if err := NotGuarded(next); err != nil {
+			if err := notGuarded(next); err != nil {
 				return false, err
 			}
 
@@ -207,24 +207,24 @@ func CheckOf(t task.Task) *claim.Check {
 	return &claim.Check{Run: c.Run, Commit: c.Commit, Passed: c.Passed() && !c.Nothing(), Nothing: c.Nothing()}
 }
 
-// MacGuarded are the places macOS asks the owner's leave to read (TCC), under the home directory and absolute. A record that
+// macGuarded are the places macOS asks the owner's leave to read (TCC), under the home directory and absolute. A record that
 // names a path there is marked unchecked, never looked at: every look by a zmina build (ad-hoc signed, so a grant does not
 // outlive the next build) would ask the owner again, and the cockpit marks records over and over.
-var MacGuarded = []string{"~/Documents", "~/Desktop", "~/Downloads", "~/Pictures", "~/Movies", "~/Music",
+var macGuarded = []string{"~/Documents", "~/Desktop", "~/Downloads", "~/Pictures", "~/Movies", "~/Music",
 	"~/Library/Mobile Documents", "~/Library/CloudStorage", "/Volumes"}
 
-// GuardedWords end the refusal of a guarded place.
-const GuardedWords = "zmina does not look there"
+// guardedWords end the refusal of a guarded place.
+const guardedWords = "zmina does not look there"
 
-// NotGuarded is nil unless p, cleaned, is in a place of macGuarded on macOS: then it says that zmina does not look there.
-func NotGuarded(p string) error {
+// notGuarded is nil unless p, cleaned, is in a place of macGuarded on macOS: then it says that zmina does not look there.
+func notGuarded(p string) error {
 	if runtime.GOOS != "darwin" {
 		return nil
 	}
 
 	home, _ := os.UserHomeDir()
 	if where := GuardedPlace(p, home); where != "" {
-		return fmt.Errorf("it is under %s, which macOS asks the owner's leave to read: %s", where, GuardedWords)
+		return fmt.Errorf("it is under %s, which macOS asks the owner's leave to read: %s", where, guardedWords)
 	}
 
 	return nil
@@ -235,7 +235,7 @@ func NotGuarded(p string) error {
 func GuardedPlace(p, home string) string {
 	p = strings.ToLower(filepath.Clean(p))
 
-	for _, g := range MacGuarded {
+	for _, g := range macGuarded {
 		dir := g
 		if rest, ok := strings.CutPrefix(g, "~/"); ok {
 			if home == "" {

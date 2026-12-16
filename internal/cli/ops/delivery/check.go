@@ -15,8 +15,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/turn"
 )
 
-// CheckTurnSayEvery is how often closing a task says again that its check still waits for the machine's turn.
-var CheckTurnSayEvery = 5 * time.Minute
+// checkTurnSayEvery is how often closing a task says again that its check still waits for the machine's turn.
+const checkTurnSayEvery = 5 * time.Minute
 
 // CheckTurn takes the machine's test turn for a check that asks for it (done_check turn: true) before the check runs, in
 // order of arrival, for up to its wait; the check's own timeout starts after it. The turn is passed down to the check in
@@ -50,7 +50,7 @@ func CheckTurn(errw io.Writer, ctx context.Context, l *ledger.Ledger, plan *ledg
 	who := turn.Who{Crew: crewPath, Task: plan.Task.ID, Dir: plan.Task.Worktree, Cmd: donecheck.Line(plan.Spec.Run)}
 
 	t, err := m.Take(ctx, who, wait, func(st turn.Status) {
-		if !said.IsZero() && time.Since(said) < CheckTurnSayEvery {
+		if !said.IsZero() && time.Since(said) < checkTurnSayEvery {
 			return
 		}
 
