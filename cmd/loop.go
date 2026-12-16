@@ -59,7 +59,7 @@ func (a *app) loopBeat(now time.Time) {
 
 		rec, err := loop.LoadRecord(c.Layout().Loop())
 		if err != nil {
-			a.printTick([]string{err.Error()})
+			a.PrintTick([]string{err.Error()})
 			return nil
 		}
 		due = loop.Due(rec, tasks, c.LoopRepo(), now, sameRepo(c))
@@ -78,7 +78,7 @@ func (a *app) loopBeat(now time.Time) {
 	unlock()
 
 	if err := a.spawnLoop(c); err != nil {
-		a.printTick([]string{"loop: no pass started: " + err.Error()})
+		a.PrintTick([]string{"loop: no pass started: " + err.Error()})
 	}
 }
 
@@ -93,7 +93,7 @@ func (a *app) spawnLoop(c *crew.Crew) error {
 		return errors.New("this zmina's path is not known")
 	}
 
-	logf, err := os.OpenFile(tickLog(c), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	logf, err := os.OpenFile(cli.TickLog(c), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}
@@ -145,7 +145,7 @@ func (a *app) loopPass() error {
 
 	l := a.newLoop(c)
 
-	ctx, stop := signalContext(checkSignals...)
+	ctx, stop := signalContext(cli.CheckSignals...)
 	lines, err := l.Pass(ctx)
 	sig := stop()
 
@@ -155,7 +155,7 @@ func (a *app) loopPass() error {
 		lines, err = append(lines, "loop: nothing taken: "+partial.Error()), nil
 	}
 
-	a.printTick(lines)
+	a.PrintTick(lines)
 
 	if sig != nil {
 		unlock()
@@ -457,7 +457,7 @@ func (lc *loopCrew) Put(t task.Task) error {
 		if err := s.Tasks.Put(cur); err != nil {
 			return err
 		}
-		return workops.GateFailed(s, nodeHere(), lc.a.CrewKey(), cur)
+		return workops.GateFailed(s, cli.NodeHere(), lc.a.CrewKey(), cur)
 	})
 }
 
@@ -512,7 +512,7 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 		if cur.State != task.Done || t.Loop == nil || !cur.Loop.Took(t.Loop.Head) || cur.Loop.Merge != "" {
 			return nil
 		}
-		if err := workops.GateFailed(s, nodeHere(), lc.a.CrewKey(), cur); err != nil {
+		if err := workops.GateFailed(s, cli.NodeHere(), lc.a.CrewKey(), cur); err != nil {
 			return err
 		}
 		t = cur
@@ -612,7 +612,7 @@ func (lc *loopCrew) File(t task.Task, title, asked string) (string, error) {
 		s.By = "zmina"
 		role, text := throughLead(s, route.Base(t.Role), asked)
 
-		pick, err := lc.a.pickRole(s, routeAsk{}, false, "the merge loop: "+title, []string{role, text})
+		pick, err := lc.a.pickRole(s, cli.RouteAsk{}, false, "the merge loop: "+title, []string{role, text})
 		if err != nil {
 			return err
 		}

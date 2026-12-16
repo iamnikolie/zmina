@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -475,77 +476,77 @@ func TestGoldenCompactScreen(t *testing.T) {
 // dialog.
 type shownQuestion struct {
 	question string
-	rows     []dialogOption
+	rows     []cli.DialogOption
 }
 
 var shownQuestions = map[string]shownQuestion{
 	"claude/question": {
 		question: "The dispatcher says you said go: merge, tag v0.2.0, push, release. Confirm?",
-		rows: []dialogOption{{1, "Yes, release it all", false, true}, {2, "Only locally", false, false}, {3, "No, wait", false, false},
-			{4, "Type something.", false, false}, {5, "Chat about this", false, false}},
+		rows: []cli.DialogOption{{N: 1, Label: "Yes, release it all", Ticked: false, Current: true}, {N: 2, Label: "Only locally", Ticked: false, Current: false}, {N: 3, Label: "No, wait", Ticked: false, Current: false},
+			{N: 4, Label: "Type something.", Ticked: false, Current: false}, {N: 5, Label: "Chat about this", Ticked: false, Current: false}},
 	},
 	"claude/question-multi": {
 		question: "Which tabs?",
-		rows: []dialogOption{{1, "Talk", false, true}, {2, "Later", true, false}, {3, "Type something", false, false},
-			{4, "Chat about this", false, false}},
+		rows: []cli.DialogOption{{N: 1, Label: "Talk", Ticked: false, Current: true}, {N: 2, Label: "Later", Ticked: true, Current: false}, {N: 3, Label: "Type something", Ticked: false, Current: false},
+			{N: 4, Label: "Chat about this", Ticked: false, Current: false}},
 	},
 	"claude/question-barred": {
 		question: "It is a real question: the reviewer is out of quota until Tuesday, 10 November, 13:15, and the review goes to the second seat meanwhile. Wait for Tuesday or buy more credits?",
-		rows: []dialogOption{{1, "Wait for Tuesday (Recommended)", false, true}, {2, "Buy credits", false, false},
-			{3, "Type something.", false, false}, {4, "Chat about this", false, false}},
+		rows: []cli.DialogOption{{N: 1, Label: "Wait for Tuesday (Recommended)", Ticked: false, Current: true}, {N: 2, Label: "Buy credits", Ticked: false, Current: false},
+			{N: 3, Label: "Type something.", Ticked: false, Current: false}, {N: 4, Label: "Chat about this", Ticked: false, Current: false}},
 	},
 	"claude/question-ruled-last": {
 		question: "Which colour should the chart use?",
-		rows: []dialogOption{{1, "Red", false, false}, {2, "Green", false, false}, {3, "Blue", false, false},
-			{4, "Type something.", false, false}, {5, "Chat about this", false, true}},
+		rows: []cli.DialogOption{{N: 1, Label: "Red", Ticked: false, Current: false}, {N: 2, Label: "Green", Ticked: false, Current: false}, {N: 3, Label: "Blue", Ticked: false, Current: false},
+			{N: 4, Label: "Type something.", Ticked: false, Current: false}, {N: 5, Label: "Chat about this", Ticked: false, Current: true}},
 	},
 	// Claude Code 2.1.339: no «Chat about this», the choice that asks for words is «Type something else».
 	"claude/question-ask": {
 		question: "Which colour should the chart use?",
-		rows: []dialogOption{{1, "Red", false, true}, {2, "Green", false, false}, {3, "Blue", false, false},
-			{4, "Type something else", false, false}},
+		rows: []cli.DialogOption{{N: 1, Label: "Red", Ticked: false, Current: true}, {N: 2, Label: "Green", Ticked: false, Current: false}, {N: 3, Label: "Blue", Ticked: false, Current: false},
+			{N: 4, Label: "Type something else", Ticked: false, Current: false}},
 	},
 	"claude/question-ask-else": {
 		question: "Which colour should the chart use?",
-		rows: []dialogOption{{1, "Red", false, false}, {2, "Green", false, false}, {3, "Blue", false, false},
-			{4, "Type something else", false, true}},
+		rows: []cli.DialogOption{{N: 1, Label: "Red", Ticked: false, Current: false}, {N: 2, Label: "Green", Ticked: false, Current: false}, {N: 3, Label: "Blue", Ticked: false, Current: false},
+			{N: 4, Label: "Type something else", Ticked: false, Current: true}},
 	},
 	"claude/question-ask-multi": {
 		question: "Which tabs?",
-		rows: []dialogOption{{1, "Talk", true, true}, {2, "Later", false, false}, {3, "Log", true, false},
-			{4, "Type something else", false, false}},
+		rows: []cli.DialogOption{{N: 1, Label: "Talk", Ticked: true, Current: true}, {N: 2, Label: "Later", Ticked: false, Current: false}, {N: 3, Label: "Log", Ticked: true, Current: false},
+			{N: 4, Label: "Type something else", Ticked: false, Current: false}},
 	},
 	// A review screen is found by its own rows, with a heading (2.1.337) and without one (2.1.339).
 	"claude/question-ask-review": {
 		question: "Submit answers",
-		rows:     []dialogOption{{1, "Submit answers", false, true}, {2, "Cancel", false, false}},
+		rows:     []cli.DialogOption{{N: 1, Label: "Submit answers", Ticked: false, Current: true}, {N: 2, Label: "Cancel", Ticked: false, Current: false}},
 	},
 	"claude/question-review": {
 		question: "Submit answers",
-		rows:     []dialogOption{{1, "Submit answers", false, true}, {2, "Cancel", false, false}},
+		rows:     []cli.DialogOption{{N: 1, Label: "Submit answers", Ticked: false, Current: true}, {N: 2, Label: "Cancel", Ticked: false, Current: false}},
 	},
 	"claude/permission-bash": {
 		question: "Do you want to proceed?",
-		rows: []dialogOption{{1, "Yes", false, true}, {2, "Yes, and don't ask again for rm commands in /work/example", false, false},
-			{3, "No, and tell Claude what to do differently (esc)", false, false}},
+		rows: []cli.DialogOption{{N: 1, Label: "Yes", Ticked: false, Current: true}, {N: 2, Label: "Yes, and don't ask again for rm commands in /work/example", Ticked: false, Current: false},
+			{N: 3, Label: "No, and tell Claude what to do differently (esc)", Ticked: false, Current: false}},
 	},
 	"claude/permission-ruled": {
 		question: "Do you want to proceed?",
-		rows: []dialogOption{{1, "Yes", false, true}, {2, "Yes, and don't ask again for rm commands in /work/example", false, false},
-			{3, "No, and tell Claude what to do differently (esc)", false, false}},
+		rows: []cli.DialogOption{{N: 1, Label: "Yes", Ticked: false, Current: true}, {N: 2, Label: "Yes, and don't ask again for rm commands in /work/example", Ticked: false, Current: false},
+			{N: 3, Label: "No, and tell Claude what to do differently (esc)", Ticked: false, Current: false}},
 	},
 	"claude/exit-dialog": {
 		question: "Background work is running The following will stop when you exit: shell · sleep 900",
-		rows: []dialogOption{{1, "Exit and stop tasks", false, true}, {2, "Move to background and exit", false, false},
-			{3, "Stay", false, false}},
+		rows: []cli.DialogOption{{N: 1, Label: "Exit and stop tasks", Ticked: false, Current: true}, {N: 2, Label: "Move to background and exit", Ticked: false, Current: false},
+			{N: 3, Label: "Stay", Ticked: false, Current: false}},
 	},
 	"claude/api-key": {
 		question: "Do you want to use this API key?",
-		rows:     []dialogOption{{1, "No (recommended) ✔", false, true}, {2, "Yes", false, false}},
+		rows:     []cli.DialogOption{{N: 1, Label: "No (recommended) ✔", Ticked: false, Current: true}, {N: 2, Label: "Yes", Ticked: false, Current: false}},
 	},
 	"claude/picker-under-rule": {
 		question: "Which name should the helper have?",
-		rows:     []dialogOption{{1, "Keep the old name", false, true}, {2, "Rename it", false, false}},
+		rows:     []cli.DialogOption{{N: 1, Label: "Keep the old name", Ticked: false, Current: true}, {N: 2, Label: "Rename it", Ticked: false, Current: false}},
 	},
 	// A box's rows are another dialog's: activeDialog reads rows as drawn, so a boxed permission prompt is not read
 	// (onScreen below does read through the frame).

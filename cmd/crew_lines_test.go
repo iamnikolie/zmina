@@ -268,7 +268,7 @@ func TestCrewLineAcrossNodesAndItsAnswer(t *testing.T) {
 		c, err := crew.Load(file)
 		require.NoError(t, err)
 
-		all, err := crewLineStore(c).AllIn()
+		all, err := cli.CrewLineStore(c).AllIn()
 		require.NoError(t, err)
 		require.Len(t, all, 1)
 		assert.False(t, all[0].Done.IsZero())
@@ -368,7 +368,7 @@ func (w *linesWorld) forge(key, fromRole, toRole string) string {
 	file := filepath.Join(w.homeA, ".zmina", key, "crew.yaml")
 	c, err := crew.Load(file)
 	require.NoError(w.t, err)
-	require.NoError(w.t, crewLineStore(c).SaveOut(message.CrewLineOut{RequestID: rid, Envelope: e.ID,
+	require.NoError(w.t, cli.CrewLineStore(c).SaveOut(message.CrewLineOut{RequestID: rid, Envelope: e.ID,
 		From: mesh.Address{Node: "alpha", Crew: key}.String(), FromRole: fromRole, To: to.String(), ToRole: toRole, Head: "forged", Sent: now}))
 	require.NoError(w.t, me.Queue(e))
 

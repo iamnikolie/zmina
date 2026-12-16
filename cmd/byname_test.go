@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -411,7 +412,7 @@ func TestNameOfTheMainCrewByItsCallWord(t *testing.T) {
 	assert.NotContains(t, out, "here is the main crew")
 
 	// Another node runs a crew hq: one line, no warning.
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
 		return append(ps, mesh.Peer{Name: "node1", Crews: []mesh.CrewHealth{{Crew: "hq"}}})
@@ -467,8 +468,8 @@ func TestNameOfTheMainCrewByItsCallWord(t *testing.T) {
 // A member crew that is not here and that its organization binds to no node is refused as that, never as one on an empty
 // list of nodes.
 func TestNameAttachOfACrewBoundToNoNode(t *testing.T) {
-	n := nameIndex{Orgs: []org.Declaration{{Name: "acme", Crews: map[string]org.Crew{"acme": {Nodes: []string{"alpha"}}, "acme-lab": {}}}}}
+	n := cli.NameIndex{Orgs: []org.Declaration{{Name: "acme", Crews: map[string]org.Crew{"acme": {Nodes: []string{"alpha"}}, "acme-lab": {}}}}}
 
-	_, err := n.attachLine(map[string][]string{}, nameHit{Org: "acme", Crew: "acme-lab"})
+	_, err := n.AttachLine(map[string][]string{}, cli.NameHit{Org: "acme", Crew: "acme-lab"})
 	require.EqualError(t, err, "crew acme-lab of organization acme is not on this node, and the organization binds it to no node")
 }

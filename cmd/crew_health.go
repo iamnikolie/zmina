@@ -12,11 +12,12 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // openNode is this machine's node, telling its peers how its crews stand in every hello.
 func openNode() (*mesh.Node, error) {
-	n, err := mesh.Open(meshDir())
+	n, err := mesh.Open(cli.MeshDir())
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +43,7 @@ func crewHealth() []mesh.CrewHealth {
 	return out
 }
 
-func healthOf(c uiCrew) (mesh.CrewHealth, bool) {
+func healthOf(c usage.Crew) (mesh.CrewHealth, bool) {
 	// The crew file alone: what a peer is told is of the file every node holds, never of this node's temporary roles.
 	cr, err := crew.LoadFile(c.Path)
 	if err != nil {
@@ -96,7 +97,7 @@ func otherCrews(key string, skip mesh.Address) []string {
 		return nil
 	}
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	if err != nil {
 		return nil
 	}
@@ -105,7 +106,7 @@ func otherCrews(key string, skip mesh.Address) []string {
 
 	// Asked about a crew elsewhere, this node's crew of that name counts; asked about this one, it is the one asked of.
 	if here := (mesh.Address{Node: me.Name, Crew: key}); skip.Node != "" && skip != here {
-		if c, err := localCrew(key); err == nil {
+		if c, err := cli.LocalCrew(key); err == nil {
 			if h, ok := healthOf(c); ok {
 				out = append(out, here.String()+" ("+h.Why()+")")
 			}
@@ -149,13 +150,13 @@ func (a *app) warnStanding(s *shift.Shift) {
 // crewStanding is what this node knows of how a crew stands, and how old that is; ok false when it knows nothing (an
 // older zmina, a node never met, a crew it did not name).
 func crewStanding(me *mesh.Node, to mesh.Address) (mesh.CrewHealth, time.Time, bool) {
-	return standingIn(me.Name, peerOf(me, to.Node), to)
+	return standingIn(me.Name, cli.PeerOf(me, to.Node), to)
 }
 
 // standingIn is crewStanding from this node's name and the book's entry for the destination's node.
 func standingIn(node string, p mesh.Peer, to mesh.Address) (mesh.CrewHealth, time.Time, bool) {
 	if to.Node == node {
-		c, err := localCrew(to.Crew)
+		c, err := cli.LocalCrew(to.Crew)
 		if err != nil {
 			return mesh.CrewHealth{}, time.Time{}, false
 		}
@@ -184,14 +185,14 @@ func standingIn(node string, p mesh.Peer, to mesh.Address) (mesh.CrewHealth, tim
 // freshStanding asks the far node how its crews stand when what this node holds is old (its own ticker keeps it fresh
 // otherwise): one session. It reports false when that failed, so the caller does not wait for a dead peer twice.
 func (a *app) freshStanding(ctx context.Context, me *mesh.Node, to mesh.Address) bool {
-	p := peerOf(me, to.Node)
+	p := cli.PeerOf(me, to.Node)
 	if to.Node == me.Name || len(p.Addrs) == 0 || time.Since(p.CrewsAt) <= seenWithin {
 		return true
 	}
 
 	me.CrewLines = a.crewLinesFrom()
 	me.OrgLines = true
-	ss := me.Sync(ctx, mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
+	ss := me.Sync(ctx, mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, cli.PeerTimeout, 0, time.Now)
 
 	return !slices.ContainsFunc(ss, func(s mesh.Session) bool { return s.Err != nil })
 }
@@ -219,7 +220,7 @@ const heldWithin = 10 * time.Minute
 
 // peersHeld is which other nodes lately told the roles of the crew called key up, role -> node names, from the address book.
 func peersHeld(key string, now time.Time) map[string][]string {
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	if err != nil {
 		return nil
 	}

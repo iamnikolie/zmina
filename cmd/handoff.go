@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+
 	"github.com/iamnikolie/zmina/internal/handoff"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -35,7 +36,7 @@ func (a *app) taskHandoffCommand() *cobra.Command {
 				return err
 			}
 			if asJSON {
-				return a.printJSON(p)
+				return a.PrintJSON(p)
 			}
 			path, err := handoff.Write(s.Crew.StateDir(), p)
 			if err != nil {

@@ -72,8 +72,8 @@ func (a *app) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, 
 
 	if len(others) > 0 {
 		return nil, fmt.Errorf("%s is placed on %s: a task for it carries only --%s; drop %s here, or set them where the task is "+
-			"made, on %s (zmina task new %s … %s, run there)", role, x.node, strings.Join(taskAcrossFlags, ", --"),
-			strings.Join(others, ", "), x.node, role, strings.Join(others, " "))
+			"made, on %s (zmina task new %s … %s, run there)", role, x.Node, strings.Join(taskAcrossFlags, ", --"),
+			strings.Join(others, ", "), x.Node, role, strings.Join(others, " "))
 	}
 
 	// --wait: the closure's outcome carries the answer, which this node's command is holding for.
@@ -81,7 +81,7 @@ func (a *app) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, 
 
 	p := mesh.TaskRequest{Asked: asked, Title: n.Title, Project: n.Project, Repo: n.Repo, Worktree: n.Worktree, Note: n.Note, Wait: wait > 0}
 	if err := checkTaskRequest(&p, n.Criteria); err != nil {
-		return nil, fmt.Errorf("%s is placed on %s: %w", role, x.node, err)
+		return nil, fmt.Errorf("%s is placed on %s: %w", role, x.Node, err)
 	}
 
 	head := asked
@@ -94,7 +94,7 @@ func (a *app) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, 
 		return nil, err
 	}
 
-	s.Log(x.from, "task-across", "", fmt.Sprintf("%s for %s on %s: %s", line.rec.RequestID, role, x.node, line.rec.Head))
+	s.Log(x.From, "task-across", "", fmt.Sprintf("%s for %s on %s: %s", line.rec.RequestID, role, x.Node, line.rec.Head))
 
 	return line, nil
 }
@@ -134,26 +134,26 @@ func remoteRequests(c *crew.Crew) *remotereq.Store {
 // payload is refused.
 func (a *app) takeTaskRequest(key string, from mesh.Address, id string, b mesh.CrewBody) error {
 	if from.Crew != key {
-		return refusedf("a task from crew %s to crew %s: a role asks only a role of its own crew", from.Crew, key)
+		return cli.Refusedf("a task from crew %s to crew %s: a role asks only a role of its own crew", from.Crew, key)
 	}
 
-	c, err := localCrew(key)
+	c, err := cli.LocalCrew(key)
 	if err != nil {
-		return refusedf("no crew %s here", key)
+		return cli.Refusedf("no crew %s here", key)
 	}
 
 	var p mesh.TaskRequest
 	if err := json.Unmarshal(b.Payload, &p); err != nil {
-		return refusedf("task-request payload: %v", err)
+		return cli.Refusedf("task-request payload: %v", err)
 	}
 
 	if err := checkTaskRequest(&p, slices.Clone(p.Criteria)); err != nil {
-		return refusedf("task request: %v", err)
+		return cli.Refusedf("task request: %v", err)
 	}
 
-	return a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
+	return a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
 		if why := crewLineRefusal(s, from, b, "a task"); why != "" {
-			return refusedf("%s", why)
+			return cli.Refusedf("%s", why)
 		}
 
 		// Its move is open: it stays with its writer and comes once the move ended, to the node that holds it then.
@@ -166,13 +166,13 @@ func (a *app) takeTaskRequest(key string, from mesh.Address, id string, b mesh.C
 
 		switch {
 		case errors.Is(err, remotereq.ErrConflict):
-			return refusedf("%v", err)
+			return cli.Refusedf("%v", err)
 		case err != nil:
 			return err
 		}
 
 		if fresh {
-			s.Log(b.ToRole, "task-across-in", "", fmt.Sprintf("%s from %s@%s: %s", r.ID, b.FromRole, from.Node, tellHead(p.Asked)))
+			s.Log(b.ToRole, "task-across-in", "", fmt.Sprintf("%s from %s@%s: %s", r.ID, b.FromRole, from.Node, cli.TellHead(p.Asked)))
 		}
 
 		return nil
@@ -193,13 +193,13 @@ func (a *app) taskRequestBeat(now time.Time) {
 
 	records, unreadable, err := store.Scan()
 	if err != nil {
-		a.printTick([]string{"task requests: " + err.Error()})
+		a.PrintTick([]string{"task requests: " + err.Error()})
 
 		return
 	}
 
 	for name, why := range unreadable {
-		a.printTick([]string{"task request " + name + " does not read, left as it is: " + why})
+		a.PrintTick([]string{"task request " + name + " does not read, left as it is: " + why})
 	}
 
 	var pending []remotereq.Record
@@ -234,11 +234,11 @@ func (a *app) taskRequestBeat(now time.Time) {
 			lines = append(lines, "task requests: "+err.Error())
 		}
 
-		a.printTick(lines)
+		a.PrintTick(lines)
 	}
 
 	if _, err := store.Prune(now, heldRequest(c)); err != nil {
-		a.printTick([]string{"task requests: " + err.Error()})
+		a.PrintTick([]string{"task requests: " + err.Error()})
 	}
 }
 

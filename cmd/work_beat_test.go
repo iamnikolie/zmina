@@ -32,7 +32,7 @@ func getWork(t *testing.T, file, id string) work.Work {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	w, err := workStore(c).Get(id)
+	w, err := cli.WorkStore(c).Get(id)
 	require.NoError(t, err)
 
 	return w
@@ -354,12 +354,12 @@ func backdate(t *testing.T, file string, d time.Duration) {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	works, _, err := workStore(c).Scan()
+	works, _, err := cli.WorkStore(c).Scan()
 	require.NoError(t, err)
 
 	for _, w := range works {
 		w.Created, w.Updated = w.Created.Add(-d), w.Updated.Add(-d)
-		require.NoError(t, workStore(c).Put(w))
+		require.NoError(t, cli.WorkStore(c).Put(w))
 	}
 
 	tasks, _, err := cli.TaskStore(c).Scan()

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todoanswer"
@@ -24,7 +24,7 @@ func (a *app) localTodoAct(key, action, id, text string) (string, error) {
 		return "", errors.New("action: yes, done, answer, park, ignore, back, drop or mine")
 	}
 
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return "", err
 	}
@@ -54,7 +54,7 @@ func (a *app) localTodoAct(key, action, id, text string) (string, error) {
 // localAlarmAct is the page's set, move and off for an alarm of one of this node's crews, and a peer cockpit's
 // (alarm/act).
 func (a *app) localAlarmAct(key, action, id, when, text, role string) (string, error) {
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return "", err
 	}
@@ -89,9 +89,6 @@ func peerCrew(key string) (node, crew string, ok bool) {
 	return node, crew, true
 }
 
-// peerActTimeout is how long an answer to a peer's item may take: one session there, through its relays if any.
-const peerActTimeout = 30 * time.Second
-
 // peerAct sends the owner's answer to the node the item lives on, signed with the owner's key: that node does it as
 // its own page would, and says what it did.
 func (a *app) peerAct(ctx context.Context, node, op string, req mesh.TerminalRequest) (string, error) {
@@ -100,7 +97,7 @@ func (a *app) peerAct(ctx context.Context, node, op string, req mesh.TerminalReq
 		return "", err
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, peerActTimeout)
+	ctx, cancel := context.WithTimeout(ctx, cli.PeerActTimeout)
 	defer cancel()
 
 	line, err := me.Act(ctx, mesh.Exec{}, node, op, req)

@@ -7,10 +7,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // Receipts for plain lines (zmina tell without --report-key). The crew that takes a line keeps a record of it
@@ -25,23 +27,11 @@ func tellStore(c *crew.Crew) message.TellStore {
 
 func tells(s *shift.Shift) message.TellStore { return tellStore(s.Crew) }
 
-// tellHeadMax is how much of a sent line its record keeps, in characters.
-const tellHeadMax = 80
-
-func tellHead(body string) string {
-	r := []rune(strings.Join(strings.Fields(body), " "))
-	if len(r) <= tellHeadMax {
-		return string(r)
-	}
-
-	return string(r[:tellHeadMax-1]) + "…"
-}
-
 // recordTellOut keeps a plain line this node's crew from sends to, under id, before it leaves: the receipts that
 // come back for it apply to this record. It returns false when the sending crew is not one other crews can
 // answer (not registered here): no receipt could reach it.
 func recordTellOut(from, to mesh.Address, id, body string, now time.Time) (bool, error) {
-	c, err := localCrew(from.Crew)
+	c, err := cli.LocalCrew(from.Crew)
 	if err != nil {
 		return false, nil
 	}
@@ -56,7 +46,7 @@ func recordTellOut(from, to mesh.Address, id, body string, now time.Time) (bool,
 		return false, err
 	}
 
-	return true, store.SaveOut(message.TellOut{ID: id, From: from.String(), To: to.String(), Head: tellHead(body),
+	return true, store.SaveOut(message.TellOut{ID: id, From: from.String(), To: to.String(), Head: cli.TellHead(body),
 		Sent: now.UTC()})
 }
 
@@ -101,7 +91,7 @@ func forgetTell(s *shift.Shift, marker string) { s.ForgetMessage(marker) }
 // authenticated tell_receipts in its last session with this one.
 func tellReceipts(me *mesh.Node, book []mesh.Peer, origin mesh.Address) bool {
 	if origin.Node == me.Name {
-		_, err := localCrew(origin.Crew)
+		_, err := cli.LocalCrew(origin.Crew)
 
 		return err == nil
 	}
@@ -254,7 +244,7 @@ func (a *app) reconcileTell(s *shift.Shift, store message.TellStore, me *mesh.No
 
 // applyTellReceipt records a receipt that came to crew c from from (verified): a receipt for a line this crew
 // holds no record of is taken and dropped, one that does not match the line is refused.
-func (a *app) applyTellReceipt(c uiCrew, from mesh.Address, r message.TellReceipt) error {
+func (a *app) applyTellReceipt(c usage.Crew, from mesh.Address, r message.TellReceipt) error {
 	me, err := openNode()
 	if err != nil {
 		return err
@@ -262,7 +252,7 @@ func (a *app) applyTellReceipt(c uiCrew, from mesh.Address, r message.TellReceip
 
 	local := mesh.Address{Node: me.Name, Crew: c.Key}.String()
 
-	return a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
+	return a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
 		err := tells(s).ApplyTellReceipt(from.String(), local, r, s.Now())
 		if errors.Is(err, message.ErrUnknownTell) {
 			return nil
@@ -312,7 +302,7 @@ func tellSummary(t message.TellOut, peer mesh.Peer, node string) string {
 func (a *app) tellHint(from mesh.Address, id string) string {
 	now := "none yet"
 
-	if c, err := localCrew(from.Crew); err == nil {
+	if c, err := cli.LocalCrew(from.Crew); err == nil {
 		if cr, err := crew.Load(c.Path); err == nil {
 			if t, err := tellStore(cr).LoadOut(id); err == nil && t.Stage != "" {
 				now = tellStageWords[t.Stage]

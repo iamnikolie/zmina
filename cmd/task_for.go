@@ -60,7 +60,7 @@ func (a *app) taskForCommand() *cobra.Command {
 				}
 
 				if asJSON {
-					return a.printJSON(t)
+					return a.PrintJSON(t)
 				}
 
 				fmt.Fprintf(a.Out, "%s · %s · %s · %s\n", t.ID, t.Role, t.Status(), txt.Clip(t.Headline(), 70))

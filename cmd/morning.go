@@ -77,7 +77,7 @@ func (a *app) morningTick(now time.Time) {
 		return
 	}
 
-	crews := []uiCrew{{Key: a.CrewKey(), Path: crewFile}}
+	crews := []usage.Crew{{Key: a.CrewKey(), Path: crewFile}}
 	cells, _, stretches, _ := usage.ReadForMorning(crews, day.AddDate(0, 0, -1), prices, nil, loc)
 	_, fills, _, _ := usage.ReadForMorning(crews, day, prices, &today, loc)
 

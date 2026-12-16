@@ -51,7 +51,7 @@ func TestACodexThreadOfNoSeatSignsAsCodexThreadWhereSeatsAreShared(t *testing.T)
 
 	assert.Equal(t, map[string]string{"a seat's own thread": "dev", "a thread of no seat": "codex-thread", "the plain shell": "hand", "a role": "dev2"}, by)
 
-	lessons, err := lessonStore(mustCrew(t, file)).All()
+	lessons, err := cli.LessonStore(mustCrew(t, file)).All()
 	require.NoError(t, err)
 
 	got := map[string]string{}

@@ -41,7 +41,7 @@ func (a *app) coordCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) coordHere() string { return txt.IfEmpty(nodeHere(), "here") + "/" + a.CrewKey() }
+func (a *app) coordHere() string { return txt.IfEmpty(cli.NodeHere(), "here") + "/" + a.CrewKey() }
 
 // Canonicalize an explicit name for this ledger to the same T-ID the
 // existing local waiter and the cycle guard recognize. Leave people alone.
@@ -59,7 +59,7 @@ func coordRead(c *crew.Crew, st *shift.State, place, probe string, terms bool) (
 	if err != nil {
 		return coord.Snapshot{}, err
 	}
-	works, other, err := workStore(c).Scan()
+	works, other, err := cli.WorkStore(c).Scan()
 	if err != nil {
 		return coord.Snapshot{}, err
 	}
@@ -104,7 +104,7 @@ func (a *app) coordSnapshot() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return a.printJSON(snap)
+		return a.PrintJSON(snap)
 	}}
 	c.Flags().StringVar(&probe, "probe", "", "request identifier")
 	c.Flags().BoolVar(&terms, "agreements", false, "include agreement entries")
@@ -143,7 +143,7 @@ func (a *app) coordPlaces(include []string, org string, local bool) ([]orgops.Pl
 		n, k, _ := strings.Cut(name, "/")
 		p := orgops.Place{Node: n, Crew: k}
 		if n == node {
-			crewFile, err := localCrew(k)
+			crewFile, err := cli.LocalCrew(k)
 			p.File, p.Err = crewFile.Path, err
 		}
 		places[name] = p
@@ -160,7 +160,7 @@ func coordScope(ctx context.Context, places []orgops.Place, terms bool) coord.Sc
 		snap coord.Snapshot
 		err  error
 	}
-	me, nodeErr := mesh.Open(meshDir())
+	me, nodeErr := mesh.Open(cli.MeshDir())
 	probe := rand.Text()
 	reads := orgops.AtPlaces(places, func(p orgops.Place) result {
 		if p.Err != nil {

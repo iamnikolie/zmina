@@ -80,7 +80,7 @@ func (w *farWorld) onBox(fn func()) {
 func (w *farWorld) work(id string) work.Work {
 	w.t.Helper()
 
-	got, err := workStore(mustCrew(w.t, w.ops)).Get(id)
+	got, err := cli.WorkStore(mustCrew(w.t, w.ops)).Get(id)
 	require.NoError(w.t, err)
 
 	return got
@@ -385,7 +385,7 @@ func TestWorkDoneFarNoReceipt(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{App: &cli.App{CrewFile: w.from, Out: &out, Err: io.Discard}, pushTransport: &dyingLink{box: box}}
+	a := &app{App: &cli.App{CrewFile: w.from, Out: &out, Err: io.Discard, PushTransport: &dyingLink{box: box}}}
 
 	err = a.farWorkWrite(work.Ref{Node: "box", Crew: "ops", ID: "W-1"}, mesh.WorkDone, "", "")
 	require.ErrorContains(t, err, "sent to box, no receipt: see zmina work show box/ops W-1; running it again is safe")

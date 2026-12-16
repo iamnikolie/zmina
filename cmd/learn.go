@@ -27,7 +27,7 @@ import (
 // learnCarrier is the crew of this node that carries learn: the first one, in the cockpit's order, whose crew file
 // turns it on. One is enough; a second one with it on counts nothing, so there is one history a node.
 func (a *app) learnCarrier() *crew.Crew {
-	for _, uc := range cli.LocalCrews(a.extraCrew()) {
+	for _, uc := range cli.LocalCrews(a.ExtraCrew()) {
 		c, err := crew.Load(uc.Path)
 		if err == nil && c.Learn.On {
 			return c
@@ -42,7 +42,7 @@ func (a *app) learnCarrier() *crew.Crew {
 func (a *app) learnCrews() []learn.Crew {
 	var out []learn.Crew
 
-	for _, uc := range cli.LocalCrews(a.extraCrew()) {
+	for _, uc := range cli.LocalCrews(a.ExtraCrew()) {
 		lc := learn.Crew{Key: uc.Key, Events: crew.Layout{Dir: filepath.Dir(uc.Path)}.Events(), Loc: time.Local}
 
 		if c, err := crew.Load(uc.Path); err == nil {

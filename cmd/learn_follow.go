@@ -194,10 +194,10 @@ func (a *app) learnTask(c *crew.Crew, st *learn.State, cd learn.Candidate, now t
 
 	var id string
 
-	err := a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
+	err := a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
 		s.By = "zmina"
 
-		pick, err := a.pickRole(s, routeAsk{project: "zmina"}, true, "", []string{text})
+		pick, err := a.pickRole(s, cli.RouteAsk{Project: "zmina"}, true, "", []string{text})
 		if err != nil {
 			_, nerr := s.Note("zmina", "learn: the owner picked "+cd.ID+" on "+open.Ask+" and no route gives project zmina a seat ("+
 				err.Error()+"): make it a task — "+text, false)

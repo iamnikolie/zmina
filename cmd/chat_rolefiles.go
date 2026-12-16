@@ -255,7 +255,7 @@ func (a *app) localChatPaths(key, role, list string) (chat.Snapshot, error) {
 		return chat.Snapshot{}, fmt.Errorf("at most %d paths", rolePathsMax)
 	}
 
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return chat.Snapshot{}, err
 	}
@@ -292,7 +292,7 @@ func (a *app) localChatPaths(key, role, list string) (chat.Snapshot, error) {
 
 // localChatRoleFile reads one of a role's files Chat shows.
 func (a *app) localChatRoleFile(key, role, path string) (chat.Upload, error) {
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return chat.Upload{}, err
 	}
@@ -332,7 +332,7 @@ func (a *app) localChatRoleFile(key, role, path string) (chat.Upload, error) {
 // localChatLooked reads an image the role opened for itself (D-20), as its conversation keeps it: whole, or as a
 // thumbnail for its tile. No file on disk is read: the bytes are the ones the role saw.
 func (a *app) localChatLooked(key, role, image string, thumb bool) (chat.Upload, error) {
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return chat.Upload{}, err
 	}

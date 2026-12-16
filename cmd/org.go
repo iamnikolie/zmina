@@ -14,12 +14,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
-	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/space"
 )
-
-// orgStore is the organizations' declarations this node holds: ~/.zmina/orgs/<org>/org.json.
-func orgStore() org.Store { return orgops.Store() }
 
 func init() { register(groupSetup, (*app).orgCommand) }
 
@@ -69,7 +65,7 @@ func (a *app) orgSetCommand() *cobra.Command {
 				return errors.New("zmina org set is the owner's: the declaration is signed with owner.key, which only the owner's node holds")
 			}
 
-			store := orgStore()
+			store := cli.OrgStore()
 
 			held, err := store.Load(name, me.Owner)
 
@@ -243,7 +239,7 @@ type orgCrewHere struct {
 
 // orgHere is every crew of this node, as the organization name sees it.
 func orgHere(me *mesh.Node, name string) []orgCrewHere {
-	store := orgStore()
+	store := cli.OrgStore()
 	d, loadErr := store.Load(name, me.Owner)
 
 	var out []orgCrewHere
@@ -314,7 +310,7 @@ func (a *app) orgShowCommand() *cobra.Command {
 				return err
 			}
 
-			names, err := orgStore().Names()
+			names, err := cli.OrgStore().Names()
 			if err != nil {
 				return err
 			}
@@ -342,7 +338,7 @@ func (a *app) orgShowCommand() *cobra.Command {
 			}
 
 			if asJSON {
-				return a.printJSON(shown)
+				return a.PrintJSON(shown)
 			}
 
 			if len(shown) == 0 {
@@ -367,7 +363,7 @@ func (a *app) orgShowCommand() *cobra.Command {
 func orgShow(me *mesh.Node, name string) orgShown {
 	s := orgShown{Name: name}
 
-	d, err := orgStore().Load(name, me.Owner)
+	d, err := cli.OrgStore().Load(name, me.Owner)
 	if err != nil {
 		s.Error = err.Error()
 		if errors.Is(err, os.ErrNotExist) {

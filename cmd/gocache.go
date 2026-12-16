@@ -118,7 +118,7 @@ func (a *app) goCacheBeat(now time.Time) {
 		return nil
 	})
 
-	a.printTick([]string{note})
+	a.PrintTick([]string{note})
 }
 
 // trimGoCache empties the cache when no check runs: under the hold locks and every slot of the machine's test turn it

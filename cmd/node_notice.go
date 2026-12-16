@@ -51,7 +51,7 @@ func (a *app) nodeStrict() *cobra.Command {
 			}
 
 			on := args[0] == "on"
-			if err := mesh.SetStrictRequests(meshDir(), on); err != nil {
+			if err := mesh.SetStrictRequests(cli.MeshDir(), on); err != nil {
 				return err
 			}
 

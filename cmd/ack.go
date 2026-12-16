@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -92,7 +93,7 @@ func (a *app) printUnacked(list []shift.Ack, indent string, full bool) {
 
 		text := p.Text
 		if !full {
-			text = txt.Clip(oneLine(text), 120)
+			text = txt.Clip(cli.OneLine(text), 120)
 		}
 
 		fmt.Fprintf(a.Out, "%s%s  %s  %s  %s\n", indent, p.ID, p.Role, when, text)
@@ -154,7 +155,7 @@ func (a *app) unackedCommand() *cobra.Command {
 					list = slices.DeleteFunc(list, func(p shift.Ack) bool { return !p.Capped() })
 				}
 				if asJSON {
-					return a.printJSON(list)
+					return a.PrintJSON(list)
 				}
 
 				if len(list) == 0 {

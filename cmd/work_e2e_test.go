@@ -41,7 +41,7 @@ func TestWorksEndToEnd(t *testing.T) {
 	state := func(id string) work.State {
 		t.Helper()
 
-		w, err := workStore(c).Get(id)
+		w, err := cli.WorkStore(c).Get(id)
 		require.NoError(t, err)
 
 		return w.State
@@ -105,7 +105,7 @@ func TestWorksEndToEnd(t *testing.T) {
 
 	beat(time.Now().Add(3 * 24 * time.Hour))
 
-	w, err := workStore(c).Get("W-7")
+	w, err := cli.WorkStore(c).Get("W-7")
 	require.NoError(t, err)
 	assert.Equal(t, 1, w.Wait.Reminders)
 	assert.Len(t, w.Out, 1)

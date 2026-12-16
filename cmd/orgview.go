@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -77,61 +79,6 @@ func farAskCtx(ctx context.Context, me *mesh.Node, p orgops.Place) (ask func(v a
 	}, nil
 }
 
-// orgAt is organization name as this node reads it: its declaration (nil for a lone crew, an organization of one), its
-// member crews' places, where each is read, and this node (nil when this machine is no node).
-type orgAt struct {
-	name   string
-	decl   *org.Declaration
-	places []orgops.Place
-	me     *mesh.Node
-}
-
-func openOrg(name string) (orgAt, error) {
-	n := nameIndex{}
-	paths := n.read()
-
-	members, ok := n.orgs()[name]
-	if !ok {
-		return orgAt{}, fmt.Errorf("no organization or crew %s on this node (zmina org show)", name)
-	}
-
-	o := orgAt{name: name}
-	if i := slices.IndexFunc(n.Orgs, func(d org.Declaration) bool { return d.Name == name }); i >= 0 {
-		o.decl = &n.Orgs[i]
-	}
-
-	o.me, _ = mesh.Open(meshDir())
-
-	here := "here"
-	if o.me != nil {
-		here = o.me.Name
-	}
-
-	o.places = orgops.Places(o.decl, members, paths, here)
-
-	return o, nil
-}
-
-// labels name each place in a line under a table: the crew's short, and the node when the crew has several places.
-func (o orgAt) labels() []string {
-	rows := map[string]int{}
-
-	for _, p := range o.places {
-		rows[p.Crew]++
-	}
-
-	out := make([]string, len(o.places))
-
-	for i, p := range o.places {
-		out[i] = shortOf(o.name, p.Crew)
-		if rows[p.Crew] > 1 {
-			out[i] += " on " + p.Node
-		}
-	}
-
-	return out
-}
-
 // glance is how one member crew stands on one node: its roles up and its open asks; err says why it was not read, and
 // the rest is then empty. partial is why its list of asks is not all there, so asks may be short.
 type glance struct {
@@ -163,7 +110,7 @@ func (a *app) orgOverview(name string) error {
 	var unread []string
 
 	for i, p := range o.places {
-		g, short, label := glances[i], shortOf(name, p.Crew), labels[i]
+		g, short, label := glances[i], cli.ShortOf(name, p.Crew), labels[i]
 
 		if g.err != nil {
 			fmt.Fprintf(w, "%s\t%s\tnot read\t-\n", short, p.Node)
@@ -387,4 +334,94 @@ func (a *app) printRecentShared(o orgAt) {
 	for _, n := range notes {
 		fmt.Fprintln(a.Out, n)
 	}
+}
+
+// spaceLog is the space's log, oldest first, this node's copy's when a member crew is read here, else the first far
+// place's that answers; notes name the places asked that did not.
+func (o orgAt) spaceLog() ([]space.Revision, []string, error) {
+	if slices.ContainsFunc(o.places, func(p orgops.Place) bool { return p.File != "" }) {
+		revs, err := space.Open(cli.OrgStore().Dir, o.name).Log()
+
+		return revs, nil, err
+	}
+
+	var notes []string
+
+	for i, label := range o.labels() {
+		var revs []space.Revision
+
+		err := o.places[i].Err
+		if err == nil {
+			var ask func(any, ...string) error
+			if ask, err = farAsk(o.me, o.places[i]); err == nil {
+				// The old word, which a far zmina from before org space knows too.
+				err = ask(&revs, "space", "log", "--limit", "0", "--json")
+			}
+		}
+
+		if err == nil {
+			slices.Reverse(revs)
+
+			return revs, notes, nil
+		}
+
+		notes = append(notes, label+" not read: "+txt.Clip(cli.PrintableLine(err.Error()), 200))
+	}
+
+	return nil, nil, errors.New(cmp.Or(strings.Join(notes, "; "), "no member crew to read it from"))
+}
+
+// orgAt is organization name as this node reads it: its declaration (nil for a lone crew, an organization of one), its
+// member crews' places, where each is read, and this node (nil when this machine is no node).
+type orgAt struct {
+	name   string
+	decl   *org.Declaration
+	places []orgops.Place
+	me     *mesh.Node
+}
+
+func openOrg(name string) (orgAt, error) {
+	n := cli.NameIndex{}
+	paths := n.Read()
+
+	members, ok := n.OrgMembers()[name]
+	if !ok {
+		return orgAt{}, fmt.Errorf("no organization or crew %s on this node (zmina org show)", name)
+	}
+
+	o := orgAt{name: name}
+	if i := slices.IndexFunc(n.Orgs, func(d org.Declaration) bool { return d.Name == name }); i >= 0 {
+		o.decl = &n.Orgs[i]
+	}
+
+	o.me, _ = mesh.Open(cli.MeshDir())
+
+	here := "here"
+	if o.me != nil {
+		here = o.me.Name
+	}
+
+	o.places = orgops.Places(o.decl, members, paths, here)
+
+	return o, nil
+}
+
+// labels name each place in a line under a table: the crew's short, and the node when the crew has several places.
+func (o orgAt) labels() []string {
+	rows := map[string]int{}
+
+	for _, p := range o.places {
+		rows[p.Crew]++
+	}
+
+	out := make([]string, len(o.places))
+
+	for i, p := range o.places {
+		out[i] = cli.ShortOf(o.name, p.Crew)
+		if rows[p.Crew] > 1 {
+			out[i] += " on " + p.Node
+		}
+	}
+
+	return out
 }

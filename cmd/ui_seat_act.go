@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -113,7 +114,7 @@ func seatTarget(s *shift.Shift, role string, as int) (base string, n int, err er
 // localSeatAct starts, stops or restarts a session of one of this node's crews, in this process as the command does, under the
 // crew's state lock as "ui".
 func (a *app) localSeatAct(key, role, action string, as int) (seatDone, error) {
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return seatDone{}, refuseSeat(http.StatusNotFound, "%s", err)
 	}
@@ -213,7 +214,7 @@ func (c *app) seatUp(base string, n int) (seatDone, error) {
 	}
 
 	if partial != nil {
-		return seatDone{Line: fmt.Sprintf("Started %s, but its tasks were not handed to it: %s.", seat, oneLine(partial.Error())), Seat: seat}, nil
+		return seatDone{Line: fmt.Sprintf("Started %s, but its tasks were not handed to it: %s.", seat, cli.OneLine(partial.Error())), Seat: seat}, nil
 	}
 
 	return seatDone{Line: "Started " + seat + ".", Seat: seat}, nil

@@ -200,7 +200,7 @@ func TestWorkActServeReopenForgetsTheTrees(t *testing.T) {
 	w := getWork(t, ops, "W-1")
 	w.Trees = []work.Tree{{Task: "T-1", Repo: "/r", Branch: "next", State: "kept", Why: "not landed"}}
 	w.TreesAt = time.Now()
-	require.NoError(t, workStore(c).Put(w))
+	require.NoError(t, cli.WorkStore(c).Put(w))
 	require.False(t, work.TreesDue(getWork(t, ops, "W-1"), time.Now()), "looked at just now")
 
 	_, err = a.localWorkAct(farCall("W-1", mesh.WorkReopen))

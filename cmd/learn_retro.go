@@ -44,14 +44,14 @@ func (a *app) learnRetroCommand() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return a.printJSON(summary)
+				return a.PrintJSON(summary)
 			}
 			report, err := a.retroReport(cmd.Context(), org, w, now, true)
 			if err != nil {
 				return err
 			}
 			if asJSON {
-				return a.printJSON(report)
+				return a.PrintJSON(report)
 			}
 			a.printRetro(report)
 			return nil
@@ -80,7 +80,7 @@ func retroLedgers(c *crew.Crew, place string) (in retro.Input, bad int, err erro
 		return in, 0, err
 	}
 	bad += len(problems)
-	in.Works, problems, err = workStore(c).Scan()
+	in.Works, problems, err = cli.WorkStore(c).Scan()
 	if err != nil {
 		return in, 0, err
 	}

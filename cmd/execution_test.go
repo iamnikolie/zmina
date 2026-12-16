@@ -187,7 +187,7 @@ func TestExecutionPreflightAndDurableInputs(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	a := &app{App: &cli.App{CrewFile: file}}
 	require.NoError(t, a.WithState(func(s *shift.Shift) error {
-		store := workStore(s.Crew)
+		store := cli.WorkStore(s.Crew)
 		w, err := store.Add(work.Work{Title: "Publish guide", Why: "reader", DoneWhen: "guide is available"}, time.Now())
 		require.NoError(t, err)
 		item, err := s.Tasks.Add(task.Task{Role: "dev", Asked: "Prepare a guide", Works: []string{w.ID}, Check: &donecheck.Spec{}}, s.Now())

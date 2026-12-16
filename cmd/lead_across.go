@@ -38,9 +38,6 @@ type farRef struct {
 	here     bool
 }
 
-// farIDRe is <node>/<id>: a node's name, a slash, and the rest.
-var farIDRe = regexp.MustCompile(`^([^/\s]+)/(\S+)$`)
-
 // farTaskRe is a task's id as a far id may write it: T-14, t14 (an address <node>/<crew> is not one).
 var farTaskRe = regexp.MustCompile(`^(?i)t-?[0-9]{1,9}$`)
 
@@ -50,7 +47,7 @@ var farNumRe = regexp.MustCompile(`^[0-9]{1,9}$`)
 // farID reads id as <node>/<prefix><n> (T- or A-): ok is false for an id with no node, which is this node's as before. A node the
 // crew file does not list is refused.
 func (a *app) farID(id, prefix string) (farRef, bool, error) {
-	m := farIDRe.FindStringSubmatch(strings.TrimSpace(id))
+	m := cli.FarIDRe.FindStringSubmatch(strings.TrimSpace(id))
 	if m == nil {
 		return farRef{}, false, nil
 	}
@@ -136,7 +133,7 @@ func (a *app) farSend(ref farRef, what, kind string, payload any, head string) e
 			return err
 		}
 
-		s.Log(x.from, kind+"-across", "", fmt.Sprintf("%s to %s: %s", line.rec.RequestID, ref.node, line.rec.Head))
+		s.Log(x.From, kind+"-across", "", fmt.Sprintf("%s to %s: %s", line.rec.RequestID, ref.node, line.rec.Head))
 
 		return nil
 	})
@@ -166,27 +163,27 @@ func filedBy(by, role, node string) bool {
 // the ticker runs the check with no lock held (farCloseBeat): its closure comes back as the task's outcome, a refusal as a rejected
 // receipt. A read receipt goes back for what is taken.
 func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.CrewBody, sent time.Time) error {
-	c, err := localCrew(key)
+	c, err := cli.LocalCrew(key)
 	if err != nil {
-		return refusedf("no crew %s here", key)
+		return cli.Refusedf("no crew %s here", key)
 	}
 
 	var p mesh.TaskClose
 	if err := json.Unmarshal(b.Payload, &p); err != nil {
-		return refusedf("task-close payload: %v", err)
+		return cli.Refusedf("task-close payload: %v", err)
 	}
 
 	st, err := task.ParseState(p.State)
 	if err != nil {
-		return refusedf("task close: %v", err)
+		return cli.Refusedf("task close: %v", err)
 	}
 
 	by := b.FromRole + "@" + from.Node
 	taken := false
 
-	err = a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
+	err = a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
 		if why := crewWriterRefusal(s, from, b, "a close"); why != "" {
-			return refusedf("%s", why)
+			return cli.Refusedf("%s", why)
 		}
 
 		here := txt.IfEmpty(s.Crew.Here, s.Node)
@@ -195,20 +192,20 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 
 		switch {
 		case errors.Is(err, task.ErrNotFound):
-			return refusedf("no task %s on %s", p.TaskID, here)
+			return cli.Refusedf("no task %s on %s", p.TaskID, here)
 		case err != nil:
 			return err
 		case s.Crew.LeadOf(t.Role) == "":
-			return refusedf("%s on %s is %s's, which works under no lead: it is closed on %s", t.ID, here, t.Role, here)
+			return cli.Refusedf("%s on %s is %s's, which works under no lead: it is closed on %s", t.ID, here, t.Role, here)
 		case !filedBy(t.By, b.FromRole, from.Node):
-			return refusedf("%s on %s was filed by %s: only who filed a worker's task closes or reopens it from another node, "+
+			return cli.Refusedf("%s on %s was filed by %s: only who filed a worker's task closes or reopens it from another node, "+
 				"and %s did not", t.ID, here, txt.IfEmpty(t.By, "the owner"), by)
 		}
 
 		// A copy of a request taken before comes to what it came to then.
 		if f, ok := t.FarClose(b.RequestID); ok {
 			if f.Outcome == task.FarRefused {
-				return refusedf("%s on %s: %s", t.ID, here, f.Why)
+				return cli.Refusedf("%s on %s: %s", t.ID, here, f.Why)
 			}
 
 			taken = true
@@ -217,7 +214,7 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 		}
 
 		if why := lateFarClose(t, by, sent); why != "" {
-			return refusedf("%s on %s: %s", t.ID, here, why)
+			return cli.Refusedf("%s on %s: %s", t.ID, here, why)
 		}
 
 		// Its move is open: it stays with its writer and comes once the move ended, to the node that holds it then.
@@ -240,7 +237,7 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 		// taken once whatever comes after.
 		plan, err := l.PlanCheck(t.ID, change)
 		if err != nil {
-			return refusedf("%s on %s: %v", p.TaskID, here, err)
+			return cli.Refusedf("%s on %s: %v", p.TaskID, here, err)
 		}
 
 		if plan != nil {
@@ -257,7 +254,7 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 
 			return nil
 		case err != nil:
-			return refusedf("%s on %s: %v", p.TaskID, here, err)
+			return cli.Refusedf("%s on %s: %v", p.TaskID, here, err)
 		}
 
 		s.Log(t.Role, "task-close-across", t.ID, fmt.Sprintf("%s from %s: %s", b.RequestID, by, t.Status()))
@@ -357,29 +354,29 @@ func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 // is next up, one whose queue is full is told by a later beat; a read receipt goes back. A copy of an answer already taken is
 // taken again with nothing done.
 func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.CrewBody) error {
-	c, err := localCrew(key)
+	c, err := cli.LocalCrew(key)
 	if err != nil {
-		return refusedf("no crew %s here", key)
+		return cli.Refusedf("no crew %s here", key)
 	}
 
 	var p mesh.AskReply
 	if err := json.Unmarshal(b.Payload, &p); err != nil {
-		return refusedf("ask-reply payload: %v", err)
+		return cli.Refusedf("ask-reply payload: %v", err)
 	}
 
 	by := b.FromRole + "@" + from.Node
 	taken := false
 
-	err = a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
+	err = a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
 		if why := crewWriterRefusal(s, from, b, "an answer"); why != "" {
-			return refusedf("%s", why)
+			return cli.Refusedf("%s", why)
 		}
 
 		here := txt.IfEmpty(s.Crew.Here, s.Node)
 
 		ask, err := cli.AskStore(s.Crew).Get(p.AskID)
 		if err != nil {
-			return refusedf("%v on %s", err, here)
+			return cli.Refusedf("%v on %s", err, here)
 		}
 
 		to := ask.Addressee()
@@ -395,15 +392,15 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 				was = " «" + todoflow.Quoted(ask.Answer, todoflow.TurnHeadMax) + "»"
 			}
 
-			return refusedf("%s on %s is %s already, by your earlier reply%s: this one changed nothing", ask.ID, here, ask.State, was)
+			return cli.Refusedf("%s on %s is %s already, by your earlier reply%s: this one changed nothing", ask.ID, here, ask.State, was)
 		case !ask.Open():
-			return refusedf("%s on %s is %s already", ask.ID, here, ask.State)
+			return cli.Refusedf("%s on %s is %s already", ask.ID, here, ask.State)
 		case to == "" && p.Action == "lift":
-			return refusedf("%s on %s is on the owner's list already (lifted, or asked of him): nothing changed", ask.ID, here)
+			return cli.Refusedf("%s on %s is on the owner's list already (lifted, or asked of him): nothing changed", ask.ID, here)
 		case to == "":
-			return refusedf("%s on %s is on the owner's list: he answers it", ask.ID, here)
+			return cli.Refusedf("%s on %s is on the owner's list: he answers it", ask.ID, here)
 		case to != todoflow.BaseRole(s.Crew.Canonical(b.FromRole)):
-			return refusedf("%s on %s is addressed to %s: %s answers it or lifts it to the owner, and %s did not", ask.ID, here,
+			return cli.Refusedf("%s on %s is addressed to %s: %s answers it or lifts it to the owner, and %s did not", ask.ID, here,
 				to, to, by)
 		}
 
@@ -419,7 +416,7 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 		}
 
 		if err != nil {
-			return refusedf("%s on %s: %v", ask.ID, here, err)
+			return cli.Refusedf("%s on %s: %v", ask.ID, here, err)
 		}
 
 		taken = true
@@ -458,7 +455,7 @@ func takenReceipt(key string, from mesh.Address, id string, b mesh.CrewBody) err
 // farLead is the lead role works under when that lead runs on another node of the crew, with the way a line to it goes from here:
 // "" and nil when role has no lead, its lead runs here or is moving, the caller is not role itself, or no line to it can go from
 // here (the question then goes to the owner, as it did before).
-func (a *app) farLead(s *shift.Shift, role string) (string, *acrossFrom) {
+func (a *app) farLead(s *shift.Shift, role string) (string, *cli.AcrossFrom) {
 	r, err := s.Role(role)
 	if err != nil || r.Lead == "" || todoflow.BaseRole(s.By) != todoflow.BaseRole(role) {
 		return "", nil
@@ -480,7 +477,7 @@ func (a *app) farLead(s *shift.Shift, role string) (string, *acrossFrom) {
 // tellFarLead sends a worker's lead on another node a line of the question ask (on its list, or on the owner's for security), as
 // tellLead says it to a lead here, with the ask named <node>/A-n. A line that cannot be queued leaves the question on the owner's
 // list. It returns what the asker is told on stderr.
-func (a *app) tellFarLead(s *shift.Shift, x *acrossFrom, lead string, ask asks.Ask) string {
+func (a *app) tellFarLead(s *shift.Shift, x *cli.AcrossFrom, lead string, ask asks.Ask) string {
 	ref := txt.IfEmpty(s.Crew.Here, s.Node) + "/" + ask.ID
 
 	var text string
@@ -495,12 +492,12 @@ func (a *app) tellFarLead(s *shift.Shift, x *acrossFrom, lead string, ask asks.A
 
 	about := ""
 	if ask.Task != "" {
-		about = x.me.Name + " " + ask.Task
+		about = x.Me.Name + " " + ask.Task
 	}
 
-	where := ask.ID + " is on the list of your lead " + lead + " on " + x.node + ", who"
+	where := ask.ID + " is on the list of your lead " + lead + " on " + x.Node + ", who"
 	if ask.ForOwner() {
-		where = ask.ID + " is on the owner's list (security), and your lead " + lead + " on " + x.node
+		where = ask.ID + " is on the owner's list (security), and your lead " + lead + " on " + x.Node
 	}
 
 	line, err := a.queueAcross(s, x, lead, mesh.KindCrewLine, mesh.CrewLine{Text: text, Task: about}, text, about)
@@ -512,14 +509,14 @@ func (a *app) tellFarLead(s *shift.Shift, x *acrossFrom, lead string, ask asks.A
 		// Its lead never hears of it: the owner's list has it, as it would have before leads.
 		ask.To, ask.Updated = "", s.Now()
 		if perr := cli.AskStore(s.Crew).Put(ask); perr != nil {
-			return ask.ID + ": its lead " + lead + " on " + x.node + " could not be told (" + err.Error() + "), and it stays on its list: " +
+			return ask.ID + ": its lead " + lead + " on " + x.Node + " could not be told (" + err.Error() + "), and it stays on its list: " +
 				perr.Error()
 		}
 
-		return ask.ID + " is on the owner's list: its lead " + lead + " on " + x.node + " could not be told: " + err.Error()
+		return ask.ID + " is on the owner's list: its lead " + lead + " on " + x.Node + " could not be told: " + err.Error()
 	}
 
-	s.Log(x.from, "line-across", ask.Task, fmt.Sprintf("%s to %s on %s: %s", line.rec.RequestID, lead, x.node, ask.ID))
+	s.Log(x.From, "line-across", ask.Task, fmt.Sprintf("%s to %s on %s: %s", line.rec.RequestID, lead, x.Node, ask.ID))
 
 	return where + " is sent it (zmina lines receipts show " + line.rec.RequestID + "; it goes with the next sync)"
 }

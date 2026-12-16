@@ -42,7 +42,7 @@ func (a *app) orgPushCommand() *cobra.Command {
 				return errors.New("zmina org push is the owner's: the request is signed with owner.key, which only the owner's node holds")
 			}
 
-			store := orgStore()
+			store := cli.OrgStore()
 
 			if name == "" {
 				if name, err = orgops.OnlyOrg(store); err != nil {
@@ -127,12 +127,12 @@ func (a *app) orgPushTo(ctx context.Context, me *mesh.Node, store org.Store, boo
 		return "", errors.New(why)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, peerActTimeout)
+	ctx, cancel := context.WithTimeout(ctx, cli.PeerActTimeout)
 	defer cancel()
 
 	var transport mesh.Transport = mesh.Exec{}
-	if a.pushTransport != nil {
-		transport = a.pushTransport
+	if a.PushTransport != nil {
+		transport = a.PushTransport
 	}
 
 	// The node is a recipient from here on, answered or not: a push cut short may have been kept there.
@@ -190,7 +190,7 @@ func (a *app) localOrgPut(name string, payload []byte, by string) (mesh.OrgPutRe
 		return mesh.OrgPutResult{}, err
 	}
 
-	res, d, err := orgops.KeepOrg(orgStore(), me.Owner, name, payload)
+	res, d, err := orgops.KeepOrg(cli.OrgStore(), me.Owner, name, payload)
 	if err == nil && res.Status == mesh.OrgPutDone {
 		logOrgChanged(d, res.Was, by)
 	}
@@ -222,4 +222,6 @@ func logOrgChanged(d org.Declaration, was int64, by string) {
 
 // heldOrgRevs are the organizations this node holds a declaration of that reads and that owner signed, with their revs: what it tells
 // its peers under org_v1. A declaration that does not count is not told.
-func heldOrgRevs(owner ed25519.PublicKey) []mesh.OrgRev { return orgops.HeldRevs(orgStore(), owner) }
+func heldOrgRevs(owner ed25519.PublicKey) []mesh.OrgRev {
+	return orgops.HeldRevs(cli.OrgStore(), owner)
+}

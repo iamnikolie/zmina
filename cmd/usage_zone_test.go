@@ -70,7 +70,7 @@ func TestUsageDaysOfSeveralCrewsAreEachOwn(t *testing.T) {
 	prices, err := cost.Load(cli.PricesPath())
 	require.NoError(t, err)
 
-	cells, problems := usage.Cells([]uiCrew{{Key: "tokyo", Path: tokyo}, {Key: "local", Path: local}}, "", time.Time{}, prices)
+	cells, problems := usage.Cells([]usage.Crew{{Key: "tokyo", Path: tokyo}, {Key: "local", Path: local}}, "", time.Time{}, prices)
 	require.Empty(t, problems)
 
 	days := map[string]string{}

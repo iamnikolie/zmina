@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/spf13/cobra"
 )
 
@@ -103,7 +104,7 @@ func seatSettings() string {
 	}
 
 	set := map[string]any{"hooks": map[string]any{"UserPromptSubmit": []any{map[string]any{"hooks": []any{
-		map[string]any{"type": "command", "timeout": 5, "command": shellWord(exe) + " _seat-screen"},
+		map[string]any{"type": "command", "timeout": 5, "command": cli.ShellWord(exe) + " _seat-screen"},
 	}}}}}
 	raw, _ := json.Marshal(set)
 

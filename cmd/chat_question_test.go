@@ -95,7 +95,7 @@ func TestActiveDialogReadsTheBottomQuestion(t *testing.T) {
 	rows, ok := activeDialog(liveDialog, "Which tabs?")
 	require.True(t, ok)
 	require.GreaterOrEqual(t, len(rows), 2)
-	assert.Equal(t, dialogOption{N: 1, Label: "Talk", Ticked: true, Current: true}, rows[0])
+	assert.Equal(t, cli.DialogOption{N: 1, Label: "Talk", Ticked: true, Current: true}, rows[0])
 	assert.False(t, rows[1].Ticked)
 	assert.True(t, dialogMatches(rows, []string{"Talk", "Later"}))
 	assert.False(t, dialogMatches(rows, []string{"Later", "Talk"}), "options in another order are another question")
@@ -162,7 +162,7 @@ func (d *dialogScreen) Keys(_ string, keys ...string) error {
 func TestAnswerStoppedBeforeItsFirstKeyMayBeSentAgain(t *testing.T) {
 	uiHome(t)
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
-	c, err := a.crewApp("default")
+	c, err := a.CrewApp("default")
 	require.NoError(t, err)
 	q := "It is a real question: the reviewer is out of quota until Tuesday, 10 November, 13:15, and the review goes to the second seat meanwhile. Wait for Tuesday or buy more credits?"
 	snapshot := chat.Snapshot{NeedsInput: true, Question: &chat.Question{ID: "toolu_1", Items: []chat.QuestionItem{{Question: q,

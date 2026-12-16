@@ -55,7 +55,7 @@ func (a *app) explain(role string, asJSON bool) error {
 		}
 
 		if asJSON {
-			return a.printJSON(out)
+			return a.PrintJSON(out)
 		}
 
 		writeExplain(a.Out, s, v, out)
@@ -95,20 +95,6 @@ func lastEvent(s *shift.Shift, role string) *explainEvent {
 	}
 
 	return nil
-}
-
-// crewMoment is a moment in the crew's own time, with how long before it was: "12:03:10 (4m ago)".
-func crewMoment(s *shift.Shift, at time.Time, ageSeconds int) string {
-	if at.IsZero() {
-		return ""
-	}
-
-	text := at.In(s.Crew.Location()).Format("15:04:05")
-	if ageSeconds > 0 {
-		text += " (" + txt.Age(time.Duration(ageSeconds)*time.Second) + " ago)"
-	}
-
-	return text
 }
 
 // writeExplain prints the explanation in plain words: the status, who decided it and on what evidence, who lost and what
@@ -189,7 +175,7 @@ func writeSaid(w io.Writer, s *shift.Shift, lead string, d shift.Said) {
 		line += " [" + d.Evidence + "]"
 	}
 
-	if at := crewMoment(s, d.At, d.AgeSeconds); at != "" {
+	if at := cli.CrewMoment(s, d.At, d.AgeSeconds); at != "" {
 		line += " at " + at
 	}
 
@@ -231,7 +217,7 @@ func writeScreen(w io.Writer, s *shift.Shift, out explainOut) {
 	if n := f.Now; n != nil {
 		fmt.Fprintf(w, "screen: last said %q", n.Evidence)
 
-		if at := crewMoment(s, n.At, 0); at != "" {
+		if at := cli.CrewMoment(s, n.At, 0); at != "" {
 			fmt.Fprintf(w, " since %s", at)
 		}
 

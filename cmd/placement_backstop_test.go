@@ -42,7 +42,7 @@ func TestSeatEditOnASpreadCrewWarnsThatItDiffers(t *testing.T) {
 func TestPeersHeldReadsTheBook(t *testing.T) {
 	w := newPushWorld(t)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	now := time.Now()

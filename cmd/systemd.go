@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/host"
@@ -25,7 +26,7 @@ func systemdInstall(w io.Writer, c *crew.Crew, bin string) error {
 		return err
 	}
 
-	if err := fsx.WriteFile(filepath.Join(dir, unit+".service"), systemdService(bin, c.Path, tickLog(c)), 0o644); err != nil {
+	if err := fsx.WriteFile(filepath.Join(dir, unit+".service"), systemdService(bin, c.Path, cli.TickLog(c)), 0o644); err != nil {
 		return err
 	}
 
@@ -41,7 +42,7 @@ func systemdInstall(w io.Writer, c *crew.Crew, bin string) error {
 		return err
 	}
 
-	fmt.Fprintf(w, "ticker installed: %s.timer in %s · log %s\n", unit, dir, tickLog(c))
+	fmt.Fprintf(w, "ticker installed: %s.timer in %s · log %s\n", unit, dir, cli.TickLog(c))
 
 	if err := systemdCourier(w, c, bin); err != nil {
 		return err

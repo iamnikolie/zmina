@@ -64,7 +64,7 @@ func (w *pushWorld) zmAct(args ...string) (string, string, error) {
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}, pushTransport: w})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, PushTransport: w}})
 	root.SetArgs(append([]string{"--crew", w.file}, args...))
 	err := root.Execute()
 
@@ -545,7 +545,7 @@ func TestActionAnsweredEventCarriesTheResultOnlyOnceThereIsOne(t *testing.T) {
 	store := cli.AskStore(cr)
 	a, err := store.Get(id)
 	require.NoError(t, err)
-	a.Action.Result, a.Updated = actionPushing, time.Now()
+	a.Action.Result, a.Updated = asks.ActionPushing, time.Now()
 	require.NoError(t, store.Put(a))
 
 	assert.True(t, readGaps(cr, time.Now()).Items[id])

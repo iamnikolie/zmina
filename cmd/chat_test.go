@@ -30,7 +30,7 @@ func TestChatSendIsDurableIdempotentAndRoleScoped(t *testing.T) {
 	require.Len(t, again.Pending, 1)
 	_, err = a.localChatSend("default", "dev", id, "different")
 	require.ErrorContains(t, err, "different text")
-	c, err := a.crewApp("default")
+	c, err := a.CrewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, c.ReadState(func(s *shift.Shift) error {
 		require.Len(t, s.State.Role("dev").Inbox, 1)
@@ -55,7 +55,7 @@ func TestChatQueuesTheWholeMessageForAClaudeRole(t *testing.T) {
 	snapshot, err := a.localChatSend("default", "dev", "abcdefab-1234-1234-1234-123456789abc", text)
 	require.NoError(t, err)
 	require.Equal(t, text, snapshot.Pending[0].Text)
-	c, err := a.crewApp("default")
+	c, err := a.CrewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, c.ReadState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
@@ -79,7 +79,7 @@ func TestChatPreservesMultilineMessageInInboxForCodex(t *testing.T) {
 	text := "Please inspect:\n```go\nfmt.Println(\"hello\")\n```"
 	_, err = a.localChatSend("default", "dev", "abcdefab-1234-1234-1234-123456789abc", text)
 	require.NoError(t, err)
-	c, err := a.crewApp("default")
+	c, err := a.CrewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, c.ReadState(func(s *shift.Shift) error {
 		line := s.State.Role("dev").Inbox[0]
@@ -125,7 +125,7 @@ func TestChatEndpointUsesExistingWriteGuard(t *testing.T) {
 func TestChatRetryIdentitySurvivesMoreThan128AcceptedMessages(t *testing.T) {
 	uiHome(t)
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
-	c, err := a.crewApp("default")
+	c, err := a.CrewApp("default")
 	require.NoError(t, err)
 	oldest := "abcdefab-1234-1234-1234-123456789abc"
 	require.NoError(t, c.WithState(func(s *shift.Shift) error {
@@ -157,7 +157,7 @@ func TestChatAcceptanceRequiresMatchingUserTranscript(t *testing.T) {
 	id := "abcdefab-1234-1234-1234-123456789abc"
 	_, err := a.localChatSend("default", "dev", id, "hello")
 	require.NoError(t, err)
-	c, err := a.crewApp("default")
+	c, err := a.CrewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
@@ -190,7 +190,7 @@ func TestChatAcceptsAMessagePostedToTheInboxSocket(t *testing.T) {
 	id, forged := "abcdefab-1234-1234-1234-123456789abc", "cccccccc-1234-1234-1234-123456789abc"
 	_, err := a.localChatSend("default", "dev", id, "line one\nline two")
 	require.NoError(t, err)
-	c, err := a.crewApp("default")
+	c, err := a.CrewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
@@ -225,7 +225,7 @@ func TestChatAcceptsAMessagePostedToTheInboxSocket(t *testing.T) {
 func TestChatSnapshotSeparatesSessionInputFromBrowserOwner(t *testing.T) {
 	home := uiHome(t)
 	app := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
-	crew, err := app.crewApp("default")
+	crew, err := app.CrewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, crew.WithState(func(s *shift.Shift) error {
 		s.State.Role("dev").LastSession = "session"
@@ -254,7 +254,7 @@ func TestChatSnapshotSeparatesSessionInputFromBrowserOwner(t *testing.T) {
 func TestChatSnapshotMasksSessionTags(t *testing.T) {
 	home := uiHome(t)
 	app := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
-	crew, err := app.crewApp("default")
+	crew, err := app.CrewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, crew.WithState(func(s *shift.Shift) error {
 		s.State.Role("dev").LastSession = "session"
@@ -287,7 +287,7 @@ func TestChatDismissesOnlyAnUnconfirmedMessage(t *testing.T) {
 	_, err = a.localChatSend("default", "dev", live, "still queued")
 	require.NoError(t, err)
 
-	c, err := a.crewApp("default")
+	c, err := a.CrewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")

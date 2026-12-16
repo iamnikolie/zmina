@@ -6,12 +6,13 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // App is one run of the command line: where it writes and which crew file it reads. Every command is built on one,
 // so tests run commands side by side without shared flags. An area wraps it in a type of its own
-// (struct{ *cli.App }) to hang its commands on; the same pointer is the run's in every area.
+// (struct{ *App }) to hang its commands on; the same pointer is the run's in every area.
 type App struct {
 	Out, Err io.Writer
 	// Config and CrewFile are the --config and --crew flags: which crew file the run reads.
@@ -35,6 +36,9 @@ type App struct {
 	ShiftSeams func(s *shift.Shift)
 	// Version is the zmina version a new shift records (cmd's, stamped at link time).
 	Version string
+	// PushTransport reaches the node a crew file is pushed to, or a move is made to (nil: mesh.Exec, the address book's ssh or command;
+	// tests set pipes).
+	PushTransport mesh.Transport
 	// Compose gives a new shift what the layers above the run own: its node, the messages it reconciles, the other
 	// crews of the organization, the scout's tasks, the machine's duties, the lines it admits (nil: none; cmd sets
 	// it for every run it builds).

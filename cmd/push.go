@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -98,14 +99,14 @@ func (a *app) pushTick(now time.Time) {
 
 			line := strings.Join(ids, " ") + ": notify: " + sendErr.Error()
 			_ = s.Events.Add(events.Event{TS: now, Event: "notify-failed", By: "ticker", Detail: line})
-			a.printTick([]string{"push: " + line})
+			a.PrintTick([]string{"push: " + line})
 
 			return nil
 		}
 
 		s.State.PushFailed = time.Time{}
 		s.Log("", "pushed", "", text)
-		a.printTick([]string{"push: " + strings.Join(ids, " ")})
+		a.PrintTick([]string{"push: " + strings.Join(ids, " ")})
 
 		return nil
 	})
@@ -201,7 +202,7 @@ func pushText(items []todolist.Item) string {
 
 		switch {
 		case strings.TrimSpace(it.Named) != "":
-			line += " " + txt.Clip(oneLine(it.Named), 80)
+			line += " " + txt.Clip(cli.OneLine(it.Named), 80)
 		case it.Kind == "waiting":
 			line += " task"
 		default:

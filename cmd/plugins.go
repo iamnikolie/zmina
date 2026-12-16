@@ -128,7 +128,7 @@ func (a *app) pluginLsCommand() *cobra.Command {
 					rows = []pluginRow{}
 				}
 
-				return a.printJSON(rows)
+				return a.PrintJSON(rows)
 			}
 
 			if len(rows) == 0 {
@@ -178,7 +178,7 @@ func lastWords(c *crew.Crew, r pluginRow) string {
 		if l.OK {
 			out = fmt.Sprintf("%s %s ok %s", l.Event, l.ID, when)
 		} else {
-			out = fmt.Sprintf("%s %s failed %s: %s", l.Event, l.ID, when, txt.Clip(oneLine(l.Error), 80))
+			out = fmt.Sprintf("%s %s failed %s: %s", l.Event, l.ID, when, txt.Clip(cli.OneLine(l.Error), 80))
 		}
 	}
 

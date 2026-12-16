@@ -142,7 +142,7 @@ func (a *app) startVerify(s *shift.Shift, root, rev task.Task, found []task.Find
 	ask := task.Verify{Of: rev.ID, Task: root.ID, Round: rev.Review.Round, Head: rev.Review.Head, Findings: found, Family: family}
 	crewCmd := review.Zmina(s)
 
-	t, pane, err := a.openTask(s, rolePick{role: seat.Name}, ledger.NewTask{
+	t, pane, err := a.openTask(s, cli.RolePick{Role: seat.Name}, ledger.NewTask{
 		Title:    fmt.Sprintf("Verify the findings of review %s of %s", rev.ID, root.ID),
 		Note:     fmt.Sprintf("verify of review %s of %s, round %d of %d", rev.ID, root.ID, rev.Review.Round, rounds),
 		Repo:     root.Repo,

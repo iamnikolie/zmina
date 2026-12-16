@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // beat is one beat of a crew's ticker, as far as what others read of it goes.
@@ -222,7 +223,7 @@ func TestTellAsksTheFarNode(t *testing.T) {
 	require.ErrorContains(t, err, "Other crews of that name: laptop/ops (running)")
 	require.ErrorContains(t, err, "one name does not prove one crew")
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 	out, err := me.Outbox()
 	require.NoError(t, err)
@@ -385,7 +386,7 @@ func TestHealthLeavesTemporaryRolesOut(t *testing.T) {
 		return nil
 	}))
 
-	h, ok := healthOf(uiCrew{Key: "default", Path: file})
+	h, ok := healthOf(usage.Crew{Key: "default", Path: file})
 	require.True(t, ok)
 	assert.Equal(t, []string{"dev"}, h.Held)
 	assert.Equal(t, crew.SumOf([]byte(body)), h.Sum)

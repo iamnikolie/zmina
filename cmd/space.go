@@ -64,8 +64,8 @@ func (a *app) spaceAt() (spaceHere, error) {
 		return spaceHere{}, err
 	}
 
-	h.sp = space.Open(orgStore().Dir, cr.Org)
-	h.decl, h.open = orgStore().Standing(h.me.Owner, h.key, h.me.Name, cr.Org)
+	h.sp = space.Open(cli.OrgStore().Dir, cr.Org)
+	h.decl, h.open = cli.OrgStore().Standing(h.me.Owner, h.key, h.me.Name, cr.Org)
 
 	return h, nil
 }
@@ -280,7 +280,7 @@ func (a *app) spaceStatusCommand() *cobra.Command {
 			st := spaceStatusOf(h)
 
 			if asJSON {
-				return a.printJSON(st)
+				return a.PrintJSON(st)
 			}
 
 			a.printSpaceStatus(st)

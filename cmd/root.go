@@ -47,9 +47,6 @@ type app struct {
 	ruleEnvFor func(c *crew.Crew) loop.Env
 	// ruleHost is the host the seat rule reads memory of (nil: this machine; tests set a fake).
 	ruleHost *rulework.RuleHost
-	// pushTransport reaches the node a crew file is pushed to, or a move is made to (nil: mesh.Exec, the address book's ssh or command;
-	// tests set pipes).
-	pushTransport mesh.Transport
 	// moveFault is where a test makes a node's process die in the middle of a move: it names a phase and returns the error that ends the
 	// step there (nil: never).
 	moveFault func(phase string) error
@@ -88,6 +85,19 @@ func (a *app) wired() *cli.App {
 	}
 
 	return a.App
+}
+
+// ForCrew is this run aimed at one crew file (cli.App.Aimed), as cmd's app.
+func (a *app) ForCrew(path string) *app { return &app{App: a.Aimed(path)} }
+
+// CrewApp resolves a page call's crew key to one of the crews found (cli.App.CrewRun), as cmd's app.
+func (a *app) CrewApp(key string) (*app, error) {
+	run, err := a.CrewRun(key)
+	if err != nil {
+		return nil, err
+	}
+
+	return &app{App: run}, nil
 }
 
 // NewShift, ReadState and WithState are the run's, over the wired run: every shift cmd builds is composed.
@@ -165,7 +175,7 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 	a.addTopCommands(root)
 	// The old names kept for commands that moved or were renamed: each runs the new command.
 	root.AddCommand(
-		a.aliasCommand("note", "send", dispatcherWord, "--when-idle", "--signal"),
+		a.aliasCommand("note", "send", cli.DispatcherWord, "--when-idle", "--signal"),
 		a.inboxAliases(),
 		a.aliasCommand("stop", "down", "--shift"),
 		a.aliasCommand("start", "up", "--shift"),

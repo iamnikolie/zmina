@@ -437,10 +437,10 @@ func mustShare(t *testing.T, s interface{ ContextShare() (int, bool) }) int {
 }
 
 func TestShellWordQuotesWhatAShellWouldRead(t *testing.T) {
-	assert.Equal(t, "dev", shellWord("dev"))
-	assert.Equal(t, "/tmp/a-b_c.d/e", shellWord("/tmp/a-b_c.d/e"))
-	assert.Equal(t, "'dev#2'", shellWord("dev#2"), "# and ~ are plain words in some shells and not in others")
-	assert.Equal(t, "'~/work'", shellWord("~/work"))
-	assert.Equal(t, `'a b'`, shellWord("a b"))
-	assert.Equal(t, `'it'"'"'s'`, shellWord("it's"))
+	assert.Equal(t, "dev", cli.ShellWord("dev"))
+	assert.Equal(t, "/tmp/a-b_c.d/e", cli.ShellWord("/tmp/a-b_c.d/e"))
+	assert.Equal(t, "'dev#2'", cli.ShellWord("dev#2"), "# and ~ are plain words in some shells and not in others")
+	assert.Equal(t, "'~/work'", cli.ShellWord("~/work"))
+	assert.Equal(t, `'a b'`, cli.ShellWord("a b"))
+	assert.Equal(t, `'it'"'"'s'`, cli.ShellWord("it's"))
 }

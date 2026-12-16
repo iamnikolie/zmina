@@ -147,34 +147,34 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 
 	// The routes are asked for a review, not for the work's repo or project: a project's owner or another crew's repo would
 	// answer before the review rule.
-	pick, err := a.pickRole(s, routeAsk{kind: route.ReviewKind, of: root.ID, rereview: round > 1}, true, "", []string{"review of " + root.ID})
+	pick, err := a.pickRole(s, cli.RouteAsk{Kind: route.ReviewKind, Of: root.ID, Rereview: round > 1}, true, "", []string{"review of " + root.ID})
 
-	var tell *routeTellError
+	var tell *cli.RouteTellError
 
 	switch {
-	case errors.As(err, &tell) && tell.d.AwaySeat != "":
+	case errors.As(err, &tell) && tell.Decision.AwaySeat != "":
 		// No seat of this node can take it, and the one the review rule names runs on another node. Nothing is told for the owner:
 		// a line to another crew is a decision of the dispatcher's, and this note says which.
 		return review.Waits(s, root, fmt.Sprintf("review seat %s is placed on %s: tell %s with what is to be reviewed (zmina does not tell for you)",
-			tell.d.AwaySeat, tell.d.To, tell.d.To))
-	case err != nil && len(pick.d.Trace) > 0 && !pick.d.Matched():
+			tell.Decision.AwaySeat, tell.Decision.To, tell.Decision.To))
+	case err != nil && len(pick.Decision.Trace) > 0 && !pick.Decision.Matched():
 		// No rule took it, the pool passing over the author too: the review rule's own why, never "name the role", since a
 		// review made by hand would come on top of the one zmina makes.
-		return review.Waits(s, root, "no seat takes it: "+review.NoSeat(pick.d))
+		return review.Waits(s, root, "no seat takes it: "+review.NoSeat(pick.Decision))
 	case err != nil:
 		return review.Waits(s, root, "no seat takes it: "+cli.RefusalReason(err))
-	case pick.d.Rule != route.Review.Number():
+	case pick.Decision.Rule != route.Review.Number():
 		// The review rule found no seat and the routes went on (to the pool, which takes anything): a review is the
 		// review rule's, so it waits for its seats.
-		return review.Waits(s, root, "no seat takes it: "+review.NoSeat(pick.d))
-	case route.Base(pick.role) == route.Base(root.Role):
+		return review.Waits(s, root, "no seat takes it: "+review.NoSeat(pick.Decision))
+	case route.Base(pick.Role) == route.Base(root.Role):
 		// A busy seat gives way to a free one of its plan (the routes' rule 7), and that may be the author.
-		return review.Waits(s, root, "the routes pick "+pick.role+", the seat that did the work")
+		return review.Waits(s, root, "the routes pick "+pick.Role+", the seat that did the work")
 	}
 
 	// A new copy is never started for a review: the task goes to its seat and queues behind its work.
-	if pick.d.Action == route.ActionCopy {
-		pick.role = route.Base(pick.role)
+	if pick.Decision.Action == route.ActionCopy {
+		pick.Role = route.Base(pick.Role)
 	}
 
 	// auto_review's sample decides the depth of a round-1 review: a trusted author's work gets one round, or a deep check
@@ -205,7 +205,7 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		return review.Waits(s, root, "its task could not be made: "+cli.RefusalReason(err))
 	}
 
-	logged := fmt.Sprintf("round %d of %d: %s of %s (rule %d: %s)", round, rounds, t.ID, root.ID, pick.d.Rule, pick.d.Why)
+	logged := fmt.Sprintf("round %d of %d: %s of %s (rule %d: %s)", round, rounds, t.ID, root.ID, pick.Decision.Rule, pick.Decision.Why)
 	if depthWhy != "" {
 		logged += "; sample: " + depthWhy
 	}
@@ -398,7 +398,7 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *r
 		return nil, err
 	}
 
-	a.tellFull(s, rolePick{full: full}, back)
+	a.tellFull(s, cli.RolePick{Full: full}, back)
 
 	// The reject is dealt with: a verdict said again, by the reviewer, is not news.
 	s.MarkNoted(review.ToldKey(rev))
@@ -469,7 +469,7 @@ func (a *app) reviewBeat() {
 
 	_ = a.WithState(func(s *shift.Shift) error {
 		if sweep {
-			a.printTick(a.plantSweep(s))
+			a.PrintTick(a.plantSweep(s))
 		}
 
 		for _, id := range ids {
@@ -478,7 +478,7 @@ func (a *app) reviewBeat() {
 				said = append(said, id+": review: "+cli.RefusalReason(err))
 			}
 
-			a.printTick(said)
+			a.PrintTick(said)
 		}
 
 		return nil
@@ -522,12 +522,12 @@ func (a *app) reviewDue(s *shift.Shift) []string {
 // auto_review on, a role's worktree task is reviewed when it is closed, and one made by hand beside it is the same review twice.
 // A task still open has its review to come; a closed one has it while it is due or under way. Once the loop is over (or the
 // task was closed with none) a review by hand is the owner's or the dispatcher's own, and made.
-func (a *app) refuseHandReview(s *shift.Shift, ask routeAsk) error {
-	if strings.TrimSpace(ask.kind) != route.ReviewKind || ask.of == "" || s.Crew.AutoReviewRounds() == 0 {
+func (a *app) refuseHandReview(s *shift.Shift, ask cli.RouteAsk) error {
+	if strings.TrimSpace(ask.Kind) != route.ReviewKind || ask.Of == "" || s.Crew.AutoReviewRounds() == 0 {
 		return nil
 	}
 
-	t, err := s.Tasks.Get(ask.of)
+	t, err := s.Tasks.Get(ask.Of)
 	if err != nil || t.Worktree == "" || t.Review != nil || t.Role == s.Crew.Dispatcher {
 		return nil //nolint:nilerr // a task that does not read is routeInput's to say
 	}

@@ -107,7 +107,7 @@ func (a *app) loginBeat(now time.Time) {
 	a.writeLoginStamp(dir, loginStamp{Asked: now, Bad: bad})
 
 	if told != "" {
-		a.printTick([]string{told + ": on the owner's todo"})
+		a.PrintTick([]string{told + ": on the owner's todo"})
 	}
 }
 

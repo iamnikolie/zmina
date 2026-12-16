@@ -60,7 +60,7 @@ func (a *app) actionSetup(target string) (pushSetup, error) {
 		return pushSetup{}, fmt.Errorf("%s is not one of nodes: (%s)", target, strings.Join(cr.NodeNames(), ", "))
 	}
 
-	if why := crewSyncRefusal(peerOf(me, target)); why != "" {
+	if why := cli.CrewSyncRefusal(cli.PeerOf(me, target)); why != "" {
 		return pushSetup{}, errors.New(why)
 	}
 
@@ -87,8 +87,8 @@ func (a *app) actionSetup(target string) (pushSetup, error) {
 
 // meshTransport is how this node reaches a peer: ssh, or the test's pipes.
 func (a *app) meshTransport() mesh.Transport {
-	if a.pushTransport != nil {
-		return a.pushTransport
+	if a.PushTransport != nil {
+		return a.PushTransport
 	}
 
 	return mesh.Exec{}
@@ -122,11 +122,11 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, peerActTimeout)
+	ctx, cancel := context.WithTimeout(ctx, cli.PeerActTimeout)
 	defer cancel()
 
 	// A request based on no file: the node writes nothing and answers with the file it holds.
-	res, err := set.me.CrewPut(ctx, a.meshTransport(), target, mesh.TerminalRequest{Crew: set.key, Payload: set.raw, Base: pullBase})
+	res, err := set.me.CrewPut(ctx, a.meshTransport(), target, mesh.TerminalRequest{Crew: set.key, Payload: set.raw, Base: cli.PullBase})
 
 	var conflict *mesh.CrewConflict
 
@@ -205,12 +205,9 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 	})
 }
 
-// actionPushing is the result of an action whose yes is being run; actionInFlight is how long it may stand so before a plugin
-// is told of the ask as it stands (a push that never came back: its process was killed).
-const (
-	actionPushing  = asks.ActionPushing
-	actionInFlight = 3 * peerActTimeout
-)
+// actionInFlight is how long an action whose yes is being run (asks.ActionPushing) may stand so before a plugin is told
+// of the ask as it stands (a push that never came back: its process was killed).
+const actionInFlight = 3 * cli.PeerActTimeout
 
 // actionRun is a yes the checks let through: the ask, its action, and what to send.
 type actionRun struct {
@@ -284,7 +281,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 		set, why := a.actionWhy(act)
 		run.set = set
 
-		state, by := actionPushing, "plugin "+via
+		state, by := asks.ActionPushing, "plugin "+via
 		if why != "" {
 			state = "refused: " + why
 		}
@@ -396,7 +393,7 @@ func (a *app) actionWhy(act asks.Action) (pushSetup, string) {
 // actionPush sends the file once and says how it ended: pushed, refused (the file there is not the one the owner saw replaced:
 // nothing written, with the difference against the file there now), or failed.
 func (a *app) actionPush(ctx context.Context, run *actionRun) (result, diff string) {
-	ctx, cancel := context.WithTimeout(ctx, peerActTimeout)
+	ctx, cancel := context.WithTimeout(ctx, cli.PeerActTimeout)
 	defer cancel()
 
 	act, set := run.act, run.set

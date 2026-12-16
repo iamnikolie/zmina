@@ -42,7 +42,7 @@ func (a *app) workTrees(now time.Time, only string) []string {
 			return nil
 		}
 
-		works, _, err := workStore(s.Crew).Scan()
+		works, _, err := cli.WorkStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}
@@ -92,7 +92,7 @@ func (a *app) workTrees(now time.Time, only string) []string {
 	defer cancel()
 
 	v := reached.NewView(tasks, items)
-	b := &work.Book{Node: nodeHere(), Crew: a.CrewKey(), Works: due, Tasks: tasks}
+	b := &work.Book{Node: cli.NodeHere(), Crew: a.CrewKey(), Works: due, Tasks: tasks}
 
 	var lines []string
 
@@ -127,7 +127,7 @@ func (a *app) keepTrees(w work.Work, trees []work.Tree, found []reached.Found, n
 			reached.Keep(s, f.ID, f.R, f.Stale)
 		}
 
-		store := workStore(s.Crew)
+		store := cli.WorkStore(s.Crew)
 
 		cur, err := store.Get(w.ID)
 		if err != nil || cur.State != work.Done || cur.Closed == nil || !cur.Closed.At.Equal(w.Closed.At) {

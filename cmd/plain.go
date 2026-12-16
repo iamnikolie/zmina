@@ -247,13 +247,13 @@ func plainHeadFor(lang string) string {
 
 // plainTeams are the names of the teams the owner has here (organizations and crews), as the model is to read them.
 var plainTeams = func() string {
-	var n nameIndex
+	var n cli.NameIndex
 
-	n.read()
+	n.Read()
 
 	seen := map[string]bool{}
 
-	for o, crews := range n.orgs() {
+	for o, crews := range n.OrgMembers() {
 		seen[o] = true
 
 		for _, c := range crews {
@@ -311,7 +311,7 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 		}
 	}
 
-	works, _, _ := workStore(s.Crew).Scan()
+	works, _, _ := cli.WorkStore(s.Crew).Scan()
 	y, m, d := now.Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
 	live := map[string]work.Work{}
@@ -721,7 +721,7 @@ func plainShowStep(c *crew.Crew, id, parent string) (plain.Entry, bool) {
 			if parent != "" && !strings.EqualFold(parent, ref) {
 				continue
 			}
-			w, err := workStore(c).Get(ref)
+			w, err := cli.WorkStore(c).Get(ref)
 			step, pinned := board.DeliveredStep(w, t)
 			allowLegacy = allowLegacy && !pinned
 			e, ok := ps.ForWork(ref).Get(plain.Step, id)

@@ -42,7 +42,7 @@ func zmIn(t *testing.T, crewFile, stdin string, args ...string) (string, error) 
 func certAs(t *testing.T, ago, life time.Duration) mesh.Cert {
 	t.Helper()
 
-	c, err := mesh.Renew(meshDir(), time.Now().Add(-ago), life)
+	c, err := mesh.Renew(cli.MeshDir(), time.Now().Add(-ago), life)
 	require.NoError(t, err)
 
 	return c
@@ -53,7 +53,7 @@ func TestNodeLsAndDoctorSayWhereTheCertificateStands(t *testing.T) {
 	def, _ := nodeHome(t)
 
 	check := func() (level, detail string) {
-		var lines []doctorCheck
+		var lines []cli.DoctorCheck
 		a := &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
 		a.checkNode(func(name, level, format string, args ...any) {
 			lines = append(lines, checkLine(name, level, format, args...))
@@ -105,8 +105,8 @@ func TestNodeLsAndDoctorSayWhereTheCertificateStands(t *testing.T) {
 }
 
 // checkLine is a doctor line, built the way diagnose builds it.
-func checkLine(name, level, format string, args ...any) doctorCheck {
-	return doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)}
+func checkLine(name, level, format string, args ...any) cli.DoctorCheck {
+	return cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)}
 }
 
 // zmina node renew on the owner's node, for itself: the same key and name, a fresh expiry.
@@ -118,7 +118,7 @@ func TestNodeRenewOnThisNode(t *testing.T) {
 	require.NoError(t, err)
 	assert.Regexp(t, `^node laptop · certificate renewed, expires \d{4}-\d\d-\d\d \(in 365 days\)\n$`, out)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 	assert.True(t, me.Cert.Key.Equal(was.Key))
 	assert.True(t, me.Cert.Newer(was))
@@ -194,7 +194,7 @@ func TestNodeEnrollMeetsTheNode(t *testing.T) {
 			require.NoError(t, err, "enroll has succeeded whatever the first session did")
 			assert.Contains(t, out, "node box · certified, a peer at ")
 
-			me, err := mesh.Open(meshDir())
+			me, err := mesh.Open(cli.MeshDir())
 			require.NoError(t, err)
 
 			book, err := me.Peers()
@@ -206,7 +206,7 @@ func TestNodeEnrollMeetsTheNode(t *testing.T) {
 				assert.Contains(t, out, "box: ok · ")
 				assert.Empty(t, errOut)
 				assert.False(t, book[0].OK.IsZero(), "the session is in the book")
-				assert.Empty(t, crewSyncRefusal(book[0]), "a push to it is not refused")
+				assert.Empty(t, cli.CrewSyncRefusal(book[0]), "a push to it is not refused")
 
 				return
 			}
@@ -216,7 +216,7 @@ func TestNodeEnrollMeetsTheNode(t *testing.T) {
 			assert.Contains(t, errOut, "zmina: warning: no first session with box yet (")
 			assert.Contains(t, errOut, "no session today")
 			assert.Contains(t, errOut, "run zmina node sync")
-			assert.NotEmpty(t, crewSyncRefusal(book[0]))
+			assert.NotEmpty(t, cli.CrewSyncRefusal(book[0]))
 		})
 	}
 }
@@ -251,7 +251,7 @@ func TestNodeRenewOfAPeer(t *testing.T) {
 	require.ErrorContains(t, err, "no certificate of box in this node's book")
 
 	// The owner met it once: the book holds its (now expired) certificate.
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
 		for i := range ps {
@@ -343,13 +343,13 @@ func TestNodeRenewOfAPeer(t *testing.T) {
 func TestNodeRevoke(t *testing.T) {
 	def, _ := nodeHome(t)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	far := t.TempDir()
 	r, err := mesh.Init(far, "box")
 	require.NoError(t, err)
-	g, err := mesh.SignRequest(meshDir(), r, time.Now())
+	g, err := mesh.SignRequest(cli.MeshDir(), r, time.Now())
 	require.NoError(t, err)
 	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
 		return append(ps, mesh.Peer{Name: "box", Cert: &g.Cert, Source: "hand", Addrs: []mesh.Addr{{Cmd: "false"}}})
@@ -381,7 +381,7 @@ func TestNodeRevoke(t *testing.T) {
 	_, _, err = zm(t, def, "node", "revoke", "laptop")
 	require.ErrorContains(t, err, "cannot revoke itself")
 
-	var lines []doctorCheck
+	var lines []cli.DoctorCheck
 	a := &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
 	a.checkNode(func(name, level, format string, args ...any) {
 		lines = append(lines, checkLine(name, level, format, args...))
@@ -427,7 +427,7 @@ func TestCertBeatPutsAnExpiringCertificateOnTheOwnersTodo(t *testing.T) {
 		return certEvents, notes, open
 	}
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 	now := time.Now()
 
@@ -439,7 +439,7 @@ func TestCertBeatPutsAnExpiringCertificateOnTheOwnersTodo(t *testing.T) {
 
 	// 25 days from its end.
 	certAs(t, 340*certTestDay, 365*certTestDay)
-	me, err = mesh.Open(meshDir())
+	me, err = mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	a.certBeat(me, now)
@@ -464,7 +464,7 @@ func TestCertBeatPutsAnExpiringCertificateOnTheOwnersTodo(t *testing.T) {
 	far := t.TempDir()
 	r, err := mesh.Init(far, "box")
 	require.NoError(t, err)
-	g, err := mesh.SignRequestFor(meshDir(), r, now.Add(-400*certTestDay), 365*certTestDay)
+	g, err := mesh.SignRequestFor(cli.MeshDir(), r, now.Add(-400*certTestDay), 365*certTestDay)
 	require.NoError(t, err)
 	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
 		return append(ps, mesh.Peer{Name: "box", Cert: &g.Cert, Source: "hand"})
@@ -482,7 +482,7 @@ func TestCertBeatPutsAnExpiringCertificateOnTheOwnersTodo(t *testing.T) {
 	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
 		for i := range ps {
 			if ps[i].Name == "box" {
-				fresh, err := mesh.SignRequestFor(meshDir(), r, now, 365*certTestDay)
+				fresh, err := mesh.SignRequestFor(cli.MeshDir(), r, now, 365*certTestDay)
 				require.NoError(t, err)
 				ps[i].Cert = &fresh.Cert
 			}
@@ -491,7 +491,7 @@ func TestCertBeatPutsAnExpiringCertificateOnTheOwnersTodo(t *testing.T) {
 		return ps
 	}))
 
-	me, err = mesh.Open(meshDir())
+	me, err = mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 	a.certBeat(me, now.Add(52*time.Hour))
 	_, _, open = heard()
@@ -506,12 +506,12 @@ func TestCertBeatOfSeveralCrewsOfOneNodeMakesOneItem(t *testing.T) {
 	now := time.Now()
 
 	certAs(t, 340*certTestDay, 365*certTestDay)
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	r, err := mesh.Init(t.TempDir(), "box")
 	require.NoError(t, err)
-	g, err := mesh.SignRequestFor(meshDir(), r, now.Add(-400*certTestDay), 365*certTestDay)
+	g, err := mesh.SignRequestFor(cli.MeshDir(), r, now.Add(-400*certTestDay), 365*certTestDay)
 	require.NoError(t, err)
 	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
 		return append(ps, mesh.Peer{Name: "box", Cert: &g.Cert, Source: "hand"})
@@ -543,7 +543,7 @@ func TestCertBeatOfSeveralCrewsOfOneNodeMakesOneItem(t *testing.T) {
 	// Renewed: the crew that holds the items closes them.
 	certAs(t, 0, 365*certTestDay)
 	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
-		fresh, err := mesh.SignRequestFor(meshDir(), r, now, 365*certTestDay)
+		fresh, err := mesh.SignRequestFor(cli.MeshDir(), r, now, 365*certTestDay)
 		require.NoError(t, err)
 
 		for i := range ps {
@@ -553,7 +553,7 @@ func TestCertBeatOfSeveralCrewsOfOneNodeMakesOneItem(t *testing.T) {
 		return ps
 	}))
 
-	me, err = mesh.Open(meshDir())
+	me, err = mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	first.certBeat(me, now.Add(time.Hour))
@@ -596,7 +596,7 @@ func TestCertBeatOfTheCrewThatTakesTheDutyClosesTheLastHoldersItem(t *testing.T)
 	now := time.Now()
 
 	certAs(t, 340*certTestDay, 365*certTestDay)
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	first.certBeat(me, now)
@@ -644,7 +644,7 @@ func TestCertBeatKeepsTheOwnersCloseWhenTheDutyChangesHands(t *testing.T) {
 	now := time.Now()
 
 	certAs(t, 340*certTestDay, 365*certTestDay)
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	first.certBeat(me, now)
@@ -666,12 +666,12 @@ func TestCertBeatKeepsTheOwnersCloseWhenTheDutyChangesHands(t *testing.T) {
 
 	// Renewed: def settles, and forgets what the owner said; at the next end it is a new item.
 	certAs(t, 0, 365*certTestDay)
-	me, err = mesh.Open(meshDir())
+	me, err = mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 	second.certBeat(me, now.Add(4*time.Minute))
 
 	certAs(t, 340*certTestDay, 365*certTestDay)
-	me, err = mesh.Open(meshDir())
+	me, err = mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 	second.certBeat(me, now.Add(5*time.Minute))
 	assert.Len(t, zminaItems(t, def), 1)
@@ -685,12 +685,12 @@ func TestCertBeatThatCannotReadThePeersClosesAndRaisesNothingForThem(t *testing.
 	now := time.Now()
 
 	certAs(t, 340*certTestDay, 365*certTestDay)
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	r, err := mesh.Init(t.TempDir(), "box")
 	require.NoError(t, err)
-	g, err := mesh.SignRequestFor(meshDir(), r, now.Add(-400*certTestDay), 365*certTestDay)
+	g, err := mesh.SignRequestFor(cli.MeshDir(), r, now.Add(-400*certTestDay), 365*certTestDay)
 	require.NoError(t, err)
 	require.NoError(t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
 		return append(ps, mesh.Peer{Name: "box", Cert: &g.Cert, Source: "hand"})
@@ -709,9 +709,9 @@ func TestCertBeatThatCannotReadThePeersClosesAndRaisesNothingForThem(t *testing.
 	require.ElementsMatch(t, []string{"cert/laptop", "cert/box"}, conds())
 
 	// The book is torn: the read fails, whatever the certificates say.
-	raw, err := os.ReadFile(filepath.Join(meshDir(), "peers.json"))
+	raw, err := os.ReadFile(filepath.Join(cli.MeshDir(), "peers.json"))
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(meshDir(), "peers.json"), []byte("{torn"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(cli.MeshDir(), "peers.json"), []byte("{torn"), 0o600))
 
 	a.certBeat(me, now.Add(time.Hour))
 	a.certBeat(me, now.Add(2*time.Hour))
@@ -719,14 +719,14 @@ func TestCertBeatThatCannotReadThePeersClosesAndRaisesNothingForThem(t *testing.
 
 	// And with this node's own certificate fresh meanwhile, only its item closes: the peers are not known.
 	certAs(t, 0, 365*certTestDay)
-	me, err = mesh.Open(meshDir())
+	me, err = mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	a.certBeat(me, now.Add(3*time.Hour))
 	assert.Equal(t, []string{"cert/box"}, conds(), "the node's own was read, so it closed; the peer's was not, so it stayed")
 
 	// The book reads again, the certificate of box still past its end: still one item.
-	require.NoError(t, os.WriteFile(filepath.Join(meshDir(), "peers.json"), raw, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(cli.MeshDir(), "peers.json"), raw, 0o600))
 	a.certBeat(me, now.Add(4*time.Hour))
 	assert.Equal(t, []string{"cert/box"}, conds())
 }
@@ -742,8 +742,8 @@ func TestDoctorShowsTheNodeOnlyOnANode(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, []byte("namespace: "+filepath.Join(home, "ns")+"\ndir: "+home+
 		"\nclaude: /usr/bin/true\nremote_control: false\nroles:\n  dispatcher:\n    boot: hello\n"), 0o600))
 
-	nodeLines := func() []doctorCheck {
-		var out []doctorCheck
+	nodeLines := func() []cli.DoctorCheck {
+		var out []cli.DoctorCheck
 
 		for _, c := range (&app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}).diagnose() {
 			if c.Name == "node" {
@@ -770,14 +770,14 @@ func TestDoctorShowsTheNodeOnlyOnANode(t *testing.T) {
 func TestExpiringCertificatesWaitForOlderPeers(t *testing.T) {
 	def, _ := nodeHome(t)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	peer := func(name string, met, v2 bool) mesh.Peer {
 		r, err := mesh.Init(t.TempDir(), name)
 		require.NoError(t, err)
 
-		g, err := mesh.SignRequest(meshDir(), r, time.Now())
+		g, err := mesh.SignRequest(cli.MeshDir(), r, time.Now())
 		require.NoError(t, err)
 
 		p := mesh.Peer{Name: name, Cert: &g.Cert, Source: "hand", TerminalV2: v2}

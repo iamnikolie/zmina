@@ -210,11 +210,11 @@ func TestRuleCrewSyncStoppedBeforeItsResultIsNotSentAgain(t *testing.T) {
 
 	var out bytes.Buffer
 
-	passStopped(t, &app{App: &cli.App{Out: &out, Err: &out, CrewFile: w.file}, pushTransport: w}, "effect")
+	passStopped(t, &app{App: &cli.App{Out: &out, Err: &out, CrewFile: w.file, PushTransport: w}}, "effect")
 
 	a := w.askOf(id)
 	assert.Equal(t, asks.Yes, a.State)
-	assert.Equal(t, actionPushing, a.Action.Result)
+	assert.Equal(t, asks.ActionPushing, a.Action.Result)
 	assert.Equal(t, there, w.betaSum(), "the pass stopped before the push")
 
 	w.syncPass()

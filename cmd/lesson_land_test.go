@@ -73,7 +73,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 	var landed asks.Ask
 
 	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).ReadState(func(s *shift.Shift) error {
-		l, err := lessonStore(s.Crew).Get("LS-1")
+		l, err := cli.LessonStore(s.Crew).Get("LS-1")
 		require.NoError(t, err)
 		assert.Equal(t, testgit.Run(t, origin, "rev-parse", "main"), l.Commit)
 
@@ -88,7 +88,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 			}
 		}
 
-		st, _ := lesson.LoadState(lessonDir(s.Crew))
+		st, _ := lesson.LoadState(cli.LessonDir(s.Crew))
 		assert.Nil(t, st.Open)
 
 		return nil
@@ -108,7 +108,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 	assert.Contains(t, todo, "Lesson did not hold: LS-1")
 
 	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).ReadState(func(s *shift.Shift) error {
-		l, err := lessonStore(s.Crew).Get("LS-1")
+		l, err := cli.LessonStore(s.Crew).Get("LS-1")
 		require.NoError(t, err)
 		assert.True(t, l.Relapsed)
 

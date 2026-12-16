@@ -64,17 +64,17 @@ func TestTickLinesFoldAcrossCommands(t *testing.T) {
 	var out bytes.Buffer
 	for range 34 {
 		a := &app{App: &cli.App{CrewFile: file, Out: &out}}
-		a.printTick([]string{"same failure"})
+		a.PrintTick([]string{"same failure"})
 	}
 	// Original plus powers 1,2,4,8,16,32, rather than 34 full lines.
 	assert.Equal(t, 7, strings.Count(out.String(), "\n"))
 	assert.Contains(t, out.String(), "previous line repeated 32 times: same failure")
 	out.Reset()
-	(&app{App: &cli.App{CrewFile: file, Out: &out}}).printTick([]string{"recovered"})
+	(&app{App: &cli.App{CrewFile: file, Out: &out}}).PrintTick([]string{"recovered"})
 	assert.Contains(t, out.String(), "previous line repeated 33 times: same failure")
 	assert.Contains(t, out.String(), "recovered")
 	out.Reset()
-	(&app{App: &cli.App{CrewFile: file, Out: &out}}).printTick([]string{"same failure"})
+	(&app{App: &cli.App{CrewFile: file, Out: &out}}).PrintTick([]string{"same failure"})
 	assert.Contains(t, out.String(), "same failure")
 	assert.NotContains(t, out.String(), "repeated")
 }

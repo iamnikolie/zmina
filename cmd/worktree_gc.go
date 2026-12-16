@@ -50,7 +50,7 @@ func (a *app) worktreeBeat(now time.Time) {
 	}
 
 	if err := worktreeSweepStart(a, c); err != nil {
-		a.printTick([]string{"worktree sweep: not started: " + err.Error()})
+		a.PrintTick([]string{"worktree sweep: not started: " + err.Error()})
 	}
 }
 
@@ -61,7 +61,7 @@ func spawnWorktreeSweep(_ *app, c *crew.Crew) error {
 		return errors.New("this zmina's path is not known")
 	}
 
-	logf, err := os.OpenFile(tickLog(c), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	logf, err := os.OpenFile(cli.TickLog(c), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}
@@ -89,11 +89,11 @@ func (a *app) worktreeSweepCommand() *cobra.Command {
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			ctx, stop := signalContext(checkSignals...)
+			ctx, stop := signalContext(cli.CheckSignals...)
 			lines := a.worktreeSweepPass(ctx)
 			sig := stop()
 
-			a.printTick(lines)
+			a.PrintTick(lines)
 
 			if sig != nil {
 				raise(sig)

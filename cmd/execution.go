@@ -82,7 +82,7 @@ func (a *app) execRead(replay bool) *cobra.Command {
 			events = j.Events
 		}
 		if asJSON || history {
-			return a.printJSON(struct {
+			return a.PrintJSON(struct {
 				execution.State
 				Head   string            `json:"head"`
 				Review []string          `json:"review,omitempty"`
@@ -313,7 +313,7 @@ func (a *app) execAction(undo bool) *cobra.Command {
 			return err
 		}
 		if op.Status == execution.Applied {
-			return a.printJSON(op)
+			return a.PrintJSON(op)
 		}
 		ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
 		defer cancel()
@@ -331,7 +331,7 @@ func (a *app) execAction(undo bool) *cobra.Command {
 		if err != nil {
 			return fmt.Errorf("verify receipt of %s before retry: %w", op.Token, err)
 		}
-		return a.printJSON(op)
+		return a.PrintJSON(op)
 	}}
 	c.Flags().DurationVar(&timeout, "timeout", 5*time.Minute, "operation deadline")
 	c.Flags().StringVar(&input, "input-revision", "", "digest or version of any additional immutable inputs")
@@ -364,13 +364,13 @@ func (a *app) execReconcile() *cobra.Command {
 			}
 			old := st.Operations[args[1]]
 			if old.Token == token && old.Status == args[2] && old.Receipt == evidence {
-				return a.printJSON(old)
+				return a.PrintJSON(old)
 			}
 			after, err := recordExec(s, id, execution.Event{Kind: kind, Key: args[1], Token: token, Receipt: evidence})
 			if err != nil {
 				return err
 			}
-			return a.printJSON(after.Operations[args[1]])
+			return a.PrintJSON(after.Operations[args[1]])
 		})
 	}}
 	c.Flags().StringVar(&token, "token", "", "attempt token from the unresolved operation")

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
@@ -44,7 +45,7 @@ func dispatchStandOf(c *crew.Crew, key string, now time.Time) pass.Stand {
 		return pass.Unknown(err)
 	}
 
-	d, err := orgStore().Load(c.Org, me.Owner)
+	d, err := cli.OrgStore().Load(c.Org, me.Owner)
 	if errors.Is(err, org.ErrNone) {
 		return pass.Stand{}
 	} else if err != nil {
@@ -158,7 +159,7 @@ func (p passOrg) Send(ctx context.Context, key string, d mesh.Dispatch) error {
 
 		me.CrewLines = p.a.crewLinesFrom()
 		me.OrgLines = true
-		me.Sync(ctx, p.a.transport(), []mesh.Discovery{mesh.Book{Node: me}}, p.a.deliverFrom(), st.Home, peerTimeout, 0, time.Now)
+		me.Sync(ctx, p.a.Transport(), []mesh.Discovery{mesh.Book{Node: me}}, p.a.deliverFrom(), st.Home, cli.PeerTimeout, 0, time.Now)
 	}
 
 	return nil
@@ -240,35 +241,35 @@ func takeDispatchRefusal(s *shift.Shift, me string, r mesh.Receipt) (bool, error
 // info. Under the crew's lock, in one save; a body handed again is not noted twice (the mesh's seen list, the hand-back's id,
 // and a note that still waits is not queued twice).
 func (a *app) takeDispatch(key string, from mesh.Address, b mesh.CrewBody) error {
-	c, err := localCrew(key)
+	c, err := cli.LocalCrew(key)
 	if err != nil {
-		return refusedf("no crew %s here", key)
+		return cli.Refusedf("no crew %s here", key)
 	}
 
 	if from.Crew != key {
-		return refusedf("a batch for the dispatcher goes between the nodes of one crew, and %s is not %s", from.Crew, key)
+		return cli.Refusedf("a batch for the dispatcher goes between the nodes of one crew, and %s is not %s", from.Crew, key)
 	}
 
 	var p mesh.Dispatch
 	if err := json.Unmarshal(b.Payload, &p); err != nil {
-		return refusedf("dispatch payload: %v", err)
+		return cli.Refusedf("dispatch payload: %v", err)
 	}
 
-	return a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
+	return a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
 		if why := crewWriterRefusal(s, from, b, "a batch for the dispatcher"); why != "" {
-			return refusedf("%s", why)
+			return cli.Refusedf("%s", why)
 		}
 
 		d, err := s.Role(s.Crew.Dispatcher)
 
 		switch {
 		case err != nil:
-			return refusedf("crew %s has no dispatcher", key)
+			return cli.Refusedf("crew %s has no dispatcher", key)
 		case b.FromRole != d.Name || b.ToRole != d.Name:
-			return refusedf("a batch for the dispatcher goes from the dispatcher to the dispatcher, not %s to %s", b.FromRole, b.ToRole)
+			return cli.Refusedf("a batch for the dispatcher goes from the dispatcher to the dispatcher, not %s to %s", b.FromRole, b.ToRole)
 		case !s.Crew.PlacedHere(d):
 			// Whatever the declaration says now, a node that runs a dispatcher of the crew takes it: it is noted, never lost.
-			return refusedf("%s runs no dispatcher of crew %s (%s do)", s.Crew.Here, key, d.Name)
+			return cli.Refusedf("%s runs no dispatcher of crew %s (%s do)", s.Crew.Here, key, d.Name)
 		}
 
 		for _, line := range p.Lines {
@@ -345,7 +346,7 @@ func (a *app) dispatchBeat(now time.Time) {
 	})
 
 	if told != "" {
-		a.printTick([]string{told + ": on the owner's todo"})
+		a.PrintTick([]string{told + ": on the owner's todo"})
 	}
 }
 
@@ -379,6 +380,6 @@ func (a *app) carryBeat(c *crew.Crew) {
 	})
 
 	if told != "" {
-		a.printTick([]string{told + ": on the owner's todo"})
+		a.PrintTick([]string{told + ": on the owner's todo"})
 	}
 }

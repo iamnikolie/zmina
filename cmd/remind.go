@@ -53,19 +53,6 @@ func readNote(in io.Reader, path string) (string, error) {
 	return strings.TrimSpace(string(raw)), nil
 }
 
-// alarmTime writes an alarm's time on the crew's clock with how far it is: Mon 2 Nov 09:00 (in 2h).
-func alarmTime(s *shift.Shift, t time.Time) string {
-	out := t.In(s.Crew.Location()).Format("Mon 2 Jan 15:04")
-
-	if d := t.Sub(s.Now()); d > 0 {
-		out += " (in " + txt.Age(d) + ")"
-	} else {
-		out += " (" + txt.Age(-d) + " ago)"
-	}
-
-	return out
-}
-
 func init() { register(groupOwner, (*app).remindCommand) }
 
 func (a *app) remindCommand() *cobra.Command {
@@ -134,8 +121,8 @@ func (a *app) remindCommand() *cobra.Command {
 					return err
 				}
 
-				s.Log(role, "alarm", "", al.ID+" set for "+al.For()+" at "+alarmTime(s, al.At)+": "+text)
-				fmt.Fprintf(a.Out, "%s · %s · %s\n", al.ID, al.For(), alarmTime(s, al.At))
+				s.Log(role, "alarm", "", al.ID+" set for "+al.For()+" at "+cli.AlarmTime(s, al.At)+": "+text)
+				fmt.Fprintf(a.Out, "%s · %s · %s\n", al.ID, al.For(), cli.AlarmTime(s, al.At))
 
 				return nil
 			})
@@ -195,7 +182,7 @@ func (a *app) remindLsCommand() *cobra.Command {
 						list = []alarm.Alarm{}
 					}
 
-					return a.printJSON(list)
+					return a.PrintJSON(list)
 				}
 
 				if len(list) == 0 {
@@ -214,7 +201,7 @@ func (a *app) remindLsCommand() *cobra.Command {
 						words = al.Note
 					}
 
-					if words = oneLine(words); !full {
+					if words = cli.OneLine(words); !full {
 						words = txt.Clip(words, remindWords)
 					}
 
@@ -223,7 +210,7 @@ func (a *app) remindLsCommand() *cobra.Command {
 						id += " · " + al.Later
 					}
 
-					line := words + "\t" + id + "\t" + alarmTime(s, al.At) + "\t" + al.For() + "\t" + string(al.Kind)
+					line := words + "\t" + id + "\t" + cli.AlarmTime(s, al.At) + "\t" + al.For() + "\t" + string(al.Kind)
 					if all || al.State == alarm.Failed || al.Owed != "" {
 						line += "\t" + alarm.StateWords(al)
 					}
@@ -277,9 +264,9 @@ func moveAlarm(s *shift.Shift, id, words string) (string, error) {
 		return "", err
 	}
 
-	s.Log(al.Role, "alarm", al.Later, al.ID+" moved to "+alarmTime(s, al.At))
+	s.Log(al.Role, "alarm", al.Later, al.ID+" moved to "+cli.AlarmTime(s, al.At))
 
-	return al.ID + " · " + al.For() + " · " + alarmTime(s, al.At), nil
+	return al.ID + " · " + al.For() + " · " + cli.AlarmTime(s, al.At), nil
 }
 
 func (a *app) remindOffCommand() *cobra.Command {
@@ -377,7 +364,7 @@ func (a *app) sleepRole(cmd *cobra.Command, name, until, note string, clear bool
 			return err
 		}
 
-		line = fmt.Sprintf("%s asleep until %s · %s", name, alarmTime(s, al.At), al.ID)
+		line = fmt.Sprintf("%s asleep until %s · %s", name, cli.AlarmTime(s, al.At), al.ID)
 		if tasks := heldBy(s, name); len(tasks) > 0 {
 			line += " · holds " + strings.Join(tasks, ", ")
 		}

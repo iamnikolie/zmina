@@ -266,7 +266,7 @@ func (a *app) seatFolderStatusCommand() *cobra.Command {
 			}
 
 			if asJSON {
-				return a.printJSON(out)
+				return a.PrintJSON(out)
 			}
 
 			if len(out) == 0 {

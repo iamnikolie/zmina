@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -15,7 +14,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -127,7 +125,7 @@ func (a *app) orgRows(o orgAt, head, none string, got []placeRows) error {
 		}
 
 		for _, r := range g.rows {
-			rows = append(rows, append([]string{shortOf(o.name, p.Crew), p.Node}, r...))
+			rows = append(rows, append([]string{cli.ShortOf(o.name, p.Crew), p.Node}, r...))
 		}
 	}
 
@@ -188,43 +186,8 @@ func (a *app) orgFiles(name string) error {
 	for _, p := range slices.SortedFunc(maps.Keys(live), func(x, y string) int {
 		return cmp.Or(live[y].At.Compare(live[x].At), strings.Compare(x, y))
 	}) {
-		rows = append(rows, []string{shortOf(name, live[p].Crew), txt.Age(time.Since(live[p].At)), txt.Dash(live[p].Role), p})
+		rows = append(rows, []string{cli.ShortOf(name, live[p].Crew), txt.Age(time.Since(live[p].At)), txt.Dash(live[p].Role), p})
 	}
 
 	return a.printOrgRows("CREW\tAGE\tROLE\tFILE", "no shared files yet", rows, notes)
-}
-
-// spaceLog is the space's log, oldest first, this node's copy's when a member crew is read here, else the first far
-// place's that answers; notes name the places asked that did not.
-func (o orgAt) spaceLog() ([]space.Revision, []string, error) {
-	if slices.ContainsFunc(o.places, func(p orgops.Place) bool { return p.File != "" }) {
-		revs, err := space.Open(orgStore().Dir, o.name).Log()
-
-		return revs, nil, err
-	}
-
-	var notes []string
-
-	for i, label := range o.labels() {
-		var revs []space.Revision
-
-		err := o.places[i].Err
-		if err == nil {
-			var ask func(any, ...string) error
-			if ask, err = farAsk(o.me, o.places[i]); err == nil {
-				// The old word, which a far zmina from before org space knows too.
-				err = ask(&revs, "space", "log", "--limit", "0", "--json")
-			}
-		}
-
-		if err == nil {
-			slices.Reverse(revs)
-
-			return revs, notes, nil
-		}
-
-		notes = append(notes, label+" not read: "+txt.Clip(cli.PrintableLine(err.Error()), 200))
-	}
-
-	return nil, nil, errors.New(cmp.Or(strings.Join(notes, "; "), "no member crew to read it from"))
 }

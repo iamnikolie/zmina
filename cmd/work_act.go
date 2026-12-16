@@ -34,7 +34,7 @@ func (a *app) localWorkAct(call mesh.WorkCall) (mesh.WorkActResult, error) {
 		return mesh.WorkActResult{}, fmt.Errorf("no crew %q on this node (crews: %s)", call.Crew, strings.Join(keys, ", "))
 	}
 
-	c := a.forCrew(path)
+	c := a.ForCrew(path)
 
 	var res mesh.WorkActResult
 

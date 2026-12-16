@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -76,7 +77,7 @@ func fetchBy(s *shift.Shift) string {
 		return by
 	}
 
-	if callerSession(s, s.By) != "" {
+	if cli.CallerSession(s, s.By) != "" {
 		return ""
 	}
 
@@ -98,7 +99,7 @@ func (a *app) inboxLs() error {
 
 		for _, e := range es {
 			fmt.Fprintf(a.Out, "%s  %s  %s  %d chars  %s\n", e.ID, e.At.Local().Format(time.DateTime), e.From,
-				len([]rune(e.Body)), txt.Clip(entryShown(e, strings.Join(strings.Fields(e.Body), " ")), 60))
+				len([]rune(e.Body)), txt.Clip(cli.EntryShown(e, strings.Join(strings.Fields(e.Body), " ")), 60))
 		}
 
 		return nil
@@ -117,27 +118,9 @@ func showEntry(e inbox.Entry) string {
 		b.WriteString(strings.TrimSpace(remoteWrap) + ":\n")
 	}
 
-	for _, line := range strings.Split(strings.TrimRight(entryShown(e, e.Body), "\n"), "\n") {
+	for _, line := range strings.Split(strings.TrimRight(cli.EntryShown(e, e.Body), "\n"), "\n") {
 		b.WriteString("| " + line + "\n")
 	}
 
 	return b.String()
-}
-
-// entryShown is an entry's text as the page or the terminal shows it: a remote one through quoteSafe, control
-// characters out of every one.
-func entryShown(e inbox.Entry, text string) string {
-	text = strings.Map(func(r rune) rune {
-		if r != '\n' && (r < ' ' || r == 0x7f) {
-			return -1
-		}
-
-		return r
-	}, text)
-
-	if e.Remote {
-		return quoteSafe(text)
-	}
-
-	return text
 }

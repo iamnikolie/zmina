@@ -130,7 +130,7 @@ func TestTerminalHistoryReadsScrollbackWithoutCopyMode(t *testing.T) {
 	}
 	home := uiHome(t)
 	srv, a := uiServer(t, true, "")
-	c, err := a.crewApp("default")
+	c, err := a.CrewApp("default")
 	require.NoError(t, err)
 	shift, err := c.NewShift()
 	require.NoError(t, err)

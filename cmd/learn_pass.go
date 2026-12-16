@@ -78,18 +78,18 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 	}
 
 	if carrier := a.learnCarrier(); carrier == nil || carrier.Path != c.Path {
-		return quietRefusal(scheduled, "this crew does not carry learn (learn: on in the first crew of the node that has it)")
+		return cli.QuietRefusal(scheduled, "this crew does not carry learn (learn: on in the first crew of the node that has it)")
 	}
 
 	if !c.Learn.WeeklyOn() {
-		return quietRefusal(scheduled, "learn.weekly is off in this crew's file")
+		return cli.QuietRefusal(scheduled, "learn.weekly is off in this crew's file")
 	}
 
 	monday := learn.Monday(now, c.Location())
 
 	unlock, ok := learn.Lock(c)
 	if !ok {
-		return quietRefusal(scheduled, "the learn lock is taken: a count or a pass is going")
+		return cli.QuietRefusal(scheduled, "the learn lock is taken: a count or a pass is going")
 	}
 
 	st, err := learn.ReadState(c)
@@ -103,7 +103,7 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 	if !st.Running.IsZero() && now.Sub(st.Running) < learn.RunStale {
 		unlock()
 
-		return quietRefusal(scheduled, "a pass is going since "+st.Running.In(c.Location()).Format("15:04"))
+		return cli.QuietRefusal(scheduled, "a pass is going since "+st.Running.In(c.Location()).Format("15:04"))
 	}
 
 	if scheduled && st.Passed == monday {
@@ -117,7 +117,7 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 	if st.Open != nil {
 		unlock()
 
-		return quietRefusal(scheduled, "the question "+st.Open.Ask+" of "+st.Open.Day+" is not settled yet: no new pass until it is")
+		return cli.QuietRefusal(scheduled, "the question "+st.Open.Ask+" of "+st.Open.Day+" is not settled yet: no new pass until it is")
 	}
 
 	// A pass that never came back may have spent all it was given: it is counted at that, in the state's week (saved
@@ -205,7 +205,7 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 			return errors.Join(perr, err)
 		}
 
-		return quietRefusal(scheduled, perr.Error())
+		return cli.QuietRefusal(scheduled, perr.Error())
 	}
 
 	if st.Snoozed == nil {
@@ -435,7 +435,7 @@ func (a *app) learnExamples(in *learn.Input, first, last string) map[string]map[
 		tasks[r.Signal] = map[string]bool{}
 	}
 
-	for _, uc := range cli.LocalCrews(a.extraCrew()) {
+	for _, uc := range cli.LocalCrews(a.ExtraCrew()) {
 		c, err := crew.Load(uc.Path)
 		if err != nil {
 			continue
@@ -489,7 +489,7 @@ func (a *app) learnCost(tasks map[string]map[string]bool, since time.Time) []lea
 		return nil
 	}
 
-	cells, _ := usage.Cells(cli.LocalCrews(a.extraCrew()), "", since, prices)
+	cells, _ := usage.Cells(cli.LocalCrews(a.ExtraCrew()), "", since, prices)
 
 	byTask := map[string]float64{}
 	for _, cl := range cells {

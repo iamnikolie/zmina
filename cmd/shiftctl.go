@@ -178,7 +178,7 @@ func (a *app) linesLs(s *shift.Shift, o linesLsOpts) error {
 				v.Queues = []shift.QueueView{}
 			}
 
-			return a.printJSON(v)
+			return a.PrintJSON(v)
 		}
 
 		if len(unacked) > 0 {
@@ -192,7 +192,7 @@ func (a *app) linesLs(s *shift.Shift, o linesLsOpts) error {
 			qs = []shift.QueueView{}
 		}
 
-		return a.printJSON(qs)
+		return a.PrintJSON(qs)
 	}
 
 	if len(qs) == 0 {
@@ -461,7 +461,7 @@ func (a *app) stateCommand() *cobra.Command {
 				return err
 			}
 
-			return a.printJSON(st)
+			return a.PrintJSON(st)
 		},
 	}
 

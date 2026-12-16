@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/host"
@@ -45,11 +46,11 @@ func (a *app) launchdCommand() *cobra.Command {
 func launchdInstall(w io.Writer, c *crew.Crew, bin string) error {
 	label := c.LaunchdLabel()
 
-	if err := launchdLoad(label, launchdPlist(label, bin, c.Path, tickLog(c))); err != nil {
+	if err := launchdLoad(label, launchdPlist(label, bin, c.Path, cli.TickLog(c))); err != nil {
 		return err
 	}
 
-	fmt.Fprintf(w, "ticker installed: %s · log %s\n", plistPath(label), tickLog(c))
+	fmt.Fprintf(w, "ticker installed: %s · log %s\n", plistPath(label), cli.TickLog(c))
 
 	return launchdCourier(w, c, bin)
 }

@@ -37,13 +37,13 @@ func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, er
 
 	by := rulework.RuleVersion(ask.Rule)
 	run := &actionRun{id: ask.ID, via: by, task: ask.Task, act: *act, set: set}
-	run.act.Result = actionPushing
+	run.act.Result = asks.ActionPushing
 
 	if err := rulework.RuleIntent(s, ask, rulework.RulesEntry{}); err != nil {
 		return nil, "", err
 	}
 
-	closed, err := cli.AskStore(s.Crew).CloseBy(ask.ID, asks.Yes, actionPushing, by, s.Now())
+	closed, err := cli.AskStore(s.Crew).CloseBy(ask.ID, asks.Yes, asks.ActionPushing, by, s.Now())
 	if err != nil {
 		return nil, "", err
 	}
@@ -120,6 +120,6 @@ func (a *app) seatBackBeat() {
 	}
 
 	if err := a.WithState(rulework.SeatBackPass); err != nil {
-		a.printTick([]string{"rules: seat: " + err.Error()})
+		a.PrintTick([]string{"rules: seat: " + err.Error()})
 	}
 }

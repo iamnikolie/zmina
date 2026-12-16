@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/space"
@@ -29,12 +30,12 @@ func (spaceHome) at(name string) (space.Home, org.Declaration, string, error) {
 		return space.Home{}, org.Declaration{}, "", err
 	}
 
-	d, err := orgStore().Load(name, me.Owner)
+	d, err := cli.OrgStore().Load(name, me.Owner)
 	if err != nil {
 		return space.Home{}, org.Declaration{}, "", err
 	}
 
-	return space.Open(orgStore().Dir, name).Home(), d, me.Name, nil
+	return space.Open(cli.OrgStore().Dir, name).Home(), d, me.Name, nil
 }
 
 func (s spaceHome) Publish(ctx context.Context, name string, c space.Caller, op []byte) (space.Outcome, error) {
@@ -88,12 +89,12 @@ func (s spaceHome) Read(ctx context.Context, name string, c space.Caller, rev, s
 func (a *app) spaceRemote(ctx context.Context, h spaceHere) (r space.Remote, done func(), err error) {
 	if h.decl.Home == h.me.Name {
 		// The declaration is read again for every call, as spaceHome does for a call over the mesh.
-		decl := func() (org.Declaration, error) { return orgStore().Load(h.sp.Name, h.me.Owner) }
+		decl := func() (org.Declaration, error) { return cli.OrgStore().Load(h.sp.Name, h.me.Owner) }
 
 		return space.Local{Home: h.sp.Home(), Decl: decl, Here: h.me.Name, Crew: h.key}, func() {}, nil
 	}
 
-	s, err := h.me.OpenSpace(ctx, a.transport(), h.decl.Home)
+	s, err := h.me.OpenSpace(ctx, a.Transport(), h.decl.Home)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -253,7 +254,7 @@ func (a *app) spaceLogCommand() *cobra.Command {
 			}
 
 			if asJSON {
-				return a.printJSON(out)
+				return a.PrintJSON(out)
 			}
 
 			if len(out) == 0 {
@@ -308,7 +309,7 @@ func (a *app) spaceTick() {
 			lines = append(lines, "space "+h.sp.Name+": "+line)
 		}
 
-		a.printTick(lines)
+		a.PrintTick(lines)
 	}()
 
 	at, was := h.sp.LastRefresh()

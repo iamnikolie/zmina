@@ -55,7 +55,7 @@ func (a *app) coordConflicts() *cobra.Command {
 		report := coord.Parallel(ctx, tasks, limit)
 		report.Problems = append(problems, report.Problems...)
 		if asJSON {
-			return a.printJSON(report)
+			return a.PrintJSON(report)
 		}
 		if report.Retired > 0 {
 			fmt.Fprintf(a.Out, "%d closed tasks have neither branch nor checkout and no landing receipt · excluded from live pairs\n", report.Retired)

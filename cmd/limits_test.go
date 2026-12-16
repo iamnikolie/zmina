@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
 )
@@ -86,12 +87,12 @@ pace     claude unknown, all work runs · codex unknown, all work runs
 }
 
 func TestLimitsClockNamesTheDayOnlyWhenItIsNotToday(t *testing.T) {
-	assert.Equal(t, "21:40", readerClock(limitsNow.Add(42*time.Minute), limitsNow))
-	assert.Equal(t, "09:00", readerClock(limitsNow.Add(-11*time.Hour-58*time.Minute), limitsNow))
-	assert.Equal(t, "Wed 20:58", readerClock(limitsNow.Add(24*time.Hour), limitsNow))
-	assert.Equal(t, "Mon 20:58", readerClock(limitsNow.Add(-24*time.Hour), limitsNow))
-	assert.Equal(t, "15 Jan 20:58", readerClock(limitsNow.Add(7*24*time.Hour), limitsNow), "a week away is a date, not today's weekday")
-	assert.Equal(t, "21:40", readerClock(limitsNow.UTC().Add(42*time.Minute), limitsNow), "shown on the reader's clock")
+	assert.Equal(t, "21:40", cli.ReaderClock(limitsNow.Add(42*time.Minute), limitsNow))
+	assert.Equal(t, "09:00", cli.ReaderClock(limitsNow.Add(-11*time.Hour-58*time.Minute), limitsNow))
+	assert.Equal(t, "Wed 20:58", cli.ReaderClock(limitsNow.Add(24*time.Hour), limitsNow))
+	assert.Equal(t, "Mon 20:58", cli.ReaderClock(limitsNow.Add(-24*time.Hour), limitsNow))
+	assert.Equal(t, "15 Jan 20:58", cli.ReaderClock(limitsNow.Add(7*24*time.Hour), limitsNow), "a week away is a date, not today's weekday")
+	assert.Equal(t, "21:40", cli.ReaderClock(limitsNow.UTC().Add(42*time.Minute), limitsNow), "shown on the reader's clock")
 }
 
 // limitsRollout writes a Codex rollout line under the sandbox's ~/.codex, as the Codex CLI does.

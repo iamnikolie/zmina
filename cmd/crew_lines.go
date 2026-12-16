@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -30,19 +29,6 @@ import (
 // stages, reconcileCrewLines sends each stage back once as a signed receipt; a refusal goes back as a rejected
 // receipt with its reason (mesh). The sender's record takes them: zmina lines receipts.
 
-func crewLineStore(c *crew.Crew) message.CrewLineStore {
-	return message.CrewLineStore{Dir: filepath.Join(c.StateDir(), "crewlines")}
-}
-
-// transport is how this command reaches another node: the test's pipes when set, else the address book's ssh or command.
-func (a *app) transport() mesh.Transport {
-	if a.pushTransport != nil {
-		return a.pushTransport
-	}
-
-	return mesh.Exec{}
-}
-
 // acrossLine is a line, or a request for a task, queued for a role on another node, to hand over once the crew lock is let
 // go.
 type acrossLine struct {
@@ -54,18 +40,11 @@ type acrossLine struct {
 	space []space.Ref
 }
 
-// acrossFrom is where a line or a task request to a role on another node goes from: this node, the role's node, the
-// crew's name (here and there alike) and the calling role.
-type acrossFrom struct {
-	me              *mesh.Node
-	node, key, from string
-}
-
 // acrossOf checks a line or a task (what: "a line to it", "a task for it") from the calling role to role's copy on node
 // (role@node; "" for the node its bare name means, as the crew file places it on another node) may go. nil, nil when it is
 // not one that crosses (a crew that is not spread, or that this machine runs nothing of, the dispatcher, a role the file
 // does not have, a node that does not run it): the caller refuses it as before.
-func (a *app) acrossOf(s *shift.Shift, role, node, what string) (*acrossFrom, error) {
+func (a *app) acrossOf(s *shift.Shift, role, node, what string) (*cli.AcrossFrom, error) {
 	r, err := s.Role(role)
 	if err != nil || !s.Crew.Spread() || !s.Crew.Runs() || r.Name == s.Crew.Dispatcher {
 		return nil, nil
@@ -91,7 +70,7 @@ func (a *app) acrossOf(s *shift.Shift, role, node, what string) (*acrossFrom, er
 
 // acrossFromHere is where a typed body to node goes from: the calling role, which has to be a role of this crew placed here, and
 // this crew registered here under its name. head opens a refusal ("analyst is placed on beta").
-func (a *app) acrossFromHere(s *shift.Shift, node, head, what string) (*acrossFrom, error) {
+func (a *app) acrossFromHere(s *shift.Shift, node, head, what string) (*cli.AcrossFrom, error) {
 	// Only a role writes to a role: the receiver checks the role it is written by is placed on this node.
 	from := s.By
 
@@ -104,7 +83,7 @@ func (a *app) acrossFromHere(s *shift.Shift, node, head, what string) (*acrossFr
 	// The receipts and the answer come back to the crew the address names: that has to be this crew file, registered here
 	// under that name, never a name taken from the file's own name or another crew's.
 	key := a.CrewKey()
-	if reg, err := localCrew(key); err != nil || !sameFile(reg.Path, s.Crew.Path) {
+	if reg, err := cli.LocalCrew(key); err != nil || !sameFile(reg.Path, s.Crew.Path) {
 		return nil, fmt.Errorf("%s: %s goes from a crew registered on this node, and %s is not one "+
 			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml",
 			head, what, s.Crew.Path)
@@ -115,14 +94,14 @@ func (a *app) acrossFromHere(s *shift.Shift, node, head, what string) (*acrossFr
 		return nil, err
 	}
 
-	return &acrossFrom{me: me, node: node, key: key, from: from}, nil
+	return &cli.AcrossFrom{Me: me, Node: node, Key: key, From: from}, nil
 }
 
 // queueAcross writes a typed body of kind with payload from x's role to role, keeps its record (head and about are what
 // the record shows of it), then queues its envelope: the record first, so its receipts have one to land on.
-func (a *app) queueAcross(s *shift.Shift, x *acrossFrom, role, kind string, payload any, head, about string) (*acrossLine, error) {
-	me := x.me
-	to := mesh.Address{Node: x.node, Crew: x.key}
+func (a *app) queueAcross(s *shift.Shift, x *cli.AcrossFrom, role, kind string, payload any, head, about string) (*acrossLine, error) {
+	me := x.Me
+	to := mesh.Address{Node: x.Node, Crew: x.Key}
 	now := s.Now()
 
 	rid, err := mesh.NewRequestID(me.Name, now)
@@ -130,29 +109,29 @@ func (a *app) queueAcross(s *shift.Shift, x *acrossFrom, role, kind string, payl
 		return nil, err
 	}
 
-	b, err := mesh.NewCrewBody(kind, rid, x.from, role, "", payload)
+	b, err := mesh.NewCrewBody(kind, rid, x.From, role, "", payload)
 	if err != nil {
 		return nil, err
 	}
 
 	b.Roam = roamOf(s.Crew, role)
 
-	e, err := me.NewCrewEnvelope(x.key, to, b, now)
+	e, err := me.NewCrewEnvelope(x.Key, to, b, now)
 	if err != nil {
 		return nil, err
 	}
 
-	if peer := peerOf(me, x.node); len(e.Body) > peer.Takes() {
-		return nil, fmt.Errorf("%d bytes: %s takes at most %d%s", len(e.Body), x.node, peer.Takes(), olderPeer(peer))
+	if peer := cli.PeerOf(me, x.Node); len(e.Body) > peer.Takes() {
+		return nil, fmt.Errorf("%d bytes: %s takes at most %d%s", len(e.Body), x.Node, peer.Takes(), olderPeer(peer))
 	}
 
-	rec := message.CrewLineOut{RequestID: rid, Envelope: e.ID, From: mesh.Address{Node: me.Name, Crew: x.key}.String(),
-		FromRole: x.from, To: to.String(), ToRole: role, Task: about, Head: tellHead(head), Sent: now.UTC()}
+	rec := message.CrewLineOut{RequestID: rid, Envelope: e.ID, From: mesh.Address{Node: me.Name, Crew: x.Key}.String(),
+		FromRole: x.From, To: to.String(), ToRole: role, Task: about, Head: cli.TellHead(head), Sent: now.UTC()}
 	if kind != mesh.KindCrewLine {
 		rec.Kind = kind
 	}
 
-	store := crewLineStore(s.Crew)
+	store := cli.CrewLineStore(s.Crew)
 	if err := store.PruneOut(now, message.CrewLineKeep); err != nil {
 		return nil, err
 	}
@@ -165,7 +144,7 @@ func (a *app) queueAcross(s *shift.Shift, x *acrossFrom, role, kind string, payl
 		return nil, err
 	}
 
-	return &acrossLine{me: me, env: e, rec: rec, node: x.node}, nil
+	return &acrossLine{me: me, env: e, rec: rec, node: x.Node}, nil
 }
 
 // lineAcross writes and queues a line from the calling role to role's copy on node ("" for the node the crew file places
@@ -185,7 +164,7 @@ func (a *app) lineAcross(s *shift.Shift, role, node, text, taskID string) (*acro
 		}
 
 		// Carried as text: there is no card of it there.
-		about = x.me.Name + " " + t.ID
+		about = x.Me.Name + " " + t.ID
 	}
 
 	line, err := a.queueAcross(s, x, role, mesh.KindCrewLine, mesh.CrewLine{Text: text, Task: about}, text, about)
@@ -193,7 +172,7 @@ func (a *app) lineAcross(s *shift.Shift, role, node, text, taskID string) (*acro
 		return nil, err
 	}
 
-	s.Log(x.from, "line-across", taskID, fmt.Sprintf("%s to %s on %s: %s", line.rec.RequestID, role, x.node, line.rec.Head))
+	s.Log(x.From, "line-across", taskID, fmt.Sprintf("%s to %s on %s: %s", line.rec.RequestID, role, x.Node, line.rec.Head))
 
 	return line, nil
 }
@@ -210,8 +189,8 @@ func (a *app) handAcross(ctx context.Context, x *acrossLine) {
 
 	ok := false
 
-	for _, s := range me.Sync(ctx, a.transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), x.node,
-		peerTimeout, 0, time.Now) {
+	for _, s := range me.Sync(ctx, a.Transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), x.node,
+		cli.PeerTimeout, 0, time.Now) {
 		ok = ok || s.Err == nil
 	}
 
@@ -281,7 +260,7 @@ func crewRecordNoun(t message.CrewLineOut) string {
 
 // crewLineWhere is the stage the record of a sent line holds now: a receipt may have come back in the same session.
 func (a *app) crewLineWhere(rec message.CrewLineOut) string {
-	c, err := localCrew(mustAddr(rec.From).Crew)
+	c, err := cli.LocalCrew(mustAddr(rec.From).Crew)
 	if err != nil {
 		return "no receipt yet"
 	}
@@ -291,7 +270,7 @@ func (a *app) crewLineWhere(rec message.CrewLineOut) string {
 		return "no receipt yet"
 	}
 
-	if t, err := crewLineStore(cr).LoadOut(rec.RequestID); err == nil {
+	if t, err := cli.CrewLineStore(cr).LoadOut(rec.RequestID); err == nil {
 		return crewLineSummary(t)
 	}
 
@@ -331,7 +310,7 @@ func (a *app) crewLinesFrom() mesh.CrewDeliver {
 		case from.Crew != key:
 			// Between the crews of an organization only lines and their receipts go: a task is its own crew's ledger's, and is
 			// refused here whoever sent it; the role is reached by a line.
-			return refusedf("a %s from crew %s to crew %s: between crews only a line and its receipts go, and a task is its own "+
+			return cli.Refusedf("a %s from crew %s to crew %s: between crews only a line and its receipts go, and a task is its own "+
 				"crew's ledger's; the role is reached by a line: zmina send %s/%s", b.Kind, from.Crew, key, key, b.ToRole)
 		case b.Kind == mesh.KindTaskRequest:
 			return a.takeTaskRequest(key, from, id, b)
@@ -347,33 +326,28 @@ func (a *app) crewLinesFrom() mesh.CrewDeliver {
 	}
 }
 
-// refusedf is a refusal for good: a rejected receipt with the reason goes back to the writer.
-func refusedf(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", mesh.ErrRefused, fmt.Sprintf(format, args...))
-}
-
 // takeCrewLine checks a line from a role on another node, or from a role of another crew of this crew's organization
 // on this node, and queues it for its role here, durably, under the crew's lock: the line, its marker and the record of
 // it go in one save, and a copy handed again is not queued twice.
 func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.CrewBody, sent time.Time) error {
-	c, err := localCrew(key)
+	c, err := cli.LocalCrew(key)
 
 	switch {
 	case err != nil && from.Crew != key:
 		// The declaration binds crew key to this node: where it stands is not known here, so the line waits with its writer.
 		return fmt.Errorf("no crew %s is registered on this node, so a line between crews for it waits with its writer: %w", key, err)
 	case err != nil:
-		return refusedf("no crew %s here", key)
+		return cli.Refusedf("no crew %s here", key)
 	}
 
 	var p mesh.CrewLine
 	if err := json.Unmarshal(b.Payload, &p); err != nil {
-		return refusedf("crew-line payload: %v", err)
+		return cli.Refusedf("crew-line payload: %v", err)
 	}
 
 	queuedNow := false
 
-	err = a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
+	err = a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
 		text, facts := crewLineText(b.FromRole, from.Node, p), shift.Facts{From: b.FromRole + "@" + from.Node}
 
 		// The node the line was taken on: this crew's own, or, for a line from another crew, this node itself, whose crew may
@@ -388,13 +362,13 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 			case hold:
 				return errors.New(why)
 			case why != "":
-				return refusedf("%s", why)
+				return cli.Refusedf("%s", why)
 			}
 
 			here.Node = node
 			text, facts = orgLineText(b.FromRole, from, answer, p), shift.Facts{From: b.FromRole + "@" + from.String()}
 		} else if why := crewLineRefusal(s, from, b, "a line"); why != "" {
-			return refusedf("%s", why)
+			return cli.Refusedf("%s", why)
 		}
 
 		// Its move is open: it stays with its writer and comes once the move ended, to the node that holds it then.
@@ -403,7 +377,7 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 		}
 
 		marker := shift.CrewPrefix + id
-		store := crewLineStore(s.Crew)
+		store := cli.CrewLineStore(s.Crew)
 
 		// The files of the shared space a line between crews names: it goes to its role once this node's copy has them.
 		var files []string
@@ -426,7 +400,7 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 		// Its receipts follow its ack id: a role that never acks is refused, one up from an earlier zmina makes it wait.
 		switch now, ever := s.Acks(b.ToRole); {
 		case !ever:
-			return refusedf("%s on %s takes no acked lines (they are typed into its prompt), and a line across nodes is "+
+			return cli.Refusedf("%s on %s takes no acked lines (they are typed into its prompt), and a line across nodes is "+
 				"tracked by its reader's ack", b.ToRole, s.Crew.Here)
 		case !now:
 			return fmt.Errorf("%s on %s runs from an earlier zmina that gives its lines no ack id; it waits on %s until %s "+
@@ -473,7 +447,7 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 
 	// The queued stage is committed now: its receipt goes at once, so the writer's pull in this session takes it.
 	if queuedNow {
-		_ = a.forCrew(c.Path).WithState(a.reconcileMessages)
+		_ = a.ForCrew(c.Path).WithState(a.reconcileMessages)
 	}
 
 	return nil
@@ -577,17 +551,17 @@ func crewLineText(fromRole, node string, p mesh.CrewLine) string {
 // dropped; one that does not match its line is refused (a receipt gets no receipt back). A rejection is told to the
 // role that wrote the line, once.
 func (a *app) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) error {
-	c, err := localCrew(key)
+	c, err := cli.LocalCrew(key)
 	if err != nil {
-		return refusedf("no crew %s here", key)
+		return cli.Refusedf("no crew %s here", key)
 	}
 
 	r, err := b.ReceiptOf()
 	if err != nil {
-		return refusedf("receipt: %v", err)
+		return cli.Refusedf("receipt: %v", err)
 	}
 
-	return a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
+	return a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
 		// A refusal of a batch for home's dispatcher is the pass's: what it held is acted on here, never dropped.
 		if from.Crew == key {
 			if me, err := openNode(); err == nil {
@@ -597,7 +571,7 @@ func (a *app) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) er
 			}
 		}
 
-		store := crewLineStore(s.Crew)
+		store := cli.CrewLineStore(s.Crew)
 
 		err := store.ApplyReceipt(from.String(), b, r, s.Now())
 
@@ -605,7 +579,7 @@ func (a *app) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) er
 		case errors.Is(err, message.ErrUnknownCrewLine):
 			return nil
 		case errors.Is(err, message.ErrBadCrewReceipt):
-			return refusedf("%v", err)
+			return cli.Refusedf("%v", err)
 		case err != nil:
 			return err
 		}
@@ -685,7 +659,7 @@ func tellRefusals(s *shift.Shift, store message.CrewLineStore) {
 // record stays until CrewLineKeep so a late copy is not queued again. Receipts are reconciled whatever a record's age;
 // past CrewLineKeep it goes only once nothing is owed on it.
 func (a *app) reconcileCrewLines(s *shift.Shift) error {
-	store := crewLineStore(s.Crew)
+	store := cli.CrewLineStore(s.Crew)
 
 	all, err := store.AllIn()
 	if err != nil {
@@ -868,7 +842,7 @@ func rejectedWhy(reason string) string {
 
 // listCrewLines prints the lines and task requests this crew's roles sent to roles on other nodes, oldest first.
 func (a *app) listCrewLines(s *shift.Shift) error {
-	all, err := crewLineStore(s.Crew).AllOut()
+	all, err := cli.CrewLineStore(s.Crew).AllOut()
 	if err != nil {
 		return err
 	}
@@ -982,7 +956,7 @@ func (a *app) showCrewLineIn(t message.CrewLineIn) error {
 
 // loadCrewLineIn is the record of a line taken, by its envelope id, or by its request id.
 func loadCrewLineIn(s *shift.Shift, id string) (message.CrewLineIn, error) {
-	store := crewLineStore(s.Crew)
+	store := cli.CrewLineStore(s.Crew)
 
 	if mesh.ValidEnvelopeID(id) {
 		if t, err := store.LoadIn(id); err == nil {
@@ -1006,7 +980,7 @@ func loadCrewLineIn(s *shift.Shift, id string) (message.CrewLineIn, error) {
 
 // loadCrewLineOut is the record of a line sent by request id, or by its envelope id.
 func loadCrewLineOut(s *shift.Shift, id string) (message.CrewLineOut, error) {
-	store := crewLineStore(s.Crew)
+	store := cli.CrewLineStore(s.Crew)
 
 	t, err := store.LoadOut(id)
 	if err == nil || !errors.Is(err, os.ErrNotExist) {
@@ -1034,7 +1008,7 @@ func keptAt(name, orgName string) string {
 		return ""
 	}
 
-	if p, ok := space.Open(orgStore().Dir, refs[0].Org).Kept(refs[0]); ok {
+	if p, ok := space.Open(cli.OrgStore().Dir, refs[0].Org).Kept(refs[0]); ok {
 		return " (kept here: " + p + ")"
 	}
 

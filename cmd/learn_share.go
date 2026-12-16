@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
@@ -23,7 +24,7 @@ func readShareSource(c *crew.Crew, id string) (lesson.Lesson, error) {
 		return lesson.Lesson{}, err
 	}
 	defer l.Release()
-	return lessonStore(c).Get(id)
+	return cli.LessonStore(c).Get(id)
 }
 
 func verifiedLesson(ctx context.Context, path, place, id, probe string) (lesson.Export, error) {
@@ -60,7 +61,7 @@ func (a *app) learnExportCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return a.printJSON(export)
+			return a.PrintJSON(export)
 		}}
 	c.Flags().StringVar(&probe, "probe", "", "request identifier")
 	return c
@@ -92,7 +93,7 @@ func (a *app) readShare(ctx context.Context, place, id, probe string) (lesson.Ex
 	if p.File != "" {
 		return verifiedLesson(ctx, p.File, name, id, probe)
 	}
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	if err != nil {
 		return lesson.Export{}, err
 	}
@@ -139,7 +140,7 @@ func (a *app) receiveShare(x lesson.Export, place, id, probe, role, approve stri
 	if approve == "" {
 		return r, nil
 	}
-	saved, added, err := lessonStore(s.Crew).Receive(x, to, role, approve, now)
+	saved, added, err := cli.LessonStore(s.Crew).Receive(x, to, role, approve, now)
 	if err != nil {
 		return shareResult{}, err
 	}
@@ -176,7 +177,7 @@ func (a *app) learnShareCommand() *cobra.Command {
 				return err
 			}
 			if asJSON {
-				return a.printJSON(result)
+				return a.PrintJSON(result)
 			}
 			fmt.Fprintf(a.Out, "%s %s at %s · %s\n%s\n", x.Place, x.ID, x.Commit, x.Applies, x.Rule)
 			if result.LocalID == "" {

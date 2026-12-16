@@ -2,10 +2,11 @@ package cmd
 
 import (
 	"fmt"
-	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/spf13/cobra"
 	"sort"
 	"strings"
+
+	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/spf13/cobra"
 )
 
 func init() { register(groupSetup, (*app).reportCommand) }
@@ -23,7 +24,7 @@ func (a *app) reportCommand() *cobra.Command {
 	ls := &cobra.Command{Use: "ls", Short: "The latest keyed reports and repeat counts", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 		return a.ReadState(func(s *shift.Shift) error {
 			if asJSON {
-				return a.printJSON(s.State.Reports)
+				return a.PrintJSON(s.State.Reports)
 			}
 			keys := make([]string, 0, len(s.State.Reports))
 			for k := range s.State.Reports {

@@ -114,7 +114,7 @@ func (a *app) flowCommand() *cobra.Command {
 					})
 				}
 
-				return a.printJSON(rows)
+				return a.PrintJSON(rows)
 			}
 
 			if len(days) == 0 {

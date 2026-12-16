@@ -20,7 +20,7 @@ func (a *app) ownCrew(me *mesh.Node, to mesh.Address) bool {
 		return false
 	}
 
-	c, err := localCrew(to.Crew)
+	c, err := cli.LocalCrew(to.Crew)
 	if err != nil {
 		return false
 	}

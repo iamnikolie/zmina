@@ -278,7 +278,7 @@ func (a *app) printWouldSweep(role string, picked []later.Item, stale int, older
 			text += " · " + it.Note
 		}
 
-		fmt.Fprintln(w, it.ID+"\t"+txt.Age(now.Sub(it.Created))+"\t"+txt.Clip(oneLine(text), 100))
+		fmt.Fprintln(w, it.ID+"\t"+txt.Age(now.Sub(it.Created))+"\t"+txt.Clip(cli.OneLine(text), 100))
 	}
 
 	return w.Flush()
@@ -303,7 +303,7 @@ var sweepStarter = func(a *app, s *shift.Shift, sp sweepSpec) (task.Task, tmux.P
 func (a *app) startSweep(s *shift.Shift, sp sweepSpec) (task.Task, tmux.Pane, error) {
 	byDispatcher := sweepByDispatcher(s, sp.Role)
 
-	pick, err := a.pickRole(s, routeAsk{}, false, sweepBecause, []string{sp.Role, "sweep of the parked list"})
+	pick, err := a.pickRole(s, cli.RouteAsk{}, false, sweepBecause, []string{sp.Role, "sweep of the parked list"})
 	if err != nil {
 		return task.Task{}, tmux.Pane{}, err
 	}

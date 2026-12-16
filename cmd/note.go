@@ -13,9 +13,6 @@ import (
 // exitDown is send dispatcher --if-up's exit code when the dispatcher is not up.
 const exitDown = 3
 
-// dispatcherWord is the word zmina send takes for this crew's dispatcher, whatever its key.
-const dispatcherWord = "dispatcher"
-
 // dispatcherLine is what zmina send dispatcher was given beside its text.
 type dispatcherLine struct {
 	whenIdle, ifUp, signal bool
@@ -37,8 +34,8 @@ func (a *app) sendDispatcher(words []string, o dispatcherLine) (to string, handl
 	signal := o.signal || o.ifUp || o.from != ""
 
 	switch {
-	case cr.Dispatcher != dispatcherWord && cr.Roles[dispatcherWord] != nil && !signal && o.key == "":
-		return dispatcherWord, false, nil
+	case cr.Dispatcher != cli.DispatcherWord && cr.Roles[cli.DispatcherWord] != nil && !signal && o.key == "":
+		return cli.DispatcherWord, false, nil
 	case o.key != "" && (signal || o.task != ""):
 		return "", false, errors.New("--key is a report from the calling role: it takes neither --signal, --if-up, --from nor --task")
 	case o.key == "" && signal && (!o.whenIdle || o.task != ""):

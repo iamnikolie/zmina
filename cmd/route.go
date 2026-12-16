@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -18,49 +17,16 @@ import (
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
-	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
 // exitNoRoute is the exit code of zmina route when no rule matched: nothing is picked, pick by hand.
 const exitNoRoute = 2
 
-// routeAsk is what the work is, as the flags of zmina route and zmina task new say it.
-type routeAsk struct {
-	repo, project, kind, after, of, branch string
-	rereview                               bool
-}
-
-// flags adds the flags that say what the work is and are not the task's own (--repo and --project are).
-func (r *routeAsk) flags(c *cobra.Command) {
-	c.Flags().StringVar(&r.kind, "kind", "", "the kind of work: design, film, code, review ... (a name the routes' kind: rule knows)")
-	c.Flags().StringVar(&r.after, "after", "", "the work goes on from this task: the seat that did it, a fresh copy when its context is full")
-	c.Flags().StringVar(&r.of, "of", "", "with --kind review: the task under review; its seat never reviews it")
-	c.Flags().BoolVar(&r.rereview, "rereview", false, "with --kind review: a review after the first one")
-	c.Flags().StringVar(&r.branch, "branch", "", "with --kind review: a review of a whole branch (an integration branch) at its head "+
-		"when filed, instead of one task (--of)")
-}
-
-// checkBranch is the error that says --branch does not fit the rest of the ask: it is a review of a branch, of no task.
-func (r routeAsk) checkBranch() error {
-	switch {
-	case r.branch == "":
-		return nil
-	case strings.TrimSpace(r.kind) != route.ReviewKind:
-		return errors.New("--branch is for --kind review: a review of a whole branch")
-	case r.of != "":
-		return errors.New("--branch and --of: a review is of a branch or of one task, not both")
-	case r.rereview:
-		return errors.New("--rereview is for a review of a task: zmina counts a branch's rounds itself")
-	}
-
-	return worktree.CheckBranch(r.branch)
-}
-
 func init() { register(groupDispatcher, (*app).routeCommand) }
 
 func (a *app) routeCommand() *cobra.Command {
 	var (
-		ask             routeAsk
+		ask             cli.RouteAsk
 		explain, asJSON bool
 	)
 
@@ -97,9 +63,9 @@ Exit 0 with an answer, 2 when no rule matched (pick by hand) or the crew file ha
 		},
 	}
 
-	c.Flags().StringVar(&ask.repo, "repo", "", "the repository the work is in: a directory under the crew's dir, or a path")
-	c.Flags().StringVar(&ask.project, "project", "", "the project it is for (default: the repo's directory name)")
-	ask.flags(c)
+	c.Flags().StringVar(&ask.Repo, "repo", "", "the repository the work is in: a directory under the crew's dir, or a path")
+	c.Flags().StringVar(&ask.Project, "project", "", "the project it is for (default: the repo's directory name)")
+	ask.Flags(c)
 	c.Flags().BoolVar(&explain, "explain", false, "every rule asked, in order, with why it did or did not answer")
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output: to, action, rule, name, why, alternatives, limits, stale (--explain adds the rules asked)")
 
@@ -116,7 +82,7 @@ func (a *app) printRouteJSON(v any) error {
 }
 
 // decideRoute answers for the work, reading the seats' state and the plans' limits and changing nothing.
-func (a *app) decideRoute(s *shift.Shift, ask routeAsk) (route.Decision, error) {
+func (a *app) decideRoute(s *shift.Shift, ask cli.RouteAsk) (route.Decision, error) {
 	in, err := a.routeInput(s, ask)
 	if err != nil {
 		return route.Decision{}, err
@@ -150,31 +116,31 @@ func (a *app) decideRoute(s *shift.Shift, ask routeAsk) (route.Decision, error) 
 
 // routeInput checks the flags and turns them into the work the routes look at: the repo as an absolute path, the
 // tasks --after and --of as the seats that held them.
-func (a *app) routeInput(s *shift.Shift, ask routeAsk) (route.Input, error) {
-	in := route.Input{Project: strings.TrimSpace(ask.project), Kind: strings.TrimSpace(ask.kind), Rereview: ask.rereview}
+func (a *app) routeInput(s *shift.Shift, ask cli.RouteAsk) (route.Input, error) {
+	in := route.Input{Project: strings.TrimSpace(ask.Project), Kind: strings.TrimSpace(ask.Kind), Rereview: ask.Rereview}
 
 	switch {
-	case ask.rereview && in.Kind != route.ReviewKind:
+	case ask.Rereview && in.Kind != route.ReviewKind:
 		return in, errors.New("--rereview is for --kind review: a review after the first one")
-	case ask.of != "" && in.Kind != route.ReviewKind:
+	case ask.Of != "" && in.Kind != route.ReviewKind:
 		return in, errors.New("--of is for --kind review: the task under review")
-	case in.Kind == route.ReviewKind && ask.of == "" && ask.branch == "":
+	case in.Kind == route.ReviewKind && ask.Of == "" && ask.Branch == "":
 		return in, errors.New("--kind review needs --of T-n (the seat that did that task may not review it) or --branch <name> " +
 			"(a review of a whole branch)")
 	}
 
-	if err := ask.checkBranch(); err != nil {
+	if err := ask.CheckBranch(); err != nil {
 		return in, err
 	}
 
-	if ask.repo != "" {
-		in.Repo = crew.RouteRepo(s.Crew, ask.repo)
+	if ask.Repo != "" {
+		in.Repo = crew.RouteRepo(s.Crew, ask.Repo)
 	}
 
 	for _, ref := range []struct {
 		flag, id string
 		into     **route.Task
-	}{{"--after", ask.after, &in.After}, {"--of", ask.of, &in.Of}} {
+	}{{"--after", ask.After, &in.After}, {"--of", ask.Of, &in.Of}} {
 		if ref.id == "" {
 			continue
 		}
@@ -301,7 +267,7 @@ func seatFromView(v shift.View, budget int, now time.Time) route.Seat {
 
 	switch {
 	case !v.Asleep.IsZero():
-		s.State, s.Note = route.StateUnavailable, "asleep until "+readerClock(v.Asleep, now)
+		s.State, s.Note = route.StateUnavailable, "asleep until "+cli.ReaderClock(v.Asleep, now)
 	case v.Broken:
 		s.State, s.Note = route.StateUnavailable, "broken: it dies on boot (zmina ls)"
 	case v.State == shift.PresenceOutside:
@@ -337,7 +303,7 @@ func seatFromView(v shift.View, budget int, now time.Time) route.Seat {
 
 // writeRoute prints the answer: with explain the rules asked first, then the answer's line, then the commands that
 // carry it out.
-func (a *app) writeRoute(d route.Decision, ask routeAsk, asked string, explain bool) error {
+func (a *app) writeRoute(d route.Decision, ask cli.RouteAsk, asked string, explain bool) error {
 	if explain {
 		if err := d.WriteExplain(a.Out); err != nil {
 			return err
@@ -357,31 +323,20 @@ func (a *app) writeRoute(d route.Decision, ask routeAsk, asked string, explain b
 	return nil
 }
 
-var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./~-]+$`)
-
-// shellWord is a word as a shell takes it whole: quoted unless it is plain (dev#2 and ~ are not in zsh).
-func shellWord(w string) string {
-	if plainWord.MatchString(w) && !strings.HasPrefix(w, "~") && !strings.Contains(w, "#") {
-		return w
-	}
-
-	return txt.QuoteArg(w)
-}
-
 // crewArgs are the flags that aim a printed command at the crew this one was aimed at; none for the default crew.
 func (a *app) crewArgs() string {
 	switch {
 	case a.CrewFile != "":
-		return " --crew " + shellWord(a.CrewFile)
+		return " --crew " + cli.ShellWord(a.CrewFile)
 	case a.Config != "":
-		return " --config " + shellWord(a.Config)
+		return " --config " + cli.ShellWord(a.Config)
 	}
 
 	return ""
 }
 
 // routeCommands are the command lines that carry the answer out, ready to run.
-func (a *app) routeCommands(d route.Decision, ask routeAsk, asked string) []string {
+func (a *app) routeCommands(d route.Decision, ask cli.RouteAsk, asked string) []string {
 	text := txt.QuoteArg("…")
 	if asked != "" {
 		text = txt.QuoteArg(asked)
@@ -391,36 +346,36 @@ func (a *app) routeCommands(d route.Decision, ask routeAsk, asked string) []stri
 
 	switch d.Action {
 	case route.ActionTell:
-		return []string{fmt.Sprintf("%s tell %s %s", zmina, shellWord(d.To), text)}
+		return []string{fmt.Sprintf("%s tell %s %s", zmina, cli.ShellWord(d.To), text)}
 	case route.ActionTask, route.ActionUpTask, route.ActionCopy:
 	default:
 		return nil
 	}
 
-	line := fmt.Sprintf("%s task new %s", zmina, shellWord(d.To))
+	line := fmt.Sprintf("%s task new %s", zmina, cli.ShellWord(d.To))
 
-	if ask.repo != "" {
-		line += " --repo " + shellWord(ask.repo)
+	if ask.Repo != "" {
+		line += " --repo " + cli.ShellWord(ask.Repo)
 		// Work in a repo goes in its own worktree, unless it goes on from or reviews a task.
-		if ask.after == "" && ask.of == "" && ask.branch == "" {
+		if ask.After == "" && ask.Of == "" && ask.Branch == "" {
 			line += " --worktree"
 		}
 	}
 
-	if ask.project != "" {
-		line += " --project " + shellWord(ask.project)
+	if ask.Project != "" {
+		line += " --project " + cli.ShellWord(ask.Project)
 	}
 
 	// A review says it is one: task new asks the routes again, and without them rule 5 is not the rule that answers it.
-	if strings.TrimSpace(ask.kind) == route.ReviewKind && ask.of != "" {
-		line += " --kind review --of " + shellWord(ask.of)
-		if ask.rereview {
+	if strings.TrimSpace(ask.Kind) == route.ReviewKind && ask.Of != "" {
+		line += " --kind review --of " + cli.ShellWord(ask.Of)
+		if ask.Rereview {
 			line += " --rereview"
 		}
 	}
 
-	if strings.TrimSpace(ask.kind) == route.ReviewKind && ask.branch != "" {
-		line += " --kind review --branch " + shellWord(ask.branch)
+	if strings.TrimSpace(ask.Kind) == route.ReviewKind && ask.Branch != "" {
+		line += " --kind review --branch " + cli.ShellWord(ask.Branch)
 	}
 
 	line += " --title " + txt.QuoteArg("…") + " " + text
@@ -440,8 +395,8 @@ func (a *app) routeCommands(d route.Decision, ask routeAsk, asked string) []stri
 func upLine(zmina, seat string) string {
 	base, n, ok := shift.SplitInstance(seat)
 	if !ok {
-		return fmt.Sprintf("%s up %s --task T-<n>", zmina, shellWord(seat))
+		return fmt.Sprintf("%s up %s --task T-<n>", zmina, cli.ShellWord(seat))
 	}
 
-	return fmt.Sprintf("%s up %s --as %d --task T-<n>", zmina, shellWord(base), n)
+	return fmt.Sprintf("%s up %s --as %d --task T-<n>", zmina, cli.ShellWord(base), n)
 }

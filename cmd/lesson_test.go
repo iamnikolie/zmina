@@ -104,7 +104,7 @@ func TestLessonAddDedupesTheSameRuleFromTheSameRole(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "LS-3\n", out, "another role's lesson")
 
-	all, err := lessonStore(mustCrew(t, file)).All()
+	all, err := cli.LessonStore(mustCrew(t, file)).All()
 	require.NoError(t, err)
 	assert.Len(t, all, 3)
 
@@ -210,14 +210,14 @@ func TestLessonsSpentWeekSkipsTheDayOnce(t *testing.T) {
 	assert.Contains(t, err.Error(), "budget is spent")
 
 	c := mustCrew(t, file)
-	st, err := lesson.LoadState(lessonDir(c))
+	st, err := lesson.LoadState(cli.LessonDir(c))
 	require.NoError(t, err)
 	assert.True(t, st.LastRun.IsZero(), "a run by hand leaves the day's run due")
 
 	_, _, err = zm(t, file, "lesson", "triage", "--scheduled")
 	require.NoError(t, err, "the ticker's start is quiet")
 
-	st, err = lesson.LoadState(lessonDir(c))
+	st, err = lesson.LoadState(cli.LessonDir(c))
 	require.NoError(t, err)
 	assert.False(t, st.LastRun.IsZero(), "the skipped day is recorded")
 	assert.False(t, lesson.Due(c, st, 1, time.Now()), "not due again at the next beat")
@@ -322,7 +322,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 
 	var st lesson.RunState
 	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
-		st, _ = lesson.LoadState(lessonDir(s.Crew))
+		st, _ = lesson.LoadState(cli.LessonDir(s.Crew))
 		assert.Equal(t, []string{"LS-1"}, st.Open.Applied, "only committed lessons: a squash is known by their names")
 		ask, err := cli.AskStore(s.Crew).Get(st.Open.Todo)
 		require.NoError(t, err)
@@ -339,7 +339,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	assert.Equal(t, "2", testgit.Run(t, origin, "rev-list", "--count", "main.."+branch))
 
 	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
-		st, _ = lesson.LoadState(lessonDir(s.Crew))
+		st, _ = lesson.LoadState(cli.LessonDir(s.Crew))
 		assert.Equal(t, []string{"LS-1", "LS-3"}, st.Open.Applied)
 		assert.Equal(t, testgit.Run(t, origin, "rev-parse", branch), st.Open.Tip)
 		ask, err := cli.AskStore(s.Crew).Get(st.Open.Todo)
@@ -385,7 +385,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 func mustLessonState(t *testing.T, file string) lesson.RunState {
 	t.Helper()
 
-	st, err := lesson.LoadState(lessonDir(mustCrew(t, file)))
+	st, err := lesson.LoadState(cli.LessonDir(mustCrew(t, file)))
 	require.NoError(t, err)
 
 	return st
@@ -531,7 +531,7 @@ func TestLessonQuestionsAreNotAskedTwice(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "1 questions not asked again")
 
-	l, err := lessonStore(mustCrew(t, file)).Get("LS-2")
+	l, err := cli.LessonStore(mustCrew(t, file)).Get("LS-2")
 	require.NoError(t, err)
 	assert.Equal(t, lesson.Dropped, l.State, "its lesson is settled all the same")
 	assert.Contains(t, l.Reason, "asked before")
@@ -585,7 +585,7 @@ func TestLessonQuestionIsAskedAgainWhenItsTodoFailed(t *testing.T) {
 	st := mustLessonState(t, file)
 	assert.Empty(t, st.Asked, "not asked: not remembered")
 
-	l, err := lessonStore(c).Get("LS-1")
+	l, err := cli.LessonStore(c).Get("LS-1")
 	require.NoError(t, err)
 	assert.Equal(t, lesson.New, l.State, "kept for the next run")
 
@@ -598,7 +598,7 @@ func TestLessonQuestionIsAskedAgainWhenItsTodoFailed(t *testing.T) {
 	assert.Empty(t, cli.AskStore(c).Pending())
 	assert.Len(t, mustLessonState(t, file).Asked, 1)
 
-	l, err = lessonStore(c).Get("LS-1")
+	l, err = cli.LessonStore(c).Get("LS-1")
 	require.NoError(t, err)
 	assert.Equal(t, lesson.Dropped, l.State)
 }
@@ -656,13 +656,13 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 				now := time.Now()
 				a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 
-				q, err := lessonStore(c).Add(lesson.Lesson{Role: "dev", Rule: "Use Go for services"}, now)
+				q, err := cli.LessonStore(c).Add(lesson.Lesson{Role: "dev", Rule: "Use Go for services"}, now)
 				require.NoError(t, err)
-				ap, err := lessonStore(c).Add(lesson.Lesson{Role: "dev", Rule: "Keep test fixtures neutral"}, now)
+				ap, err := cli.LessonStore(c).Add(lesson.Lesson{Role: "dev", Rule: "Keep test fixtures neutral"}, now)
 				require.NoError(t, err)
 
 				question := q.ID + " (" + q.Rule + "): Should this apply to every role?"
-				run := lesson.Run{Dir: lessonDir(c), Crew: c, Cfg: lesson.Config{Branch: "main"}, Lessons: []lesson.Lesson{q}}
+				run := lesson.Run{Dir: cli.LessonDir(c), Crew: c, Cfg: lesson.Config{Branch: "main"}, Lessons: []lesson.Lesson{q}}
 				res := lesson.Result{Questions: []string{question}}
 				pushed := mode != "questions only"
 
@@ -678,7 +678,7 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 
 					open := &lesson.Open{Branch: "lessons/review", Target: "main", Base: "base", Tip: "old-tip",
 						Todo: mrTodo.ID}
-					require.NoError(t, lesson.SaveState(lessonDir(c), lesson.RunState{Open: open}))
+					require.NoError(t, lesson.SaveState(cli.LessonDir(c), lesson.RunState{Open: open}))
 
 					run.Cfg.Onto = open
 				}
@@ -696,7 +696,7 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 				}
 
 				stateOf := func(id string) lesson.State {
-					l, err := lessonStore(c).Get(id)
+					l, err := cli.LessonStore(c).Get(id)
 					require.NoError(t, err)
 
 					return l.State
@@ -779,9 +779,9 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 				}
 
 				// The next run, the todo writable again and the notes read, asks it.
-				q, err = lessonStore(c).Get(q.ID)
+				q, err = cli.LessonStore(c).Get(q.ID)
 				require.NoError(t, err)
-				require.NoError(t, finish(lesson.Run{Dir: lessonDir(c), Crew: c, Cfg: lesson.Config{Branch: "main"},
+				require.NoError(t, finish(lesson.Run{Dir: cli.LessonDir(c), Crew: c, Cfg: lesson.Config{Branch: "main"},
 					Lessons: []lesson.Lesson{q}}, lesson.Result{Questions: []string{question}}, false))
 				mode = "questions only" // a run with nothing pushed: its questions go to the dispatcher
 				assert.True(t, asking(), "asked by the next run")
@@ -800,12 +800,12 @@ func TestLessonFreeQuestionsAboutTwoLessonsAreBothAsked(t *testing.T) {
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 
 	for _, rule := range []string{"Use Python for services", "Use Go for services"} {
-		l, err := lessonStore(c).Add(lesson.Lesson{Role: "dev", Rule: rule}, time.Now())
+		l, err := cli.LessonStore(c).Add(lesson.Lesson{Role: "dev", Rule: rule}, time.Now())
 		require.NoError(t, err)
 
 		res := lesson.Result{Questions: []string{l.ID + " needs confirmation: should this apply to every role?"}}
 		require.NoError(t, a.WithState(func(s *shift.Shift) error {
-			return lesson.Finish(s, lesson.Run{Dir: lessonDir(c), Crew: c, Lessons: []lesson.Lesson{l}}, res, nil, false)
+			return lesson.Finish(s, lesson.Run{Dir: cli.LessonDir(c), Crew: c, Lessons: []lesson.Lesson{l}}, res, nil, false)
 		}))
 	}
 
@@ -840,7 +840,7 @@ func TestLessonsFollowDoesNotSettleWhatWasFoldedInMeanwhile(t *testing.T) {
 			st.Open.Tip = "b" + st.Open.Tip[1:]
 			st.Open.IDs = append(st.Open.IDs, "LS-9")
 			st.Open.Applied = append(st.Open.Applied, "LS-9")
-			require.NoError(t, lesson.SaveState(lessonDir(c), st))
+			require.NoError(t, lesson.SaveState(cli.LessonDir(c), st))
 		}
 
 		return true, true, nil
@@ -856,7 +856,7 @@ func TestLessonsFollowDoesNotSettleWhatWasFoldedInMeanwhile(t *testing.T) {
 	assert.Contains(t, st.Open.Applied, "LS-9")
 	assert.Equal(t, before.Checked, st.Checked, "not recorded as looked at")
 
-	l, err := lessonStore(c).Get("LS-1")
+	l, err := cli.LessonStore(c).Get("LS-1")
 	require.NoError(t, err)
 	assert.Equal(t, lesson.InMR, l.State)
 

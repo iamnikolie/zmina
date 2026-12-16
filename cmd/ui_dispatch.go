@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/pass"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // uiDispatch is one crew's dispatcher as the board's Dispatch view shows it: where work goes, its standing orders,
@@ -102,13 +103,13 @@ func (a *app) uiDispatch(mux *http.ServeMux) {
 	say := &dispatchSayer{}
 
 	mux.HandleFunc("GET /api/dispatch", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, uiDispatchAll(cli.LocalCrews(a.extraCrew()), time.Now(), say))
+		writeJSON(w, uiDispatchAll(cli.LocalCrews(a.ExtraCrew()), time.Now(), say))
 	})
 }
 
 // uiDispatchAll is every crew's dispatcher, the crews in their order. With say, the rules' texts are in the owner's
 // language where they are said already (ui_dispatch_say.go); a nil say leaves them as the crew file has them.
-func uiDispatchAll(crews []uiCrew, now time.Time, say *dispatchSayer) []uiDispatch {
+func uiDispatchAll(crews []usage.Crew, now time.Time, say *dispatchSayer) []uiDispatch {
 	out := []uiDispatch{}
 
 	for _, uc := range crews {

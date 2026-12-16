@@ -39,7 +39,7 @@ func (a *app) localTerminalHistory(key, role string, lines int) (string, error) 
 	if lines < 1 || lines > 10000 {
 		return "", errors.New("history lines: 1–10000")
 	}
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return "", err
 	}
@@ -87,8 +87,8 @@ func (a *app) terminalHistory(ctx context.Context, node, key, role string, lines
 }
 func (a *app) localTerminals() ([]mesh.TerminalTarget, error) {
 	out := []mesh.TerminalTarget{}
-	for _, c := range cli.LocalCrews(a.extraCrew()) {
-		err := a.forCrew(c.Path).ReadState(func(s *shift.Shift) error {
+	for _, c := range cli.LocalCrews(a.ExtraCrew()) {
+		err := a.ForCrew(c.Path).ReadState(func(s *shift.Shift) error {
 			for _, v := range s.Views() {
 				out = append(out, mesh.TerminalTarget{Crew: c.Key, Role: v.Role, State: string(v.State), Runtime: v.Runtime})
 			}
@@ -104,7 +104,7 @@ func (a *app) localTerminal(ctx context.Context, key, role string, cols, rows ui
 	if cols < 2 || cols > 500 || rows < 2 || rows > 300 {
 		return nil, errors.New("invalid terminal size")
 	}
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return nil, err
 	}

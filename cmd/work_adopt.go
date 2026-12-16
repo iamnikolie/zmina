@@ -102,7 +102,7 @@ func (a *app) printLoose(items []workops.LooseItem) {
 // adoptPile gives each item its work: a sure one the works it names, the unsure ones one work filed to keep them, with one
 // check for the owner listing them. Nothing is removed. It runs under the state lock, on the works as they are now.
 func (a *app) adoptPile(s *shift.Shift, items []workops.LooseItem) error {
-	store := workStore(s.Crew)
+	store := cli.WorkStore(s.Crew)
 
 	adopt := func(id string, o work.Owned, what string) error {
 		w, err := store.Get(id)
@@ -195,7 +195,7 @@ func (a *app) workAdoptCommand() *cobra.Command {
 			}
 
 			return a.WithState(func(s *shift.Shift) error {
-				store := workStore(s.Crew)
+				store := cli.WorkStore(s.Crew)
 
 				w, err := store.Get(args[0])
 				if err != nil {

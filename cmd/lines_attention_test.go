@@ -185,7 +185,7 @@ func TestChatSnapshotCallsAnUnclearLineUnconfirmedNotFailed(t *testing.T) {
 	_, err = a.localChatSend("default", "dev", plain, "refused")
 	require.NoError(t, err)
 
-	c, err := a.crewApp("default")
+	c, err := a.CrewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")

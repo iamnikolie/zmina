@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/spf13/cobra"
 )
 
@@ -91,17 +92,17 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 		body = string(raw)
 	}
 	from := mesh.Address{Node: me.Name, Crew: a.CrewKey()}
-	origin, err := localCrew(from.Crew)
+	origin, err := cli.LocalCrew(from.Crew)
 	if err != nil {
 		return fmt.Errorf("typed report origin must be a registered local crew: %w", err)
 	}
-	if to.Node != me.Name && !peerOf(me, to.Node).ReportsV2 {
+	if to.Node != me.Name && !cli.PeerOf(me, to.Node).ReportsV2 {
 		me.CrewLines = a.crewLinesFrom()
 		me.OrgLines = true
-		_ = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
+		_ = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, cli.PeerTimeout, 0, time.Now)
 	}
 	var id, publication string
-	err = a.forCrew(origin.Path).WithState(func(s *shift.Shift) error {
+	err = a.ForCrew(origin.Path).WithState(func(s *shift.Shift) error {
 		store := messages(s)
 		r := message.Report{Version: 2, Key: key, From: from.String(), To: to.String(), Body: body, Status: status, At: s.Now().UTC(), Sequence: 1}
 		if taskID != "" {
@@ -141,7 +142,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 		if err != nil {
 			return err
 		}
-		peer := peerOf(me, to.Node)
+		peer := cli.PeerOf(me, to.Node)
 		if to.Node == me.Name {
 			peer = mesh.Peer{Name: me.Name, BodyMax: mesh.BodyMax, ReportsV1: true, ReportsV2: true}
 		}
@@ -177,7 +178,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 	if to.Node != me.Name {
 		me.CrewLines = a.crewLinesFrom()
 		me.OrgLines = true
-		sessions := me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
+		sessions := me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, cli.PeerTimeout, 0, time.Now)
 		var problems []string
 		for _, session := range sessions {
 			if session.Err != nil {
@@ -185,7 +186,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 			}
 			problems = append(problems, session.Problems...)
 		}
-		if err := a.forCrew(origin.Path).WithState(func(s *shift.Shift) error {
+		if err := a.ForCrew(origin.Path).WithState(func(s *shift.Shift) error {
 			store := messages(s)
 			m, err := store.Load(id)
 			if err != nil {
@@ -221,7 +222,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 }
 
 // deliverReport is called only after envelope verification, or for a self-signed local envelope.
-func (a *app) deliverReport(c uiCrew, from mesh.Address, envelopeID, body string, sent time.Time) (bool, error) {
+func (a *app) deliverReport(c usage.Crew, from mesh.Address, envelopeID, body string, sent time.Time) (bool, error) {
 	w, handled, err := message.Decode(body)
 	if !handled {
 		return false, nil
@@ -237,7 +238,7 @@ func (a *app) deliverReport(c uiCrew, from mesh.Address, envelopeID, body string
 		return true, err
 	}
 	to := mesh.Address{Node: me.Name, Crew: c.Key}.String()
-	err = a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
+	err = a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
 		store := messages(s)
 		if w.Kind == "receipt" {
 			if err := store.ApplyReceipt(from.String(), to, *w.Receipt, s.Now()); err != nil {
@@ -276,7 +277,7 @@ func (a *app) deliverReport(c uiCrew, from mesh.Address, envelopeID, body string
 	_ = envelopeID
 	_ = sent
 	if err == nil {
-		err = a.forCrew(c.Path).WithState(a.reconcileMessages)
+		err = a.ForCrew(c.Path).WithState(a.reconcileMessages)
 	}
 	return true, err
 }
@@ -500,21 +501,21 @@ func (a *app) receiptsCommand() *cobra.Command {
 		return a.ReadState(func(s *shift.Shift) error {
 			if t, err := loadCrewLineOut(s, args[0]); err == nil {
 				if asJSON {
-					return a.printJSON(t)
+					return a.PrintJSON(t)
 				}
 
 				return a.showCrewLine(t)
 			}
 			if t, err := loadCrewLineIn(s, args[0]); err == nil {
 				if asJSON {
-					return a.printJSON(t)
+					return a.PrintJSON(t)
 				}
 
 				return a.showCrewLineIn(t)
 			}
 			if t, err := tells(s).LoadOut(args[0]); err == nil {
 				if asJSON {
-					return a.printJSON(t)
+					return a.PrintJSON(t)
 				}
 
 				return a.showTell(t)
@@ -533,7 +534,7 @@ func (a *app) receiptsCommand() *cobra.Command {
 				}
 			}
 			if asJSON {
-				return a.printJSON(m)
+				return a.PrintJSON(m)
 			}
 			rev := revision
 			if rev == "" {
@@ -617,7 +618,7 @@ func (a *app) receiptsCommand() *cobra.Command {
 					if err != nil {
 						return err
 					}
-					p := peerOf(me, to.Node)
+					p := cli.PeerOf(me, to.Node)
 					if to.Node == me.Name {
 						p = mesh.Peer{Name: me.Name, BodyMax: mesh.BodyMax, ReportsV1: true, ReportsV2: true}
 					}

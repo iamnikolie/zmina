@@ -45,7 +45,7 @@ func (a *app) saidCommand() *cobra.Command {
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			w.Quote = strings.TrimSpace(strings.Join(args, " "))
-			w.About = oneLine(w.About)
+			w.About = cli.OneLine(w.About)
 
 			switch {
 			case w.Quote == "":
@@ -125,7 +125,7 @@ func (a *app) saidLsCommand() *cobra.Command {
 					all = []word.Said{}
 				}
 
-				return a.printJSON(struct {
+				return a.PrintJSON(struct {
 					Said     []word.Said `json:"said"`
 					Complete bool        `json:"complete"`
 					Problems []string    `json:"problems,omitempty"`
@@ -288,8 +288,8 @@ func (a *app) saidOrg(ctx context.Context) (out []word.Said, problems []string) 
 func (a *app) ownOrg() orgAt {
 	path := a.CrewPath()
 
-	n := nameIndex{}
-	paths := n.read()
+	n := cli.NameIndex{}
+	paths := n.Read()
 
 	key := ""
 
@@ -300,14 +300,14 @@ func (a *app) ownOrg() orgAt {
 	}
 
 	name := key
-	if o := n.memberOrg(key); o != "" {
+	if o := n.MemberOrg(key); o != "" {
 		name = o
 	}
 
 	o, err := openOrg(name)
 	if key == "" || err != nil {
 		o = orgAt{name: cmp.Or(key, "here")}
-		o.me, _ = mesh.Open(meshDir())
+		o.me, _ = mesh.Open(cli.MeshDir())
 		o.places = nil
 	}
 

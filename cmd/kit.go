@@ -82,7 +82,7 @@ func (a *app) kitShowCommand() *cobra.Command {
 			v := kitView(c, r, args[0])
 
 			if asJSON {
-				if err := a.printJSON(v); err != nil {
+				if err := a.PrintJSON(v); err != nil {
 					return err
 				}
 			} else {
@@ -229,7 +229,7 @@ func writeKit(w io.Writer, v kitShow) {
 
 	words := make([]string, 0, len(v.Flags))
 	for _, f := range v.Flags {
-		words = append(words, shellWord(f))
+		words = append(words, cli.ShellWord(f))
 	}
 
 	fmt.Fprintf(w, "flags: %s\n", strings.Join(words, " "))

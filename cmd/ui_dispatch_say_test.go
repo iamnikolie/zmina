@@ -17,13 +17,14 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/plain"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // saySpace is a crew with dispatch rules, the cockpit's settings and the day's ledger of its own, and what a look at its
 // dispatcher needs.
 type saySpace struct {
 	path  string
-	crews []uiCrew
+	crews []usage.Crew
 }
 
 func newSaySpace(t *testing.T) *saySpace {
@@ -39,7 +40,7 @@ func newSaySpace(t *testing.T) *saySpace {
 	t.Cleanup(func() { uiSettingsPath, plainLedger = oldSettings, oldLedger })
 
 	sp := &saySpace{path: filepath.Join(home, "crew.yaml")}
-	sp.crews = []uiCrew{{Key: "default", Path: sp.path}}
+	sp.crews = []usage.Crew{{Key: "default", Path: sp.path}}
 	sp.write(t, "Work that fits no seat goes to the owner's list.")
 
 	return sp

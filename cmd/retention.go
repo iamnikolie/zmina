@@ -32,7 +32,7 @@ func (a *app) retentionBeat(now time.Time) {
 		lines = append(lines, "retention: "+err.Error())
 	}
 
-	a.printTick(lines)
+	a.PrintTick(lines)
 }
 
 func (a *app) retentionCommand() *cobra.Command {

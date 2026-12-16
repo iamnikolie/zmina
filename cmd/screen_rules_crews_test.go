@@ -113,7 +113,7 @@ func TestTwoCrewsReadTheirOwnScreenRulesConcurrently(t *testing.T) {
 func TestNoReaderUsesATableKeptForTheProcess(t *testing.T) {
 	allowed := map[string]int{
 		"../internal/shift/shift.go": 1, // Shift.ScreenRules: the embedded table when the shift has no crew rules
-		"screen_reader.go":           1, // screenReader.table: the same, for a reader built with none
+		"../internal/cli/screen.go":  1, // ScreenReader.Table: the same, for a reader built with none
 		"../internal/cli/state.go":   1, // App.NewShift: the base the crew's file is read over
 		"screen_rules.go":            1, // doctor: the base the crew's file is read over
 	}

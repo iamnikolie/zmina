@@ -145,8 +145,8 @@ func (a *app) pruneBeat(now time.Time) {
 
 	_ = a.ReadState(func(s *shift.Shift) error {
 		c = s.Crew
-		pst, _ = lesson.LoadPruneState(lessonDir(c))
-		lst, _ := lesson.LoadState(lessonDir(c))
+		pst, _ = lesson.LoadPruneState(cli.LessonDir(c))
+		lst, _ := lesson.LoadState(cli.LessonDir(c))
 		due = lesson.PruneDue(c, pst, lst, now) && !s.PlanHeldFor(limits.PlanClaude, now)
 
 		return nil
@@ -201,7 +201,7 @@ func (a *app) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 	}
 
 	err := a.WithState(func(s *shift.Shift) error {
-		cur, err := lesson.LoadPruneState(lessonDir(c))
+		cur, err := lesson.LoadPruneState(cli.LessonDir(c))
 		if err != nil || cur.Open == nil || cur.Open.Branch != open.Branch {
 			return err
 		}
@@ -209,7 +209,7 @@ func (a *app) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 		cur.Checked = now
 
 		if !done {
-			return lesson.SavePruneState(lessonDir(c), cur)
+			return lesson.SavePruneState(cli.LessonDir(c), cur)
 		}
 
 		var problems lesson.Problems
@@ -236,9 +236,9 @@ func (a *app) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 		s.Log("ticker", "prune-"+what, "", txt.IfEmpty(cur.Open.URL, cur.Open.Branch))
 		cur.Open, cur.Catchup = nil, catchupCmd
 
-		return shift.Partial(errors.Join(problems.Report(s), lesson.SavePruneState(lessonDir(c), cur)))
+		return shift.Partial(errors.Join(problems.Report(s), lesson.SavePruneState(cli.LessonDir(c), cur)))
 	})
 	if err != nil {
-		a.printTick([]string{"lessons prune: " + strings.ReplaceAll(err.Error(), "\n", "; ")})
+		a.PrintTick([]string{"lessons prune: " + strings.ReplaceAll(err.Error(), "\n", "; ")})
 	}
 }

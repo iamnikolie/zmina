@@ -29,7 +29,7 @@ func checkSelfJudged(c *crew.Crew, add func(name, level, format string, args ...
 
 		add("self-judged", "warn", "counts partial: %d %s did not read (%s)", len(unread), files, doctor.ClipList(unread))
 	}
-	lessons, _ := lessonStore(c).All()
+	lessons, _ := cli.LessonStore(c).All()
 
 	for _, p := range doctor.SelfJudged(c, tasks, items, lessons) {
 		level, detail := "ok", p.Detail()

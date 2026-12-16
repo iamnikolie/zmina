@@ -23,7 +23,7 @@ func sweepInBeat(a *app, _ *crew.Crew) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	a.printTick(a.worktreeSweepPass(ctx))
+	a.PrintTick(a.worktreeSweepPass(ctx))
 
 	return nil
 }

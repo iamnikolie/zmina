@@ -148,7 +148,7 @@ func TestWorkWaitAndClose(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	w, err := workStore(c).Get("W-1")
+	w, err := cli.WorkStore(c).Get("W-1")
 	require.NoError(t, err)
 	assert.Equal(t, work.Going, w.State)
 	assert.Nil(t, w.Closed)

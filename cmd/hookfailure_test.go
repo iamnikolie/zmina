@@ -404,13 +404,13 @@ func TestDoctorSaysWhichQueuesAreStillHeldForAFailedTurn(t *testing.T) {
 	st.Notes = []string{"a note"}
 	st.Role("dispatcher").Inbox = []string{"[zmina] a line"}
 
-	lines := func(now time.Time) []doctorCheck {
+	lines := func(now time.Time) []cli.DoctorCheck {
 		t.Helper()
 
-		var got []doctorCheck
+		var got []cli.DoctorCheck
 
 		doctor.CheckFailureHolds(c, st, doctor.FailureHolds(c, st, now), func(name, level, format string, args ...any) {
-			got = append(got, doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+			got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 		})
 
 		return got
@@ -480,10 +480,10 @@ func TestStatusWordsSayTheKindAndTheHold(t *testing.T) {
 
 // zmina doctor names each role held for its tag with the command that tells it again.
 func TestDoctorNamesTagHolds(t *testing.T) {
-	var got []doctorCheck
+	var got []cli.DoctorCheck
 
 	doctor.CheckTagHolds([]shift.TagHold{{Role: "dev#2", Waiting: 3}}, func(name, level, format string, args ...any) {
-		got = append(got, doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+		got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 
 	require.Len(t, got, 1)

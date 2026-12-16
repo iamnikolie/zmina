@@ -104,9 +104,9 @@ func (a *app) usageCommand() *cobra.Command {
 
 			from := time.Now().Add(-d)
 
-			crews := []uiCrew{{Key: a.CrewKey(), Path: a.CrewPath()}}
+			crews := []usage.Crew{{Key: a.CrewKey(), Path: a.CrewPath()}}
 			if all {
-				crews = cli.LocalCrews(a.extraCrew())
+				crews = cli.LocalCrews(a.ExtraCrew())
 			}
 
 			node := ""
@@ -158,7 +158,7 @@ func (a *app) usageCommand() *cobra.Command {
 			if by == toolView {
 				rows := usage.GroupFills(fills)
 				if asJSON {
-					return a.printJSON(usageReport{By: by, Since: from, Rows: []cost.Row{}, Total: cost.Total(got),
+					return a.PrintJSON(usageReport{By: by, Since: from, Rows: []cost.Row{}, Total: cost.Total(got),
 						Prices: prices.Date + " (" + prices.From + ")", Missing: problems, Fills: rows})
 				}
 
@@ -173,7 +173,7 @@ func (a *app) usageCommand() *cobra.Command {
 					rows = []cost.Row{}
 				}
 
-				return a.printJSON(usageReport{By: by, Since: from, Rows: rows, Total: total,
+				return a.PrintJSON(usageReport{By: by, Since: from, Rows: rows, Total: total,
 					WallHours: usage.WallHours(stretches), SessionHours: usage.StretchHours(total.Active),
 					Prices: prices.Date + " (" + prices.From + ")", Missing: problems, Restarts: restarts, Lessons: lessons,
 					ReviewFindings: reviews, Asks: askSpend, Plants: plants})
@@ -543,7 +543,7 @@ func (a *app) taskCost(t task.Task, s *shift.Shift) string {
 		return "cost: " + err.Error()
 	}
 
-	cells, _ := usage.Cells([]uiCrew{{Key: a.CrewKey(), Path: s.Crew.Path}}, "", t.Created.Add(-time.Minute), prices)
+	cells, _ := usage.Cells([]usage.Crew{{Key: a.CrewKey(), Path: s.Crew.Path}}, "", t.Created.Add(-time.Minute), prices)
 
 	var own, shared []cost.Cell
 

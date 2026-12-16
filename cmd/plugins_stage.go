@@ -40,7 +40,7 @@ func (a *app) pluginsBeat(now time.Time) {
 
 	spawn := a.Spawn
 	if spawn == nil {
-		spawn = spawnDetached
+		spawn = cli.SpawnDetached
 	}
 
 	_ = spawn([]string{"--crew", c.Path, "plugin", "deliver", "--beat"})
@@ -180,7 +180,7 @@ func readGaps(c *crew.Crew, now time.Time) plugin.Gaps {
 	// its deadline, and then as it stands).
 	if all, _, _ := cli.AskStore(c).Scan(); len(all) > 0 {
 		for _, a := range all {
-			if a.Action != nil && a.Action.Result == actionPushing && now.Sub(a.Updated) < actionInFlight {
+			if a.Action != nil && a.Action.Result == asks.ActionPushing && now.Sub(a.Updated) < actionInFlight {
 				g.Items[a.ID] = true
 			}
 		}
@@ -456,7 +456,7 @@ func (w *pluginWorld) itemFacts(it todolist.Item) plugin.Item {
 		why = "about " + ref
 	}
 
-	return plugin.Item{ID: it.ID, Role: it.Role, Title: cmp.Or(it.Title, txt.Clip(oneLine(it.Text), 80)), Text: it.Text, Note: it.Note, Why: why,
+	return plugin.Item{ID: it.ID, Role: it.Role, Title: cmp.Or(it.Title, txt.Clip(cli.OneLine(it.Text), 80)), Text: it.Text, Note: it.Note, Why: why,
 		Reason: it.Reason, Rec: it.Rec, Options: it.Options, Opened: it.Created, Blocking: it.Blocks != "",
 		Check: it.Kind == "check", Later: it.Kind == "later", Class: it.Class, Lapses: it.Lapses, Until: it.Until,
 		Reminder: it.Kind == "later" || it.ByAlarm}
@@ -627,7 +627,7 @@ func (a *app) pluginsDeliver(now time.Time, caller string) error {
 	}
 
 	wg.Wait()
-	a.printTick(lines)
+	a.PrintTick(lines)
 
 	return nil
 }

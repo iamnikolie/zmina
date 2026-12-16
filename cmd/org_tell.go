@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
@@ -31,13 +32,13 @@ func (a *app) orgTells(me *mesh.Node, cr *crew.Crew, who string, to mesh.Address
 		return fmt.Errorf("%s names no crew: an organization opens the crews it lists, <node>/<crew>", to)
 	}
 
-	d, loadErr := orgStore().Load(cr.Org, me.Owner)
+	d, loadErr := cli.OrgStore().Load(cr.Org, me.Owner)
 
 	from := org.Side{Crew: a.CrewKey(), Node: me.Name, Says: cr.Org, Read: true}
 	dest := org.Side{Crew: to.Crew, Node: to.Node}
 
 	if to.Node == me.Name {
-		c, err := localCrew(to.Crew)
+		c, err := cli.LocalCrew(to.Crew)
 		if err != nil {
 			return err
 		}
@@ -85,7 +86,7 @@ func (a *app) taskForAnotherCrew(arg, asked string) error {
 	}
 
 	return fmt.Errorf("task new %s: a task is its own crew's ledger's, and none is carried between crews; the role is reached by "+
-		"a line, which zmina carries to its node: zmina send %s %s", arg, shellWord(arg), text)
+		"a line, which zmina carries to its node: zmina send %s %s", arg, cli.ShellWord(arg), text)
 }
 
 // tellNode is the node whose crewKey the refusal of task new names: the one node the declaration of this crew's organization lists
@@ -94,7 +95,7 @@ func (a *app) taskForAnotherCrew(arg, asked string) error {
 func (a *app) tellNode(me *mesh.Node, crewKey string) (string, error) {
 	if me != nil {
 		if cr, err := crew.Load(a.CrewPath()); err == nil && cr.Org != "" {
-			if d, err := orgStore().Load(cr.Org, me.Owner); err == nil {
+			if d, err := cli.OrgStore().Load(cr.Org, me.Owner); err == nil {
 				if c, ok := d.Crews[crewKey]; ok {
 					if len(c.Nodes) == 1 {
 						return c.Nodes[0], nil
@@ -102,7 +103,7 @@ func (a *app) tellNode(me *mesh.Node, crewKey string) (string, error) {
 
 					tells := make([]string, 0, len(c.Nodes))
 					for _, n := range c.Nodes {
-						tells = append(tells, "zmina send "+shellWord(n+"/"+crewKey))
+						tells = append(tells, "zmina send "+cli.ShellWord(n+"/"+crewKey))
 					}
 
 					return "", fmt.Errorf("organization %s lists crew %s on %s; name the node: %s", d.Name, crewKey,
@@ -111,7 +112,7 @@ func (a *app) tellNode(me *mesh.Node, crewKey string) (string, error) {
 			}
 		}
 
-		if _, err := localCrew(crewKey); err == nil {
+		if _, err := cli.LocalCrew(crewKey); err == nil {
 			return me.Name, nil
 		}
 	}

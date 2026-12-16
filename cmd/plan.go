@@ -40,7 +40,7 @@ func (a *app) planCommand() *cobra.Command {
 			return err
 		}
 		if asJSON {
-			return a.printJSON(r)
+			return a.PrintJSON(r)
 		}
 		fmt.Fprintf(a.Out, "%s · deadline %s · finish by %s\n", r.Goal, d.Format(time.RFC3339), r.FinishBy.Format(time.RFC3339))
 		for _, p := range r.Plans {
@@ -82,7 +82,7 @@ func (a *app) planCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		works, wp, err := workStore(crew).Scan()
+		works, wp, err := cli.WorkStore(crew).Scan()
 		if err != nil {
 			return err
 		}
@@ -98,7 +98,7 @@ func (a *app) planCommand() *cobra.Command {
 			r.Problems = []string{fmt.Sprintf("%d unreadable records, results are partial", n)}
 		}
 		if skipJSON {
-			return a.printJSON(r)
+			return a.PrintJSON(r)
 		}
 		fmt.Fprintf(a.Out, "%d records · %d candidates for review · no writes\n", r.Records, len(r.Candidates))
 		for _, s := range r.Problems {

@@ -34,7 +34,7 @@ func TestAttachmentOnlySendBindsFilesToRoleAndRetryPayload(t *testing.T) {
 	require.Error(t, err)
 	_, err = a.localChatSendFiles("default", "dispatcher", id, "", []string{meta.ID})
 	require.Error(t, err)
-	c, err := a.crewApp("default")
+	c, err := a.CrewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, c.ReadState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")

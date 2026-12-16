@@ -95,7 +95,7 @@ func TestAcceptanceFinalStageAndInterruptedRerun(t *testing.T) {
 	require.NoError(t, err)
 	w := getWork(t, file, "W-1")
 	w.Parents = []string{"W-2"}
-	b := workops.Book(c, nodeHere(), a.CrewKey(), []work.Work{{ID: "W-2", State: work.Going}, w}, tasks)
+	b := workops.Book(c, cli.NodeHere(), a.CrewKey(), []work.Work{{ID: "W-2", State: work.Going}, w}, tasks)
 	checks := workops.CheckLandings(c, &work.Book{Node: b.Node, Crew: b.Crew, Works: b.Works, Tasks: b.Tasks}, now)
 	// Change the staged bytes between the beat's outside probes and its commit.
 	index := filepath.Join(stage, "index")

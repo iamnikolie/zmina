@@ -68,14 +68,14 @@ func (a *app) recoveryReportCommand() *cobra.Command {
 			}
 			report := pass.Replay(evs, c.Dispatcher, current, proposal, from, now)
 			if jsonOutput {
-				return a.printJSON(report)
+				return a.PrintJSON(report)
 			}
 			printReplay(a.Out, report)
 			return nil
 		}
 		report := recovery.Analyze(evs, from, now, window)
 		if jsonOutput {
-			return a.printJSON(report)
+			return a.PrintJSON(report)
 		}
 		fmt.Fprintf(a.Out, "Local task progress within %s of each action (%s to %s)\n", window, from.Format(time.RFC3339), now.Format(time.RFC3339))
 		if len(report.Totals) == 0 {

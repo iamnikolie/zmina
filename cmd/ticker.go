@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -118,7 +119,7 @@ func (a *app) beatReport(c *crew.Crew) {
 		}
 	}
 
-	f, err := os.Open(tickLog(c))
+	f, err := os.Open(cli.TickLog(c))
 	if err != nil {
 		return
 	}
@@ -142,9 +143,6 @@ func (a *app) beatReport(c *crew.Crew) {
 		}
 	}
 }
-
-// tickLog is where the ticker's output goes: tick.log next to the crew file.
-func tickLog(c *crew.Crew) string { return c.Layout().TickLog() }
 
 // courierLog is where the courier's output goes when its service runs it: courier.log next to the crew file. The
 // retention pass cuts it as it cuts tick.log.

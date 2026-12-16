@@ -16,7 +16,7 @@ import (
 // that reason in this comment.
 var execWithoutDeadline = map[string]string{
 	"cmd/attach.go":                  "the owner's terminal is attached to the role; it ends by their hand (the command is only built here)",
-	"cmd/turnend.go":                 "started detached and never waited for; it ends itself within turnEndWait",
+	"internal/cli/procs.go":          "SpawnDetached: started detached and never waited for; the turn's end ends itself within turnEndWait",
 	"internal/lesson/crew.go":        "the daily run started detached and never waited for; its own git and seat calls end",
 	"internal/learn/weekly.go":       "the weekly pass started detached and never waited for; its seat has SeatTimeout, its git calls end",
 	"cmd/memory.go":                  "the memory pass started detached and never waited for; its seat has SeatTimeout",
@@ -64,7 +64,7 @@ func TestExecCommandOnlyWhereNothingWaits(t *testing.T) {
 
 		if strings.Contains(string(raw), "exec.Command(") {
 			if _, ok := execWithoutDeadline[rel]; !ok {
-				t.Errorf("%s calls exec.Command, which has no deadline: use exec.CommandContext with one (runTool in cmd), "+
+				t.Errorf("%s calls exec.Command, which has no deadline: use exec.CommandContext with one (host.RunTool), "+
 					"or list the file in execWithoutDeadline with the reason nothing waits for it", rel)
 			}
 		}

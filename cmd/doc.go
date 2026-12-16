@@ -53,7 +53,7 @@ func (a *app) docURL(slug string) string {
 	key := "default"
 
 	path := a.CrewPath()
-	for _, c := range cli.LocalCrews(a.extraCrew()) {
+	for _, c := range cli.LocalCrews(a.ExtraCrew()) {
 		if c.Path == path {
 			key = c.Key
 		}

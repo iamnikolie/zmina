@@ -2,13 +2,14 @@ package cmd
 
 import (
 	"fmt"
+	"sort"
+	"strings"
+	"time"
+
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/recovery"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
-	"sort"
-	"strings"
-	"time"
 )
 
 func (a *app) contextCommand() *cobra.Command {
@@ -24,7 +25,7 @@ func (a *app) contextCommand() *cobra.Command {
 				return err
 			}
 			if asJSON {
-				return a.printJSON(p)
+				return a.PrintJSON(p)
 			}
 			if path == "" {
 				fmt.Fprintln(a.Out, "no open dispatcher threads")

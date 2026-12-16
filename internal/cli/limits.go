@@ -66,3 +66,6 @@ func PacesSchedules(c *crew.Crew) bool {
 
 // PricesPath is the override file of the price table.
 func PricesPath() string { return crew.ExpandHome("~/.zmina/prices.json") }
+
+// BudgetOver is a crossed budget: its key in the state and the note the dispatcher hears.
+type BudgetOver struct{ Key, Note string }

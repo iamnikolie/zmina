@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/lesson"
@@ -53,7 +54,7 @@ func (a *app) taskRecordCommand(kind string) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return a.printJSON(d)
+				return a.PrintJSON(d)
 			}
 			view := recordCompact
 			if full {
@@ -105,7 +106,7 @@ func noteFetched(s *shift.Shift, t task.Task) {
 		return
 	}
 
-	_ = shift.RecordRotationEvidence(s.Crew.Layout(), t.Role, shift.EvidenceNoteFetched, t.ID, t.Role, callerSession(s, t.Role), s.Now())
+	_ = shift.RecordRotationEvidence(s.Crew.Layout(), t.Role, shift.EvidenceNoteFetched, t.ID, t.Role, cli.CallerSession(s, t.Role), s.Now())
 }
 
 // saveRecordFile saves a record from a file, and makes it the task's result or checkpoint: unless the session that saves it
@@ -258,7 +259,7 @@ func (a *app) printRecord(s *shift.Shift, t task.Task, kind, src, revision strin
 			line += " · from " + d.Task
 		}
 		if g := recordGist(d); g != "" {
-			line += " · " + txt.Clip(oneLine(g), 200)
+			line += " · " + txt.Clip(cli.OneLine(g), 200)
 		}
 		fmt.Fprintln(a.Out, line)
 		printMarks(a.Out, t, kind, revision, false)
@@ -276,7 +277,7 @@ func (a *app) printRecord(s *shift.Shift, t task.Task, kind, src, revision strin
 			fmt.Fprintf(a.Out, "%s:\n%s\n", section.Name, v)
 			continue
 		}
-		short := txt.Clip(oneLine(v), 240)
+		short := txt.Clip(cli.OneLine(v), 240)
 		clipped = clipped || short != v
 		fmt.Fprintf(a.Out, "%s: %s\n", section.Name, short)
 	}
@@ -304,9 +305,6 @@ func recordGist(d record.Document) string {
 	}
 	return d.Values[d.Shape.Sections[gistIndex(d)].Name]
 }
-
-// oneLine folds every run of whitespace, newlines too, into one space.
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // resolveRecord is the task whose records hold rev (t itself, or the task its current record was carried from) and
 // rev whole: --revision takes a hash's start as well as the hash, as long as one record in all those places has it.

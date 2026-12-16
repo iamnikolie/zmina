@@ -261,7 +261,7 @@ func TestARejectOfOnlyThePlantPasses(t *testing.T) {
 	assert.Contains(t, show, "verify: "+review.PlantOnly+": the review passes\n")
 
 	assert.Empty(t, reviewBeatOutput(t, file))
-	assert.Empty(t, usage.Findings([]uiCrew{{Key: "c", Path: file}}, "", time.Time{}), "a pass that verified nothing is not counted")
+	assert.Empty(t, usage.Findings([]usage.Crew{{Key: "c", Path: file}}, "", time.Time{}), "a pass that verified nothing is not counted")
 }
 
 // A reject with the plant's finding and another sends only the other to verify, and the plant is caught.
@@ -390,10 +390,10 @@ func TestUsageScoresThePlants(t *testing.T) {
 	file, _, _ := plantedReview(t)
 	closeAs(t, file, "reviewer", "T-2", "--verdict", "accept")
 
-	got := usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
+	got := usagePlants([]usage.Crew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
 	require.Len(t, got, 1)
 	assert.Equal(t, usage.Plant{Crew: "acme", Review: "T-2", Seat: "reviewer", Model: "gpt-6", At: got[0].At, Outcome: review.PlantMissed}, got[0])
-	assert.Empty(t, usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(time.Hour)), "out of the window")
+	assert.Empty(t, usagePlants([]usage.Crew{{Key: "acme", Path: file}}, "", time.Now().Add(time.Hour)), "out of the window")
 }
 
 // A void plant scores nothing.
@@ -402,5 +402,5 @@ func TestUsageLeavesAVoidPlantOut(t *testing.T) {
 
 	_, _, err := zm(t, file, "task", "drop", "T-2")
 	require.NoError(t, err)
-	assert.Empty(t, usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Time{}))
+	assert.Empty(t, usagePlants([]usage.Crew{{Key: "acme", Path: file}}, "", time.Time{}))
 }

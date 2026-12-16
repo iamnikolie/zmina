@@ -324,7 +324,7 @@ func (a *app) sourceFetchBeat(now time.Time) {
 	_ = fsx.WriteFile(mark, []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o600)
 
 	if err := crew.FetchSource(src, sourceFetchTimeout); err != nil {
-		for _, line := range foldTickLines(filepath.Dir(path), []string{"source fetch: " + err.Error()}) {
+		for _, line := range cli.FoldTickLines(filepath.Dir(path), []string{"source fetch: " + err.Error()}) {
 			fmt.Fprintln(a.Err, now.Format(time.DateTime), line)
 		}
 	}

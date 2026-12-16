@@ -2,8 +2,6 @@ package cmd
 
 import (
 	"io"
-	"os/exec"
-	"syscall"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
@@ -60,7 +58,7 @@ func (a *app) turnEndCommand() *cobra.Command {
 
 			spawn := a.Spawn
 			if spawn == nil {
-				spawn = spawnDetached
+				spawn = cli.SpawnDetached
 			}
 
 			_ = spawn([]string{"--crew", a.CrewPath(), "_turn-end", "--role", role, "--session", sid, "--wait"})
@@ -92,24 +90,6 @@ func (a *app) recordTurn(role, session, reply string) {
 	if l, ok := a.HookLayout(); ok {
 		_ = shift.RecordTurn(l, role, session, reply, time.Now())
 	}
-}
-
-// spawnDetached starts this zmina in a session of its own with nothing on stdin, stdout or stderr, so the hook that
-// started it returns at once and Claude Code waits for no pipe it holds.
-func spawnDetached(args []string) error {
-	bin := cli.Self()
-	if bin == "" {
-		bin = "zmina"
-	}
-
-	c := exec.Command(bin, args...)
-	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-
-	if err := c.Start(); err != nil {
-		return err
-	}
-
-	return c.Process.Release()
 }
 
 // turnEnd waits up to turnEndWait for the role's session to be idle, then posts under the lock what waits for it.

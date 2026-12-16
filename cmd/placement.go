@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/twin"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // placementNote is one thing placement has to say of a crew whose file declares nodes: for doctor (with its level) and
@@ -289,7 +290,7 @@ func (a *app) checkPlacement(c *crew.Crew, st *shift.State, add func(name, level
 		return
 	}
 
-	local, ok := healthOf(uiCrew{Key: a.CrewKey(), Path: c.Path})
+	local, ok := healthOf(usage.Crew{Key: a.CrewKey(), Path: c.Path})
 	if !ok {
 		// A state that does not read keeps no health, not the file's sum.
 		local = mesh.CrewHealth{Crew: a.CrewKey(), TickAge: -1, Sum: c.Sum()}

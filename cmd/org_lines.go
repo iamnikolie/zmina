@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -92,7 +93,7 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 
 	// Its answer and receipts come back to the crew of this name here: that has to be this crew file.
 	key := a.CrewKey()
-	if reg, err := localCrew(key); err != nil || !sameFile(reg.Path, s.Crew.Path) {
+	if reg, err := cli.LocalCrew(key); err != nil || !sameFile(reg.Path, s.Crew.Path) {
 		return nil, fmt.Errorf("send to %s: a line to another crew's role goes from a crew registered on this node, and %s is not one "+
 			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml", arg, s.Crew.Path)
 	}
@@ -101,7 +102,7 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 		return nil, fmt.Errorf("send to %s: %s is this crew; its roles are reached by name: zmina send %s <text>", arg, key, t.Role)
 	}
 
-	d, err := orgStore().Standing(me.Owner, key, me.Name, s.Crew.Org)
+	d, err := cli.OrgStore().Standing(me.Owner, key, me.Name, s.Crew.Org)
 	if err != nil {
 		return nil, fmt.Errorf("send to %s: another crew's role is reached only inside an organization both crews stand in: %w", arg, err)
 	}
@@ -165,19 +166,19 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 		return nil, fmt.Errorf("send to %s: %d bytes: a line takes at most %d", arg, len(e.Body), mesh.BodyMax)
 	}
 
-	if peer := peerOf(me, node); node != me.Name && len(e.Body) > peer.Takes() {
+	if peer := cli.PeerOf(me, node); node != me.Name && len(e.Body) > peer.Takes() {
 		return nil, fmt.Errorf("send to %s: %d bytes: %s takes at most %d%s", arg, len(e.Body), node, peer.Takes(), olderPeer(peer))
 	}
 
 	rec := message.CrewLineOut{RequestID: rid, Envelope: e.ID, From: mesh.Address{Node: me.Name, Crew: key}.String(),
-		FromRole: from, To: to.String(), ToRole: t.Role, Task: about, Org: d.Name, Rev: d.Rev, Head: tellHead(text), Sent: now.UTC()}
+		FromRole: from, To: to.String(), ToRole: t.Role, Task: about, Org: d.Name, Rev: d.Rev, Head: cli.TellHead(text), Sent: now.UTC()}
 
 	for _, r := range refs {
 		rec.Space = append(rec.Space, r.String())
 	}
 
 	// Kept before it goes, so its receipts have a record to land on.
-	store := crewLineStore(s.Crew)
+	store := cli.CrewLineStore(s.Crew)
 	if err := store.PruneOut(now, message.CrewLineKeep); err != nil {
 		return nil, err
 	}
@@ -223,7 +224,7 @@ func (a *app) handOrg(x *acrossLine) {
 // stands in the organization with the writer's, and the role is one of its own, not its dispatcher, placed here. "" when
 // a line would be taken.
 func orgReceiver(me *mesh.Node, d org.Declaration, key string, cr *crew.Crew, t orgops.Target) string {
-	lc, err := localCrew(t.Crew)
+	lc, err := cli.LocalCrew(t.Crew)
 	if err != nil {
 		return err.Error()
 	}
@@ -295,7 +296,7 @@ func orgLineHold(me *mesh.Node, e mesh.Envelope) string {
 // orgWriterHere is the writing crew's side of the rule on the node it wrote on: crew key is registered here, its file
 // loads, and it still says org: name, the organization the line was written under. Else why the line waits.
 func orgWriterHere(key, name string) string {
-	reg, err := localCrew(key)
+	reg, err := cli.LocalCrew(key)
 	if err != nil {
 		return fmt.Sprintf("its writing crew %s is not registered on this node, so where it stands in organization %s is not "+
 			"known: %v", key, name, err)
@@ -354,7 +355,7 @@ func orgLineCheck(s *shift.Shift, key string, from mesh.Address, fromRole, name 
 
 	var fc *crew.Crew
 
-	switch c, err := localCrew(from.Crew); {
+	switch c, err := cli.LocalCrew(from.Crew); {
 	case err == nil:
 		cr, err := crew.Load(c.Path)
 		if err != nil {
@@ -431,10 +432,10 @@ func orgLineRefusal(s *shift.Shift, key string, from mesh.Address, b mesh.CrewBo
 func orgLineText(fromRole string, from mesh.Address, answer string, p mesh.CrewLine) string {
 	head := "from " + fromRole + "@" + from.String()
 	if p.Task != "" {
-		head += " (about " + strings.Join(strings.Fields(quoteSafe(p.Task)), " ") + ")"
+		head += " (about " + strings.Join(strings.Fields(cli.QuoteSafe(p.Task)), " ") + ")"
 	}
 
-	body := strings.Join(strings.Fields(quoteSafe(p.Text)), " ")
+	body := strings.Join(strings.Fields(cli.QuoteSafe(p.Text)), " ")
 
 	return head + ": " + remoteWrap + "«" + body + "» — answer: zmina send " + answer + " \"<one line>\""
 }
@@ -451,7 +452,7 @@ func orgLineAdmitted(s *shift.Shift, marker string) (string, bool) {
 		return fmt.Sprintf("its marker %s names no envelope, so where it came from is not known", marker), false
 	}
 
-	store := crewLineStore(s.Crew)
+	store := cli.CrewLineStore(s.Crew)
 
 	t, err := store.LoadIn(env)
 	if err != nil {
@@ -538,7 +539,7 @@ func orgSpaceText(name, text string) (string, []space.Ref, error) {
 		return text, nil, err
 	}
 
-	sp := space.Open(orgStore().Dir, name)
+	sp := space.Open(cli.OrgStore().Dir, name)
 
 	out := make([]space.Ref, 0, len(refs))
 	for _, r := range refs {
@@ -583,7 +584,7 @@ func orgSpaceWait(t message.CrewLineIn, budget int64) (string, bool) {
 		}
 
 		r := refs[0]
-		sp := space.Open(orgStore().Dir, r.Org)
+		sp := space.Open(cli.OrgStore().Dir, r.Org)
 
 		kept, err := sp.Pin(r, budget)
 		if errors.Is(err, space.ErrNoFile) {

@@ -39,7 +39,7 @@ func (a *app) showCommand() *cobra.Command {
 			ids := make([]string, 0, len(args))
 
 			for _, arg := range args {
-				if m := farIDRe.FindStringSubmatch(strings.TrimSpace(arg)); m != nil {
+				if m := cli.FarIDRe.FindStringSubmatch(strings.TrimSpace(arg)); m != nil {
 					return fmt.Errorf("%s is kept on %s, and show reads this node's only: a question of a worker there came "+
 						"to its lead whole in its line, and a task there comes back as its outcomes (result, closure)", arg, m[1])
 				}
@@ -123,8 +123,8 @@ func itemText(c board.ItemCard, now time.Time) string {
 			}
 		}
 
-		title := txt.Clip(firstOf(q.Title, oneLine(q.Text)), 160)
-		asks := txt.Clip(oneLine(q.Text), 300)
+		title := txt.Clip(firstOf(q.Title, cli.OneLine(q.Text)), 160)
+		asks := txt.Clip(cli.OneLine(q.Text), 300)
 		if asks == title {
 			asks = ""
 		}
@@ -203,7 +203,7 @@ func itemText(c board.ItemCard, now time.Time) string {
 		lines = append(lines, "one piece of work: "+strings.Join(chain, " → "))
 	}
 
-	lines = append(lines, txt.IfSet("note: ", txt.Clip(oneLine(at.Note), 300)), txt.IfSet("result: ", txt.Clip(oneLine(at.Result), 300)))
+	lines = append(lines, txt.IfSet("note: ", txt.Clip(cli.OneLine(at.Note), 300)), txt.IfSet("result: ", txt.Clip(cli.OneLine(at.Result), 300)))
 
 	act := "zmina task show " + head.ID
 	if head.Kind == "later" {
@@ -213,7 +213,7 @@ func itemText(c board.ItemCard, now time.Time) string {
 		}
 	}
 
-	return cardText(at.ID+" · "+txt.Clip(firstOf(oneLine(at.Title), "(no title)"), 160), lines, act)
+	return cardText(at.ID+" · "+txt.Clip(firstOf(cli.OneLine(at.Title), "(no title)"), 160), lines, act)
 }
 
 // itemState is where a piece of work stands, in words.
@@ -266,7 +266,7 @@ func lineCard(s *shift.Shift, id string) (board.TextCard, bool) {
 			}
 		}
 
-		return board.TextCard{Head: id + " · " + txt.Clip(oneLine(ack.Text), 120), Lines: []string{"a line · " + state},
+		return board.TextCard{Head: id + " · " + txt.Clip(cli.OneLine(ack.Text), 120), Lines: []string{"a line · " + state},
 			Act: "zmina lines --role " + ack.Role}, true
 	}
 
@@ -280,7 +280,7 @@ func lineCard(s *shift.Shift, id string) (board.TextCard, bool) {
 					state = "dropped unacked (too many waiting)"
 				}
 
-				return board.TextCard{Head: id + " · " + txt.Clip(oneLine(text), 120),
+				return board.TextCard{Head: id + " · " + txt.Clip(cli.OneLine(text), 120),
 					Lines: []string{"a line for " + txt.Dash(e.Role) + " · " + state + " · " + e.TS.Local().Format(time.DateTime)},
 					Act:   "zmina log --role " + e.Role}, true
 			}
@@ -330,7 +330,7 @@ func alarmCard(s *shift.Shift, id string) (board.TextCard, bool) {
 		act = "zmina remind off " + al.ID
 	}
 
-	return board.TextCard{Head: al.ID + " · " + txt.Clip(oneLine(al.Text), 160), Lines: []string{
+	return board.TextCard{Head: al.ID + " · " + txt.Clip(cli.OneLine(al.Text), 160), Lines: []string{
 		what + " · for " + al.For() + " · " + state,
 		txt.IfSet("error: ", al.Err),
 		txt.IfSet("last try failed: ", al.TryErr),
@@ -346,7 +346,7 @@ func lessonText(s *shift.Shift, id string) string {
 
 // lessonCard is lessonText's lines; false when the lesson does not read.
 func lessonCard(s *shift.Shift, id string) (board.TextCard, bool) {
-	l, err := lessonStore(s.Crew).Get(id)
+	l, err := cli.LessonStore(s.Crew).Get(id)
 	if err != nil {
 		return board.TextCard{Head: id + " · " + err.Error()}, false
 	}
@@ -356,9 +356,9 @@ func lessonCard(s *shift.Shift, id string) (board.TextCard, bool) {
 		from += " · " + l.Task
 	}
 
-	return board.TextCard{Head: l.ID + " · " + txt.Clip(oneLine(l.Rule), 160), Lines: []string{
+	return board.TextCard{Head: l.ID + " · " + txt.Clip(cli.OneLine(l.Rule), 160), Lines: []string{
 		"lesson · " + string(l.State) + " · " + txt.Age(s.Now().Sub(l.At)) + " · " + from,
-		txt.IfSet("why: ", txt.Clip(oneLine(l.Why), 300)),
+		txt.IfSet("why: ", txt.Clip(cli.OneLine(l.Why), 300)),
 	}, Act: "zmina lesson show " + l.ID}, true
 }
 

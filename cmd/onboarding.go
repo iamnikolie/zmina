@@ -23,7 +23,7 @@ func (a *app) demoCommand() *cobra.Command {
 				return err
 			}
 			if asJSON {
-				return a.printJSON(d)
+				return a.PrintJSON(d)
 			}
 			fmt.Fprintf(a.Out, "Offline demo with scripted roles\n%s  %s\n", d.Work, d.Request)
 			fmt.Fprintf(a.Out, "%s  developer changed index.html at %s\n%s  reviewer checked the date, heading and changed files\n", d.Author, d.Head, d.Review)
@@ -49,7 +49,7 @@ func (a *app) templateCommand() *cobra.Command {
 	list := &cobra.Command{Use: "list", Short: "List editable crew examples", Args: cobra.NoArgs, RunE: func(_ *cobra.Command, _ []string) error {
 		scenarios := onboarding.Scenarios()
 		if asJSON {
-			return a.printJSON(scenarios)
+			return a.PrintJSON(scenarios)
 		}
 		for _, s := range scenarios {
 			fmt.Fprintf(a.Out, "%-12s  %s (%s, %s)\n", s.Name, s.Request, s.Roles[0].Name, s.Roles[1].Name)

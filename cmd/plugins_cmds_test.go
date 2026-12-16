@@ -177,7 +177,7 @@ func TestDoctorSaysOfPlugins(t *testing.T) {
 	assert.Regexp(t, `ok +plugins +pager: \S+ · last run ask A-1 \w{3} \d+ \w{3} \d\d:\d\d`, out)
 	assert.Regexp(t, `warn +plugins +bad: last run failed \w{3} \d+ \w{3} \d\d:\d\d \(ask A-1: exit 1: no route to host\) · 1 waiting for a retry`, out)
 
-	var checks []doctorCheck
+	var checks []cli.DoctorCheck
 
 	out, _, _ = zm(t, file, "doctor", "--json")
 	require.NoError(t, json.Unmarshal([]byte(out), &checks))

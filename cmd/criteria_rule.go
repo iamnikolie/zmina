@@ -263,7 +263,7 @@ func (a *app) criteriaChecksCommand() *cobra.Command {
 func criteriaCheckRow(s *shift.Shift, ch criteria.Check) string {
 	outcome := fmt.Sprintf("%s, %d of %d met", ch.Outcome, len(ch.Results)-len(ch.Failed()), len(ch.Results))
 	if ch.Outcome == criteria.Error {
-		outcome = "error: " + txt.Clip(oneLine(ch.Problem), 80)
+		outcome = "error: " + txt.Clip(cli.OneLine(ch.Problem), 80)
 	}
 
 	of := ""

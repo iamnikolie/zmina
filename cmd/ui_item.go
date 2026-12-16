@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -20,7 +21,7 @@ func (a *app) localItems(key, list string) ([]byte, error) {
 		return nil, &itemsError{http.StatusBadRequest, err}
 	}
 
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return nil, &itemsError{http.StatusNotFound, err}
 	}
@@ -79,7 +80,7 @@ func (a *app) uiItems(mux *http.ServeMux) {
 				return
 			}
 
-			ctx, cancel := context.WithTimeout(r.Context(), peerActTimeout)
+			ctx, cancel := context.WithTimeout(r.Context(), cli.PeerActTimeout)
 			defer cancel()
 
 			var me *mesh.Node

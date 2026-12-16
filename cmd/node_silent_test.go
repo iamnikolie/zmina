@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -18,7 +19,7 @@ func silentWorld(t *testing.T, met time.Duration) string {
 	w := newPushWorld(t)
 	file := crewPathOf(t, "default")
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	cert := w.cert

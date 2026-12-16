@@ -42,7 +42,7 @@ func (a *app) benchmarkCommand() *cobra.Command {
 			problems = append(problems, fmt.Sprintf("%d unreadable tasks", len(bad)))
 		}
 		report.Problems = problems
-		return a.printJSON(report)
+		return a.PrintJSON(report)
 	}}
 	history.Flags().StringVar(&since, "since", "30d", "look back for complete task windows")
 	var repeat int
@@ -70,7 +70,7 @@ func (a *app) benchmarkCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if err = a.printJSON(out); err != nil {
+		if err = a.PrintJSON(out); err != nil {
 			return err
 		}
 		for _, tr := range out.Trials {

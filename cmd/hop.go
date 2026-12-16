@@ -156,11 +156,11 @@ func (a *app) hopAsk(role, node, by string) error {
 	}
 
 	// The two nodes talk node to node for a hop: an older zmina on the other one is refused now, not at the idle moment.
-	if why := crewSyncRefusal(peerOf(me, node)); why != "" {
+	if why := cli.CrewSyncRefusal(cli.PeerOf(me, node)); why != "" {
 		return errors.New(why)
 	}
 
-	if why := callInRefusal(me, a.transport(), node); why != "" {
+	if why := callInRefusal(me, a.Transport(), node); why != "" {
 		return errors.New(why)
 	}
 
@@ -255,7 +255,7 @@ func (a *app) hopBeat() {
 // beside the ticker: the move's lock keeps the two from stepping into one hop together, and a twin's cursor only goes forward.
 func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 	// A node this one reaches by itself is reached so by the ticker: its call-in carries nothing.
-	if me, err := openNode(); err != nil || me.Reaches(a.transport(), peer) {
+	if me, err := openNode(); err != nil || me.Reaches(a.Transport(), peer) {
 		return nil
 	}
 
@@ -263,7 +263,7 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 
 	var hops, twins []waiting
 
-	for _, c := range cli.LocalCrews(a.extraCrew()) {
+	for _, c := range cli.LocalCrews(a.ExtraCrew()) {
 		cr, err := crew.Load(c.Path)
 		if err != nil || !cr.Spread() {
 			continue
@@ -303,7 +303,7 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 				continue
 			}
 
-			c.pushTransport = t
+			c.PushTransport = t
 
 			line, err := c.hopStep(ctx, h.role, "")
 			c.hopTell(crew.Layout{Dir: filepath.Dir(c.CrewPath())}, h.role, line, err)
@@ -319,7 +319,7 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 				continue
 			}
 
-			c.pushTransport = t
+			c.PushTransport = t
 
 			cr, err := crew.Load(c.CrewPath())
 			if err != nil {
@@ -337,7 +337,7 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 // told last (so that one that stays is told once).
 func (a *app) hopTell(layout crew.Layout, role, line string, err error) {
 	if line != "" {
-		a.printTick([]string{"hop: " + line})
+		a.PrintTick([]string{"hop: " + line})
 	}
 
 	if err == nil {
@@ -361,7 +361,7 @@ func (a *app) hopTell(layout crew.Layout, role, line string, err error) {
 		release()
 	}
 
-	a.printTick([]string{"hop: " + err.Error()})
+	a.PrintTick([]string{"hop: " + err.Error()})
 }
 
 // hopStep takes role's hop one step on: it begins one that was asked for, at an idle moment, and drives an open one. id, when given,
@@ -589,7 +589,7 @@ func (a *app) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 	}
 
 	// A node with no address is reached only while it calls in (mesh/callback.go): the hop waits for that here, the role down.
-	if !me.Reaches(a.transport(), j.To) {
+	if !me.Reaches(a.Transport(), j.To) {
 		return a.hopWaitLocked(ctx, me, j)
 	}
 
@@ -627,7 +627,7 @@ func (a *app) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 		return "", err
 	}
 
-	raw, err := me.RoleHop(ctx, a.transport(), j.To, mesh.HopSend{Crew: a.CrewKey(), Role: j.Role, Action: "take", Move: j.ID, Payload: j.Bundle})
+	raw, err := me.RoleHop(ctx, a.Transport(), j.To, mesh.HopSend{Crew: a.CrewKey(), Role: j.Role, Action: "take", Move: j.ID, Payload: j.Bundle})
 	if errors.Is(err, mesh.ErrNotSent) {
 		// The take never left this node: the target holds nothing of it, and the role goes on here.
 		j.Hop.TakeSent = false
@@ -657,7 +657,7 @@ const hopCallInWait = 30 * time.Minute
 // callInRefusal is why a live call to node cannot wait for it to call in, "" when it can or need not: a node this node has no route
 // to (no address, no relay) whose zmina did not say call_back in its last session is never reached.
 func callInRefusal(me *mesh.Node, t mesh.Transport, node string) string {
-	if me.Reaches(t, node) || peerOf(me, node).CallBack {
+	if me.Reaches(t, node) || cli.PeerOf(me, node).CallBack {
 		return ""
 	}
 
@@ -669,7 +669,7 @@ func callInRefusal(me *mesh.Node, t mesh.Transport, node string) string {
 // (its sync with this node, about every minute), the role down here; past hopCallInWait it is called off and the role goes on here.
 // The take is not sent yet, so calling it off asks nothing of the target. It runs under the move's lock.
 func (a *app) hopWaitLocked(ctx context.Context, me *mesh.Node, j move.Journal) (string, error) {
-	if why := callInRefusal(me, a.transport(), j.To); why != "" {
+	if why := callInRefusal(me, a.Transport(), j.To); why != "" {
 		return a.hopAbortLocked(ctx, j.Role, j.ID, why)
 	}
 
@@ -709,7 +709,7 @@ func (a *app) hopWaitLocked(ctx context.Context, me *mesh.Node, j move.Journal) 
 // target is asked to call the take off, and says whether it took the role (the hop ends here), took nothing (the hop is called off and
 // the role goes on here), or is still taking it (the next beat asks again). It runs under the move's lock.
 func (a *app) hopSettle(ctx context.Context, me *mesh.Node, j move.Journal, taken error) (string, error) {
-	raw, err := me.RoleHop(ctx, a.transport(), j.To, mesh.HopSend{Crew: a.CrewKey(), Role: j.Role, Action: "cancel", Move: j.ID})
+	raw, err := me.RoleHop(ctx, a.Transport(), j.To, mesh.HopSend{Crew: a.CrewKey(), Role: j.Role, Action: "cancel", Move: j.ID})
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", nil

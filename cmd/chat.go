@@ -16,13 +16,13 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/chat"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/registry"
-	"github.com/iamnikolie/zmina/internal/screenrules"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -179,7 +179,7 @@ func (a *app) localChatRead(key, role string) (chat.Snapshot, error) {
 }
 
 func (a *app) localChatReadSince(key, role, cursor string) (chat.Snapshot, error) {
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return chat.Snapshot{}, err
 	}
@@ -202,7 +202,7 @@ func (a *app) localChatSendFiles(key, role, id, text string, files []string) (ch
 	if len(text) > 16<<10 || (strings.TrimSpace(text) == "" && len(files) == 0) || tmux.Printable(strings.NewReplacer("\r", "", "\n", "", "\t", "").Replace(text)) != strings.NewReplacer("\r", "", "\n", "", "\t", "").Replace(text) {
 		return chat.Snapshot{}, errors.New("message must contain text, at most 16 KiB, without terminal control characters")
 	}
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return chat.Snapshot{}, err
 	}
@@ -297,7 +297,7 @@ func (a *app) localChatSendFiles(key, role, id, text string, files []string) (ch
 }
 
 func (a *app) localChatAction(key, role, action string) (chat.Snapshot, error) {
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return chat.Snapshot{}, err
 	}
@@ -526,94 +526,13 @@ func labels(item chat.QuestionItem) []string {
 	return out
 }
 
-// dialogOption is a numbered row of the active question dialog: its number, label and, for ticks, whether ticked.
-type dialogOption struct {
-	N       int
-	Label   string
-	Ticked  bool
-	Current bool
-}
-
-// activeDialog reads the question dialog at the bottom of the screen: the last place the question starts, its whole
-// text from there, and the numbered rows under it in order. ok is false when that question is not the active one.
-func (r screenReader) activeDialog(screen, question string) ([]dialogOption, bool) {
-	flat := func(t string) string { return strings.Join(strings.Fields(t), " ") }
-	q := flat(question)
-	head := []rune(q)
-	if len(head) > 20 {
-		head = head[:20]
-	}
-	// The question's text is read without the dialog's frame; its rows are read as drawn: a row inside a box (another
-	// dialog's) is not one of this dialog's.
-	raw, lines := strings.Split(screen, "\n"), r.dialogLines(screen)
-	at := -1
-	for i := len(lines) - 1; i >= 0; i-- {
-		if strings.Contains(flat(lines[i]), string(head)) {
-			at = i
-			break
-		}
-	}
-	if q == "" || at < 0 || !strings.Contains(flat(strings.Join(lines[at:], " ")), q) {
-		return nil, false
-	}
-	var out []dialogOption
-	current := 0
-	for _, l := range raw[at:] {
-		hit, ok := r.table().Test(screenrules.Claude, screenrules.ChatRow, l)
-		if !ok {
-			continue
-		}
-
-		m := hit.Sub
-		n, _ := strconv.Atoi(m[2])
-		if n == 1 && len(out) > 0 {
-			return nil, false // numbering starts again: another dialog below this text, the active one is not it
-		}
-		if n != len(out)+1 {
-			continue // a number in the question's own text, not a row
-		}
-		out = append(out, dialogOption{N: n, Label: flat(m[4]), Ticked: m[3] == "✔", Current: m[1] != ""})
-		if m[1] != "" {
-			current++
-		}
-	}
-	// The active dialog has its cursor on exactly one of its rows; text that only looks like one has none.
-	return out, len(out) > 0 && current == 1
-}
-
-// dialogLines are the screen's lines without the dialog's frame, so a question wrapped inside it reads as its words;
-// one line for each of the screen's, in order.
-func (r screenReader) dialogLines(screen string) []string {
-	lines := strings.Split(screen, "\n")
-	for i, l := range lines {
-		lines[i] = r.table().Strip(screenrules.Claude, screenrules.ChatFrame, l)
-	}
-	return lines
-}
-
 // dialogMatches reports whether the active dialog's rows are the part's options, in order, by number.
-func dialogMatches(rows []dialogOption, labels []string) bool {
+func dialogMatches(rows []cli.DialogOption, labels []string) bool {
 	if len(rows) < len(labels) {
 		return false
 	}
 	for i, l := range labels {
 		if rows[i].Label != strings.Join(strings.Fields(l), " ") {
-			return false
-		}
-	}
-	return true
-}
-
-// onScreen reports whether the screen shows the whole question and every one of its options, line breaks and runs
-// of spaces aside: another question that starts alike is not this one.
-func (r screenReader) onScreen(screen, want string, options ...string) bool {
-	flat := func(t string) string { return strings.Join(strings.Fields(t), " ") }
-	s, w := flat(strings.Join(r.dialogLines(screen), "\n")), flat(want)
-	if w == "" || !strings.Contains(s, w) {
-		return false
-	}
-	for _, o := range options {
-		if !strings.Contains(s, flat(o)) {
 			return false
 		}
 	}
@@ -675,12 +594,12 @@ func answerQuestion(s *shift.Shift, role, raw string, snapshot chat.Snapshot) (e
 			}
 			stop := fmt.Errorf("stopped at step %d: the question on its screen is not the one answered; look at Terminal", i+1)
 			if len(step.Options) == 0 {
-				if !(screenReader{s.ScreenRules()}).onScreen(screen, step.Expect) {
+				if !(cli.ScreenReader{Rules: s.ScreenRules()}).OnScreen(screen, step.Expect) {
 					return stop
 				}
 			} else {
 				// The active dialog, at the bottom: this part's whole question and its options by number, in order.
-				rows, ok := screenReader{s.ScreenRules()}.activeDialog(screen, step.Expect)
+				rows, ok := cli.ScreenReader{Rules: s.ScreenRules()}.ActiveDialog(screen, step.Expect)
 				if !ok || !dialogMatches(rows, step.Options) || step.Current > 0 && (len(rows) < step.Current || !rows[step.Current-1].Current) {
 					return stop
 				}

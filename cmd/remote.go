@@ -93,7 +93,7 @@ func (a *app) remote(cmd *cobra.Command, args []string, interactive bool) (bool,
 	}
 
 	if ad.Node == me.Name {
-		c, err := localCrew(ad.Crew)
+		c, err := cli.LocalCrew(ad.Crew)
 		if err != nil {
 			return false, nil, fmt.Errorf("%s: %w", ad, err)
 		}

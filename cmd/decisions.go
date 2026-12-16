@@ -79,7 +79,7 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 		if err != nil {
 			return err
 		}
-		return a.printJSON(e)
+		return a.PrintJSON(e)
 	}
 	if op == "commitments" {
 		st, err := recovery.Load(s.Crew.StateDir())
@@ -112,7 +112,7 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 			}
 			rows = dated
 		}
-		return a.printJSON(rows)
+		return a.PrintJSON(rows)
 	}
 	all, bad, err := cli.AskStore(s.Crew).Scan()
 	if err != nil {
@@ -123,11 +123,11 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 	}
 	switch op {
 	case "groups":
-		works, err := workStore(s.Crew).All()
+		works, err := cli.WorkStore(s.Crew).All()
 		if err != nil {
 			return err
 		}
-		return a.printJSON(decisions.Groups(s.Crew, all, works, now))
+		return a.PrintJSON(decisions.Groups(s.Crew, all, works, now))
 	case "conflicts":
 		words, bad, err := saidStore(s.Crew).Scan()
 		if err != nil {
@@ -145,7 +145,7 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 				said = append(said, x)
 			}
 		}
-		return a.printJSON(decisions.Conflicts(said))
+		return a.PrintJSON(decisions.Conflicts(said))
 	}
 	b, err := a.workBook(s)
 	if err != nil {
@@ -166,20 +166,20 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 		if err != nil {
 			return err
 		}
-		return a.printJSON(d)
+		return a.PrintJSON(d)
 	case "interventions":
 		log, err := (&events.Log{Path: s.Crew.Layout().Events()}).Read(events.Filter{})
 		if err != nil {
 			return err
 		}
-		return a.printJSON(decisions.Interventions(b, all, log))
+		return a.PrintJSON(decisions.Interventions(b, all, log))
 	default:
 		items, bad := todolist.Todo(s.Crew, now, s.Views())
 		if len(bad) > 0 {
 			return fmt.Errorf("incomplete queue: %s", bad[0])
 		}
 		todolist.Rank(items, b.Works, b.Tasks, b.Node, b.Crew, now)
-		return a.printJSON(decisions.Queue(items, five))
+		return a.PrintJSON(decisions.Queue(items, five))
 	}
 }
 
@@ -195,7 +195,7 @@ func (a *app) answerDecisionGroup(token, option string) error {
 		if len(bad) > 0 {
 			return errors.New("incomplete asks, no answer attempted")
 		}
-		works, err := workStore(s.Crew).All()
+		works, err := cli.WorkStore(s.Crew).All()
 		if err != nil {
 			return err
 		}
@@ -213,6 +213,6 @@ func (a *app) answerDecisionGroup(token, option string) error {
 			done = append(done, id)
 		}
 		s.Log("hand", "decision-group", "", token+" "+strings.Join(done, " "))
-		return a.printJSON(done)
+		return a.PrintJSON(done)
 	})
 }

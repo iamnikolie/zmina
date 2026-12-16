@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -32,7 +33,7 @@ func checkPlugins(c *crew.Crew, add func(name, level, format string, args ...any
 			add("plugins", "warn", "%s: %s — nothing is told to it", r.Name, r.Problem)
 		case r.Last != nil && !r.Last.OK:
 			add("plugins", "warn", "%s: last run failed %s (%s %s: %s)%s", r.Name, when(r.Last.At), r.Last.Event, r.Last.ID,
-				txt.Clip(oneLine(r.Last.Error), 120), waitingWords(r))
+				txt.Clip(cli.OneLine(r.Last.Error), 120), waitingWords(r))
 		case r.Via == "PATH":
 			// Found on the PATH of whoever asks: the ticker's is the one `zmina ticker install` froze, and may not have it.
 			add("plugins", "warn", "%s: %s found on this shell's PATH; the ticker's PATH may differ (zmina ticker install froze "+

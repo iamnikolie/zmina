@@ -77,8 +77,8 @@ func (a *app) laterAddCommand() *cobra.Command {
 					return fmt.Errorf("%s is parked, but its alarm is not set: %w", it.ID, err)
 				}
 
-				s.Log("", "alarm", it.ID, al.ID+" set: "+it.ID+" back at "+alarmTime(s, al.At))
-				fmt.Fprintf(a.Out, "%s · back %s · %s\n", it.ID, alarmTime(s, al.At), al.ID)
+				s.Log("", "alarm", it.ID, al.ID+" set: "+it.ID+" back at "+cli.AlarmTime(s, al.At))
+				fmt.Fprintf(a.Out, "%s · back %s · %s\n", it.ID, cli.AlarmTime(s, al.At), al.ID)
 
 				return nil
 			})
@@ -118,7 +118,7 @@ func (a *app) laterLsCommand() *cobra.Command {
 				}
 
 				if asJSON {
-					return a.printJSON(out)
+					return a.PrintJSON(out)
 				}
 
 				if len(out) == 0 {
@@ -145,7 +145,7 @@ func (a *app) laterLsCommand() *cobra.Command {
 					}
 
 					if !full {
-						text = txt.Clip(oneLine(text), 100)
+						text = txt.Clip(cli.OneLine(text), 100)
 					}
 
 					line += text
@@ -466,8 +466,8 @@ func (a *app) parkedWorks(s *shift.Shift, id string) []string {
 				continue
 			}
 
-			if r, err := work.ParseRef(ref); err == nil && r.Local(nodeHere(), a.CrewKey()) {
-				if w, err := workStore(s.Crew).Get(r.ID); err != nil || !w.State.Open() {
+			if r, err := work.ParseRef(ref); err == nil && r.Local(cli.NodeHere(), a.CrewKey()) {
+				if w, err := cli.WorkStore(s.Crew).Get(r.ID); err != nil || !w.State.Open() {
 					continue
 				}
 			}

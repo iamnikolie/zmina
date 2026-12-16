@@ -42,7 +42,7 @@ func cleanOptions(in []string) ([]string, error) {
 	var out []string
 
 	for _, o := range in {
-		if o = oneLine(o); o != "" {
+		if o = cli.OneLine(o); o != "" {
 			out = append(out, o)
 		}
 	}
@@ -214,11 +214,11 @@ func (a *app) todoAddCommand() *cobra.Command {
 
 			// A question on a topic the owner settled, on any node of the organization, is refused with his word; a decide, a
 			// typed question and one asked --again never are (said.go).
-			ask.About = oneLine(ask.About)
+			ask.About = cli.OneLine(ask.About)
 
 			var like *word.Said
 
-			if again = oneLine(again); again != "" {
+			if again = cli.OneLine(again); again != "" {
 				ask.Reason = strings.TrimPrefix(ask.Reason+"; asked again: "+again, "; ")
 			} else if ask.Class != asks.Decide && ruleKind == "" {
 				var err error
@@ -251,7 +251,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 				// the lead told. A lead on another node is sent the question as a line; it stays here, addressed to it.
 				lead := todoflow.LeadOf(s, ask.Role)
 
-				var far *acrossFrom
+				var far *cli.AcrossFrom
 				if lead == "" {
 					lead, far = a.farLead(s, ask.Role)
 				}
@@ -667,7 +667,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 
 			// Complete says the list is all there is: every ask, task and parked item read. A reader that
 			// compares lists (a digest saying what closed) takes nothing from one that is not.
-			return a.printJSON(struct {
+			return a.PrintJSON(struct {
 				Items    []todolist.Item `json:"items"`
 				Later    []later.Item    `json:"later"`
 				Complete bool            `json:"complete"`
@@ -743,7 +743,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 			}
 
 			if !full {
-				line = txt.Clip(oneLine(line), 160)
+				line = txt.Clip(cli.OneLine(line), 160)
 			}
 
 			kind := it.Kind

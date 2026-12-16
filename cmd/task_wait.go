@@ -232,7 +232,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 	defer stop()
 
 	var (
-		store  = crewLineStore(c)
+		store  = cli.CrewLineStore(c)
 		id     = x.rec.RequestID
 		rec    message.CrewLineOut
 		synced = a.clock.Now()
@@ -243,7 +243,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 	quiet.Out, quiet.Err = io.Discard, io.Discard
 
 	// handAcross has just run a round with a node it has an address for; a node reached only through others had none.
-	if len(peerOf(x.me, x.node).Addrs) == 0 {
+	if len(cli.PeerOf(x.me, x.node).Addrs) == 0 {
 		synced = time.Time{}
 	}
 
@@ -328,7 +328,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 // own round, paced by that stamp, is neither skipped nor late for the wait. It fails when no session went through, with why.
 func (a *app) waitRound(ctx context.Context, me *mesh.Node, node string) error {
 	only := node
-	if len(peerOf(me, node).Addrs) == 0 {
+	if len(cli.PeerOf(me, node).Addrs) == 0 {
 		only = ""
 	}
 
@@ -340,7 +340,7 @@ func (a *app) waitRound(ctx context.Context, me *mesh.Node, node string) error {
 
 	var why []string
 
-	for _, s := range me.Sync(ctx, a.transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only, taskWaitRound, 0, time.Now) {
+	for _, s := range me.Sync(ctx, a.Transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only, taskWaitRound, 0, time.Now) {
 		if s.Err == nil {
 			return nil
 		}

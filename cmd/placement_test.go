@@ -382,7 +382,7 @@ func TestDoctorAndNodeLsShowPlacement(t *testing.T) {
 	_, _, err = zm(t, crewPathOf(t, "default"), "node", "init", "--name", "alpha", "--owner")
 	require.NoError(t, err)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	sum := crew.SumOf(mustRead(t, ops))

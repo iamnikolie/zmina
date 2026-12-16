@@ -50,7 +50,7 @@ func TestDecisionCommandsPreserveIndividualSafeguards(t *testing.T) {
 	require.Len(t, group, 1)
 	require.Equal(t, []string{one.ID, two.ID}, group[0].IDs)
 	token := group[0].Token
-	_, err = workStore(c).Close("W-1", work.Done, "hand", "delivered", now)
+	_, err = cli.WorkStore(c).Close("W-1", work.Done, "hand", "delivered", now)
 	require.NoError(t, err)
 	deliveryRun(t, file, "work", "reopen", "W-1")
 	_, _, err = zm(t, file, "decisions", "answer", token, "--option", "April")
@@ -100,7 +100,7 @@ func TestDecisionCommandsPreserveIndividualSafeguards(t *testing.T) {
 	_, err = store.CloseBy(sensitive.ID, asks.Answered, "May", "owner", time.Now())
 	require.NoError(t, err)
 	require.Contains(t, run("conflicts"), "different answers")
-	_, err = workStore(c).Close("W-1", work.Done, "hand", "delivered", time.Now())
+	_, err = cli.WorkStore(c).Close("W-1", work.Done, "hand", "delivered", time.Now())
 	require.NoError(t, err)
 	var counts []decisions.Intervention
 	require.NoError(t, json.Unmarshal([]byte(run("interventions")), &counts))

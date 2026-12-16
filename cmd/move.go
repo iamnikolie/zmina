@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
@@ -75,13 +76,13 @@ func (a *app) moveEndOf(me *mesh.Node, node string) (moveEnd, error) {
 		return moveEnd{node: node, self: a}, nil
 	}
 
-	if why := crewSyncRefusal(peerOf(me, node)); why != "" {
+	if why := cli.CrewSyncRefusal(cli.PeerOf(me, node)); why != "" {
 		return moveEnd{}, errors.New(why)
 	}
 
 	var tr mesh.Transport = mesh.Exec{}
-	if a.pushTransport != nil {
-		tr = a.pushTransport
+	if a.PushTransport != nil {
+		tr = a.PushTransport
 	}
 
 	return moveEnd{node: node, me: me, tr: tr}, nil
@@ -870,7 +871,7 @@ func (a *app) countMoveBeat(layout crew.Layout, role string, j move.Journal, cut
 	}
 
 	if tell {
-		a.printTick([]string{beatCutLine(cur.ID, role, "handing the work over to origin", cur.To)})
+		a.PrintTick([]string{beatCutLine(cur.ID, role, "handing the work over to origin", cur.To)})
 	}
 }
 
@@ -943,7 +944,7 @@ func (a *app) printMoveErr(layout crew.Layout, role string, j move.Journal, err 
 	}
 
 	if last != "" {
-		a.printTick([]string{fmt.Sprintf("move %s of %s: %s", j.ID, role, last)})
+		a.PrintTick([]string{fmt.Sprintf("move %s of %s: %s", j.ID, role, last)})
 	}
 }
 
@@ -978,7 +979,7 @@ func (a *app) driveOnce(ctx context.Context, me *mesh.Node, cr *crew.Crew, key s
 	}
 
 	if cut {
-		a.printTick(lines)
+		a.PrintTick(lines)
 
 		return
 	}
@@ -997,5 +998,5 @@ func (a *app) driveOnce(ctx context.Context, me *mesh.Node, cr *crew.Crew, key s
 		}
 	}
 
-	a.printTick(lines)
+	a.PrintTick(lines)
 }

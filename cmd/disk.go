@@ -324,5 +324,5 @@ func (a *app) diskBeat(now time.Time) {
 
 	_ = writeDiskTold(dir, next)
 
-	a.printTick(notes)
+	a.PrintTick(notes)
 }

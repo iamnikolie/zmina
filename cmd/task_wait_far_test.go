@@ -286,13 +286,13 @@ func TestTaskNewWaitAcrossNodesLeavesTheTickersRoundItsOwn(t *testing.T) {
 
 	everyLookSyncs(t)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	me.MarkSync()
 
 	old := time.Now().Add(-10 * time.Minute)
-	require.NoError(t, os.Chtimes(filepath.Join(meshDir(), "synced"), old, old))
+	require.NoError(t, os.Chtimes(filepath.Join(cli.MeshDir(), "synced"), old, old))
 
 	clk := newWaitClock()
 	clk.onPause = func(n int) {
@@ -343,7 +343,7 @@ func (s *spyTransport) addrs() []string {
 func (w *linesWorld) peers(betaAddrs []mesh.Addr, through []string) {
 	w.t.Helper()
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(w.t, err)
 
 	require.NoError(w.t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {
@@ -374,7 +374,7 @@ func TestTaskNewWaitAcrossNodesReachesAFarNodeOnlyThroughARelay(t *testing.T) {
 	spy := &spyTransport{}
 	clk := newWaitClock()
 
-	_, errOut, err := w.waitOnApp("alpha", "dev", &app{App: &cli.App{}, pushTransport: spy}, clk, "task", "new", "analyst", "How", "many?", "--wait", "1m")
+	_, errOut, err := w.waitOnApp("alpha", "dev", &app{App: &cli.App{PushTransport: spy}}, clk, "task", "new", "analyst", "How", "many?", "--wait", "1m")
 	require.Error(t, err)
 	assert.Equal(t, 124, exitCode(err))
 
@@ -394,7 +394,7 @@ func TestTaskNewWaitAcrossNodesAsksOnlyTheFarNodeItHasAnAddressFor(t *testing.T)
 	spy := &spyTransport{}
 	clk := newWaitClock()
 
-	_, errOut, err := w.waitOnApp("alpha", "dev", &app{App: &cli.App{}, pushTransport: spy}, clk, "task", "new", "analyst", "How", "many?", "--wait", "1m")
+	_, errOut, err := w.waitOnApp("alpha", "dev", &app{App: &cli.App{PushTransport: spy}}, clk, "task", "new", "analyst", "How", "many?", "--wait", "1m")
 	require.Error(t, err)
 	assert.Equal(t, 124, exitCode(err))
 	assert.Equal(t, []string{"beta-cmd"}, spy.addrs())

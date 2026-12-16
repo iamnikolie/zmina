@@ -149,10 +149,10 @@ func (a *app) versionBeat(now time.Time) {
 		if err := notify(c, crew.NotifyVersion, sk.key, "version: "+sk.text); err != nil {
 			// Leave this skew due for a later beat after the notification command failed.
 			delete(next, sk.key)
-			a.printTick([]string{"version notify: " + err.Error()})
+			a.PrintTick([]string{"version notify: " + err.Error()})
 		}
 	}
 	_ = writeVersionTold(dir, next)
 
-	a.printTick(notes)
+	a.PrintTick(notes)
 }

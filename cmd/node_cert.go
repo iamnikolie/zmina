@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -166,7 +167,7 @@ func (a *app) nodeRenew() *cobra.Command {
 			var cert mesh.Cert
 
 			if name == me.Name {
-				if cert, err = mesh.Renew(meshDir(), time.Now(), life); err != nil {
+				if cert, err = mesh.Renew(cli.MeshDir(), time.Now(), life); err != nil {
 					return err
 				}
 			} else if cert, err = renewPeer(cmd.Context(), me, name, life); err != nil {
@@ -244,7 +245,7 @@ func renewAt(ctx context.Context, me *mesh.Node, addr mesh.Addr, peer mesh.Peer,
 		return mesh.Cert{}, fmt.Errorf("%s: the zmina there is not %s with the key this owner certified: nothing was signed", addr, peer.Name)
 	}
 
-	g, err := mesh.SignRequestFor(meshDir(), r, time.Now(), life)
+	g, err := mesh.SignRequestFor(cli.MeshDir(), r, time.Now(), life)
 	if err != nil {
 		return mesh.Cert{}, err
 	}
@@ -382,7 +383,7 @@ func (a *app) certBeat(me *mesh.Node, now time.Time) {
 	})
 
 	if len(told) > 0 {
-		a.printTick(told)
+		a.PrintTick(told)
 	}
 }
 

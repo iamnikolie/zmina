@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -26,11 +27,11 @@ func TestDoctorVersions(t *testing.T) {
 	version = "v1.1.0"
 	t.Cleanup(func() { version = keep })
 
-	run := func(st *shift.State) []doctorCheck {
-		var out []doctorCheck
+	run := func(st *shift.State) []cli.DoctorCheck {
+		var out []cli.DoctorCheck
 		checkVersions(c, st, func(name, level, format string, args ...any) {
 			require.Equal(t, "versions", name)
-			out = append(out, doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+			out = append(out, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 		})
 
 		return out
@@ -38,7 +39,7 @@ func TestDoctorVersions(t *testing.T) {
 
 	st := shift.NewState()
 	st.Role("dispatcher").Up, st.Role("dispatcher").Version = true, "v1.1.0"
-	assert.Equal(t, []doctorCheck{{"versions", "ok", "this zmina is v1.1.0"}}, run(st), "all current: one line")
+	assert.Equal(t, []cli.DoctorCheck{{Name: "versions", Level: "ok", Detail: "this zmina is v1.1.0"}}, run(st), "all current: one line")
 
 	st.Role("dev").Up, st.Role("dev").Version = true, "v1.0.0"
 	st.Role("rev").Up, st.Role("rev").Version = true, "v1.0.0"
@@ -65,6 +66,6 @@ func TestDoctorVersions(t *testing.T) {
 
 	got = run(nil)
 	require.Len(t, got, 2)
-	assert.Equal(t, doctorCheck{"versions", "warn", "zmina ui (pid " + strconv.Itoa(os.Getpid()) + ") runs v1.0.0, this zmina is " +
+	assert.Equal(t, cli.DoctorCheck{Name: "versions", Level: "warn", Detail: "zmina ui (pid " + strconv.Itoa(os.Getpid()) + ") runs v1.0.0, this zmina is " +
 		"v1.1.0: stop it and run zmina ui again to serve this one"}, got[1])
 }

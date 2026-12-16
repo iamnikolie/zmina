@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
@@ -33,7 +34,7 @@ func spaceWorld(t *testing.T) (web, office string) {
 	return web, office
 }
 
-func acmeSpace() space.Org { return space.Open(orgStore().Dir, "acme") }
+func acmeSpace() space.Org { return space.Open(cli.OrgStore().Dir, "acme") }
 
 func spacePending(t *testing.T) []space.Entry {
 	t.Helper()
@@ -261,7 +262,7 @@ func TestOrgSetSpaceMax(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, out, "shared space")
 
-	raw, err := os.ReadFile(orgStore().Path("acme"))
+	raw, err := os.ReadFile(cli.OrgStore().Path("acme"))
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "space_max", "a declaration with the default holds no space_max")
 
@@ -269,7 +270,7 @@ func TestOrgSetSpaceMax(t *testing.T) {
 	_, _, err = zm(t, web, "org", "set", "acme", "--space-max", "1G")
 	require.NoError(t, err)
 
-	raw, err = os.ReadFile(orgStore().Path("acme"))
+	raw, err = os.ReadFile(cli.OrgStore().Path("acme"))
 	require.NoError(t, err)
 
 	d, err := org.Decode(raw)
@@ -278,7 +279,7 @@ func TestOrgSetSpaceMax(t *testing.T) {
 	d.SpaceMax = 100 << 30
 	forged, err := d.Encode()
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(orgStore().Path("acme"), forged, 0o600))
+	require.NoError(t, os.WriteFile(cli.OrgStore().Path("acme"), forged, 0o600))
 
 	out, _, err = zm(t, web, "org", "show", "acme")
 	require.NoError(t, err)

@@ -374,3 +374,26 @@ var HasTranscript = func(ns, id string) bool {
 
 	return unsure
 }
+
+// SpawnDetached starts this zmina in a session of its own with nothing on stdin, stdout or stderr, so the hook that
+// started it returns at once and Claude Code waits for no pipe it holds.
+func SpawnDetached(args []string) error {
+	bin := Self()
+	if bin == "" {
+		bin = "zmina"
+	}
+
+	c := exec.Command(bin, args...)
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+
+	if err := c.Start(); err != nil {
+		return err
+	}
+
+	return c.Process.Release()
+}
+
+// CheckSignals are the signals that end a check along with the command that runs it. A check has a session and process
+// group of its own, which none of these reaches by itself: a terminal's interrupt, a pane that is killed (hangup), a
+// service stopped or a quit.
+var CheckSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT}

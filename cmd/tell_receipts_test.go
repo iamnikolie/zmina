@@ -68,7 +68,7 @@ func setStage(t *testing.T, file, id, stage string) {
 func outboxBodies(t *testing.T) []string {
 	t.Helper()
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	out, err := me.Outbox()
@@ -186,7 +186,7 @@ func TestTellReceiptsOnlyForASenderThatTakesThem(t *testing.T) {
 	_, _, err := zm(t, ops, "node", "init", "--name", "laptop", "--owner")
 	require.NoError(t, err)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 	box := mesh.Peer{Name: "box", Source: "called"}
 	require.NoError(t, me.UpdatePeers(func([]mesh.Peer) []mesh.Peer { return []mesh.Peer{box} }))

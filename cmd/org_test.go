@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/org"
 )
 
@@ -57,14 +58,14 @@ func TestOrgSetIsTheOwnersHand(t *testing.T) {
 
 	_, _, err := zm(t, web, "org", "set", "acme", "--home", "alpha", "--member", "web=alpha")
 	require.ErrorContains(t, err, "zmina org set is the owner's; a role (dev) does not run it")
-	assert.NoFileExists(t, orgStore().Path("acme"))
+	assert.NoFileExists(t, cli.OrgStore().Path("acme"))
 
 	t.Setenv("ZMINA_ROLE", "")
-	require.NoError(t, os.Remove(filepath.Join(meshDir(), "owner.key")))
+	require.NoError(t, os.Remove(filepath.Join(cli.MeshDir(), "owner.key")))
 
 	_, _, err = zm(t, web, "org", "set", "acme", "--home", "alpha", "--member", "web=alpha")
 	require.ErrorContains(t, err, "owner.key")
-	assert.NoFileExists(t, orgStore().Path("acme"))
+	assert.NoFileExists(t, cli.OrgStore().Path("acme"))
 }
 
 func TestOrgSetShowAndRevoke(t *testing.T) {
@@ -84,7 +85,7 @@ func TestOrgSetShowAndRevoke(t *testing.T) {
 	assert.Contains(t, errOut, "beta is not a node this one has met")
 
 	// What the node holds is the owner's, signed: it loads against his key.
-	raw, err := os.ReadFile(orgStore().Path("acme"))
+	raw, err := os.ReadFile(cli.OrgStore().Path("acme"))
 	require.NoError(t, err)
 
 	d, err := org.Decode(raw)
@@ -172,8 +173,8 @@ func TestOrgShowRefusesAForgedDeclaration(t *testing.T) {
 
 	raw, err := d.Encode()
 	require.NoError(t, err)
-	require.NoError(t, os.MkdirAll(filepath.Dir(orgStore().Path("acme")), 0o700))
-	require.NoError(t, os.WriteFile(orgStore().Path("acme"), raw, 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Dir(cli.OrgStore().Path("acme")), 0o700))
+	require.NoError(t, os.WriteFile(cli.OrgStore().Path("acme"), raw, 0o600))
 
 	out, _, err := zm(t, web, "org", "show")
 	require.NoError(t, err)
@@ -262,7 +263,7 @@ func TestOrgOwnerGuardsFailClosedForACodexThread(t *testing.T) {
 
 			_, _, err = seats.zm(t, "", "thread-child", "org", "set", "acme", "--home", "alpha", "--member", "web=alpha")
 			require.ErrorContains(t, err, "zmina org set is the owner's")
-			assert.NoFileExists(t, orgStore().Path("acme"))
+			assert.NoFileExists(t, cli.OrgStore().Path("acme"))
 
 			_, _, err = seats.zm(t, "", "thread-child", "org", "push", "beta", "--org", "acme")
 			require.ErrorContains(t, err, "zmina org push is the owner's")
@@ -327,7 +328,7 @@ func TestOrgOwnerGuardsAskEveryCrewOfTheNode(t *testing.T) {
 		_, _, err = seats.zm(t, "", thread, set...)
 		require.ErrorContains(t, err, "zmina org set is the owner's", thread)
 		assert.Contains(t, err.Error(), why, thread)
-		assert.NoFileExists(t, orgStore().Path("acme"), thread)
+		assert.NoFileExists(t, cli.OrgStore().Path("acme"), thread)
 
 		_, _, err = seats.zm(t, "", thread, restore...)
 		require.ErrorContains(t, err, "it adds org: acme", thread)
@@ -353,14 +354,14 @@ func TestOrgOwnerGuardsAskEveryCrewOfTheNode(t *testing.T) {
 
 	_, _, err = seats.zm(t, "", "thread-child", set...)
 	require.ErrorContains(t, err, "while crew seat does not read")
-	assert.NoFileExists(t, orgStore().Path("acme"))
+	assert.NoFileExists(t, cli.OrgStore().Path("acme"))
 
 	// With every crew read and none on the shared daemon, the Codex session is the owner's own.
 	require.NoError(t, os.RemoveAll(link))
 
 	_, errOut, err = seats.zm(t, "", "thread-child", set...)
 	require.NoError(t, err, errOut)
-	assert.FileExists(t, orgStore().Path("acme"))
+	assert.FileExists(t, cli.OrgStore().Path("acme"))
 }
 
 // A crew the declaration lists, or whose file names the organization, stays in org show when its crew file does not load: with why.

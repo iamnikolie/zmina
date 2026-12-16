@@ -25,7 +25,7 @@ import (
 func adoptWork(t *testing.T, file, id string) work.Work {
 	t.Helper()
 
-	w, err := workStore(mustCrew(t, file)).Get(id)
+	w, err := cli.WorkStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 
 	return w

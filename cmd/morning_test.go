@@ -119,7 +119,7 @@ func TestMorningIgnoresNoticeReplies(t *testing.T) {
 				body += prompt("Fix the parser", at.Add(time.Hour)) + usageTurn("work", at.Add(time.Hour+time.Second))
 			}
 			usageWrite(t, filepath.Join(projects, "-work", "s1.jsonl"), body)
-			crews := []uiCrew{{Key: "acme", Path: file}}
+			crews := []usage.Crew{{Key: "acme", Path: file}}
 			until := at.Add(12 * time.Hour)
 			cells, fills, stretches, problems := usage.ReadForMorning(crews, at.Add(-12*time.Hour), cost.Builtin(), &until, time.UTC)
 			require.Empty(t, problems)

@@ -26,13 +26,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// doctorCheck is one line of the doctor's report.
-type doctorCheck struct {
-	Name   string `json:"name"`
-	Level  string `json:"level"` // ok, warn, fail
-	Detail string `json:"detail"`
-}
-
 func init() { register(groupSetup, (*app).doctorCommand) }
 
 func (a *app) doctorCommand() *cobra.Command {
@@ -45,11 +38,11 @@ func (a *app) doctorCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			checks := a.diagnose()
 			checkNames(cmd.Root(), func(name, level, format string, args ...any) {
-				checks = append(checks, doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+				checks = append(checks, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 			})
 
 			if asJSON {
-				if err := a.printJSON(checks); err != nil {
+				if err := a.PrintJSON(checks); err != nil {
 					return err
 				}
 			} else {
@@ -73,11 +66,11 @@ func (a *app) doctorCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) diagnose() []doctorCheck {
-	var out []doctorCheck
+func (a *app) diagnose() []cli.DoctorCheck {
+	var out []cli.DoctorCheck
 
 	add := func(name, level, format string, args ...any) {
-		out = append(out, doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+		out = append(out, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	}
 
 	c, err := crew.Load(a.CrewPath())
@@ -355,7 +348,7 @@ func (a *app) checkTicker(c *crew.Crew, add func(name, level, format string, arg
 		case st.LastTick.IsZero():
 			add("ticker", "warn", "no beat recorded: zmina ticker install, then zmina ticker status")
 		case since > 3*time.Minute:
-			add("ticker", "fail", "no beat for %s: zmina ticker status, %s", txt.Age(since), tickLog(c))
+			add("ticker", "fail", "no beat for %s: zmina ticker status, %s", txt.Age(since), cli.TickLog(c))
 		default:
 			add("ticker", "ok", "beat %s ago", since.Round(time.Second))
 		}

@@ -51,7 +51,7 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 		switch view {
 		case "waits":
 			if asJSON {
-				return a.printJSON(g)
+				return a.PrintJSON(g)
 			}
 			for _, e := range g.Edges {
 				fmt.Fprintf(a.Out, "%s -> %s · %s · %s\n", e.From, e.To, e.Kind, e.Status)
@@ -63,7 +63,7 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 		case "coverage":
 			rows := scope.Coverage(now)
 			if asJSON {
-				return a.printJSON(struct {
+				return a.PrintJSON(struct {
 					Sources  []coord.Source   `json:"sources"`
 					Problems []string         `json:"problems"`
 					Duties   []coord.Coverage `json:"duties"`
@@ -78,7 +78,7 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 				return err
 			}
 			if asJSON {
-				return a.printJSON(r)
+				return a.PrintJSON(r)
 			}
 			for _, seat := range r.Seats {
 				fmt.Fprintf(a.Out, "%s · %s · queued %d · in flight %d · unacked %d · failed %d\n", seat.Ref, seat.State, seat.Queued, seat.InFlight, seat.Unacked, seat.Failed)
@@ -96,7 +96,7 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 		case "agreements":
 			rows := scope.Agreements(now)
 			if asJSON {
-				return a.printJSON(struct {
+				return a.PrintJSON(struct {
 					Sources    []coord.Source    `json:"sources"`
 					Problems   []string          `json:"problems"`
 					Agreements []coord.Agreement `json:"agreements"`
@@ -178,7 +178,7 @@ func (a *app) coordWrite(kind string) *cobra.Command {
 			return err
 		}
 		if asJSON {
-			return a.printJSON(entry)
+			return a.PrintJSON(entry)
 		}
 		status := "recorded"
 		if !fresh {

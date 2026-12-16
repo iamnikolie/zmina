@@ -29,7 +29,7 @@ func handoffFlag(c *cobra.Command, into *string) {
 // conversation, the packet --handoff names, and the role's live one, asked when the delivery cannot say. work says the command
 // reports or ends the work as the worker does (a result, a checkpoint, a close, a park).
 func (a *app) caller(s *shift.Shift, handoff string, work bool) *ledger.Caller {
-	return &ledger.Caller{By: s.By, Session: callerSession(s, s.By), Handoff: strings.TrimSpace(handoff), Live: s.LiveSession, Work: work}
+	return &ledger.Caller{By: s.By, Session: cli.CallerSession(s, s.By), Handoff: strings.TrimSpace(handoff), Live: s.LiveSession, Work: work}
 }
 
 // closer is the caller of a change to state st: a close (done, dropped) ends the work, and is the close a worker's filer makes
@@ -51,7 +51,7 @@ func (a *app) hold(s *shift.Shift, t task.Task, handoff string, work bool) (task
 		return t, st, nil
 	}
 
-	t, err := s.RebindDelivery(t, callerSession(s, s.By))
+	t, err := s.RebindDelivery(t, cli.CallerSession(s, s.By))
 
 	return t, st, err
 }
@@ -60,7 +60,7 @@ func (a *app) hold(s *shift.Shift, t task.Task, handoff string, work bool) (task
 // what is what it did (result, checkpoint, done, drop, park, set) and revision the record it saved, when it saved one. The
 // error is partial: the state, which holds the note to the dispatcher, is saved.
 func (a *app) lateReport(s *shift.Shift, t task.Task, what, revision string, st ledger.Standing) error {
-	_, err := s.RecordLate(t, task.Late{What: what, Revision: revision, By: s.By, Session: callerSession(s, s.By), Gen: st.Gen, Other: st.Other})
+	_, err := s.RecordLate(t, task.Late{What: what, Revision: revision, By: s.By, Session: cli.CallerSession(s, s.By), Gen: st.Gen, Other: st.Other})
 	if err != nil {
 		return err
 	}
@@ -114,9 +114,9 @@ func (a *app) printLate(t task.Task, full bool) {
 			line += " " + record.Short(nil, l.Revision)
 		}
 
-		line += fmt.Sprintf(" · %s · %s", oneLine(l.By), l.At.Local().Format(time.DateTime))
+		line += fmt.Sprintf(" · %s · %s", cli.OneLine(l.By), l.At.Local().Format(time.DateTime))
 		if l.Session != "" {
-			line += " · session " + txt.Clip(oneLine(l.Session), 12)
+			line += " · session " + txt.Clip(cli.OneLine(l.Session), 12)
 		}
 
 		line += fmt.Sprintf(" · hand-out %d was current", l.Gen)
@@ -161,7 +161,7 @@ func (a *app) printClosedGen(t task.Task) {
 		return
 	}
 
-	line := fmt.Sprintf("closed: by %s under hand-out %d", oneLine(k.By), k.Gen)
+	line := fmt.Sprintf("closed: by %s under hand-out %d", cli.OneLine(k.By), k.Gen)
 	if k.Unbound {
 		line += " · unbound: the closing showed no session or packet to tie it to that hand-out"
 	}

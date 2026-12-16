@@ -164,7 +164,7 @@ func (a *app) laterSweepBeat(now time.Time) {
 			line += " (" + made.Role + " is down: it is told to the dispatcher if the task stays unaccepted)"
 		}
 
-		a.printTick([]string{line})
+		a.PrintTick([]string{line})
 
 		m := readSweepMarker(path)
 		m.NotBefore = made.Created.Add(c.cfg.EverySpan())
@@ -244,5 +244,5 @@ func (a *app) sweepFailed(c sweepCandidate, path string, now time.Time, err erro
 
 	m.write(path)
 
-	a.printTick([]string{fmt.Sprintf("later sweep: %s (tried again in %s)", reason, spanText(sweepRecheck))})
+	a.PrintTick([]string{fmt.Sprintf("later sweep: %s (tried again in %s)", reason, spanText(sweepRecheck))})
 }

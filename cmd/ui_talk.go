@@ -84,7 +84,7 @@ func (a *app) talk(ctx context.Context, in board.TalkIn, s board.Snapshot, lang 
 	var open *board.WorkPage
 
 	if in.Crew != "" && in.ID != "" {
-		if c, err := a.crewApp(in.Crew); err == nil {
+		if c, err := a.CrewApp(in.Crew); err == nil {
 			if p, err := c.workPage(in.Crew, in.ID, s.Works); err == nil {
 				open = &p
 			}
@@ -123,7 +123,7 @@ func (a *app) talk(ctx context.Context, in board.TalkIn, s board.Snapshot, lang 
 	out.Reply = said.Reply
 
 	paths := map[string]string{}
-	for _, c := range cli.LocalCrews(a.extraCrew()) {
+	for _, c := range cli.LocalCrews(a.ExtraCrew()) {
 		paths[c.Key] = c.Path
 	}
 

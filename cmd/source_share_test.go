@@ -111,7 +111,7 @@ func TestPeerWithAnotherFileIsFetchedForAgainWhileItLasts(t *testing.T) {
 	_, _, err = zm(t, file, "node", "init", "--name", "alpha", "--owner")
 	require.NoError(t, err)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	tell := func(sum string) {

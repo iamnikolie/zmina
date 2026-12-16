@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -53,7 +54,7 @@ func (a *app) rotationCommand() *cobra.Command {
 					rots = []shift.Rotation{}
 				}
 
-				return a.printJSON(rots)
+				return a.PrintJSON(rots)
 			}
 
 			if len(rots) == 0 {
@@ -83,7 +84,7 @@ func (a *app) rotationCommand() *cobra.Command {
 			if !found {
 				// A role of the crew that was never rotated: nothing to show, which is no error.
 				if asJSON {
-					return a.printJSON(nil)
+					return a.PrintJSON(nil)
 				}
 
 				fmt.Fprintf(a.Out, "no rotations for %s\n", args[0])
@@ -92,7 +93,7 @@ func (a *app) rotationCommand() *cobra.Command {
 			}
 
 			if asJSON {
-				return a.printJSON(r)
+				return a.PrintJSON(r)
 			}
 
 			a.printRotation(r, time.Now())
@@ -141,7 +142,7 @@ func (a *app) rotationAbort(name string, clear, force bool) error {
 	)
 
 	err := a.WithState(func(s *shift.Shift) error {
-		if _, inside := s.Inside(name, os.Getpid(), callerSession(s, name)); inside {
+		if _, inside := s.Inside(name, os.Getpid(), cli.CallerSession(s, name)); inside {
 			return fmt.Errorf("%s: this command runs in its own session, which putting it down would end; run it from another session "+
 				"or a shell", name)
 		}
@@ -314,7 +315,7 @@ func (a *app) printRotationList(rots []shift.Rotation, now time.Time) {
 	for _, r := range rots {
 		fmt.Fprintf(a.Out, "%-*s  %-*s  %-*s  %s  %s\n", width[0], r.ID, width[1], r.Role, width[2], r.Kind,
 			r.Prepared.Local().Format("01-02 15:04"), rotationState(r, now))
-		fmt.Fprintf(a.Out, "      %s; %s\n", txt.Clip(oneLine(r.Why), rotationWhy), txt.Clip(oneLine(rotationHow(r)), 160))
+		fmt.Fprintf(a.Out, "      %s; %s\n", txt.Clip(cli.OneLine(r.Why), rotationWhy), txt.Clip(cli.OneLine(rotationHow(r)), 160))
 	}
 }
 
@@ -373,7 +374,7 @@ func (a *app) printRotation(r shift.Rotation, now time.Time) {
 	}
 
 	for _, line := range r.Lines {
-		fmt.Fprintln(a.Out, "  line:", txt.Clip(oneLine(line), 160))
+		fmt.Fprintln(a.Out, "  line:", txt.Clip(cli.OneLine(line), 160))
 	}
 
 	for _, e := range r.Evidence {

@@ -67,13 +67,13 @@ func died(err error) bool {
 // moveApp is the app a step of a move runs on, aimed at one of this node's crews by its key (never a path), and silent: the node's
 // output is the protocol's stream.
 func (a *app) moveApp(key string) (*app, error) {
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return nil, err
 	}
 
 	c.Out, c.Err, c.Verb = io.Discard, io.Discard, "move"
-	c.ShiftSeams, c.moveFault, c.pushTransport = a.ShiftSeams, a.moveFault, a.pushTransport
+	c.ShiftSeams, c.moveFault, c.PushTransport = a.ShiftSeams, a.moveFault, a.PushTransport
 
 	return c, nil
 }

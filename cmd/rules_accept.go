@@ -59,11 +59,11 @@ func (a *app) ruleBeat() {
 
 	spawn := a.Spawn
 	if spawn == nil {
-		spawn = spawnDetached
+		spawn = cli.SpawnDetached
 	}
 
 	if err := spawn([]string{"--crew", c.Path, "_rules"}); err != nil {
-		a.printTick([]string{"rules: no pass started: " + err.Error()})
+		a.PrintTick([]string{"rules: no pass started: " + err.Error()})
 	}
 }
 
@@ -77,11 +77,11 @@ func (a *app) rulesCommand() *cobra.Command {
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			ctx, stop := signalContext(checkSignals...)
+			ctx, stop := signalContext(cli.CheckSignals...)
 			lines, err := a.rulesPass(ctx)
 			sig := stop()
 
-			a.printTick(lines)
+			a.PrintTick(lines)
 
 			if sig != nil {
 				raise(sig)

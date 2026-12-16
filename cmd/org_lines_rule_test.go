@@ -32,7 +32,7 @@ func orgDeclHere() string {
 func orgLineEnvelope(t *testing.T, from, name string, rev int64) mesh.Envelope {
 	t.Helper()
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	now := time.Now()
@@ -52,7 +52,7 @@ func orgLineEnvelope(t *testing.T, from, name string, rev int64) mesh.Envelope {
 func takeHere(t *testing.T, office string, e mesh.Envelope) error {
 	t.Helper()
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	a := &app{App: &cli.App{CrewFile: office, Out: io.Discard, Err: io.Discard}}
@@ -68,7 +68,7 @@ func takeHere(t *testing.T, office string, e mesh.Envelope) error {
 func handHere(t *testing.T, web string, e mesh.Envelope) string {
 	t.Helper()
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 	require.NoError(t, me.Queue(e))
 
@@ -93,7 +93,7 @@ func takenRecord(t *testing.T, office string) message.CrewLineIn {
 	c, err := crew.Load(office)
 	require.NoError(t, err)
 
-	all, err := crewLineStore(c).AllIn()
+	all, err := cli.CrewLineStore(c).AllIn()
 	require.NoError(t, err)
 	require.Len(t, all, 1)
 
@@ -105,7 +105,7 @@ func saveTaken(t *testing.T, office string, rec message.CrewLineIn) {
 
 	c, err := crew.Load(office)
 	require.NoError(t, err)
-	require.NoError(t, crewLineStore(c).SaveIn(rec))
+	require.NoError(t, cli.CrewLineStore(c).SaveIn(rec))
 }
 
 // Point 1, send (lineOrg), unknown: a declaration that does not read opens nothing, and nothing is queued. The stale case
@@ -118,7 +118,7 @@ func TestOrgRuleSendUnknownDeclaration(t *testing.T) {
 	require.Error(t, err)
 	assert.Empty(t, crewInbox(t, office, "analyst"))
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	out, err := me.Outbox()
@@ -199,7 +199,7 @@ func TestOrgRuleTakeUnknown(t *testing.T) {
 	away := filepath.Join(filepath.Dir(filepath.Dir(office)), "office-away")
 	require.NoError(t, os.Rename(filepath.Dir(office), away))
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	a := &app{App: &cli.App{CrewFile: web, Out: io.Discard, Err: io.Discard}}

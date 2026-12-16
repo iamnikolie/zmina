@@ -14,7 +14,7 @@ import (
 )
 
 // usagePlants reads the crews' plant records for the plants decided since a time.
-func usagePlants(crews []uiCrew, node string, since time.Time) []usage.Plant {
+func usagePlants(crews []usage.Crew, node string, since time.Time) []usage.Plant {
 	var out []usage.Plant
 
 	for _, uc := range crews {

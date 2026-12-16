@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/seatfolder"
 )
@@ -21,7 +22,7 @@ func seatFolderWorld(t *testing.T) (web, folder string) {
 
 	web, _ = orgWorld(t)
 	home := filepath.Dir(filepath.Dir(filepath.Dir(web)))
-	t.Cleanup(func() { unlockTree(orgStore().Dir) })
+	t.Cleanup(func() { unlockTree(cli.OrgStore().Dir) })
 
 	require.NoError(t, os.WriteFile(web, []byte("org: acme\nname: web\nnamespace: "+filepath.Join(home, "ns")+"\ndir: "+home+
 		"\nclaude: /usr/bin/true\nremote_control: false\nhome: alpha\nnodes: {alpha: {}, beta: {}}\nroles:\n  dispatcher:\n    boot: hello\n"+

@@ -65,7 +65,7 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 					}
 
 					if asJSON {
-						return a.printJSON(t.AfterMerge)
+						return a.PrintJSON(t.AfterMerge)
 					}
 
 					if t.AfterMerge == nil {
@@ -461,7 +461,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 
 	defer unlock()
 
-	ctx, stop := signalContext(checkSignals...)
+	ctx, stop := signalContext(cli.CheckSignals...)
 	found, next := afterMergeLookAt(ctx, c, view, pending, now)
 
 	lctx, lcancel := context.WithTimeout(ctx, afterMergeGit)
@@ -499,7 +499,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 		})
 	}
 
-	a.printTick(lines)
+	a.PrintTick(lines)
 
 	if sig != nil {
 		unlock()
@@ -787,7 +787,7 @@ func (a *app) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerge
 
 	role, asked = throughLead(s, role, asked)
 
-	pick, err := a.pickRole(s, routeAsk{}, false, "check after merge of "+t.ID, []string{role, asked})
+	pick, err := a.pickRole(s, cli.RouteAsk{}, false, "check after merge of "+t.ID, []string{role, asked})
 	if err != nil {
 		return task.Task{}, err
 	}

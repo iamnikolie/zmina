@@ -39,7 +39,7 @@ func (a *app) watchLsCommand() *cobra.Command {
 			return a.ReadState(func(s *shift.Shift) error {
 				views := s.WatchViews()
 				if asJSON {
-					return a.printJSON(views)
+					return a.PrintJSON(views)
 				}
 
 				if len(views) == 0 {

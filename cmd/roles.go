@@ -21,7 +21,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/lesson"
-	"github.com/iamnikolie/zmina/internal/screenrules"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -114,7 +113,7 @@ func (a *app) lsCommand() *cobra.Command {
 				if asJSON {
 					a.warnStanding(s)
 
-					return a.printJSON(views)
+					return a.PrintJSON(views)
 				}
 
 				views = shift.FoldUnderLeads(views)
@@ -208,7 +207,7 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 
 		// A temporary role says so, and until when: it is removed then.
 		if v.Temp {
-			state += " (" + tempMark(v) + ")"
+			state += " (" + cli.TempMark(v) + ")"
 		}
 
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", role, state, shortSince(v), contextCell(v), txt.Dash(strings.Join(v.Tasks, ",")))
@@ -363,7 +362,7 @@ func downMarks(v shift.View) string {
 	}
 
 	if v.Temp {
-		m = append(m, tempMark(v))
+		m = append(m, cli.TempMark(v))
 	} else if !v.Expires.IsZero() {
 		m = append(m, "expires "+v.Expires.Format("01-02"))
 	}
@@ -421,7 +420,7 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 		}
 
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", role, v.Session, stateCell(v),
-			txt.Dash(statusCell(v)), viewSince(v), contextCell(v), txt.Dash(strings.Join(v.Tasks, ",")), keepColumn(v), v.About)
+			txt.Dash(statusCell(v)), cli.ViewSince(v), contextCell(v), txt.Dash(strings.Join(v.Tasks, ",")), cli.KeepColumn(v), v.About)
 	}
 
 	if err := w.Flush(); err != nil {
@@ -517,7 +516,7 @@ func (a *app) upCommand() *cobra.Command {
 
 			upErr := a.WithState(func(s *shift.Shift) error {
 				// --all starts the roles that are down and are this node's: a role the crew file places elsewhere is not.
-				names, err := pickRoles(s, args, all, func(v shift.View) bool { return v.State == shift.PresenceDown && !v.Away })
+				names, err := cli.PickRoles(s, args, all, func(v shift.View) bool { return v.State == shift.PresenceDown && !v.Away })
 				if err != nil {
 					return err
 				}
@@ -736,7 +735,7 @@ func (a *app) downCommand() *cobra.Command {
 					}
 					args = []string{fmt.Sprintf("%s#%d", args[0], as)}
 				}
-				return pickRoles(s, args, all, func(v shift.View) bool {
+				return cli.PickRoles(s, args, all, func(v shift.View) bool {
 					return v.State == shift.PresenceUp && v.Role != s.Crew.Dispatcher
 				})
 			}, shift.DownOptions{Force: force, Clear: clear}, false, true)
@@ -845,7 +844,7 @@ func (a *app) restartCommand() *cobra.Command {
 
 			err := a.WithState(func(s *shift.Shift) error {
 				var err error
-				if asked, inside = s.Inside(name, os.Getpid(), callerSession(s, name)); inside {
+				if asked, inside = s.Inside(name, os.Getpid(), cli.CallerSession(s, name)); inside {
 					// Checked now, so a restart that cannot go on fails here, to the role that asked.
 					if _, err = s.OwnRestartOptions(name, fresh, continueLast); err != nil {
 						return err
@@ -883,24 +882,6 @@ func (a *app) restartCommand() *cobra.Command {
 	_ = c.Flags().MarkHidden("started")
 
 	return c
-}
-
-// callerSession is the conversation this command runs in when a runtime's tool runs it, as role's: Claude Code and Codex name
-// theirs in their tools' environment (a shared Codex daemon's tools carry no ZMINA_ROLE, but their thread). Both can be there: a
-// daemon started from a Claude session's tool keeps that session (CLAUDE_CODE_SESSION_ID) in its environment, and so does every
-// seat's tool on it. So the runtime of role says which one is its conversation: a Codex role's is its thread, any other's (a
-// Claude role, the owner's hand, a name the crew does not know) its Claude session first.
-func callerSession(s *shift.Shift, role string) string {
-	claude, thread := os.Getenv("CLAUDE_CODE_SESSION_ID"), os.Getenv("CODEX_THREAD_ID")
-	if r, err := s.Role(role); err == nil && r.IsCodex() && thread != "" {
-		return thread
-	}
-
-	if claude != "" {
-		return claude
-	}
-
-	return thread
 }
 
 // restart ends a role and starts it again with opts, in three steps like downRoles so that the wait for /exit happens
@@ -991,7 +972,7 @@ func (a *app) handOwnRestart(name string, own shift.Own, fresh, continueLast, cl
 
 	spawn := a.Spawn
 	if spawn == nil {
-		spawn = spawnDetached
+		spawn = cli.SpawnDetached
 	}
 
 	if err := spawn(args); err != nil {
@@ -1031,7 +1012,7 @@ func (a *app) ownRestart(name string, own shift.Own, fresh, continueLast, clear 
 		}
 
 		s.Log(name, "restart-failed", "", err.Error())
-		s.AddNotes([]string{name + ": the restart it asked for from its own session failed: " + oneLine(err.Error()) +
+		s.AddNotes([]string{name + ": the restart it asked for from its own session failed: " + cli.OneLine(err.Error()) +
 			"; restart it from another session (zmina restart " + name + " --continue)"})
 
 		return nil
@@ -1209,7 +1190,7 @@ func (a *app) sendCommand() *cobra.Command {
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// This crew's dispatcher by the word: a signal as note queued it, a report as report recorded it, else a line to its key.
-			if args[0] == dispatcherWord && via == "" {
+			if args[0] == cli.DispatcherWord && via == "" {
 				to, handled, err := a.sendDispatcher(args[1:], dispatcherLine{whenIdle: whenIdle, ifUp: ifUp, signal: signal, from: from, key: key, task: taskID})
 				if handled || err != nil {
 					return err
@@ -1461,7 +1442,7 @@ func (a *app) peekCommand() *cobra.Command {
 					}
 				}
 
-				fmt.Fprintln(a.Out, screenReader{s.ScreenRules()}.compactScreen(text, lines))
+				fmt.Fprintln(a.Out, cli.ScreenReader{Rules: s.ScreenRules()}.CompactScreen(text, lines))
 
 				return nil
 			})
@@ -1492,146 +1473,6 @@ func peekHead(v shift.View) string {
 	}
 
 	return strings.Join(parts, " · ")
-}
-
-// isRule is a line drawn rather than written: mostly box-drawing dashes, perhaps with a label in it (── name ──).
-func isRule(l string) bool {
-	box, other := 0, 0
-
-	for _, r := range l {
-		switch {
-		case r == '─' || r == '━' || r == '═' || r == '╌' || r == '┄':
-			box++
-		case r != ' ':
-			other++
-		}
-	}
-
-	return box >= 3 && box >= 2*other
-}
-
-// compactScreen is a captured screen without what carries no words: trailing spaces, blank lines, rules, and the
-// footer under the input line (path, model, mode). The input line itself stays, with a draft when there is one.
-// The last n lines are kept. The footer is cut only when it is recognised as such (footerAt); anything else under
-// the input box — a dialog, boxed or not, an option list, any text — keeps the whole screen: a few lines too many
-// cost a few tokens, a lost dialog costs the reader the question it has to answer.
-func (r screenReader) compactScreen(text string, n int) string {
-	lines := strings.Split(text, "\n")
-	if end := r.footerAt(lines); end >= 0 {
-		lines = lines[:end]
-	}
-
-	var out []string
-
-	for _, l := range lines {
-		l = strings.TrimRight(l, " \t")
-		if strings.TrimSpace(l) == "" || isRule(l) {
-			continue
-		}
-
-		out = append(out, l)
-	}
-
-	if len(out) > n {
-		out = out[len(out)-n:]
-	}
-
-	return strings.Join(out, "\n")
-}
-
-// footerAt is the index of the rule under Claude Code's input box when that box is the last block on the screen and
-// only its own footer follows; -1 otherwise, and then nothing is cut. Read from the bottom up: blank lines, then
-// footer lines (isFooterLine; the first under the rule may be the status line), then the closing rule, then the
-// input line with its draft, then the opening rule. Any line that does not fit, or an input line that reads as a
-// dialog's option, and it is not the input box.
-func (r screenReader) footerAt(lines []string) int {
-	i := len(lines) - 1
-	for i >= 0 && strings.TrimSpace(lines[i]) == "" {
-		i--
-	}
-
-	footer := i
-	for i >= 0 && !isRule(lines[i]) {
-		i--
-	}
-
-	if i < 0 {
-		return -1
-	}
-
-	closing := i
-	for k := closing + 1; k <= footer; k++ {
-		if !r.isFooterLine(lines[k], k == closing+1) {
-			return -1
-		}
-	}
-
-	// The box: from the opening rule down to the closing one, the ❯ line first, then a draft's further lines.
-	i = closing - 1
-	for i >= 0 && !isRule(lines[i]) {
-		i--
-	}
-
-	if i < 0 {
-		return -1
-	}
-
-	body := lines[i+1 : closing]
-	for len(body) > 0 && strings.TrimSpace(body[0]) == "" {
-		body = body[1:]
-	}
-
-	if len(body) == 0 || !strings.HasPrefix(body[0], "❯") || r.isOptionLine(body[0]) {
-		return -1
-	}
-
-	for _, l := range body[1:] {
-		if r.isOptionLine(l) || strings.ContainsAny(l, "❯│┃") {
-			return -1
-		}
-	}
-
-	return closing
-}
-
-// isOptionLine is a line that reads as a dialog's option: a number and a dot or bracket, maybe behind a cursor or a box
-// (claude.peek.option-line).
-func (r screenReader) isOptionLine(l string) bool {
-	_, ok := r.table().Test(screenrules.Claude, screenrules.FooterOption, l)
-
-	return ok
-}
-
-// isFooterLine is a line Claude Code draws under its input box: indented, no box or cursor in it, and either one of
-// its hint lines (claude.peek.hint-*) or — right under the rule — a status line (a path or a [model] in it).
-func (r screenReader) isFooterLine(l string, first bool) bool {
-	if strings.TrimSpace(l) == "" {
-		return true
-	}
-
-	if !strings.HasPrefix(l, "  ") || strings.ContainsAny(l, "❯│┃╭╰") || r.isOptionLine(l) {
-		return false
-	}
-
-	rules := r.table()
-
-	if _, ok := rules.Test(screenrules.Claude, screenrules.FooterHint, l); ok {
-		return true
-	}
-
-	if !first {
-		return false
-	}
-
-	t := strings.TrimSpace(l)
-
-	if _, ok := rules.Test(screenrules.Claude, screenrules.FooterPath, t); ok {
-		return true
-	}
-
-	_, ok := rules.Test(screenrules.Claude, screenrules.FooterModel, t)
-
-	return ok
 }
 
 func (a *app) keysCommand() *cobra.Command {
@@ -1719,7 +1560,7 @@ func (a *app) tickCommand() *cobra.Command {
 			defer func() {
 				if err != nil {
 					cmd.SilenceErrors = true
-					for _, line := range foldTickLines(filepath.Dir(a.CrewPath()), []string{"Error: " + err.Error()}) {
+					for _, line := range cli.FoldTickLines(filepath.Dir(a.CrewPath()), []string{"Error: " + err.Error()}) {
 						fmt.Fprintln(a.Err, time.Now().Format(time.DateTime), line)
 					}
 				}
@@ -1772,7 +1613,7 @@ func (a *app) tickCommand() *cobra.Command {
 				}
 			}
 
-			err = shift.RunTick(lockedLooked, runWatches, a.rang, a.printTick)
+			err = shift.RunTick(lockedLooked, runWatches, a.rang, a.PrintTick)
 			if errors.Is(err, shift.ErrStateFuture) {
 				// The state is a newer zmina's: the rest of the beat would run on an empty one.
 				return err
@@ -1788,7 +1629,7 @@ func (a *app) tickCommand() *cobra.Command {
 
 			// The crew file goes on from here by itself: its commits pushed, a peer's other file fetched at once, a start the
 			// commits taken ask of this node made.
-			a.printTick(a.sourceShareBeat(time.Now()))
+			a.PrintTick(a.sourceShareBeat(time.Now()))
 
 			// The shared space of the crew's organization: what waits goes to home, the copy comes from it.
 			a.spaceTick()
@@ -1862,44 +1703,6 @@ func (a *app) crewRuns() bool {
 	return err != nil || c.Runs()
 }
 
-func (a *app) printTick(lines []string) {
-	for _, line := range foldTickLines(filepath.Dir(a.CrewPath()), lines) {
-		fmt.Fprintln(a.Out, time.Now().Format(time.DateTime), line)
-	}
-}
-
-// pickRoles resolves the roles a command acts on: the named ones, or with all those matching filter.
-func pickRoles(s *shift.Shift, args []string, all bool, filter func(shift.View) bool) ([]string, error) {
-	if all {
-		var names []string
-
-		for _, v := range s.Views() {
-			if filter(v) {
-				names = append(names, v.Role)
-			}
-		}
-
-		return names, nil
-	}
-
-	if len(args) == 0 {
-		return nil, fmt.Errorf("name roles or pass --all (roles: %s)", strings.Join(s.Crew.Names(), ", "))
-	}
-
-	names := make([]string, 0, len(args))
-
-	for _, n := range args {
-		if _, err := s.Role(n); err != nil {
-			return nil, err
-		}
-
-		// A role's old name (was:) is the role.
-		names = append(names, s.Crew.Canonical(n))
-	}
-
-	return names, nil
-}
-
 func stateCell(v shift.View) string {
 	out := string(v.State)
 
@@ -1966,14 +1769,6 @@ func turnErrorKind(v shift.View) string {
 	return ""
 }
 
-func viewSince(v shift.View) string {
-	if v.Since.IsZero() {
-		return "-"
-	}
-
-	return time.Since(v.Since).Round(time.Minute).String()
-}
-
 // shiftLine is the line above the table: when the ticker last beat, and whether the shift is stopped.
 func shiftLine(s *shift.Shift) string {
 	line := "ticker: "
@@ -1996,27 +1791,6 @@ func shiftLine(s *shift.Shift) string {
 	}
 
 	return line
-}
-
-// keepColumn is the KEEP column: keepColumn, and the next scheduled run or the expiry when there is one.
-func keepColumn(v shift.View) string {
-	out := string(v.Keep)
-	if !v.NextRun.IsZero() {
-		out += " · next " + v.NextRun.Format("01-02 15:04")
-	}
-
-	if v.Temp {
-		out += " · " + tempMark(v)
-	} else if !v.Expires.IsZero() {
-		out += " · expires " + v.Expires.Format("01-02")
-	}
-
-	return out
-}
-
-// tempMark is how a temporary role is marked: temp, and until when.
-func tempMark(v shift.View) string {
-	return "temp, until " + v.Expires.Local().Format("01-02 15:04")
 }
 
 // tildeHome writes a path under the home directory with ~.

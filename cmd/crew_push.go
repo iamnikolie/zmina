@@ -16,21 +16,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// crewSyncRefusal is why a push to the peer is not even tried, "" when its last session said crew_sync: a zmina from before
-// the push does not know the op, so the owner's node never sends it one (the same guard as a certificate with an expiry,
-// checkLife).
-func crewSyncRefusal(p mesh.Peer) string {
-	switch {
-	case p.Cert == nil || p.OK.IsZero():
-		return fmt.Sprintf("%s: no session with it yet, so it has not said crew_sync: zmina node sync first", p.Name)
-	case !p.CrewSync:
-		return fmt.Sprintf("%s did not say crew_sync in its last session: a zmina from before crew push, or no session since this one "+
-			"was installed: update it, then zmina node sync", p.Name)
-	}
-
-	return ""
-}
-
 func (a *app) crewPushCommand() *cobra.Command {
 	var (
 		create bool
@@ -83,8 +68,8 @@ func (a *app) crewPushCommand() *cobra.Command {
 				return errors.New("--create makes a crew that is not there, --base replaces the file that is: not both")
 			}
 
-			p := peerOf(me, target)
-			if why := crewSyncRefusal(p); why != "" {
+			p := cli.PeerOf(me, target)
+			if why := cli.CrewSyncRefusal(p); why != "" {
 				return errors.New(why)
 			}
 
@@ -122,12 +107,12 @@ func (a *app) crewPushCommand() *cobra.Command {
 				}
 			}
 
-			ctx, cancel := context.WithTimeout(cmd.Context(), peerActTimeout)
+			ctx, cancel := context.WithTimeout(cmd.Context(), cli.PeerActTimeout)
 			defer cancel()
 
 			var transport mesh.Transport = mesh.Exec{}
-			if a.pushTransport != nil {
-				transport = a.pushTransport
+			if a.PushTransport != nil {
+				transport = a.PushTransport
 			}
 
 			res, err := me.CrewPut(ctx, transport, target, mesh.TerminalRequest{Crew: key, Payload: raw, Base: base, Create: create})
@@ -264,7 +249,7 @@ func (a *app) localCrewPut(key string, payload []byte, base string, create bool,
 	if path == "" {
 		if !create {
 			return mesh.CrewPutResult{}, fmt.Errorf("no crew %q on %s (crews: %s): zmina crew push --create makes it", key, me.Name,
-				strings.Join(crewKeys(), ", "))
+				strings.Join(cli.CrewKeys(), ", "))
 		}
 
 		if path, err = newCrewPath(key); err != nil {

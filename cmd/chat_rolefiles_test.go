@@ -261,7 +261,7 @@ func TestChatRoleFilesOverHTTP(t *testing.T) {
 func TestChatLookedOverHTTP(t *testing.T) {
 	home := uiHome(t)
 	srv, a := uiServer(t, true, "")
-	c, err := a.crewApp("default")
+	c, err := a.CrewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		s.State.Role("dev").LastSession = "session"

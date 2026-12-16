@@ -76,7 +76,7 @@ type acceptanceView struct {
 
 func (a *app) acceptanceView(s *shift.Shift, id string) (acceptanceView, error) {
 	var v acceptanceView
-	w, err := workStore(s.Crew).Get(id)
+	w, err := cli.WorkStore(s.Crew).Get(id)
 	if err != nil {
 		return v, err
 	}
@@ -88,7 +88,7 @@ func (a *app) acceptanceView(s *shift.Shift, id string) (acceptanceView, error) 
 	if len(bad) != 0 {
 		return v, errors.New("cannot establish delivery while task records are unreadable")
 	}
-	b := work.Book{Node: nodeHere(), Crew: a.CrewKey(), Tasks: steps}
+	b := work.Book{Node: cli.NodeHere(), Crew: a.CrewKey(), Tasks: steps}
 	v.steps = b.Steps(w.ID)
 	if w.Acceptance != "" {
 		v.r, err = acceptance.Load(s.Crew.StateDir(), w.ID, w.Acceptance)
@@ -100,7 +100,7 @@ func (a *app) writeAcceptance(s *shift.Shift, v acceptanceView, verb string) err
 	if err := acceptance.Save(s.Crew.StateDir(), &v.w, v.r); err != nil {
 		return err
 	}
-	if err := workStore(s.Crew).Put(v.w); err != nil {
+	if err := cli.WorkStore(s.Crew).Put(v.w); err != nil {
 		return err
 	}
 	s.Log("", "work-acceptance", v.w.ID, verb+" "+v.w.Acceptance)
@@ -115,7 +115,7 @@ func (a *app) beginAcceptanceTrial(id, attempt string) error {
 		if err := a.OwnerHandIn(s, "acceptance observations"); err != nil {
 			return err
 		}
-		w, err := workStore(s.Crew).Get(id)
+		w, err := cli.WorkStore(s.Crew).Get(id)
 		if err != nil {
 			return err
 		}
@@ -225,9 +225,9 @@ func (a *app) acceptanceObserve(ctx context.Context, id, file, origin string, pl
 		return err
 	}
 	if plan {
-		return a.printJSON(v.r.Before)
+		return a.PrintJSON(v.r.Before)
 	}
-	if err = a.printJSON(v.r.Run); err != nil {
+	if err = a.PrintJSON(v.r.Run); err != nil {
 		return err
 	}
 	if len(v.r.Run.Failures) > 0 {
@@ -305,7 +305,7 @@ func (a *app) acceptanceWrite(id, file string, review bool) error {
 					return err
 				}
 			}
-			return a.printJSON(view.r.Review)
+			return a.PrintJSON(view.r.Review)
 		}
 		before := len(view.r.Measures)
 		if err = view.r.Measure(view.w, reading, s.Now()); err != nil {
@@ -315,7 +315,7 @@ func (a *app) acceptanceWrite(id, file string, review bool) error {
 			if err = a.writeAcceptance(s, view, "measure"); err != nil {
 				return err
 			}
-			view.w, err = workStore(s.Crew).Get(view.w.ID)
+			view.w, err = cli.WorkStore(s.Crew).Get(view.w.ID)
 			if err != nil {
 				return err
 			}
@@ -323,7 +323,7 @@ func (a *app) acceptanceWrite(id, file string, review bool) error {
 		if err = workops.FollowUp(s, view.w, s.Now()); err != nil {
 			return err
 		}
-		return a.printJSON(acceptance.ReportFor(view.w, view.r, s.Now()))
+		return a.PrintJSON(acceptance.ReportFor(view.w, view.r, s.Now()))
 	})
 }
 
@@ -343,13 +343,13 @@ func (a *app) acceptanceRead(id, op, artifact string) error {
 			if err != nil {
 				return err
 			}
-			return a.printJSON(got)
+			return a.PrintJSON(got)
 		}
 		if v.w.Acceptance == "" {
 			return errors.New("no acceptance plan")
 		}
 		if op == "show" {
-			return a.printJSON(struct {
+			return a.PrintJSON(struct {
 				Report acceptance.Report `json:"report"`
 				Record acceptance.Record `json:"record"`
 			}{acceptance.ReportFor(v.w, v.r, s.Now()), v.r})
@@ -360,7 +360,7 @@ func (a *app) acceptanceRead(id, op, artifact string) error {
 		}
 		if op == "scope" {
 			change := acceptance.ScopeOf(v.w, v.r, snap)
-			if err = a.printJSON(change); err != nil {
+			if err = a.PrintJSON(change); err != nil {
 				return err
 			}
 			if change.Material {
@@ -385,7 +385,7 @@ func (a *app) acceptanceRead(id, op, artifact string) error {
 
 func (a *app) acceptanceReport(due bool) error {
 	return a.ReadState(func(s *shift.Shift) error {
-		works, bad, err := workStore(s.Crew).Scan()
+		works, bad, err := cli.WorkStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}
@@ -410,6 +410,6 @@ func (a *app) acceptanceReport(due bool) error {
 				rows = append(rows, row)
 			}
 		}
-		return a.printJSON(rows)
+		return a.PrintJSON(rows)
 	})
 }

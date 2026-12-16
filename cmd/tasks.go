@@ -2,15 +2,12 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/signal"
 	"strconv"
 	"strings"
-	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -50,7 +47,7 @@ func (a *app) taskCommand() *cobra.Command {
 // task's check and class, and createTaskNew makes the task from it.
 type taskNewOpts struct {
 	n       ledger.NewTask
-	ask     routeAsk
+	ask     cli.RouteAsk
 	asJSON  bool
 	routed  bool
 	loop    bool
@@ -117,7 +114,7 @@ func (a *app) taskNewCommand() *cobra.Command {
 	c.Flags().StringArrayVar(&o.n.Criteria, "criteria", nil, "what must be true for the task to count as finished, one line; "+
 		"repeat the flag for each criterion (the handoff packet carries them)")
 	o.check.flags(c)
-	o.ask.flags(c)
+	o.ask.Flags(c)
 	c.Flags().BoolVar(&o.asJSON, "json", false, "JSON output")
 	c.Flags().DurationVar(&o.wait, "wait", 0, "ask and wait: hold until the task is closed, then print its result (or the note it was "+
 		"closed with); the wait runs out after this long (at most 30m), exit 124, the task as it is; 0 does not wait")
@@ -130,7 +127,7 @@ func (a *app) taskNewCommand() *cobra.Command {
 // parseTaskNew checks task new's flags and arguments before the state is touched and finishes the options: the task's
 // check and its class.
 func (a *app) parseTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) error {
-	if err := o.ask.checkBranch(); err != nil {
+	if err := o.ask.CheckBranch(); err != nil {
 		return err
 	}
 
@@ -240,13 +237,13 @@ func (a *app) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*a
 
 		// The routes picked a seat the crew file places on another node: the task is asked of that node, as task new <role> asks
 		// it, never told to a dispatcher to pass on.
-		var tell *routeTellError
-		if o.routed && o.ask.branch == "" && errors.As(err, &tell) && tell.d.AwaySeat != "" {
-			seat := tell.d.AwaySeat
+		var tell *cli.RouteTellError
+		if o.routed && o.ask.Branch == "" && errors.As(err, &tell) && tell.Decision.AwaySeat != "" {
+			seat := tell.Decision.AwaySeat
 
 			x, xerr := a.taskAcross(s, cmd, seat, "", strings.Join(args, " "), s.PlacedAway(seat), o.n)
 			if xerr != nil {
-				return fmt.Errorf("the routes pick %s (%s): %w", seat, tell.d.Headline(), xerr)
+				return fmt.Errorf("the routes pick %s (%s): %w", seat, tell.Decision.Headline(), xerr)
 			}
 
 			if x != nil {
@@ -274,7 +271,7 @@ func (a *app) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o *
 		return nil, err
 	}
 
-	if at != "" && o.ask.branch != "" {
+	if at != "" && o.ask.Branch != "" {
 		return nil, fmt.Errorf("a review of a branch is filed on the node that has the branch, not asked of %s", args[0])
 	}
 
@@ -294,7 +291,7 @@ func (a *app) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o *
 	args[0] = role
 
 	if line := s.PlacedAway(args[0]); line != "" {
-		if o.ask.branch != "" {
+		if o.ask.Branch != "" {
 			return nil, fmt.Errorf("a review of a branch is filed on the node that has the branch: %s", line)
 		}
 
@@ -320,9 +317,9 @@ func (a *app) taskNewHere(s *shift.Shift, args []string, o *taskNewOpts) error {
 		return err
 	}
 
-	if o.wait > 0 && pick.role == s.By {
+	if o.wait > 0 && pick.Role == s.By {
 		return fmt.Errorf("--wait: %s would wait for its own task, and nothing else is there to close it: give it to another role, "+
-			"or leave --wait out", pick.role)
+			"or leave --wait out", pick.Role)
 	}
 
 	if stop, err := a.taskNewPaced(s, pick, o); stop || err != nil {
@@ -338,34 +335,34 @@ func (a *app) taskNewHere(s *shift.Shift, args []string, o *taskNewOpts) error {
 }
 
 // taskNewPick picks the role for the task: the review of a branch is read first, and the routes or the name given pick.
-func (a *app) taskNewPick(s *shift.Shift, args []string, o *taskNewOpts) (rolePick, error) {
-	o.ask.repo, o.ask.project = o.n.Repo, o.n.Project
+func (a *app) taskNewPick(s *shift.Shift, args []string, o *taskNewOpts) (cli.RolePick, error) {
+	o.ask.Repo, o.ask.Project = o.n.Repo, o.n.Project
 
 	if err := a.refuseHandReview(s, o.ask); err != nil {
-		return rolePick{}, err
+		return cli.RolePick{}, err
 	}
 
 	// A review of a whole branch is of its head now, read by zmina, never named by the filer.
-	if o.ask.branch != "" {
-		if err := branchReview(s, &o.n, o.ask.branch); err != nil {
-			return rolePick{}, err
+	if o.ask.Branch != "" {
+		if err := branchReview(s, &o.n, o.ask.Branch); err != nil {
+			return cli.RolePick{}, err
 		}
 
-		o.ask.repo = o.n.Repo
+		o.ask.Repo = o.n.Repo
 	}
 
 	return a.pickRole(s, o.ask, o.routed, o.because, args)
 }
 
 // taskNewPaced settles the task's pace for the role picked. It says stop when the loop work is not made, the reason said.
-func (a *app) taskNewPaced(s *shift.Shift, pick rolePick, o *taskNewOpts) (stop bool, err error) {
+func (a *app) taskNewPaced(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (stop bool, err error) {
 	// Loop work (a cron's, a script's) is made only while its class goes at its role's plan's pace; other work whose class
 	// waits is made waiting for the pace (task.Paced), and not handed.
 	cl := task.Task{Class: o.n.Class, By: s.By}.ClassOf()
 	if o.loop {
-		if why, waits := a.loopWaits(s, pick.role, cl); waits {
+		if why, waits := a.loopWaits(s, pick.Role, cl); waits {
 			if o.asJSON {
-				return true, a.printJSON(map[string]any{"made": false, "why": why})
+				return true, a.PrintJSON(map[string]any{"made": false, "why": why})
 			}
 
 			fmt.Fprintln(a.Out, "not made: "+why)
@@ -373,7 +370,7 @@ func (a *app) taskNewPaced(s *shift.Shift, pick rolePick, o *taskNewOpts) (stop 
 			return true, nil
 		}
 	} else {
-		o.n.Paced = a.pacedFor(s, pick.role, cl)
+		o.n.Paced = a.pacedFor(s, pick.Role, cl)
 	}
 
 	return false, nil
@@ -381,7 +378,7 @@ func (a *app) taskNewPaced(s *shift.Shift, pick rolePick, o *taskNewOpts) (stop 
 
 // taskNewOpen records the task for the role picked, in the work it is a step of. It says stop when the task waits for the pace,
 // said as the answer.
-func (a *app) taskNewOpen(s *shift.Shift, pick rolePick, o *taskNewOpts) (t task.Task, pane tmux.Pane, stop bool, err error) {
+func (a *app) taskNewOpen(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (t task.Task, pane tmux.Pane, stop bool, err error) {
 	inheritedFrom := ""
 
 	if o.n.Works, inheritedFrom, err = a.taskWorks(s, o.works); err != nil {
@@ -415,7 +412,7 @@ func (a *app) taskNewOpen(s *shift.Shift, pick rolePick, o *taskNewOpts) (t task
 
 	if t.WaitsForPace() {
 		if o.asJSON {
-			return t, pane, true, a.printJSON(t)
+			return t, pane, true, a.PrintJSON(t)
 		}
 
 		// Held for the pace, it is in no role's hands: a wait on it would run out whatever the role does.
@@ -434,7 +431,7 @@ func (a *app) taskNewOpen(s *shift.Shift, pick rolePick, o *taskNewOpts) (t task
 
 // taskNewHandOut hands the recorded task to its role when it is up, starts a role that is down when the crew file says so,
 // and prints the answer.
-func (a *app) taskNewHandOut(s *shift.Shift, pick rolePick, o *taskNewOpts, t task.Task, pane tmux.Pane) error {
+func (a *app) taskNewHandOut(s *shift.Shift, pick cli.RolePick, o *taskNewOpts, t task.Task, pane tmux.Pane) error {
 	var err error
 
 	if pane.State == tmux.Up {
@@ -454,12 +451,12 @@ func (a *app) taskNewHandOut(s *shift.Shift, pick rolePick, o *taskNewOpts, t ta
 	if o.asJSON {
 		a.saidAssigned(s, t, pane, started, notStarted, true)
 
-		return a.printJSON(t)
+		return a.PrintJSON(t)
 	}
 
 	fmt.Fprintf(a.Out, "%s · %s", t.ID, t.Role)
 
-	if said := pick.said(); said != "" {
+	if said := pick.Said(); said != "" {
 		fmt.Fprintf(a.Out, " (%s)", said)
 	}
 
@@ -481,31 +478,31 @@ func (a *app) taskNewHandOut(s *shift.Shift, pick rolePick, o *taskNewOpts, t ta
 // task is made and, when the crew has routes, the route event is logged. n names the rest of the task; its role, asked
 // text, author and route are the pick's. The task exists on the ledger even when the error says something went wrong after
 // it was made (a worktree that could not be made: its id is in the error and the task, dropped, is on the ledger).
-func (a *app) openTask(s *shift.Shift, pick rolePick, n ledger.NewTask) (task.Task, tmux.Pane, error) {
-	if _, err := s.Role(pick.role); err != nil {
+func (a *app) openTask(s *shift.Shift, pick cli.RolePick, n ledger.NewTask) (task.Task, tmux.Pane, error) {
+	if _, err := s.Role(pick.Role); err != nil {
 		return task.Task{}, tmux.Pane{}, err
 	}
 
 	// A task for a role the crew file places on another node is that node's ledger's: asked of it there (taskAcross), never here.
-	if line := s.PlacedAway(pick.role); line != "" {
+	if line := s.PlacedAway(pick.Role); line != "" {
 		return task.Task{}, tmux.Pane{}, errors.New(line)
 	}
 
 	// Nor to one that is being moved: what is given to a role that is going down would be left behind.
-	if line := s.MovingLine(pick.role); line != "" {
+	if line := s.MovingLine(pick.Role); line != "" {
 		return task.Task{}, tmux.Pane{}, errors.New(line)
 	}
 
-	pane, err := s.Tmux.Probe(pick.role)
+	pane, err := s.Tmux.Probe(pick.Role)
 	if err != nil {
 		return task.Task{}, pane, err
 	}
 
-	n.Role, n.Asked, n.By, n.Route = pick.role, pick.asked, s.By, pick.record()
+	n.Role, n.Asked, n.By, n.Route = pick.Role, pick.Asked, s.By, pick.Record()
 
 	t, err := a.Ledger(s).New(n)
 	if t.ID != "" {
-		pick.log(s, t)
+		pick.Log(s, t)
 		a.tellFull(s, pick, t)
 	}
 
@@ -514,9 +511,9 @@ func (a *app) openTask(s *shift.Shift, pick rolePick, n ledger.NewTask) (task.Ta
 
 // tellFull tells the dispatcher that a task for a role with instances: queues at its least loaded instance because every
 // one of them is busy; the dispatcher that made the task reads it in the command's answer.
-func (a *app) tellFull(s *shift.Shift, pick rolePick, t task.Task) {
+func (a *app) tellFull(s *shift.Shift, pick cli.RolePick, t task.Task) {
 	// A worker's task is filed by its lead or the owner, who read it in the command's answer.
-	if !pick.full || s.By == s.Crew.Dispatcher || s.Crew.LeadOf(t.Role) != "" {
+	if !pick.Full || s.By == s.Crew.Dispatcher || s.Crew.LeadOf(t.Role) != "" {
 		return
 	}
 
@@ -771,7 +768,7 @@ func (a *app) taskLsCommand() *cobra.Command {
 				}
 
 				if asJSON {
-					return a.printJSON(out)
+					return a.PrintJSON(out)
 				}
 
 				if len(out) == 0 {
@@ -818,7 +815,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// <node>/T-n: a task of this crew kept on another of its nodes (a lead's worker's), read there as task show
 			// <node>/<crew> T-n reads it; this node's own is read here.
-			if m := farIDRe.FindStringSubmatch(strings.TrimSpace(args[0])); len(args) == 1 && m != nil && farTaskRe.MatchString(m[2]) {
+			if m := cli.FarIDRe.FindStringSubmatch(strings.TrimSpace(args[0])); len(args) == 1 && m != nil && farTaskRe.MatchString(m[2]) {
 				ref, far, err := a.farID(args[0], "T-")
 				switch {
 				case err != nil:
@@ -851,7 +848,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				noteFetched(s, t)
 
 				if asJSON {
-					return a.printJSON(t)
+					return a.PrintJSON(t)
 				}
 
 				// Who set the criteria and the check of a task written before zmina kept it is read from the log, and said so.
@@ -885,9 +882,9 @@ func (a *app) taskShowCommand() *cobra.Command {
 				if full {
 					fmt.Fprintln(a.Out, "asked:", t.Asked)
 				} else {
-					asked := txt.Clip(oneLine(t.Asked), 300)
+					asked := txt.Clip(cli.OneLine(t.Asked), 300)
 					if asked != t.Asked && len([]rune(asked)) < len([]rune(t.Asked)) {
-						asked += fmt.Sprintf(" (+%d chars, --full)", len([]rune(oneLine(t.Asked)))-len([]rune(asked))+1)
+						asked += fmt.Sprintf(" (+%d chars, --full)", len([]rune(cli.OneLine(t.Asked)))-len([]rune(asked))+1)
 					}
 					fmt.Fprintln(a.Out, "asked:", asked)
 				}
@@ -961,7 +958,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				if t.Note != "" {
 					note := t.Note
 					if !full {
-						note = txt.Clip(oneLine(note), 300)
+						note = txt.Clip(cli.OneLine(note), 300)
 					}
 					fmt.Fprintln(a.Out, "note:", note)
 				}
@@ -1023,7 +1020,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				for _, e := range evs {
 					detail := e.Detail
 					if !full {
-						detail = oneLine(detail)
+						detail = cli.OneLine(detail)
 					}
 					line := fmt.Sprintf("  %s  %s  %s  %s", e.TS.Local().Format(time.DateTime), e.By, e.Event, detail)
 					if !full {
@@ -1382,11 +1379,6 @@ const exitCheckFailed = 4
 // failed check recorded.
 const exitCheckEnv = 6
 
-// checkSignals are the signals that end a check along with the command that runs it. A check has a session and process
-// group of its own, which none of these reaches by itself: a terminal's interrupt, a pane that is killed (hangup), a
-// service stopped or a quit.
-var checkSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT}
-
 // doneCheck runs the check that closing task id as done needs, before the close takes the state lock, and holds no lock
 // while it runs: it can take minutes, and the ticker and every other command wait for that lock. It first refuses what
 // the close would refuse anyway (a change that is no good, a task already done aside), reads the task and its worktree,
@@ -1428,7 +1420,7 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 		return nil, checkExit(err)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), checkSignals...)
+	ctx, stop := signal.NotifyContext(context.Background(), cli.CheckSignals...)
 	defer stop()
 
 	// The wait for the machine's turn comes first, so the check's timeout is all its own.
@@ -1644,7 +1636,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 			return err
 		}
 
-		a.tellFull(s, rolePick{full: full}, t)
+		a.tellFull(s, cli.RolePick{Full: full}, t)
 
 		a.afterDrop(s, was, t)
 
@@ -1877,11 +1869,4 @@ func (a *app) printPreserved(c ledger.Collected) {
 		fmt.Fprintf(a.Out, "%s: kept what its own index holds, which is neither the commit nor the files (a file staged and gone from the disk, an ignored file added with force), as %s%s; restore: git -C %s worktree add --detach %s %s\n",
 			c.ID, p.Index, over, repo, dir, p.Index)
 	}
-}
-
-func (a *app) printJSON(v any) error {
-	enc := json.NewEncoder(a.Out)
-	enc.SetIndent("", "  ")
-
-	return enc.Encode(v)
 }

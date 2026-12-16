@@ -15,7 +15,7 @@ import (
 // orgDriftNames are the organizations whose drift this node says: the ones it holds a declaration of and the ones a crew file here
 // names, sorted.
 func orgDriftNames() []string {
-	names, _ := orgStore().Names()
+	names, _ := cli.OrgStore().Names()
 
 	for _, c := range cli.LocalCrews("") {
 		if says := crewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
@@ -49,7 +49,7 @@ func checkOrgDrift(c *crew.Crew, key string, add func(name, level, format string
 		return
 	}
 
-	store := orgStore()
+	store := cli.OrgStore()
 
 	var names []string
 	if c.Org != "" && org.ValidName(c.Org) {

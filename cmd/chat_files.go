@@ -15,7 +15,7 @@ import (
 )
 
 func (a *app) localChatUpload(key, role string, file chat.Upload) (chat.Attachment, error) {
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return chat.Attachment{}, err
 	}
@@ -32,7 +32,7 @@ func (a *app) localChatUpload(key, role string, file chat.Upload) (chat.Attachme
 }
 
 func (a *app) localChatFile(key, role, id string) (chat.Upload, error) {
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		return chat.Upload{}, err
 	}

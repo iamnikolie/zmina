@@ -122,7 +122,7 @@ func (a *app) kitProbeCommand() *cobra.Command {
 			}
 
 			if asJSON {
-				if err := a.printJSON(rows); err != nil {
+				if err := a.PrintJSON(rows); err != nil {
 					return err
 				}
 			} else {
@@ -306,7 +306,7 @@ func probeKit(ctx context.Context, c *crew.Crew, r *crew.Role, bin string, ns ki
 
 	got, turn, err := kit.ReadStream(run.out)
 	if err != nil {
-		return nil, "", fmt.Errorf("claude -p: %w%s", err, claudeExitTail(run.err, run.stderr))
+		return nil, "", fmt.Errorf("claude -p: %w%s", err, cli.ClaudeExitTail(run.err, run.stderr))
 	}
 
 	problems, builtins := kit.Compare(got, kit.ExpectOf(k, dir, ns, baseline))
@@ -329,7 +329,7 @@ func probeKit(ctx context.Context, c *crew.Crew, r *crew.Role, bin string, ns ki
 			why = strings.TrimSpace(turn.Subtype + " " + turn.Result)
 		}
 
-		return nil, "", fmt.Errorf("the session listed what it must, but its turn failed (%s)%s", why, claudeExitTail(run.err, run.stderr))
+		return nil, "", fmt.Errorf("the session listed what it must, but its turn failed (%s)%s", why, cli.ClaudeExitTail(run.err, run.stderr))
 	}
 
 	return p, got.Version, nil
@@ -361,25 +361,6 @@ func runProbe(ctx context.Context, bin, dir string, env, argv []string) probeRun
 	}
 
 	return probeRun{out: out, stderr: stderr.String(), err: err}
-}
-
-// claudeExitTail is what claude said on its way out, for an error: its exit and the last line of its stderr.
-func claudeExitTail(err error, stderr string) string {
-	var parts []string
-
-	if err != nil {
-		parts = append(parts, err.Error())
-	}
-
-	if lines := strings.Split(strings.TrimSpace(stderr), "\n"); lines[len(lines)-1] != "" {
-		parts = append(parts, lines[len(lines)-1])
-	}
-
-	if len(parts) == 0 {
-		return ""
-	}
-
-	return " (" + strings.Join(parts, ": ") + ")"
 }
 
 // recordProbe puts the role's probe into the release's record, beside the other roles', under the record's lock.

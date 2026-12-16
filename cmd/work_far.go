@@ -59,7 +59,7 @@ func (a *app) workTarget(args []string) (ref work.Ref, far bool, err error) {
 		}
 	}
 
-	c, err := localCrew(ref.Crew)
+	c, err := cli.LocalCrew(ref.Crew)
 	if err != nil {
 		return work.Ref{}, false, fmt.Errorf("%s: %w", ref, err)
 	}
@@ -114,7 +114,7 @@ func (a *app) farWorkWrite(ref work.Ref, action, note, yes string) error {
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), peerActTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), cli.PeerActTimeout)
 	defer cancel()
 
 	res, err := me.WorkAct(ctx, a.meshTransport(), ref.Node, req)

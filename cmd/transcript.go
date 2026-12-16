@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
@@ -72,7 +73,7 @@ func (a *app) localTranscript(call mesh.TranscriptCall) (mesh.TranscriptResult, 
 		return mesh.TranscriptResult{}, err
 	}
 
-	c, err := a.crewApp(call.Crew)
+	c, err := a.CrewApp(call.Crew)
 	if err != nil {
 		return mesh.TranscriptResult{}, err
 	}
@@ -143,7 +144,7 @@ func (a *app) sendTranscript(ctx context.Context, me *mesh.Node, cr *crew.Crew, 
 		return mesh.TranscriptResult{}, errors.New(why)
 	}
 
-	if why := crewSyncRefusal(peerOf(me, node)); why != "" {
+	if why := cli.CrewSyncRefusal(cli.PeerOf(me, node)); why != "" {
 		return mesh.TranscriptResult{}, errors.New(why)
 	}
 
@@ -157,6 +158,6 @@ func (a *app) sendTranscript(ctx context.Context, me *mesh.Node, cr *crew.Crew, 
 		return mesh.TranscriptResult{}, err
 	}
 
-	return me.SendTranscript(ctx, a.transport(), node, mesh.TranscriptSend{Crew: a.CrewKey(), Role: name, Session: session,
+	return me.SendTranscript(ctx, a.Transport(), node, mesh.TranscriptSend{Crew: a.CrewKey(), Role: name, Session: session,
 		Transfer: transfer, Data: b.Data})
 }

@@ -61,7 +61,7 @@ func (w *pushWorld) syncPass() {
 
 	var out bytes.Buffer
 
-	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: w.file}, pushTransport: w}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: w.file, PushTransport: w}}
 	_, err := a.rulesPass(context.Background())
 	require.NoError(w.t, err, out.String())
 }

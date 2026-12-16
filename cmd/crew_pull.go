@@ -16,10 +16,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// pullBase is the base a pull sends: the hash of no file, so the node's compare and swap never matches it and nothing is written
-// there; the node answers with the file it holds (a conflict) or that it holds this node's file already.
-const pullBase = "0000000000000000000000000000000000000000000000000000000000000000"
-
 func (a *app) crewPullCommand() *cobra.Command {
 	var (
 		write, diff bool
@@ -68,8 +64,8 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return fmt.Errorf("%s is not one of nodes: (%s)", target, strings.Join(cr.NodeNames(), ", "))
 			}
 
-			p := peerOf(me, target)
-			if why := crewSyncRefusal(p); why != "" {
+			p := cli.PeerOf(me, target)
+			if why := cli.CrewSyncRefusal(p); why != "" {
 				return errors.New(why)
 			}
 
@@ -87,15 +83,15 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return err
 			}
 
-			ctx, cancel := context.WithTimeout(cmd.Context(), peerActTimeout)
+			ctx, cancel := context.WithTimeout(cmd.Context(), cli.PeerActTimeout)
 			defer cancel()
 
 			var transport mesh.Transport = mesh.Exec{}
-			if a.pushTransport != nil {
-				transport = a.pushTransport
+			if a.PushTransport != nil {
+				transport = a.PushTransport
 			}
 
-			res, err := me.CrewPut(ctx, transport, target, mesh.TerminalRequest{Crew: key, Payload: local, Base: pullBase})
+			res, err := me.CrewPut(ctx, transport, target, mesh.TerminalRequest{Crew: key, Payload: local, Base: cli.PullBase})
 
 			var conflict *mesh.CrewConflict
 

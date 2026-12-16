@@ -86,7 +86,7 @@ func (a *app) printRuleReport(tallies []rulework.RuleTally, asJSON bool) error {
 			tallies = []rulework.RuleTally{}
 		}
 
-		return a.printJSON(struct {
+		return a.PrintJSON(struct {
 			Kinds []rulework.RuleTally `json:"kinds"`
 		}{tallies})
 	}

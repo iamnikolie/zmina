@@ -33,7 +33,7 @@ func (a *app) workBeat(now time.Time) {
 		return
 	}
 
-	works, _, _ := workStore(c).Scan()
+	works, _, _ := cli.WorkStore(c).Scan()
 	open := work.HasOpenWork(works)
 	measure := workops.FollowUpsDue(c.StateDir(), works, now)
 	if open || measure || slices.ContainsFunc(works, func(w work.Work) bool { return workops.ReceiptDue(w) || w.Retract != nil }) {
@@ -43,13 +43,13 @@ func (a *app) workBeat(now time.Time) {
 			if err != nil {
 				return
 			}
-			checked = workops.CheckLandings(c, &work.Book{Node: nodeHere(), Crew: a.CrewKey(), Works: works, Tasks: tasks}, now)
+			checked = workops.CheckLandings(c, &work.Book{Node: cli.NodeHere(), Crew: a.CrewKey(), Works: works, Tasks: tasks}, now)
 		}
 		_ = a.WithState(func(s *shift.Shift) error {
 			a.settleParked(s)
 			a.moveWorks(s, now, checked)
 			if measure {
-				current, _, err := workStore(s.Crew).Scan()
+				current, _, err := cli.WorkStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}
@@ -65,7 +65,7 @@ func (a *app) workBeat(now time.Time) {
 	}
 
 	// A work closed as done, by this pass or since the last, takes its branches with it; outside the lock.
-	a.printTick(a.workTrees(now, ""))
+	a.PrintTick(a.workTrees(now, ""))
 }
 
 // settleParked lets the works go on whose step waits on a parked item that is closed (workops.SettleParked), under the state lock.
@@ -93,7 +93,7 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time, checked workops.Landings)
 	}
 
 	workops.ApplyLandings(s, b, checked)
-	store := workStore(s.Crew)
+	store := cli.WorkStore(s.Crew)
 
 	if slices.ContainsFunc(b.Works, func(w work.Work) bool { return w.State.Open() && w.Budget > 0 && !w.WasTold("budget") }) {
 		workops.CheckBudgets(s, b, workops.Costs(s, b, now, a.CrewKey))
@@ -115,7 +115,7 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time, checked workops.Landings)
 		changed := false
 
 		if w.Wait != nil && w.Wait.On == work.OnDate && !w.Wait.Until.IsZero() && !now.Before(w.Wait.Until) {
-			s.Log("", "work", w.ID, "the date it waited on came: "+alarmTime(s, w.Wait.Until))
+			s.Log("", "work", w.ID, "the date it waited on came: "+cli.AlarmTime(s, w.Wait.Until))
 			w.Wait, changed = nil, true
 		}
 
@@ -190,7 +190,7 @@ func (a *app) tellStuck(s *shift.Shift, stuck []workops.Stuck) {
 		}
 	}
 
-	store := workStore(s.Crew)
+	store := cli.WorkStore(s.Crew)
 
 	for _, x := range stuck {
 		// Read again: the pass may have written it since.
@@ -213,7 +213,7 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 
 	if wt.Reminders >= work.RemindersMax {
 		if workops.LimitAskFor(s, *w, "outside", fmt.Sprintf("No answer from %s after %d reminders: what now?", what, wt.Reminders),
-			fmt.Sprintf("%q has waited on %s since %s.", w.Title, what, alarmTime(s, wt.Since))) {
+			fmt.Sprintf("%q has waited on %s since %s.", w.Title, what, cli.AlarmTime(s, wt.Since))) {
 			w.Wait = nil
 		}
 
@@ -222,7 +222,7 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 
 	role := work.LastRole(b.Steps(w.ID))
 	if _, err := s.Crew.Role(role); role == "" || err != nil {
-		if workops.LimitAskFor(s, *w, "outside", fmt.Sprintf("No answer from %s by %s: remind, or wait longer?", what, alarmTime(s, wt.Until)),
+		if workops.LimitAskFor(s, *w, "outside", fmt.Sprintf("No answer from %s by %s: remind, or wait longer?", what, cli.AlarmTime(s, wt.Until)),
 			fmt.Sprintf("%q waits on %s; no role worked on it to draft the reminder.", w.Title, what)) {
 			w.Wait = nil
 		}
@@ -233,9 +233,9 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 	asked := fmt.Sprintf("No answer yet from %s for the work %q (%s), waited on since %s. Draft a short reminder. It goes out only "+
 		"with the owner's yes: put the draft to him with zmina todo add --decide --work %s, send it once he says yes, and record it "+
 		"with zmina work out %s --what \"the reminder\" --to \"<whom>\" --yes <A-n>. Close this step with your handoff.", what, w.Title,
-		w.ID, alarmTime(s, wt.Since), w.ID, w.ID)
+		w.ID, cli.AlarmTime(s, wt.Since), w.ID, w.ID)
 
-	t, pane, err := a.openTask(s, rolePick{role: role, asked: asked}, ledger.NewTask{
+	t, pane, err := a.openTask(s, cli.RolePick{Role: role, Asked: asked}, ledger.NewTask{
 		Title: "Reminder: " + what, Project: w.Project, Works: []string{w.ID}})
 	if err != nil {
 		s.Log("", "work-failed", w.ID, "reminder step not made: "+err.Error())
@@ -260,11 +260,11 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 func (a *app) workLimitAsk(s *shift.Shift, t task.Task, kind, title, text string) {
 	for _, ref := range t.Works {
 		r, err := work.ParseRef(ref)
-		if err != nil || !r.Local(nodeHere(), a.CrewKey()) {
+		if err != nil || !r.Local(cli.NodeHere(), a.CrewKey()) {
 			continue
 		}
 
-		w, err := workStore(s.Crew).Get(r.ID)
+		w, err := cli.WorkStore(s.Crew).Get(r.ID)
 		if err != nil || !w.State.Open() {
 			continue
 		}

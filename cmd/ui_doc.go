@@ -68,13 +68,13 @@ type uiDoc struct {
 func (a *app) uiDocIndex() []uiDoc {
 	out := []uiDoc{}
 
-	for _, c := range cli.LocalCrews(a.extraCrew()) {
+	for _, c := range cli.LocalCrews(a.ExtraCrew()) {
 		org, say := "", c.Key
 		if cr, err := crew.Load(c.Path); err == nil {
 			org, say = cr.Org, crewSay(cr.Org, cr.Name)
 		}
 
-		st := a.forCrew(c.Path).docStore()
+		st := a.ForCrew(c.Path).docStore()
 
 		docs, err := st.Docs()
 		if err != nil {
@@ -96,7 +96,7 @@ func (a *app) uiDocIndex() []uiDoc {
 func (a *app) uiDocStore(w http.ResponseWriter, r *http.Request) (doc.Store, string, bool) {
 	key := r.PathValue("crew")
 
-	c, err := a.crewApp(key)
+	c, err := a.CrewApp(key)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 
@@ -166,7 +166,7 @@ func crewSay(o, c string) string {
 		return o
 	}
 
-	return o + " " + shortOf(o, c)
+	return o + " " + cli.ShortOf(o, c)
 }
 
 // docLang is the language of the words zmina adds around a document.

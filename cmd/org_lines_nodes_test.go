@@ -224,7 +224,7 @@ func (w *linesWorld) forgeTo(key string, to mesh.Address, kind, fromRole, toRole
 
 	c, err := crew.Load(filepath.Join(w.homeA, ".zmina", key, "crew.yaml"))
 	require.NoError(w.t, err)
-	require.NoError(w.t, crewLineStore(c).SaveOut(message.CrewLineOut{RequestID: rid, Envelope: e.ID,
+	require.NoError(w.t, cli.CrewLineStore(c).SaveOut(message.CrewLineOut{RequestID: rid, Envelope: e.ID,
 		From: mesh.Address{Node: "alpha", Crew: key}.String(), FromRole: fromRole, To: to.String(), ToRole: toRole, Head: "forged", Sent: now}))
 	require.NoError(w.t, me.Queue(e))
 

@@ -79,7 +79,7 @@ func TestOneBadMessageFileDoesNotStopReconcileAndIsSaidOnce(t *testing.T) {
 		assert.True(t, in.Queued, "%s was queued", id)
 	}
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 	out, err := me.Outbox()
 	require.NoError(t, err)

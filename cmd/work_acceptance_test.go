@@ -145,7 +145,7 @@ func TestAcceptanceChecksTheActualDelivery(t *testing.T) {
 	require.JSONEq(t, "[]", run("report", "--due"))
 	// Move the fixture's delivery date, keeping the real command's clock.
 	w.Closed.At = time.Now().Add(-8 * 24 * time.Hour)
-	require.NoError(t, workStore(c).Put(w))
+	require.NoError(t, cli.WorkStore(c).Put(w))
 	workBeatRun(t, file, time.Now())
 	workBeatRun(t, file, time.Now())
 	checks := func() []asks.Ask {

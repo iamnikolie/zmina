@@ -25,13 +25,13 @@ func (a *app) workPage(key, id string, far []board.WorkItem) (board.WorkPage, er
 	p := board.WorkPage{Crew: key, Needs: []todolist.Item{}, Parts: []board.WorkPart{}, Steps: []board.WorkStep{}, Branches: []workops.WorkBranch{}, Met: []int{}, Links: []string{}}
 
 	err := a.ReadState(func(s *shift.Shift) error {
-		works, _, err := workStore(s.Crew).Scan()
+		works, _, err := cli.WorkStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}
 
 		tasks, _, _ := cli.TaskStore(s.Crew).Scan()
-		b := workops.Book(s.Crew, nodeHere(), key, works, tasks)
+		b := workops.Book(s.Crew, cli.NodeHere(), key, works, tasks)
 
 		w, ok := b.Get(id)
 		if !ok {
@@ -105,7 +105,7 @@ func (a *app) uiWorkRoute(mux *http.ServeMux, shared func() []byte) {
 	mux.HandleFunc("GET /api/work", func(w http.ResponseWriter, r *http.Request) {
 		key, id := r.URL.Query().Get("crew"), strings.TrimSpace(r.URL.Query().Get("id"))
 
-		c, err := a.crewApp(key)
+		c, err := a.CrewApp(key)
 		if err != nil {
 			// A crew of another node: that node reads the page.
 			if node, crew, far := strings.Cut(key, "/"); far {

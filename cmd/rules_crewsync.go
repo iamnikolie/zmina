@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/rule"
@@ -71,10 +72,10 @@ func (a *app) targetNow(ctx context.Context, act asks.Action, raw []byte) string
 		return ""
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, peerActTimeout)
+	ctx, cancel := context.WithTimeout(ctx, cli.PeerActTimeout)
 	defer cancel()
 
-	res, err := me.CrewPut(ctx, a.meshTransport(), act.Node, mesh.TerminalRequest{Crew: act.Crew, Payload: raw, Base: pullBase})
+	res, err := me.CrewPut(ctx, a.meshTransport(), act.Node, mesh.TerminalRequest{Crew: act.Crew, Payload: raw, Base: cli.PullBase})
 
 	var conflict *mesh.CrewConflict
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
@@ -230,7 +231,7 @@ func (a *app) twinTell(role string, in twinHookInput) {
 func (a *app) twinSpawnPush(role string) {
 	spawn := a.Spawn
 	if spawn == nil {
-		spawn = spawnDetached
+		spawn = cli.SpawnDetached
 	}
 
 	_ = spawn([]string{"--crew", a.CrewPath(), "_twin-feed", "--role", role, "--push"})
@@ -295,11 +296,11 @@ func (a *app) twinPush(ctx context.Context, cr *crew.Crew, role string) error {
 
 	for _, node := range peers {
 		// What waits for a node with no address that calls in goes on its call-in (callsFor): no failure, no route to try.
-		if !me.Reaches(a.transport(), node) && mesh.CallsIn(book, node) {
+		if !me.Reaches(a.Transport(), node) && mesh.CallsIn(book, node) {
 			continue
 		}
 
-		if why := crewSyncRefusal(peerOf(me, node)); why != "" {
+		if why := cli.CrewSyncRefusal(cli.PeerOf(me, node)); why != "" {
 			errs = append(errs, errors.New(why))
 
 			continue
@@ -329,7 +330,7 @@ func (a *app) twinPushTo(ctx context.Context, me *mesh.Node, cr *crew.Crew, role
 			return err
 		}
 
-		if _, err := me.SendTwin(ctx, a.transport(), node, mesh.TwinSend{Crew: a.CrewKey(), Role: role, Entries: raw}); err != nil {
+		if _, err := me.SendTwin(ctx, a.Transport(), node, mesh.TwinSend{Crew: a.CrewKey(), Role: role, Entries: raw}); err != nil {
 			return err
 		}
 
@@ -371,7 +372,7 @@ func (a *app) localTwin(call mesh.TwinCall) (mesh.TwinResult, error) {
 		return mesh.TwinResult{}, err
 	}
 
-	c, err := a.crewApp(call.Crew)
+	c, err := a.CrewApp(call.Crew)
 	if err != nil {
 		return mesh.TwinResult{}, err
 	}

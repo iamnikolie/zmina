@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -18,7 +19,7 @@ func (a *app) roamBeat() {
 		return
 	}
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	if err != nil {
 		return
 	}
@@ -50,7 +51,7 @@ func (a *app) roamBeat() {
 		lines = append(lines, "roam: "+err.Error())
 	}
 
-	a.printTick(lines)
+	a.PrintTick(lines)
 }
 
 // toldRoam is a holder record a peer told, and which peer.

@@ -27,9 +27,9 @@ func TestCrossed(t *testing.T) {
 	got := crossed(cells, map[string]float64{"dev": 10, "ops": 5},
 		[]task.Task{{ID: "T-1", Role: "dev", Budget: 40}, {ID: "T-2", Role: "ops", Budget: 1}}, "2026-10-26")
 
-	assert.Equal(t, []budgetOver{
-		{key: "role:dev:2026-10-26", note: "budget: dev spent $12.00 today (API-equivalent), over its $10.00 a day"},
-		{key: "task:T-1:40", note: "budget: T-1 (dev) cost $42.00 so far (API-equivalent), over its $40.00"},
+	assert.Equal(t, []cli.BudgetOver{
+		{Key: "role:dev:2026-10-26", Note: "budget: dev spent $12.00 today (API-equivalent), over its $10.00 a day"},
+		{Key: "task:T-1:40", Note: "budget: T-1 (dev) cost $42.00 so far (API-equivalent), over its $40.00"},
 	}, got, "a day's spend counts for a role, a task's own turns for it — not the ones it shares")
 }
 

@@ -158,7 +158,7 @@ func newMoveWorld(t *testing.T, owner string) *moveWorld {
 	_, _, err := zm(t, w.file(owner), "node", "init", "--name", owner, "--owner")
 	require.NoError(t, err)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
 
 	w.nodes[owner] = me
@@ -167,7 +167,7 @@ func newMoveWorld(t *testing.T, owner string) *moveWorld {
 	req, err := mesh.Init(pdir, peer)
 	require.NoError(t, err)
 
-	g, err := mesh.SignRequest(meshDir(), req, time.Now())
+	g, err := mesh.SignRequest(cli.MeshDir(), req, time.Now())
 	require.NoError(t, err)
 	require.NoError(t, mesh.Accept(pdir, g))
 
@@ -264,7 +264,7 @@ func (w *moveWorld) crash(phase string) {
 }
 
 func (w *moveWorld) peerApp() *app {
-	return &app{App: &cli.App{Out: io.Discard, Err: io.Discard}, pushTransport: w, moveFault: w.hook}
+	return &app{App: &cli.App{Out: io.Discard, Err: io.Discard, PushTransport: w}, moveFault: w.hook}
 }
 
 // Dial serves the peer over a pipe: the node's own protocol, with the services that do its steps under its own home.
@@ -325,7 +325,7 @@ func (w *moveWorld) Dial(ctx context.Context, a mesh.Addr) (io.ReadWriteCloser, 
 
 // ownerApp is the owner's command line over the world's pipes.
 func (w *moveWorld) ownerApp(out, errb io.Writer) *app {
-	return &app{App: &cli.App{Out: out, Err: errb}, pushTransport: w, moveFault: w.hook}
+	return &app{App: &cli.App{Out: out, Err: errb, PushTransport: w}, moveFault: w.hook}
 }
 
 // move runs zmina move as the owner.

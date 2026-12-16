@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -28,7 +29,7 @@ func queueLine(text string, full bool) string {
 	words, ids := queueSplit(text)
 
 	if !full {
-		words = txt.Clip(oneLine(words), queueWords)
+		words = txt.Clip(cli.OneLine(words), queueWords)
 	}
 
 	if len(ids) == 0 {

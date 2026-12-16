@@ -42,7 +42,7 @@ func learnShareSource(t *testing.T, path string) (lesson.Lesson, string) {
 	lock, err := shift.Lock(c.StateDir())
 	require.NoError(t, err)
 	defer lock.Release()
-	store := lessonStore(c)
+	store := cli.LessonStore(c)
 	now := time.Now().UTC().AddDate(0, 0, -18)
 	item, err := store.Add(lesson.Lesson{Rule: rule, Role: "dispatcher", Why: "private rationale", Task: "T-5", Applies: lesson.Every}, now)
 	require.NoError(t, err)
@@ -60,7 +60,7 @@ func TestLearnShareVerifiedCandidateAndRetry(t *testing.T) {
 	t.Setenv("CODEX_THREAD_ID", "")
 	source, repo := learnShareSource(t, ops)
 	args := []string{"learn", "share", "ops", "LS-1", "--as", "dispatcher", "--json"}
-	dst := lessonStore(mustCrew(t, file))
+	dst := cli.LessonStore(mustCrew(t, file))
 	out := coordRun(t, file, args...)
 	var preview shareResult
 	require.NoError(t, json.Unmarshal([]byte(out), &preview))
@@ -112,7 +112,7 @@ func TestLearnShareRefusesUnverifiedSourcesAndDenyOnBothEnds(t *testing.T) {
 		lock, err := shift.Lock(c.StateDir())
 		require.NoError(t, err)
 		defer lock.Release()
-		require.NoError(t, lessonStore(c).Put(item))
+		require.NoError(t, cli.LessonStore(c).Put(item))
 	}
 	for name, change := range map[string]func(*lesson.Lesson){
 		"probation":       func(l *lesson.Lesson) { l.Landed = time.Now().UTC() },
@@ -145,7 +145,7 @@ func TestLearnShareRefusesUnverifiedSourcesAndDenyOnBothEnds(t *testing.T) {
 	require.NoError(t, os.WriteFile(deny, []byte("reproducible\n"), 0o600))
 	_, _, err = zm(t, ops, "learn", "export-lesson", "LS-1", "--probe", "abc")
 	require.ErrorContains(t, err, "withheld")
-	require.NoDirExists(t, lessonStore(mustCrew(t, file)).Dir)
+	require.NoDirExists(t, cli.LessonStore(mustCrew(t, file)).Dir)
 }
 
 func TestLearnRetroAndShareCertifiedPeer(t *testing.T) {

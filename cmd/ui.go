@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -25,7 +24,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -34,7 +32,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/ui"
-	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 const (
@@ -269,38 +266,6 @@ func runningUI(addr, token string) string {
 	return url
 }
 
-// uiCrew is one crew the page shows: Key names it in the page's calls (default, or its ~/.zmina/<key>/ config).
-type uiCrew = usage.Crew
-
-// forCrew is this run of the command line aimed at one crew file.
-func (a *app) forCrew(path string) *app {
-	return &app{App: &cli.App{Out: a.Out, Err: io.Discard, CrewFile: path, Verb: a.Verb, ShiftSeams: a.ShiftSeams}}
-}
-
-// crewApp resolves a page call's crew key to one of the crews found, never to a path the page names.
-func (a *app) crewApp(key string) (*app, error) {
-	for _, c := range cli.LocalCrews(a.extraCrew()) {
-		if c.Key == key {
-			return a.forCrew(c.Path), nil
-		}
-	}
-
-	return nil, fmt.Errorf("no crew %q", key)
-}
-
-// extraCrew is a crew file named on the command line or in $ZMINA_CREW, besides the ones under ~/.zmina.
-func (a *app) extraCrew() string {
-	if a.CrewFile != "" {
-		return crew.ExpandHome(a.CrewFile)
-	}
-
-	if a.Config != "" {
-		return crew.ConfigPath(a.Config)
-	}
-
-	return os.Getenv("ZMINA_CREW")
-}
-
 // openBrowser opens url in the browser; a test replaces it to see what would be opened.
 var openBrowser = func(url string) {
 	name := "xdg-open"
@@ -371,7 +336,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 	mux.HandleFunc("GET /api/peek", func(w http.ResponseWriter, r *http.Request) {
 		var text string
 
-		c, err := a.crewApp(r.URL.Query().Get("crew"))
+		c, err := a.CrewApp(r.URL.Query().Get("crew"))
 		if err == nil {
 			err = c.ReadState(func(s *shift.Shift) error {
 				var err error
@@ -400,7 +365,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 			Cost string `json:"cost"`
 		}
 
-		c, err := a.crewApp(r.URL.Query().Get("crew"))
+		c, err := a.CrewApp(r.URL.Query().Get("crew"))
 		if err == nil {
 			err = c.ReadState(func(s *shift.Shift) error {
 				t, err := cli.TaskStore(s.Crew).Get(r.URL.Query().Get("id"))
@@ -759,10 +724,10 @@ func (a *app) uiSnapshot() board.Snapshot {
 		Later: []board.Later{}, Alarms: []board.Alarm{}, Tasks: []board.Task{}, Log: []board.Event{}, Tints: map[string]string{}}
 	pinned := map[string]string{}
 
-	for _, uc := range cli.LocalCrews(a.extraCrew()) {
+	for _, uc := range cli.LocalCrews(a.ExtraCrew()) {
 		cv := board.CrewView{Key: uc.Key, Name: uc.Key, Roles: []board.Role{}}
 
-		err := a.forCrew(uc.Path).ReadState(func(s *shift.Shift) error {
+		err := a.ForCrew(uc.Path).ReadState(func(s *shift.Shift) error {
 			if s.Crew.Name != "" {
 				cv.Name = s.Crew.Name
 			}

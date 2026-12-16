@@ -55,7 +55,7 @@ func (a *app) logCommand() *cobra.Command {
 						evs = []events.Event{}
 					}
 
-					return a.printJSON(evs)
+					return a.PrintJSON(evs)
 				}
 
 				titles := ledgerTitles(s, evs)
@@ -65,7 +65,7 @@ func (a *app) logCommand() *cobra.Command {
 					if e.Task != "" {
 						line += " " + e.Task
 						if t := titles[e.Task]; t != "" {
-							line += " (" + txt.Clip(oneLine(t), 40) + ")"
+							line += " (" + txt.Clip(cli.OneLine(t), 40) + ")"
 						}
 					}
 
@@ -80,7 +80,7 @@ func (a *app) logCommand() *cobra.Command {
 					if e.Detail != "" && full {
 						line += "  " + e.Detail
 					} else if e.Detail != "" {
-						line = txt.Clip(line+"  "+oneLine(e.Detail), 160)
+						line = txt.Clip(line+"  "+cli.OneLine(e.Detail), 160)
 					}
 
 					fmt.Fprintln(a.Out, line)

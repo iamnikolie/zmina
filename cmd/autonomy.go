@@ -21,7 +21,7 @@ func (a *app) autonomyCommand() *cobra.Command {
 				return err
 			}
 			if asJSON {
-				return a.printJSON(struct {
+				return a.PrintJSON(struct {
 					autonomy.Day
 					Limit int `json:"limit"`
 					Used  int `json:"used"`

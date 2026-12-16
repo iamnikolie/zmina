@@ -97,7 +97,7 @@ func (a *app) localStatus(kind string) ([]byte, error) {
 			return nil, errors.New("crew status: work:<crew>/<W-n>")
 		}
 
-		c, err := a.crewApp(key)
+		c, err := a.CrewApp(key)
 		if err != nil {
 			return nil, err
 		}

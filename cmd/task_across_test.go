@@ -294,7 +294,7 @@ func (w *linesWorld) forgeTask(payload string) string {
 
 	c, err := crew.Load(w.fileA)
 	require.NoError(w.t, err)
-	require.NoError(w.t, crewLineStore(c).SaveOut(message.CrewLineOut{RequestID: rid, Kind: mesh.KindTaskRequest, Envelope: e.ID,
+	require.NoError(w.t, cli.CrewLineStore(c).SaveOut(message.CrewLineOut{RequestID: rid, Kind: mesh.KindTaskRequest, Envelope: e.ID,
 		From: mesh.Address{Node: "alpha", Crew: "acme"}.String(), FromRole: "dev", To: to.String(), ToRole: "analyst", Head: "forged",
 		Sent: now}))
 	require.NoError(w.t, me.Queue(e))

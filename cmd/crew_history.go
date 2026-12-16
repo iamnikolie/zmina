@@ -144,7 +144,7 @@ func (a *app) listCrewVersions(vs []crew.Version, first int, asJSON bool) error 
 			rows = append(rows, row{N: i + first, Version: v})
 		}
 
-		return a.printJSON(rows)
+		return a.PrintJSON(rows)
 	}
 
 	if len(vs) == 0 {
