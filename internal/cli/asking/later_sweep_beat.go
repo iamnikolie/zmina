@@ -1,4 +1,4 @@
-package cmd
+package asking
 
 import (
 	"crypto/sha256"
@@ -52,7 +52,7 @@ type sweepCandidate struct {
 // taken once, for the task, after asking again what came to the ledger meanwhile. The last sweep is the newest sweep task on
 // the ledger, so nothing is kept in state.json. It fails nothing: what goes wrong is a line of the ticker's output, an event
 // once a day for each reason, and an hour before the next attempt.
-func (a *app) laterSweepBeat(now time.Time) {
+func (a *area) laterSweepBeat(now time.Time) {
 	var c sweepCandidate
 
 	if a.ReadState(func(s *shift.Shift) error {
@@ -93,7 +93,7 @@ func (a *app) laterSweepBeat(now time.Time) {
 			return nil
 		}
 
-		t, pane, err := sweepStarter(a, s, sweepSpec{Role: c.cfg.Role, Items: c.items, Stale: c.stale, Older: c.cfg.OlderSpan()})
+		t, pane, err := SweepStarter(a.App, s, SweepSpec{Role: c.cfg.Role, Items: c.items, Stale: c.stale, Older: c.cfg.OlderSpan()})
 		made, down, failure = t, pane.State != tmux.Up, err
 
 		// The task is on the ledger when its file reads back: what failed after it is said, and the open sweep stops the next
@@ -133,7 +133,7 @@ func (a *app) laterSweepBeat(now time.Time) {
 
 // lookForSweep is the beat's reading, with no lock: whether a sweep may be made now and of what. It says in hold until when to
 // look no more, when it learned something that will not change in a beat.
-func (a *app) lookForSweep(s *shift.Shift, now time.Time) sweepCandidate {
+func (a *area) lookForSweep(s *shift.Shift, now time.Time) sweepCandidate {
 	if !s.Crew.LaterSweepOn() || !s.State.Stopped.IsZero() || s.Crew.IsRetired() {
 		return sweepCandidate{}
 	}
@@ -186,7 +186,7 @@ func (a *app) lookForSweep(s *shift.Shift, now time.Time) sweepCandidate {
 
 // sweepFailed is what a failed attempt leaves: the line in the tick output, the marker that keeps the next attempt an hour
 // away, and one event for each reason a day.
-func (a *app) sweepFailed(c sweepCandidate, path string, now time.Time, err error) {
+func (a *area) sweepFailed(c sweepCandidate, path string, now time.Time, err error) {
 	reason := cli.RefusalReason(err)
 	m := cli.ReadSweepMarker(path)
 	key := failureKey(reason)

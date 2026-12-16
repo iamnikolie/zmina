@@ -33,7 +33,7 @@ func untilApp(file string, now *time.Time) *app {
 // untilBeat runs the todo beat at now, as the ticker does.
 func untilBeat(a *app, now *time.Time, at time.Time) {
 	*now = at
-	a.todoBeat(at)
+	a.wired().Beat("todo", at)
 }
 
 // untilLines is how many of the dispatcher's signals, and of role's queued lines, hold words.

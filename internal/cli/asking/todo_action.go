@@ -1,4 +1,4 @@
-package cmd
+package asking
 
 import (
 	"context"
@@ -31,7 +31,7 @@ var actionFlags = []string{"kind", "rec", "option", "reason", "title", "blocks",
 //
 // typed (--rule crew-sync) puts the crew-sync rule on it, in the mode the crew file gives the kind: the rules pass reads the same two
 // files and keeps its verdict on the ask, hidden until the owner answered (see rules_crewsync.go).
-func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask asks.Ask, typed bool, changed func(string) bool) error {
+func (a *area) todoAddAction(ctx context.Context, kind string, args []string, ask asks.Ask, typed bool, changed func(string) bool) error {
 	if kind != asks.ActionCrewPush {
 		return fmt.Errorf("--action %q: the one action is %s", kind, asks.ActionCrewPush)
 	}
@@ -141,7 +141,7 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 // answered already) is refused and leaves the ask as it is. One that is spends the ask, whatever comes of it: the files are
 // checked against every field of it, and the push is tried once, outside the state lock, based on the file there the owner
 // saw replaced; then the result is written on the ask, in the event log and to the dispatcher.
-func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
+func (a *area) actionYes(ctx context.Context, id, voice, sum string) error {
 	var run *cli.ActionRun
 
 	err := a.WithState(func(s *shift.Shift) error {

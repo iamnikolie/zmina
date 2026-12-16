@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/asking"
 	"github.com/iamnikolie/zmina/internal/cli/checkup"
 	"github.com/iamnikolie/zmina/internal/cli/learning"
 	"github.com/iamnikolie/zmina/internal/cli/reading"
@@ -18,7 +19,7 @@ import (
 
 // areas are the command areas that moved out of cmd into internal/cli/<area> (docs/cli-layers.md): each one's
 // commands, added to the root over the same run, and its work for the ticker's beat.
-var areas = []*cli.Registry{reading.Area(), simulate.Area(), learning.Area(), checkup.Area(), spending.Area(), ruling.Area(), working.Area(), running.Area()}
+var areas = []*cli.Registry{reading.Area(), simulate.Area(), learning.Area(), checkup.Area(), spending.Area(), ruling.Area(), working.Area(), running.Area(), asking.Area()}
 
 // areaBeats are the areas' work for the ticker's beat, by name (set in init: the beats cmd holds refer back to it).
 var areaBeats map[string]func(*cli.App, time.Time)
@@ -63,9 +64,6 @@ func beatsByName() map[string]func(*cli.App, time.Time) {
 			out[b.Name] = b.Run
 		}
 	}
-
-	// Beats cmd still holds, for the areas' integration tests to run as the beat does.
-	out["todo"] = func(a *cli.App, now time.Time) { (&app{App: a}).todoBeat(now) }
 
 	return out
 }

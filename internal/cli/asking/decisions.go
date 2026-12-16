@@ -1,4 +1,4 @@
-package cmd
+package asking
 
 import (
 	"errors"
@@ -17,9 +17,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/word"
 )
 
-func init() { register(groupOwner, (*app).decisionsCommand) }
+func init() { commands.Add(cli.GroupOwner, build((*area).decisionsCommand)) }
 
-func (a *app) decisionsCommand() *cobra.Command {
+func (a *area) decisionsCommand() *cobra.Command {
 	root := &cobra.Command{Use: "decisions", Short: "Review impact, changes, equivalent questions and owner decisions for this crew"}
 	var five, mark, allRecords bool
 	for _, spec := range []struct{ name, desc string }{
@@ -68,7 +68,7 @@ func (a *app) decisionsCommand() *cobra.Command {
 	return root
 }
 
-func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark, allRecords bool) error {
+func (a *area) readDecisions(s *shift.Shift, op string, args []string, five, mark, allRecords bool) error {
 	now := s.Now()
 	if op == "why" {
 		q, err := cli.AskStore(s.Crew).Get(args[0])
@@ -183,7 +183,7 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 	}
 }
 
-func (a *app) answerDecisionGroup(token, option string) error {
+func (a *area) answerDecisionGroup(token, option string) error {
 	return a.WithState(func(s *shift.Shift) error {
 		if err := a.OwnerHandIn(s, "answer a group of decisions"); err != nil {
 			return err

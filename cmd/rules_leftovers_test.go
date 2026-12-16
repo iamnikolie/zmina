@@ -103,8 +103,8 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 		return &testLoopEnv{LoopEnv: &cli.LoopEnv{C: c, Env: os.Environ(), Tmp: t.TempDir()}}
 	}}}
 	todo := func(args ...string) error {
-		c := a.todoCommand()
-		c.SetArgs(args)
+		c := newRoot(a)
+		c.SetArgs(append([]string{"--crew", file, "todo"}, args...))
 
 		return c.Execute()
 	}

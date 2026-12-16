@@ -163,7 +163,7 @@ func TestALapsedLookIsToldOnceTheDispatchersQueueHasRoom(t *testing.T) {
 		return nil
 	}))
 
-	a.todoBeat(time.Now())
+	a.wired().Beat("todo", time.Now())
 
 	got, err := store.Get(it.ID)
 	require.NoError(t, err)
@@ -172,11 +172,11 @@ func TestALapsedLookIsToldOnceTheDispatchersQueueHasRoom(t *testing.T) {
 	assert.False(t, got.Lapse.NoteDone)
 	assert.NotContains(t, strings.Join(signalsOf(t, c), "\n"), "recommendation taken")
 
-	a.todoBeat(time.Now())
+	a.wired().Beat("todo", time.Now())
 	assert.NotContains(t, strings.Join(signalsOf(t, c), "\n"), "recommendation taken", "still no room")
 
 	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Signals = nil; return nil }))
-	a.todoBeat(time.Now())
+	a.wired().Beat("todo", time.Now())
 
 	assert.Contains(t, strings.Join(signalsOf(t, c), "\n"), it.ID+" · lapsed after 7d, recommendation taken: blue")
 
@@ -184,7 +184,7 @@ func TestALapsedLookIsToldOnceTheDispatchersQueueHasRoom(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, got.Lapse, "nothing is owed any more")
 
-	a.todoBeat(time.Now())
+	a.wired().Beat("todo", time.Now())
 	assert.Equal(t, 1, strings.Count(strings.Join(signalsOf(t, c), "\n"), "recommendation taken"), "told once")
 }
 
@@ -210,7 +210,7 @@ func TestALapsedLooksTaskIsSettledOnceItWrites(t *testing.T) {
 	require.NoError(t, os.Chmod(dir, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
-	a.todoBeat(time.Now())
+	a.wired().Beat("todo", time.Now())
 
 	got, err := store.Get(it.ID)
 	require.NoError(t, err)
@@ -220,7 +220,7 @@ func TestALapsedLooksTaskIsSettledOnceItWrites(t *testing.T) {
 	assert.True(t, got.Lapse.NoteDone)
 
 	require.NoError(t, os.Chmod(dir, 0o700))
-	a.todoBeat(time.Now())
+	a.wired().Beat("todo", time.Now())
 
 	got, err = store.Get(it.ID)
 	require.NoError(t, err)
@@ -285,7 +285,7 @@ func TestALapsedLooksNoteIsOwedUntilTheStateSaves(t *testing.T) {
 	assert.False(t, got.Lapse.NoteDone)
 	assert.NotContains(t, strings.Join(signalsOf(t, c), "\n"), "recommendation taken")
 
-	a.todoBeat(time.Now())
+	a.wired().Beat("todo", time.Now())
 
 	assert.Equal(t, 1, strings.Count(strings.Join(signalsOf(t, c), "\n"), "recommendation taken"), "told on the next beat")
 
@@ -309,7 +309,7 @@ func TestALapsedLooksNoteCommittedBeforeACrashIsToldOnce(t *testing.T) {
 				time.Now().Add(-8*24*time.Hour))
 			require.NoError(t, err)
 
-			a.todoBeat(time.Now())
+			a.wired().Beat("todo", time.Now())
 
 			// The crash: the note is in state.json, the ask's file still owes it.
 			got, err := store.Get(it.ID)
@@ -328,7 +328,7 @@ func TestALapsedLooksNoteCommittedBeforeACrashIsToldOnce(t *testing.T) {
 				}))
 			}
 
-			a.todoBeat(time.Now())
+			a.wired().Beat("todo", time.Now())
 
 			got, err = store.Get(it.ID)
 			require.NoError(t, err)
@@ -356,7 +356,7 @@ func TestALapsedLeadsQuestionNamesTheLead(t *testing.T) {
 		Role: "researcher", To: "research-lead"}, time.Now().Add(-8*24*time.Hour))
 	require.NoError(t, err)
 
-	a.todoBeat(time.Now())
+	a.wired().Beat("todo", time.Now())
 
 	assert.Contains(t, strings.Join(signalsOf(t, c), "\n"), it.ID+" · lapsed after 7d, recommendation taken: the archive — "+
 		"Which source? (researcher's question to its lead research-lead, which left it unanswered)")

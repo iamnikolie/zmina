@@ -1,4 +1,4 @@
-package cmd
+package asking
 
 import (
 	"errors"
@@ -24,9 +24,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
-func init() { register(groupOwner, (*app).laterCommand) }
+func init() { commands.Add(cli.GroupOwner, build((*area).laterCommand)) }
 
-func (a *app) laterCommand() *cobra.Command {
+func (a *area) laterCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "later",
 		Short: "The parked list: decisions and ideas put aside to come back to, held by no role",
@@ -39,7 +39,7 @@ func (a *app) laterCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) laterAddCommand() *cobra.Command {
+func (a *area) laterAddCommand() *cobra.Command {
 	var note, until string
 
 	c := &cobra.Command{
@@ -91,7 +91,7 @@ func (a *app) laterAddCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) laterLsCommand() *cobra.Command {
+func (a *area) laterLsCommand() *cobra.Command {
 	var all, asJSON, full bool
 
 	c := &cobra.Command{
@@ -177,7 +177,7 @@ func (a *app) laterLsCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) laterCloseCommand(use string, st later.State) *cobra.Command {
+func (a *area) laterCloseCommand(use string, st later.State) *cobra.Command {
 	var note string
 
 	c := &cobra.Command{
@@ -213,7 +213,7 @@ func (a *app) laterCloseCommand(use string, st later.State) *cobra.Command {
 	return c
 }
 
-func (a *app) laterTakeCommand() *cobra.Command {
+func (a *area) laterTakeCommand() *cobra.Command {
 	var (
 		n      ledger.NewTask
 		resume bool
@@ -448,7 +448,7 @@ func canResume(s *shift.Shift, it later.Item, role string) error {
 }
 
 // parkedWorks is the open works of this crew, and those of other crews, that the tasks parked as item id are steps of.
-func (a *app) parkedWorks(s *shift.Shift, id string) []string {
+func (a *area) parkedWorks(s *shift.Shift, id string) []string {
 	all, err := s.Tasks.All()
 	if err != nil {
 		return nil

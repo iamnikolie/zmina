@@ -1,4 +1,4 @@
-package cmd
+package asking
 
 import (
 	"fmt"
@@ -8,7 +8,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-func (a *app) todoLiftCommand() *cobra.Command {
+func (a *area) todoLiftCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "lift <id>",
 		Short: "Put a question addressed to you (a worker's, asked of its lead) on the owner's list",

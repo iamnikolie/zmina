@@ -105,7 +105,7 @@ func TestALookLapsesAfterTheShelf(t *testing.T) {
 	young := add(asks.Ask{Kind: asks.Check, Text: "publish", Class: asks.Look}, now.Add(-time.Hour))
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	a.todoBeat(now)
+	a.wired().Beat("todo", now)
 
 	got, err := store.Get(decision)
 	require.NoError(t, err)
@@ -171,8 +171,8 @@ func TestAnUnclassedAskFromAnOlderZminaNeverLapses(t *testing.T) {
 	assert.Empty(t, got.Class, "it reads as unclassed")
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	a.todoBeat(now)
-	a.todoBeat(now.Add(24 * time.Hour))
+	a.wired().Beat("todo", now)
+	a.wired().Beat("todo", now.Add(24*time.Hour))
 
 	got, err = store.Get("A-1")
 	require.NoError(t, err)
@@ -193,7 +193,7 @@ func TestAnUnclassedAskFromAnOlderZminaNeverLapses(t *testing.T) {
 	assert.Equal(t, asks.Look, got.Class)
 	assert.False(t, got.Looked.IsZero())
 
-	a.todoBeat(time.Now())
+	a.wired().Beat("todo", time.Now())
 
 	got, err = store.Get("A-1")
 	require.NoError(t, err)
@@ -206,7 +206,7 @@ func TestAnUnclassedAskFromAnOlderZminaNeverLapses(t *testing.T) {
 	// Its own shelf over (the beat reads the clock: the class is moved back instead).
 	got.Looked = time.Now().Add(-3*24*time.Hour - time.Minute)
 	require.NoError(t, store.Put(got))
-	a.todoBeat(time.Now())
+	a.wired().Beat("todo", time.Now())
 
 	got, err = store.Get("A-1")
 	require.NoError(t, err)
@@ -232,7 +232,7 @@ func TestALapsedCheckAboutAWaitingTaskSettlesIt(t *testing.T) {
 	require.Len(t, items, 1, "the ask carries the task")
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	a.todoBeat(now)
+	a.wired().Beat("todo", now)
 
 	items, _ = todolist.Todo(c, now, nil)
 	assert.Empty(t, ids(items), "neither the check nor its task waits on the owner")

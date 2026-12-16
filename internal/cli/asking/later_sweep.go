@@ -1,4 +1,4 @@
-package cmd
+package asking
 
 import (
 	"fmt"
@@ -21,9 +21,9 @@ import (
 )
 
 const (
-	// sweepBecause is why a sweep goes to the role it is given when the routes name another: the owner or the crew file
+	// SweepBecause is why a sweep goes to the role it is given when the routes name another: the owner or the crew file
 	// chose it, so a crew with route_override: required is not asked to say why.
-	sweepBecause = "parked-list sweep"
+	SweepBecause = "parked-list sweep"
 	// sweepMaxDefault and sweepMaxItems are the default and the most items one sweep takes.
 	sweepMaxDefault = crew.DefaultLaterSweepMax
 	sweepMaxItems   = crew.LaterSweepMaxItems
@@ -35,7 +35,7 @@ const (
 )
 
 // laterKeepCommand is later keep: an item that is looked at and still stands, with why.
-func (a *app) laterKeepCommand() *cobra.Command {
+func (a *area) laterKeepCommand() *cobra.Command {
 	var note string
 
 	c := &cobra.Command{
@@ -141,7 +141,7 @@ func unreadableOf(bad map[string]string) []string {
 }
 
 // laterSweepCommand is later sweep: one task for a role, to give every stale parked item a verdict.
-func (a *app) laterSweepCommand() *cobra.Command {
+func (a *area) laterSweepCommand() *cobra.Command {
 	var (
 		older  string
 		most   int
@@ -176,7 +176,7 @@ func (a *app) laterSweepCommand() *cobra.Command {
 
 // sweepByHand is later sweep: what it is about is read with no lock held (the tasks, the parked list, the alarms); the lock is
 // taken once, to make the task, after asking again what came to the ledger meanwhile.
-func (a *app) sweepByHand(role string, older time.Duration, most int, dryRun bool) error {
+func (a *area) sweepByHand(role string, older time.Duration, most int, dryRun bool) error {
 	var (
 		stale []later.Item
 		view  ledgerView
@@ -231,7 +231,7 @@ func (a *app) sweepByHand(role string, older time.Duration, most int, dryRun boo
 			return openSweepError(s.Crew, open)
 		}
 
-		t, pane, err := a.startSweep(s, sweepSpec{Role: role, Items: picked, Stale: len(stale), Older: older})
+		t, pane, err := a.startSweep(s, SweepSpec{Role: role, Items: picked, Stale: len(stale), Older: older})
 		if err != nil {
 			return err
 		}
@@ -263,7 +263,7 @@ func openSweepError(c *crew.Crew, open task.Task) error {
 }
 
 // printWouldSweep is what --dry-run says: the items, as later ls shows them.
-func (a *app) printWouldSweep(role string, picked []later.Item, stale int, older time.Duration) error {
+func (a *area) printWouldSweep(role string, picked []later.Item, stale int, older time.Duration) error {
 	now := time.Now()
 
 	fmt.Fprintf(a.Out, "would sweep %d of %d stale items for %s (older than %s, not kept within %s):\n", len(picked), stale, role,
@@ -283,9 +283,9 @@ func (a *app) printWouldSweep(role string, picked []later.Item, stale int, older
 	return w.Flush()
 }
 
-// sweepSpec is what a sweep task is made of: the seat, the items it lists, how many were stale (more than the items when the
+// SweepSpec is what a sweep task is made of: the seat, the items it lists, how many were stale (more than the items when the
 // cap cut the list), how old they had to be, and the task it continues when a released role's sweep is taken up again.
-type sweepSpec struct {
+type SweepSpec struct {
 	Role  string
 	Items []later.Item
 	Stale int
@@ -293,16 +293,18 @@ type sweepSpec struct {
 	From  string
 }
 
-// sweepStarter makes the sweep task; the ticker's beat goes through it, so that a test can have it fail.
-var sweepStarter = func(a *app, s *shift.Shift, sp sweepSpec) (task.Task, tmux.Pane, error) { return a.startSweep(s, sp) }
+// SweepStarter makes the sweep task; the ticker's beat goes through it, so that a test can have it fail.
+var SweepStarter = func(run *cli.App, s *shift.Shift, sp SweepSpec) (task.Task, tmux.Pane, error) {
+	return (&area{run}).startSweep(s, sp)
+}
 
 // startSweep makes the sweep task for the seat over the items, the way task new makes a task: through the routes' record and
 // the ledger, and handed to the role at once when it is up (a role that is down is started on it with reconcile: assign). The text
 // that names the task is built once it is numbered, and is written with it. It logs one later-sweep event.
-func (a *app) startSweep(s *shift.Shift, sp sweepSpec) (task.Task, tmux.Pane, error) {
+func (a *area) startSweep(s *shift.Shift, sp SweepSpec) (task.Task, tmux.Pane, error) {
 	byDispatcher := sweepByDispatcher(s, sp.Role)
 
-	pick, err := a.PickRole(s, cli.RouteAsk{}, false, sweepBecause, []string{sp.Role, "sweep of the parked list"})
+	pick, err := a.PickRole(s, cli.RouteAsk{}, false, SweepBecause, []string{sp.Role, "sweep of the parked list"})
 	if err != nil {
 		return task.Task{}, tmux.Pane{}, err
 	}
@@ -466,7 +468,7 @@ func sweepLine(it later.Item, now time.Time) string {
 }
 
 // laterSweptCommand is later swept: the sweep task's own check.
-func (a *app) laterSweptCommand() *cobra.Command {
+func (a *area) laterSweptCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "swept <task-id>",
 		Short: "Exit 0 when every item a sweep task covers is closed, taken or kept for it; else list the rest, exit 1",

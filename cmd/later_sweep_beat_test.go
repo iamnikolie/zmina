@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/asking"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -28,7 +29,7 @@ func sweepBeat(t *testing.T, file string, now time.Time) string {
 	var out bytes.Buffer
 
 	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
-	a.laterSweepBeat(now)
+	a.wired().Beat("later-sweep", now)
 
 	return out.String()
 }
@@ -223,25 +224,25 @@ func TestAutomaticSweepChecksAgainUnderTheLock(t *testing.T) {
 		parked(t, file, "old", 40*day, nil)
 	}
 
-	view := readLedger(c)
-	require.NoError(t, view.err)
-	assert.Empty(t, sweepRaced(c, view, "dev"), "nothing came after the scan")
-
-	_, _, err := zm(t, file, "later", "sweep", "dev")
+	raced, err := asking.LedgerScan(c)
 	require.NoError(t, err)
-	assert.Equal(t, "T-1 is an open sweep", sweepRaced(c, view, "dev"))
+	assert.Empty(t, raced("dev"), "nothing came after the scan")
+
+	_, _, err = zm(t, file, "later", "sweep", "dev")
+	require.NoError(t, err)
+	assert.Equal(t, "T-1 is an open sweep", raced("dev"))
 
 	_, _, err = zm(t, file, "task", "done", "T-1", "--force")
 	require.NoError(t, err)
-	assert.Empty(t, sweepRaced(c, view, "dev"), "a sweep that is closed is not in the way")
+	assert.Empty(t, raced("dev"), "a sweep that is closed is not in the way")
 
 	_, _, err = zm(t, file, "task", "new", "dev", "fix the login")
 	require.NoError(t, err)
-	assert.Equal(t, "dev was handed T-2", sweepRaced(c, view, "dev"))
-	assert.Empty(t, sweepRaced(c, view, "dispatcher"))
+	assert.Equal(t, "dev was handed T-2", raced("dev"))
+	assert.Empty(t, raced("dispatcher"))
 
 	require.NoError(t, os.WriteFile(filepath.Join(c.Layout().Tasks(), "T-9.json"), []byte(`{"id": "T-9", `), 0o600))
-	assert.Equal(t, "T-9.json does not read", sweepRaced(c, view, "dispatcher"))
+	assert.Equal(t, "T-9.json does not read", raced("dispatcher"))
 }
 
 func marker(t *testing.T, file string) cli.SweepMarker {
@@ -264,13 +265,13 @@ func TestAutomaticSweepBacksOffAfterAFailureAndTellsEachReasonOnceADay(t *testin
 	var tries []string
 
 	reason := errors.New("tmux did not answer")
-	keep := sweepStarter
-	sweepStarter = func(a *app, s *shift.Shift, sp sweepSpec) (task.Task, tmux.Pane, error) {
+	keep := asking.SweepStarter
+	asking.SweepStarter = func(_ *cli.App, s *shift.Shift, sp asking.SweepSpec) (task.Task, tmux.Pane, error) {
 		tries = append(tries, sp.Role)
 
 		return task.Task{}, tmux.Pane{}, reason
 	}
-	t.Cleanup(func() { sweepStarter = keep })
+	t.Cleanup(func() { asking.SweepStarter = keep })
 
 	failures := func() []events.Event {
 		all, err := cli.EventLog(c).Read(events.Filter{})
@@ -324,7 +325,7 @@ func TestAutomaticSweepBacksOffAfterAFailureAndTellsEachReasonOnceADay(t *testin
 	assert.Equal(t, "the routes name no seat", failures()[2].Detail)
 
 	// And once it works the marker says when the next sweep is due: every after the one made.
-	sweepStarter = keep
+	asking.SweepStarter = keep
 	require.Contains(t, sweepBeat(t, file, now.Add(29*time.Hour)), "later sweep: T-1 for dev")
 	assert.WithinDuration(t, time.Now().Add(7*day), marker(t, file).NotBefore, 5*time.Second)
 }

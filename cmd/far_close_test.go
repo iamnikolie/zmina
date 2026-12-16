@@ -329,7 +329,7 @@ func TestLeadsAnswerFromAnotherNodeReachesADownWorker(t *testing.T) {
 
 	for range 2 {
 		w.as("beta", func(file string) {
-			(&app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}).todoBeat(time.Now())
+			(&app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}).wired().Beat("todo", time.Now())
 		})
 	}
 

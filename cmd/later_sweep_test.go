@@ -13,6 +13,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/asking"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
@@ -487,7 +488,7 @@ func TestSweepIsNotHeldToRouteOverride(t *testing.T) {
 	route, ok := rec["route"].(map[string]any)
 	require.True(t, ok, "the routes' answer is kept, as for any task")
 	assert.Equal(t, "dev", route["said"])
-	assert.Equal(t, sweepBecause, route["override"])
+	assert.Equal(t, asking.SweepBecause, route["override"])
 }
 
 // A row is what a role or the owner wrote some days ago: it goes into the packet as quoted, cleaned data. A control character,

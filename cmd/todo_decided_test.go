@@ -607,7 +607,7 @@ func TestDecidedBeatExpiresPastAWeek(t *testing.T) {
 	require.NoError(t, err)
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	a.todoBeat(now)
+	a.wired().Beat("todo", now)
 
 	got, err := store.Get(stale.ID)
 	require.NoError(t, err)
@@ -617,7 +617,7 @@ func TestDecidedBeatExpiresPastAWeek(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, got.Open())
 
-	a.todoBeat(now)
+	a.wired().Beat("todo", now)
 
 	out, _, err := zm(t, file, "log", "--full")
 	require.NoError(t, err)
@@ -648,12 +648,12 @@ func TestTodoBeatClosesACheckWithItsParkedTwin(t *testing.T) {
 	require.NoError(t, err)
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	a.todoBeat(now)
+	a.wired().Beat("todo", now)
 	assert.Len(t, store.Pending(), 4, "every parked item still parked")
 
 	_, _, err = zm(t, file, "later", "done", one.ID)
 	require.NoError(t, err)
-	a.todoBeat(now)
+	a.wired().Beat("todo", now)
 
 	got, err := store.Get(single.ID)
 	require.NoError(t, err)
@@ -668,7 +668,7 @@ func TestTodoBeatClosesACheckWithItsParkedTwin(t *testing.T) {
 
 	_, _, err = zm(t, file, "later", "drop", two.ID)
 	require.NoError(t, err)
-	a.todoBeat(now)
+	a.wired().Beat("todo", now)
 
 	got, err = store.Get(both.ID)
 	require.NoError(t, err)

@@ -138,11 +138,11 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"hidden verdict", "rules", "internal/asks/rule.go (verdict on the ask)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/asks/rule.go", Lines: []string{"	return nil"}})
 		}},
-		{"redo demotion call", "rules", "cmd/todo.go (answers: a redo's demotion, a verdict compared)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/todo.go", Lines: []string{"\t\t\tif err := ruleDemote(s, ask, by, words); err != nil {"}})
+		{"redo demotion call", "rules", "internal/cli/asking/todo.go (answers: a redo's demotion, a verdict compared)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/asking/todo.go", Lines: []string{"\t\t\tif err := ruleDemote(s, ask, by, words); err != nil {"}})
 		}},
-		{"lead's answer", "rules", "cmd/todo_lead.go (a lead's answers: a verdict compared)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/todo_lead.go", Lines: []string{"\treturn nil"}})
+		{"lead's answer", "rules", "internal/cli/asking/todo_lead.go (a lead's answers: a verdict compared)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/asking/todo_lead.go", Lines: []string{"\treturn nil"}})
 		}},
 		{"close by the rule", "rules", "internal/asks/asks.go (asks: closed by the rule, a verdict hidden)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/asks/asks.go", Lines: []string{"\treturn it, nil"}})
@@ -153,8 +153,8 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"owner hand", "rules", "cmd/owner_hand.go (the owner's hand)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "cmd/owner_hand.go", Lines: []string{"	return nil"}})
 		}},
-		{"push checks", "rules", "cmd/todo_action.go (crew push checks)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/todo_action.go", Lines: []string{"	return \"\""}})
+		{"push checks", "rules", "internal/cli/asking/todo_action.go (crew push checks)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/asking/todo_action.go", Lines: []string{"	return \"\""}})
 		}},
 		{"gate", "rules", "internal/loop/loop.go (merge loop and its gate)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/loop/loop.go", Lines: []string{"	return r"}})

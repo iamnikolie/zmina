@@ -1,4 +1,4 @@
-package cmd
+package asking
 
 import (
 	"errors"
@@ -53,9 +53,9 @@ func cleanOptions(in []string) ([]string, error) {
 	return out, nil
 }
 
-func init() { register(groupOwner, (*app).todoCommand) }
+func init() { commands.Add(cli.GroupOwner, build((*area).todoCommand)) }
 
-func (a *app) todoCommand() *cobra.Command {
+func (a *area) todoCommand() *cobra.Command {
 	var (
 		asJSON, full, all bool
 		to                string
@@ -83,7 +83,7 @@ func (a *app) todoCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) todoAddCommand() *cobra.Command {
+func (a *area) todoAddCommand() *cobra.Command {
 	var ask asks.Ask
 
 	var (
@@ -298,7 +298,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 
 // todoDecidedCommand records a decision the role took on its own recommendation instead of waiting for the owner, for him
 // to review afterwards. It is never blocking and has no recommendation or answers to pick from.
-func (a *app) todoDecidedCommand() *cobra.Command {
+func (a *area) todoDecidedCommand() *cobra.Command {
 	var ask asks.Ask
 
 	var ruleKind, draft, branch, repo, filedFrom string
@@ -412,7 +412,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 // todoBeat keeps the owner's todo from holding what is over, each beat: the decided items the list stopped showing
 // (todoflow.ExpireDecided), so none stays open and unseen until the next todo decided, and the checks whose parked items are all
 // closed (todoflow.CloseTwins). It takes the state lock only when there is one to close.
-func (a *app) todoBeat(now time.Time) {
+func (a *area) todoBeat(now time.Time) {
 	var c *crew.Crew
 
 	if a.ReadState(func(s *shift.Shift) error { c = s.Crew; return nil }) != nil {
@@ -440,7 +440,7 @@ func (a *app) todoBeat(now time.Time) {
 	})
 }
 
-func (a *app) todoEditCommand() *cobra.Command {
+func (a *area) todoEditCommand() *cobra.Command {
 	var e struct {
 		text, title, rec, reason, blocks, project string
 		options                                   []string
@@ -565,7 +565,7 @@ func (a *app) todoEditCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) todoLsCommand() *cobra.Command {
+func (a *area) todoLsCommand() *cobra.Command {
 	var (
 		asJSON, full, all bool
 		to                string
@@ -595,7 +595,7 @@ func todoListFlags(c *cobra.Command, asJSON, full, all *bool, to *string) {
 
 // todoList prints what waits on the owner: todo ls, and todo with no command. With to, a role's list: the asks addressed to it.
 // all: the decided items a shadow rule keeps off it too.
-func (a *app) todoList(asJSON, full, all bool, to string) error {
+func (a *area) todoList(asJSON, full, all bool, to string) error {
 	return a.ReadState(func(s *shift.Shift) error {
 		if to != "" {
 			r, err := s.Role(to)
@@ -744,7 +744,7 @@ func optionsLine(opts []string) string {
 	return strings.Join(parts, "  ")
 }
 
-func (a *app) todoAnswerCommand(action string) *cobra.Command {
+func (a *area) todoAnswerCommand(action string) *cobra.Command {
 	short := map[string]string{
 		"yes":    "Take a decision's recommendation",
 		"done":   "Say a check (or a decision) is dealt with",
@@ -835,7 +835,7 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 // in the dispatcher's note, never his own answer: a decided item it closes is no review and the owner is not taken to be at the machine.
 // With no --from it is recorded as codex-thread; a role is recorded under its own name. --from hand or ui (the owner's own) is taken only
 // where ownerHand passes, else refused; any other --from names the role recording, as before.
-func (a *app) answerFrom(s *shift.Shift, from *string, action string) error {
+func (a *area) answerFrom(s *shift.Shift, from *string, action string) error {
 	if s.By == "hand" {
 		if err := a.OwnerHandIn(s, "todo "+action+" as the owner's own answer"); err != nil {
 			s.By = shift.ActorCodexThread
