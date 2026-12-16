@@ -12,7 +12,6 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
-	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -216,7 +215,7 @@ func (a *app) sweepByHand(role string, older time.Duration, most int, dryRun boo
 
 	if len(stale) == 0 {
 		fmt.Fprintf(a.Out, "nothing to sweep: no parked item is older than %s, not kept within %s and not waiting on a day to "+
-			"come back\n", spanText(older), spanText(older))
+			"come back\n", cli.SpanText(older), cli.SpanText(older))
 
 		return nil
 	}
@@ -268,7 +267,7 @@ func (a *app) printWouldSweep(role string, picked []later.Item, stale int, older
 	now := time.Now()
 
 	fmt.Fprintf(a.Out, "would sweep %d of %d stale items for %s (older than %s, not kept within %s):\n", len(picked), stale, role,
-		spanText(older), spanText(older))
+		cli.SpanText(older), cli.SpanText(older))
 
 	w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 
@@ -317,7 +316,7 @@ func (a *app) startSweep(s *shift.Shift, sp sweepSpec) (task.Task, tmux.Pane, er
 
 	t, pane, err := a.OpenTask(s, pick, ledger.NewTask{
 		Title: fmt.Sprintf("Sweep of %d parked %s", len(ids), txt.Plural(len(ids), "item", "items")),
-		Note:  "sweep of " + sweepRange(ids) + ", older than " + spanText(sp.Older),
+		Note:  "sweep of " + sweepRange(ids) + ", older than " + cli.SpanText(sp.Older),
 		Sweep: ids,
 		AskedFor: func(id string) string {
 			return sweepAsked(sweepText{ID: id, Items: sp.Items, Stale: sp.Stale, Older: sp.Older, From: sp.From,
@@ -329,7 +328,7 @@ func (a *app) startSweep(s *shift.Shift, sp sweepSpec) (task.Task, tmux.Pane, er
 	}
 
 	s.Log(t.Role, "later-sweep", t.ID, fmt.Sprintf("%d of %d stale parked items (older than %s): %s", len(ids), sp.Stale,
-		spanText(sp.Older), strings.Join(ids, ", ")))
+		cli.SpanText(sp.Older), strings.Join(ids, ", ")))
 
 	if pane.State == tmux.Up {
 		if t, err = a.HandOut(s, t); err != nil {
@@ -397,7 +396,7 @@ func sweepAsked(x sweepText, now time.Time) string {
 			len(x.Items), txt.Plural(len(x.Items), "item", "items"), txt.Plural(len(x.Items), "has", "have"))
 	} else {
 		fmt.Fprintf(&b, "Sweep of the parked list: %d %s over %s old that were not kept in that time", len(x.Items),
-			txt.Plural(len(x.Items), "item", "items"), spanText(x.Older))
+			txt.Plural(len(x.Items), "item", "items"), cli.SpanText(x.Older))
 
 		if x.Stale > len(x.Items) {
 			fmt.Fprintf(&b, " (the %d oldest of %d; the rest wait for the next sweep)", len(x.Items), x.Stale)
@@ -588,13 +587,4 @@ func sweepFooter(s *shift.Shift, items []later.Item) string {
 
 	return fmt.Sprintf("sweep %s open: %d of %d without a verdict (zmina later swept %s)", open.ID,
 		len(later.Unswept(items, open.Sweep, open.ID)), len(open.Sweep), open.ID)
-}
-
-// spanText is a span as a person writes it in the crew file: 14d, 12h, 90s.
-func spanText(d time.Duration) string {
-	if d > 0 && d%(24*time.Hour) == 0 {
-		return fmt.Sprintf("%dd", d/(24*time.Hour))
-	}
-
-	return donecheck.Span(d)
 }

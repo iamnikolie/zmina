@@ -494,7 +494,7 @@ func TestAfterMergeIsRefusedToAStaleSession(t *testing.T) {
 
 	_, _, err := zm(t, file, "task", "after-merge", "T-1", "true")
 	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Nil(t, afterMergeTask(t, file, "T-1").AfterMerge)
 
 	asSession(t, "dev", "new-session")
@@ -506,7 +506,7 @@ func TestAfterMergeIsRefusedToAStaleSession(t *testing.T) {
 
 	_, _, err = zm(t, file, "task", "after-merge", "T-1", "--clear")
 	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.NotNil(t, afterMergeTask(t, file, "T-1").AfterMerge)
 
 	asSession(t, "dev#2", "other-session")

@@ -244,10 +244,10 @@ func TestAutomaticSweepChecksAgainUnderTheLock(t *testing.T) {
 	assert.Equal(t, "T-9.json does not read", sweepRaced(c, view, "dispatcher"))
 }
 
-func marker(t *testing.T, file string) sweepMarker {
+func marker(t *testing.T, file string) cli.SweepMarker {
 	t.Helper()
 
-	return readSweepMarker(mustCrew(t, file).Layout().LaterSweep())
+	return cli.ReadSweepMarker(mustCrew(t, file).Layout().LaterSweep())
 }
 
 // A failing attempt is not made again every beat: the marker keeps when the next may be, an hour on, and the log hears of each
@@ -341,14 +341,14 @@ func TestAutomaticSweepMarkerGatesTheBeat(t *testing.T) {
 	}
 
 	path := c.Layout().LaterSweep()
-	write := func(mk sweepMarker) {
+	write := func(mk cli.SweepMarker) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
 		raw, err := json.Marshal(mk)
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(path, raw, 0o600))
 	}
 
-	write(sweepMarker{NotBefore: now.Add(10 * time.Minute)})
+	write(cli.SweepMarker{NotBefore: now.Add(10 * time.Minute)})
 	assert.Empty(t, sweepBeat(t, file, now), "not due before: nothing is looked at")
 	assert.Empty(t, sweepTasks(t, file))
 
@@ -360,7 +360,7 @@ func TestAutomaticSweepMarkerGatesTheBeat(t *testing.T) {
 	require.NoError(t, err)
 
 	// Past: due again after every, and the marker says so after the sweep it made.
-	write(sweepMarker{NotBefore: now.Add(-time.Minute)})
+	write(cli.SweepMarker{NotBefore: now.Add(-time.Minute)})
 	assert.Empty(t, sweepBeat(t, file, now.Add(time.Hour)), "within every of the last sweep: not due, and the marker now says when")
 	assert.WithinDuration(t, mustTaskCreated(t, file, "T-1").Add(7*day), marker(t, file).NotBefore, time.Second)
 

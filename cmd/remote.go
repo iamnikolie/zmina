@@ -22,27 +22,12 @@ import (
 // anything its shells would read.
 var remoteWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._#=,:+-]*$|^--?[A-Za-z][A-Za-z0-9-]*(=[A-Za-z0-9._#,:+-]*)?$`)
 
-// splitAddress reads a <node>/<crew> address at the head of args: the address and the rest, ok false when the first
-// argument names no address (a role of this crew, as before).
-func splitAddress(args []string) (mesh.Address, []string, bool, error) {
-	if len(args) == 0 || !strings.Contains(args[0], "/") {
-		return mesh.Address{}, args, false, nil
-	}
-
-	ad, err := mesh.ParseAddress(args[0])
-	if err != nil || ad.Crew == "" {
-		return mesh.Address{}, nil, false, fmt.Errorf("address %q: want <node>/<crew> (zmina node ls)", args[0])
-	}
-
-	return ad, args[1:], true, nil
-}
-
 // remote runs cmd on the crew an address names, when args start with one: on this node it aims this run at that
 // crew and returns false so the command goes on here; on another it runs the far zmina through the node's address
 // (the command line `zmina node peer add` stored) with the same arguments and flags, and returns true. interactive
 // runs it on this terminal (ssh -t), for attach.
 func (a *app) remote(cmd *cobra.Command, args []string, interactive bool) (bool, []string, error) {
-	ad, rest, ok, err := splitAddress(args)
+	ad, rest, ok, err := cli.SplitAddress(args)
 	if err != nil || !ok {
 		return false, rest, err
 	}

@@ -147,7 +147,7 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 		}
 		return a.PrintJSON(decisions.Conflicts(said))
 	}
-	b, err := a.workBook(s)
+	b, err := a.WorkBook(s)
 	if err != nil {
 		return err
 	}

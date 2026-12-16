@@ -116,7 +116,7 @@ func TestLateResultIsKeptAsARevisionAndChangesNothing(t *testing.T) {
 
 	out, errOut, err := zm(t, l.file, "task", "result", "1", "--file", l.body(t, "from the old session"))
 	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Empty(t, out, "nothing was saved as the task's result")
 	assert.Contains(t, err.Error(), "T-1: late report: it was handed out again to another session (hand-out 3, to dev, made ")
 	assert.Regexp(t, `kept as result revision [0-9a-f]{12}, not the task's result, and the task is unchanged`, err.Error())
@@ -154,7 +154,7 @@ func TestLateResultIsKeptAsARevisionAndChangesNothing(t *testing.T) {
 	require.Error(t, err)
 	_, _, err = zm(t, l.file, "task", "checkpoint", "1", "--file", l.body(t, "a note nobody asked for"))
 	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 
 	asSession(t, "", "")
 
@@ -284,7 +284,7 @@ func TestLateCloseAndSetAreRefusedAndChangeNothing(t *testing.T) {
 		for _, a := range args {
 			_, _, err := zm(t, l.file, append([]string{"task"}, a...)...)
 			require.Error(t, err, "%s %v", who.role, a)
-			assert.Equal(t, exitLate, exitCodeOf(t, err), "%s %v: %v", who.role, a, err)
+			assert.Equal(t, cli.ExitLate, exitCodeOf(t, err), "%s %v: %v", who.role, a, err)
 			assert.Contains(t, err.Error(), who.why)
 			assert.Contains(t, err.Error(), "refused, the task is unchanged")
 			assert.Contains(t, err.Error(), who.next, "what to do")
@@ -311,7 +311,7 @@ func TestLateCloseAndSetAreRefusedAndChangeNothing(t *testing.T) {
 
 	_, errOut, err := zm(t, l.file, "task", "done", "1", "--result", l.body(t, "late and closing"))
 	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Contains(t, err.Error(), "kept as result revision")
 	assert.NotContains(t, errOut, "refused")
 
@@ -344,7 +344,7 @@ func TestResultSavedAgainByTheHolderAfterALateOneIsTheTasksAndTold(t *testing.T)
 	asSession(t, "dev", "sess-old")
 
 	_, _, err := zm(t, l.file, "task", "result", "1", "--file", body)
-	require.Equal(t, exitLate, exitCodeOf(t, err))
+	require.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 
 	asSession(t, "", "")
 
@@ -378,7 +378,7 @@ func TestResultSavedAgainByTheHolderAfterALateOneIsTheTasksAndTold(t *testing.T)
 	asSession(t, "dev", "sess-old")
 
 	_, _, err = zm(t, l.file, "task", "result", "1", "--file", body)
-	require.Equal(t, exitLate, exitCodeOf(t, err), "still a session that does not hold it")
+	require.Equal(t, cli.ExitLate, exitCodeOf(t, err), "still a session that does not hold it")
 
 	asSession(t, "", "")
 
@@ -395,7 +395,7 @@ func TestRoleWithNoSessionIsHeldToItsNameOrItsPacket(t *testing.T) {
 
 	_, _, err := zm(t, l.file, "task", "set", "1", "--note", "still going", "--handoff", "pkt-z")
 	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Contains(t, err.Error(), "its packet is not the one it is handed out with now")
 
 	_, _, err = zm(t, l.file, "task", "set", "1", "--note", "still going", "--handoff", "pkt-a")
@@ -478,7 +478,7 @@ func TestLateDoneIsRefusedBeforeTheCheckRuns(t *testing.T) {
 
 	_, errOut, err := zm(t, c.file, "task", "done", "1")
 	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.NotContains(t, errOut, "running its check")
 	assert.NoFileExists(t, marker, "the check was not run for a session that does not hold the task")
 
@@ -606,7 +606,7 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 
 	_, err = n.zm(t, file, "task", "result", "1", "--file", body)
 	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Contains(t, err.Error(), "this is not the session dev runs now")
 	assert.Contains(t, err.Error(), "stop reporting on T-1 from this session")
 	assert.Equal(t, moved, delivery(), "a late report moves nothing back")
@@ -771,7 +771,7 @@ func TestAThreadOfNoSeatActsAsCodexThreadWhereSeatsAreShared(t *testing.T) {
 
 	_, _, err := seats.zm(t, "", "thread-child", "task", "done", "1", "--note", "shipped")
 	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Contains(t, err.Error(), "it is handed to dev, not codex-thread")
 	assert.Contains(t, err.Error(), "run from a plain terminal", "how the owner acts")
 
@@ -806,7 +806,7 @@ func TestAnotherSeatsThreadClosingTheTaskIsLate(t *testing.T) {
 
 	_, _, err := seats.zm(t, "", "thread-review", "task", "done", "1", "--note", "not mine")
 	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Contains(t, err.Error(), "it is handed to dev, not review")
 
 	got := l.task(t)
@@ -859,7 +859,7 @@ func TestZminaRoleWinsOverTheThread(t *testing.T) {
 
 	_, _, err := seats.zm(t, "review", "thread-dev", "task", "done", "1", "--note", "not mine")
 	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
+	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Contains(t, err.Error(), "it is handed to dev, not review", "review by the environment, not dev by the thread")
 	assert.Equal(t, task.Open, l.task(t).State)
 }

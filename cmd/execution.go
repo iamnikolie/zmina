@@ -27,10 +27,6 @@ func (a *app) executionCommand() *cobra.Command {
 	return c
 }
 
-func execInputs(s *shift.Shift) execution.Inputs {
-	return execution.Inputs{Crew: s.Crew, Task: s.Tasks.Get}
-}
-
 func (a *app) execRead(replay bool) *cobra.Command {
 	use, short := "resume <task>", "Restore the last cursor and pending operations, checking current inputs"
 	if replay {
@@ -136,7 +132,7 @@ func (a *app) execWrite(id, handoff string, owner bool, fn execWrite) error {
 				return fmt.Errorf("%s belongs to %s", t.ID, t.Role)
 			}
 			var st ledger.Standing
-			t, st, err = a.hold(s, t, handoff, true)
+			t, st, err = a.HoldDelivery(s, t, handoff, true)
 			if err != nil {
 				return err
 			}
@@ -168,7 +164,7 @@ func (a *app) execSave() *cobra.Command {
 	var reviewed bool
 	c := &cobra.Command{Use: "save <task>", Short: "Checkpoint the workflow and pin the decisions, tasks or works it relies on", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, args []string) error {
 		return a.execWrite(args[0], handoff, false, func(s *shift.Shift, t task.Task, st execution.State) error {
-			in := execInputs(s)
+			in := cli.ExecInputs(s)
 			if !reviewed {
 				if err := in.Check(t, st); err != nil {
 					return fmt.Errorf("%w; review the new inputs and pass --revalidate", err)
@@ -204,7 +200,7 @@ func (a *app) execSave() *cobra.Command {
 	c.Flags().StringSliceVar(&watch, "watch", nil, "pin local T-, A- or W- records")
 	c.Flags().StringSliceVar(&unwatch, "unwatch", nil, "remove an optional pin after review with --revalidate")
 	c.Flags().BoolVar(&reviewed, "revalidate", false, "confirm reviewed changes and refresh the input revisions")
-	handoffFlag(c, &handoff)
+	cli.HandoffFlag(c, &handoff)
 	return c
 }
 
@@ -224,7 +220,7 @@ func (a *app) execObserve() *cobra.Command {
 		})
 	}}
 	c.Flags().StringVar(&file, "file", "-", "UTF-8 input or - for stdin")
-	handoffFlag(c, &handoff)
+	cli.HandoffFlag(c, &handoff)
 	return c
 }
 
@@ -299,7 +295,7 @@ func (a *app) execAction(undo bool) *cobra.Command {
 				if t.State != task.Open {
 					return fmt.Errorf("task is %s", t.State)
 				}
-				if err := execInputs(s).Check(t, st); err != nil {
+				if err := cli.ExecInputs(s).Check(t, st); err != nil {
 					return err
 				}
 			}
@@ -338,7 +334,7 @@ func (a *app) execAction(undo bool) *cobra.Command {
 	if undo {
 		c.Flags().StringVar(&receipt, "receipt", "", "original receipt being reversed")
 	} else {
-		handoffFlag(c, &handoff)
+		cli.HandoffFlag(c, &handoff)
 	}
 	return c
 }

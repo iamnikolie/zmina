@@ -65,7 +65,7 @@ func (a *app) taskRecordCommand(kind string) *cobra.Command {
 	c.Flags().StringVar(&revision, "revision", "", "read a specific immutable revision")
 	c.Flags().BoolVar(&asJSON, "json", false, "read JSON with shape, content and provenance")
 	c.Flags().BoolVar(&full, "full", false, "every section whole (default: the summary whole, the rest clipped to a line)")
-	handoffFlag(c, &handoff)
+	cli.HandoffFlag(c, &handoff)
 	return c
 }
 
@@ -134,7 +134,7 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 		if err != nil {
 			return err
 		}
-		t, standing, err := a.hold(s, t, handoff, true)
+		t, standing, err := a.HoldDelivery(s, t, handoff, true)
 		if err != nil {
 			return err
 		}
@@ -154,7 +154,7 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 			return err
 		}
 		if standing.Late {
-			return a.lateReport(s, t, kind, ref.Revision, standing)
+			return a.LateReport(s, t, kind, ref.Revision, standing)
 		}
 		ref.Gen = standing.Gen
 		// What zmina can check of the text it checks now, and keeps with the reference: the same text saved again after a

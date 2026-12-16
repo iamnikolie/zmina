@@ -71,7 +71,7 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 						return nil
 					}
 
-					fmt.Fprintln(a.Out, afterMergeWords(t, *t.AfterMerge, s.Crew))
+					fmt.Fprintln(a.Out, cli.AfterMergeWords(t, *t.AfterMerge, s.Crew))
 
 					return nil
 				})
@@ -108,13 +108,13 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 				}
 
 				// The role's session that holds the task's hand-out sets it, as it closes it: an earlier one is late.
-				t, st, err := a.hold(s, t, handoff, true)
+				t, st, err := a.HoldDelivery(s, t, handoff, true)
 				if err != nil {
 					return err
 				}
 
 				if st.Late {
-					return a.lateReport(s, t, "set", "", st)
+					return a.LateReport(s, t, "set", "", st)
 				}
 
 				if clear {
@@ -167,10 +167,10 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 					return err
 				}
 
-				s.Log(t.Role, "after-merge-set", t.ID, donecheck.Line(am.Check.Run)+" · "+afterMergeWhen(am))
+				s.Log(t.Role, "after-merge-set", t.ID, donecheck.Line(am.Check.Run)+" · "+cli.AfterMergeWhen(am))
 				_ = os.Remove(s.Crew.Layout().AfterMerge()) // the next beat looks
 
-				fmt.Fprintln(a.Out, afterMergeWords(t, am, s.Crew))
+				fmt.Fprintln(a.Out, cli.AfterMergeWords(t, am, s.Crew))
 
 				return nil
 			})
@@ -184,34 +184,9 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 		"down): no new task is made for it")
 	c.Flags().BoolVar(&clear, "clear", false, "take the check away")
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output (without a command)")
-	handoffFlag(c, &handoff)
+	cli.HandoffFlag(c, &handoff)
 
 	return c
-}
-
-// afterMergeWhen is when a check after merge runs, in words: `24h after the merge`, `2d after the deploy web`.
-func afterMergeWhen(am task.AfterMerge) string {
-	after := "the merge"
-	if am.Deploy != "" {
-		after = "the deploy " + am.Deploy
-	}
-
-	return spanText(am.Span()) + " after " + after
-}
-
-// afterMergeWords is a check after merge in one line: `T-4: after merge, 1d after the merge: make probe · waits for the merge ·
-// set by dispatcher (lead)`. A check the task's own role set is its author's exam of its own work: it is marked self-set, and
-// its pass is shown as the author's own word, not as verified.
-func afterMergeWords(t task.Task, am task.AfterMerge, c *crew.Crew) string {
-	state := am.State(c.Location())
-	self := ledger.SelfSet(am.By, t.Role, c.Dispatcher)
-
-	if self && am.Ran != nil && am.Ran.Passed() {
-		state += " (self-set: the author's own check, not verified)"
-	}
-
-	return fmt.Sprintf("%s: after merge, %s: %s · %s · set by %s", t.ID, afterMergeWhen(am), donecheck.Line(am.Check.Run), state,
-		ledger.SetterWords(am.By, t.Role, c.Dispatcher))
 }
 
 // deployMarks are the named deploys zmina deployed marked: name to the times, newest last.
@@ -417,7 +392,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 			return nil
 		}
 
-		if readSweepMarker(s.Crew.Layout().AfterMerge()).NotBefore.After(now) {
+		if cli.ReadSweepMarker(s.Crew.Layout().AfterMerge()).NotBefore.After(now) {
 			return nil
 		}
 
@@ -468,9 +443,9 @@ func (a *app) afterMergeBeat(now time.Time) {
 
 	sig := stop()
 
-	m := readSweepMarker(c.Layout().AfterMerge())
+	m := cli.ReadSweepMarker(c.Layout().AfterMerge())
 	m.NotBefore = next
-	m.write(c.Layout().AfterMerge())
+	m.Write(c.Layout().AfterMerge())
 
 	// A task file that did not read may hold a check: it is not looked at this pass, said once in the pass's lines.
 	var lines []string
@@ -685,7 +660,7 @@ func (a *app) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerge
 
 	asked := fmt.Sprintf("The check after merge of %s failed: `%s` %s, run %s (%s). Find why the change did not hold, and fix it; "+
 		"the earlier task: zmina task show %s.", t.ID, donecheck.Line(am.Check.Run), why,
-		am.Ran.At.In(s.Crew.Location()).Format("2 Jan 15:04"), afterMergeWhen(am), t.ID)
+		am.Ran.At.In(s.Crew.Location()).Format("2 Jan 15:04"), cli.AfterMergeWhen(am), t.ID)
 	if tail := strings.TrimSpace(am.Ran.Output); tail != "" {
 		asked += "\n\nWhat it printed (the end):\n" + tail
 	}

@@ -228,7 +228,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 			}
 
 			return a.WithState(func(s *shift.Shift) error {
-				if err := a.askWork(s, &ask); err != nil {
+				if err := a.AskWork(s, &ask); err != nil {
 					return err
 				}
 

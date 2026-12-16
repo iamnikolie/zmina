@@ -29,7 +29,7 @@ func (a *app) workTarget(args []string) (ref work.Ref, far bool, err error) {
 			return work.Ref{}, false, err
 		}
 	case 2:
-		ad, rest, ok, err := splitAddress(args)
+		ad, rest, ok, err := cli.SplitAddress(args)
 		if err != nil || !ok {
 			return work.Ref{}, false, errors.New("want <id>, <node>/<crew>/<id> or <node>/<crew> <id>")
 		}

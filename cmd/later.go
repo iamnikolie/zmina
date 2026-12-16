@@ -284,7 +284,7 @@ func (a *app) laterTakeCommand() *cobra.Command {
 							if source.State != task.Parked || source.Later != it.ID {
 								return fmt.Errorf("%s is no longer parked as %s", source.ID, it.ID)
 							}
-							if err := execInputs(s).Check(source, st); err != nil {
+							if err := cli.ExecInputs(s).Check(source, st); err != nil {
 								return err
 							}
 							n.Execution, n.TakenFrom = st.Task, it.ID

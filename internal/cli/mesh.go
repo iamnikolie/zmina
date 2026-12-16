@@ -677,3 +677,18 @@ func LockCourier(dir string) (release func(), err error) {
 		_ = f.Close()
 	}, nil
 }
+
+// SplitAddress reads a <node>/<crew> address at the head of args: the address and the rest, ok false when the first
+// argument names no address (a role of this crew, as before).
+func SplitAddress(args []string) (mesh.Address, []string, bool, error) {
+	if len(args) == 0 || !strings.Contains(args[0], "/") {
+		return mesh.Address{}, args, false, nil
+	}
+
+	ad, err := mesh.ParseAddress(args[0])
+	if err != nil || ad.Crew == "" {
+		return mesh.Address{}, nil, false, fmt.Errorf("address %q: want <node>/<crew> (zmina node ls)", args[0])
+	}
+
+	return ad, args[1:], true, nil
+}

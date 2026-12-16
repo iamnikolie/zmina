@@ -9,9 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -23,27 +21,6 @@ import (
 
 // A work is an outcome the owner receives; its steps are tasks that name it, its parts works that name it as their
 // parent. The commands here keep what was said of a work; what it is now is worked out from its steps (work.Derive).
-
-// workBook is the crew's works with its tasks, ready to say what each work is.
-func (a *app) workBook(s *shift.Shift) (*work.Book, error) {
-	works, problems, err := cli.WorkStore(s.Crew).Scan()
-	if err != nil {
-		return nil, err
-	}
-
-	for _, p := range problems {
-		fmt.Fprintln(a.Err, "zmina: warning:", p)
-	}
-
-	tasks, taskProblems, err := cli.TaskStore(s.Crew).Scan()
-	if err != nil {
-		return nil, err
-	}
-
-	b := workops.Book(s.Crew, cli.NodeHere(), a.CrewKey(), works, tasks)
-	b.Incomplete = b.Incomplete || len(problems) > 0 || len(taskProblems) > 0
-	return b, nil
-}
 
 func init() { register(groupSetup, (*app).workCommand) }
 
@@ -227,7 +204,7 @@ func (a *app) workLsCommand() *cobra.Command {
 			}
 
 			return a.ReadState(func(s *shift.Shift) error {
-				b, err := a.workBook(s)
+				b, err := a.WorkBook(s)
 				if err != nil {
 					return err
 				}
@@ -300,7 +277,7 @@ func (a *app) workShowCommand() *cobra.Command {
 			}
 
 			return a.ReadState(func(s *shift.Shift) error {
-				b, err := a.workBook(s)
+				b, err := a.WorkBook(s)
 				if err != nil {
 					return err
 				}
@@ -921,106 +898,6 @@ func (a *app) workReopenCommand() *cobra.Command {
 	c.Flags().StringVar(&yes, "yes", "", "a work of another node: the ask (A-n) about it the owner said yes to, when a role runs it")
 
 	return c
-}
-
-// taskWorks is the works a new task is a step of: those given with --work (checked; - for none), else those of the task
-// its filer holds, so a step a role files while it works on a work's step is a step of that work too. It says where
-// they came from when they were taken from the filer's task.
-func (a *app) taskWorks(s *shift.Shift, given []string) ([]string, string, error) {
-	if len(given) == 1 && given[0] == "-" {
-		return nil, "", nil
-	}
-
-	node, key := cli.NodeHere(), a.CrewKey()
-
-	if len(given) > 0 {
-		var out []string
-
-		for _, g := range given {
-			r, err := work.ParseRef(g)
-			if err != nil {
-				return nil, "", err
-			}
-
-			if r.Local(node, key) {
-				w, err := cli.WorkStore(s.Crew).Get(r.ID)
-				if err != nil {
-					return nil, "", err
-				}
-
-				if !w.State.Open() {
-					return nil, "", fmt.Errorf("%s is %s: reopen it (zmina work reopen %s) before it takes a step", w.ID, w.State, w.ID)
-				}
-
-				g = r.ID
-			}
-
-			out = append(out, g)
-		}
-
-		return out, "", nil
-	}
-
-	if s.By == "" || s.By == crew.ByHand || s.By == s.Crew.Dispatcher {
-		return nil, "", nil
-	}
-
-	var held []task.Task
-
-	for _, t := range cli.TaskStore(s.Crew).Active() {
-		if t.Role == s.By && len(t.Works) > 0 {
-			held = append(held, t)
-		}
-	}
-
-	if len(held) != 1 {
-		return nil, "", nil
-	}
-
-	return append([]string(nil), held[0].Works...), held[0].ID, nil
-}
-
-// askWork checks the work an ask is about (todo add --work), or takes it from the ask's task when that is a step of one work
-// of this crew.
-func (a *app) askWork(s *shift.Shift, ask *asks.Ask) error {
-	if ask.Work != "" {
-		// A work of another crew is taken as written: this crew cannot look it up, and its write (work done <node>/<crew>/W-n
-		// --yes) names it so.
-		r, err := work.ParseRef(ask.Work)
-		if err != nil {
-			return err
-		}
-
-		if !r.Local(cli.NodeHere(), a.CrewKey()) {
-			ask.Work = r.String()
-
-			return nil
-		}
-
-		w, err := cli.WorkStore(s.Crew).Get(r.ID)
-		if err != nil {
-			return err
-		}
-
-		ask.Work = w.ID
-
-		return nil
-	}
-
-	if ask.Task == "" {
-		return nil
-	}
-
-	t, err := cli.TaskStore(s.Crew).Get(ask.Task)
-	if err != nil || len(t.Works) != 1 {
-		return nil
-	}
-
-	if r, err := work.ParseRef(t.Works[0]); err == nil && r.Local(cli.NodeHere(), a.CrewKey()) {
-		ask.Work = r.ID
-	}
-
-	return nil
 }
 
 // workStep makes a step of work w for role, asked text, and hands it out as task new does to a role that is up.

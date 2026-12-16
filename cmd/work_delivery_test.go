@@ -219,7 +219,7 @@ func TestWorkDeliveryBudgetBeforeParent(t *testing.T) {
 	}
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.WithState(func(s *shift.Shift) error {
-		b, err := a.workBook(s)
+		b, err := a.WorkBook(s)
 		if err != nil {
 			return err
 		}

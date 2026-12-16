@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/loop"
@@ -74,7 +75,7 @@ func (a *app) taskLandCommand() *cobra.Command {
 						"answered by its lander by hand, and more work lands as a new task", t.ID, landedWords(*w))
 				}
 
-				t, st, err := a.hold(s, t, handoff, true)
+				t, st, err := a.HoldDelivery(s, t, handoff, true)
 				if err != nil {
 					return err
 				}
@@ -135,7 +136,7 @@ func (a *app) taskLandCommand() *cobra.Command {
 	}
 
 	c.Flags().StringVar(&into, "into", "", "the integration branch to move to this worktree's HEAD (next)")
-	handoffFlag(c, &handoff)
+	cli.HandoffFlag(c, &handoff)
 
 	return c
 }

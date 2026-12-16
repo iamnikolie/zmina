@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -16,7 +15,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/task"
 )
 
 func init() { register(groupDispatcher, (*app).coordCommand) }
@@ -36,17 +34,6 @@ func (a *app) coordCommand() *cobra.Command {
 	}
 	c.AddCommand(a.coordSnapshot(), a.coordConflicts())
 	return c
-}
-
-// Canonicalize an explicit name for this ledger to the same T-ID the
-// existing local waiter and the cycle guard recognize. Leave people alone.
-func (a *app) coordWait(on string) string {
-	here := a.CoordHere()
-	ref, ok := coord.Ref(here, on)
-	if ok && strings.HasPrefix(ref, here+"/") && task.ValidID(strings.TrimPrefix(ref, here+"/")) {
-		return strings.TrimPrefix(ref, here+"/")
-	}
-	return on
 }
 
 func coordRead(c *crew.Crew, st *shift.State, place, probe string, terms bool) (coord.Snapshot, error) {

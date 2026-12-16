@@ -192,7 +192,7 @@ func TestExecutionPreflightAndDurableInputs(t *testing.T) {
 		require.NoError(t, err)
 		item, err := s.Tasks.Add(task.Task{Role: "dev", Asked: "Prepare a guide", Works: []string{w.ID}, Check: &donecheck.Spec{}}, s.Now())
 		require.NoError(t, err)
-		in := execInputs(s)
+		in := cli.ExecInputs(s)
 		cp, err := in.Capture(item, "draft", "proof", nil)
 		require.NoError(t, err)
 		st, err := recordExec(s, item.ID, execution.Event{Kind: execution.Save, Checkpoint: cp})

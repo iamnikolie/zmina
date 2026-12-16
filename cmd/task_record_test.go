@@ -86,7 +86,7 @@ func TestResultResubmittedOnNewHandout(t *testing.T) {
 	require.NotEqual(t, first.ID, next.ID)
 	asSession(t, "dev", "")
 	_, _, err = zm(t, file, "task", "result", "1", "--file", body, "--handoff", first.ID)
-	require.Equal(t, exitLate, exitCodeOf(t, err))
+	require.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Equal(t, before, read().Result)
 
 	run("task", "done", "1", "--result", body, "--handoff", next.ID)

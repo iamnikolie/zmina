@@ -70,7 +70,7 @@ func (a *app) workBeat(now time.Time) {
 
 // settleParked lets the works go on whose step waits on a parked item that is closed (workops.SettleParked), under the state lock.
 func (a *app) settleParked(s *shift.Shift) {
-	b, err := a.workBook(s)
+	b, err := a.WorkBook(s)
 	if err != nil {
 		return
 	}
@@ -87,7 +87,7 @@ func (a *app) settleParked(s *shift.Shift) {
 
 // moveWorks is one pass of the work beat, under the state lock.
 func (a *app) moveWorks(s *shift.Shift, now time.Time, checked workops.Landings) {
-	b, err := a.workBook(s)
+	b, err := a.WorkBook(s)
 	if err != nil {
 		return
 	}
@@ -253,24 +253,6 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 	wt.Reminders++
 	wt.Until = now.Add(every)
 	s.Log(role, "work", w.ID, fmt.Sprintf("no answer from %s: reminder %d, %s", what, wt.Reminders, t.ID))
-}
-
-// workLimitAsk puts a task's works before the owner when a limit stops it (kind: review, budget, outside): one decision for
-// each of its works, about that work.
-func (a *app) workLimitAsk(s *shift.Shift, t task.Task, kind, title, text string) {
-	for _, ref := range t.Works {
-		r, err := work.ParseRef(ref)
-		if err != nil || !r.Local(cli.NodeHere(), a.CrewKey()) {
-			continue
-		}
-
-		w, err := cli.WorkStore(s.Crew).Get(r.ID)
-		if err != nil || !w.State.Open() {
-			continue
-		}
-
-		workops.LimitAskFor(s, w, kind, title, text)
-	}
 }
 
 // awaitedClosed reports whether the work w waits on (work wait W-n) is closed here, and has told the dispatcher so: w then

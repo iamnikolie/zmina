@@ -3,16 +3,12 @@ package cmd
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
-	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -28,46 +24,7 @@ const (
 	// sweepFailEvent is the event a failed attempt leaves, once a day for each reason (sweepFailEvery).
 	sweepFailEvent = "later-sweep-failed"
 	sweepFailEvery = 24 * time.Hour
-	// sweepMarkerMax bounds what is read of the marker.
-	sweepMarkerMax = 1 << 12
 )
-
-// sweepMarker is the small file (Layout.LaterSweep) that lets a beat, a new process every minute, know it is too early without
-// reading the ledger or the parked list. NotBefore is the time before which no sweep is due, Failed when the last attempt failed
-// and Reason (a hash) and Told which failure was last put in the event log and when. A marker that is missing or does not read is
-// one that says to look; nothing decides by it but when to look.
-type sweepMarker struct {
-	NotBefore time.Time `json:"not_before,omitzero"`
-	Failed    time.Time `json:"failed,omitzero"`
-	Reason    string    `json:"reason,omitempty"`
-	Told      time.Time `json:"told,omitzero"`
-}
-
-// readSweepMarker reads the marker; the zero one when it is not there or does not read.
-func readSweepMarker(path string) sweepMarker {
-	var m sweepMarker
-
-	f, err := os.Open(path)
-	if err != nil {
-		return m
-	}
-
-	raw, _ := io.ReadAll(io.LimitReader(f, sweepMarkerMax))
-	_ = f.Close()
-
-	if json.Unmarshal(raw, &m) != nil {
-		return sweepMarker{}
-	}
-
-	return m
-}
-
-// write keeps the marker. A directory that cannot keep it makes every beat look, which is no worse than having none.
-func (m sweepMarker) write(path string) {
-	if raw, err := json.Marshal(m); err == nil {
-		_ = fsx.WriteFile(path, append(raw, '\n'), 0o600)
-	}
-}
 
 // failureKey names a failure's reason in the marker: a hash, so that the marker keeps none of its words.
 func failureKey(reason string) string {
@@ -112,9 +69,9 @@ func (a *app) laterSweepBeat(now time.Time) {
 	}
 
 	if !c.hold.IsZero() {
-		m := readSweepMarker(path)
+		m := cli.ReadSweepMarker(path)
 		m.NotBefore = c.hold
-		m.write(path)
+		m.Write(path)
 	}
 
 	if len(c.items) == 0 {
@@ -166,9 +123,9 @@ func (a *app) laterSweepBeat(now time.Time) {
 
 		a.PrintTick([]string{line})
 
-		m := readSweepMarker(path)
+		m := cli.ReadSweepMarker(path)
 		m.NotBefore = made.Created.Add(c.cfg.EverySpan())
-		m.write(path)
+		m.Write(path)
 	case failure != nil:
 		a.sweepFailed(c, path, now, failure)
 	}
@@ -188,7 +145,7 @@ func (a *app) lookForSweep(s *shift.Shift, now time.Time) sweepCandidate {
 		return c
 	}
 
-	if readSweepMarker(c.crew.Layout().LaterSweep()).NotBefore.After(now) {
+	if cli.ReadSweepMarker(c.crew.Layout().LaterSweep()).NotBefore.After(now) {
 		return c
 	}
 
@@ -231,7 +188,7 @@ func (a *app) lookForSweep(s *shift.Shift, now time.Time) sweepCandidate {
 // away, and one event for each reason a day.
 func (a *app) sweepFailed(c sweepCandidate, path string, now time.Time, err error) {
 	reason := cli.RefusalReason(err)
-	m := readSweepMarker(path)
+	m := cli.ReadSweepMarker(path)
 	key := failureKey(reason)
 
 	m.NotBefore, m.Failed = now.Add(sweepRecheck), now
@@ -242,7 +199,7 @@ func (a *app) sweepFailed(c sweepCandidate, path string, now time.Time, err erro
 		_ = cli.EventLog(c.crew).Add(events.Event{TS: now, Event: sweepFailEvent, Role: c.cfg.Role, By: "ticker", Detail: reason})
 	}
 
-	m.write(path)
+	m.Write(path)
 
-	a.PrintTick([]string{fmt.Sprintf("later sweep: %s (tried again in %s)", reason, spanText(sweepRecheck))})
+	a.PrintTick([]string{fmt.Sprintf("later sweep: %s (tried again in %s)", reason, cli.SpanText(sweepRecheck))})
 }

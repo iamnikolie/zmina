@@ -41,7 +41,7 @@ func TestWorkActServeDoneDropReopen(t *testing.T) {
 	call := farCall("W-1", mesh.WorkDone)
 	call.Note = "shipped"
 
-	res, err := a.localWorkAct(call)
+	res, err := a.LocalWorkAct(call)
 	require.NoError(t, err)
 	assert.Equal(t, mesh.WorkActResult{State: "done", Title: "Invoices go out on time",
 		Line: "W-1 done, by the owner from acme-mac (seat ui), note: shipped"}, res)
@@ -57,7 +57,7 @@ func TestWorkActServeDoneDropReopen(t *testing.T) {
 	call = farCall("W-2", mesh.WorkDrop)
 	call.Session, call.Yes, call.Answer = "role dispatcher of crew default", "A-12", "drop it"
 
-	res, err = a.localWorkAct(call)
+	res, err = a.LocalWorkAct(call)
 	require.NoError(t, err)
 	assert.Equal(t, "dropped", res.State)
 	assert.False(t, res.Already)
@@ -71,7 +71,7 @@ func TestWorkActServeDoneDropReopen(t *testing.T) {
 	call = farCall("W-2", mesh.WorkReopen)
 	call.Session = "terminal"
 
-	res, err = a.localWorkAct(call)
+	res, err = a.LocalWorkAct(call)
 	require.NoError(t, err)
 	assert.Equal(t, "going", res.State)
 
@@ -95,7 +95,7 @@ func TestWorkActServeDoneDropReopen(t *testing.T) {
 func TestWorkActServeAlreadyIsNoop(t *testing.T) {
 	ops, a := farWorks(t, 1)
 
-	_, err := a.localWorkAct(farCall("W-1", mesh.WorkDone))
+	_, err := a.LocalWorkAct(farCall("W-1", mesh.WorkDone))
 	require.NoError(t, err)
 
 	closed := getWork(t, ops, "W-1").Closed
@@ -103,15 +103,15 @@ func TestWorkActServeAlreadyIsNoop(t *testing.T) {
 	again := farCall("W-1", mesh.WorkDone)
 	again.Session = "terminal"
 
-	res, err := a.localWorkAct(again)
+	res, err := a.LocalWorkAct(again)
 	require.NoError(t, err)
 	assert.Equal(t, mesh.WorkActResult{State: "done", Already: true, Title: "Invoices go out on time", Line: "W-1 done already"}, res)
 	assert.Equal(t, closed, getWork(t, ops, "W-1").Closed, "the first close stands")
 
-	_, err = a.localWorkAct(farCall("W-1", mesh.WorkReopen))
+	_, err = a.LocalWorkAct(farCall("W-1", mesh.WorkReopen))
 	require.NoError(t, err)
 
-	res, err = a.localWorkAct(farCall("W-1", mesh.WorkReopen))
+	res, err = a.LocalWorkAct(farCall("W-1", mesh.WorkReopen))
 	require.NoError(t, err)
 	assert.True(t, res.Already)
 	assert.Equal(t, "going", res.State)
@@ -122,17 +122,17 @@ func TestWorkActServeAlreadyIsNoop(t *testing.T) {
 func TestWorkActServeClosedNeedsReopen(t *testing.T) {
 	ops, a := farWorks(t, 2)
 
-	_, err := a.localWorkAct(farCall("W-1", mesh.WorkDrop))
+	_, err := a.LocalWorkAct(farCall("W-1", mesh.WorkDrop))
 	require.NoError(t, err)
 
-	_, err = a.localWorkAct(farCall("W-1", mesh.WorkDone))
+	_, err = a.LocalWorkAct(farCall("W-1", mesh.WorkDone))
 	require.EqualError(t, err, "W-1 is dropped: reopen it first")
 	assert.Equal(t, work.Dropped, getWork(t, ops, "W-1").State)
 
-	_, err = a.localWorkAct(farCall("W-2", mesh.WorkDone))
+	_, err = a.LocalWorkAct(farCall("W-2", mesh.WorkDone))
 	require.NoError(t, err)
 
-	_, err = a.localWorkAct(farCall("W-2", mesh.WorkDrop))
+	_, err = a.LocalWorkAct(farCall("W-2", mesh.WorkDrop))
 	require.EqualError(t, err, "W-2 is done: reopen it first")
 	assert.Equal(t, work.Done, getWork(t, ops, "W-2").State)
 }
@@ -143,17 +143,17 @@ func TestWorkActServeUnknownCrewOrWork(t *testing.T) {
 	call := farCall("W-1", mesh.WorkDone)
 	call.Crew = "lab"
 
-	_, err := a.localWorkAct(call)
+	_, err := a.LocalWorkAct(call)
 	require.EqualError(t, err, `no crew "lab" on this node (crews: default, ops)`)
 
-	_, err = a.localWorkAct(farCall("W-9", mesh.WorkDone))
+	_, err = a.LocalWorkAct(farCall("W-9", mesh.WorkDone))
 	require.EqualError(t, err, "no work W-9 in crew ops")
 
 	// A call the mesh would have refused is refused here too: the service is no way around the checks.
 	call = farCall("W-1", mesh.WorkDone)
 	call.Crew = "../ops"
 
-	_, err = a.localWorkAct(call)
+	_, err = a.LocalWorkAct(call)
 	require.ErrorContains(t, err, "crew is not what it claims to be")
 }
 
@@ -161,13 +161,13 @@ func TestWorkActServeUnknownCrewOrWork(t *testing.T) {
 func TestWorkActServeRefusalWritesNothing(t *testing.T) {
 	ops, a := farWorks(t, 2)
 
-	_, err := a.localWorkAct(farCall("W-2", mesh.WorkDrop))
+	_, err := a.LocalWorkAct(farCall("W-2", mesh.WorkDrop))
 	require.NoError(t, err)
 
 	home := os.Getenv("HOME")
 
 	// A first refusal, then the tree: a lock file the shift takes is no write of the work.
-	_, err = a.localWorkAct(farCall("W-2", mesh.WorkDone))
+	_, err = a.LocalWorkAct(farCall("W-2", mesh.WorkDone))
 	require.Error(t, err)
 
 	before := treeOf(t, home, "")
@@ -177,7 +177,7 @@ func TestWorkActServeRefusalWritesNothing(t *testing.T) {
 	bad := farCall("W-1", "set")
 
 	for _, call := range []mesh.WorkCall{farCall("W-2", mesh.WorkDone), lab, farCall("W-9", mesh.WorkDrop), bad} {
-		_, err := a.localWorkAct(call)
+		_, err := a.LocalWorkAct(call)
 		require.Error(t, err)
 	}
 
@@ -190,7 +190,7 @@ func TestWorkActServeRefusalWritesNothing(t *testing.T) {
 func TestWorkActServeReopenForgetsTheTrees(t *testing.T) {
 	ops, a := farWorks(t, 1)
 
-	_, err := a.localWorkAct(farCall("W-1", mesh.WorkDone))
+	_, err := a.LocalWorkAct(farCall("W-1", mesh.WorkDone))
 	require.NoError(t, err)
 
 	// The close's look at its branches: one kept.
@@ -203,14 +203,14 @@ func TestWorkActServeReopenForgetsTheTrees(t *testing.T) {
 	require.NoError(t, cli.WorkStore(c).Put(w))
 	require.False(t, work.TreesDue(getWork(t, ops, "W-1"), time.Now()), "looked at just now")
 
-	_, err = a.localWorkAct(farCall("W-1", mesh.WorkReopen))
+	_, err = a.LocalWorkAct(farCall("W-1", mesh.WorkReopen))
 	require.NoError(t, err)
 
 	w = getWork(t, ops, "W-1")
 	assert.Empty(t, w.Trees)
 	assert.True(t, w.TreesAt.IsZero())
 
-	_, err = a.localWorkAct(farCall("W-1", mesh.WorkDone))
+	_, err = a.LocalWorkAct(farCall("W-1", mesh.WorkDone))
 	require.NoError(t, err)
 	assert.True(t, work.TreesDue(getWork(t, ops, "W-1"), time.Now()), "the second close as done looks at its branches again")
 }

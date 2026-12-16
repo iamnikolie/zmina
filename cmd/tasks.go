@@ -379,7 +379,7 @@ func (a *app) taskNewPaced(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (s
 func (a *app) taskNewOpen(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (t task.Task, pane tmux.Pane, stop bool, err error) {
 	inheritedFrom := ""
 
-	if o.n.Works, inheritedFrom, err = a.taskWorks(s, o.works); err != nil {
+	if o.n.Works, inheritedFrom, err = a.TaskWorks(s, o.works); err != nil {
 		return task.Task{}, tmux.Pane{}, false, err
 	}
 
@@ -918,7 +918,7 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogg
 	}
 
 	if am := t.AfterMerge; am != nil {
-		fmt.Fprintln(a.Out, strings.Replace(afterMergeWords(t, *am, s.Crew), t.ID+": ", "", 1))
+		fmt.Fprintln(a.Out, strings.Replace(cli.AfterMergeWords(t, *am, s.Crew), t.ID+": ", "", 1))
 	}
 
 	if t.AfterMergeOf != "" {
@@ -926,7 +926,7 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogg
 	}
 
 	if l := t.Loop; l != nil {
-		fmt.Fprintln(a.Out, "loop: "+loopWords(*l, s.Crew.Location()))
+		fmt.Fprintln(a.Out, "loop: "+cli.LoopWords(*l, s.Crew.Location()))
 	}
 
 	if c := t.CheckEnv; c != nil && t.State.Active() {
@@ -998,7 +998,7 @@ type taskChange struct {
 }
 
 func (o *taskChange) flags(c *cobra.Command, withRole bool) {
-	handoffFlag(c, &o.handoff)
+	cli.HandoffFlag(c, &o.handoff)
 	c.Flags().StringVar(&o.note, "note", "", "a note on the task")
 	c.Flags().BoolVar(&o.force, "force", false, "close it although its worktree has uncommitted changes, or (done) "+
 		"it has criteria and no result, or (the owner and the dispatcher) its check was not run or failed: it is then "+
@@ -1159,13 +1159,13 @@ func (a *app) taskParkCommand() *cobra.Command {
 				}
 
 				// A session that does not hold the task does not park it.
-				t, st, err := a.hold(s, t, handoff, true)
+				t, st, err := a.HoldDelivery(s, t, handoff, true)
 				if err != nil {
 					return err
 				}
 
 				if st.Late {
-					return a.lateReport(s, t, "park", "", st)
+					return a.LateReport(s, t, "park", "", st)
 				}
 
 				it, err := s.Park(t, note)
@@ -1189,7 +1189,7 @@ func (a *app) taskParkCommand() *cobra.Command {
 	}
 
 	c.Flags().StringVar(&note, "note", "", "what remains, in one or two lines (default: the task's title)")
-	handoffFlag(c, &handoff)
+	cli.HandoffFlag(c, &handoff)
 
 	return c
 }
@@ -1315,7 +1315,7 @@ func checkExit(err error) error {
 // is held to the task's current hand-out (ledger.Current).
 func (a *app) changeOf(s *shift.Shift, st task.State, o taskChange) ledger.Change {
 	if o.on != "" {
-		o.on = a.coordWait(o.on)
+		o.on = a.CoordWait(o.on)
 	}
 	return ledger.Change{State: st, On: o.on, Note: o.note, Role: o.role, Force: o.force, Title: o.title,
 		Project: o.project, URL: o.url, Refs: o.refs, Unrefs: o.unrefs, Budget: o.budget, Class: o.class, Criteria: o.setCriteria, By: s.By, Check: o.check,
@@ -1425,7 +1425,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 
 		// A session that is the role's live one holds the hand-out, whatever conversation it was submitted to: moved to it.
 		if held, err := s.Tasks.Get(id); err == nil {
-			if was, _, err = a.hold(s, held, o.handoff, change.Caller.Work); err != nil {
+			if was, _, err = a.HoldDelivery(s, held, o.handoff, change.Caller.Work); err != nil {
 				return err
 			}
 		}
@@ -1453,7 +1453,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 				return gerr
 			}
 
-			return a.lateReport(s, held, closeWhat(st), "", late.Standing)
+			return a.LateReport(s, held, closeWhat(st), "", late.Standing)
 		}
 
 		if err != nil {
