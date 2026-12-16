@@ -46,6 +46,9 @@ zmina _pass group=setup hidden runs
   flag --role string=""
   flag --session string=""
   flag --state-dir string=""
+zmina _paste-put group=plumbing hidden runs
+  flag --dispatcher bool="false" bare="true"
+  flag --ext string=""
 zmina _permission-request group=setup hidden runs
   flag --role string=""
 zmina _read-guard group=setup hidden runs

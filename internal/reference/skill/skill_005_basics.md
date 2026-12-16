@@ -32,7 +32,7 @@ of that name other nodes run (`acme here is the main crew; node1's is node1/acme
 **A name with no command attaches** where the crew places the role: `zmina <org> [<crew>] [<role>]` is `zmina
 --config <crew> attach <role>`, the crew's dispatcher when no role is named (`zmina acme office`); a role the crew file
 places on another node (Placement), and any role of a member crew that is not on this node but on the one node its
-organization binds it to, is `zmina attach <node>/<crew> <role>` (over that node's address, `ssh -t`; with no role
+organization binds it to, is `zmina attach <node>/<crew> <role>` (over that node's address, `ssh -t`, a pasted screenshot going along; with no role
 named, the dispatcher the crew file here names, or `--dispatcher` for a crew with no file here, so that node's crew
 file says which role is its dispatcher); a crew bound to more nodes than one is refused, naming them, and so is one
 bound to none; `zmina <org> [<crew>] <role> attach` is the same line. **A role, then a command** runs it for

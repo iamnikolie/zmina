@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -89,7 +90,25 @@ func (s FileStore) Get(id string) (Attachment, string, error) {
 	return meta, path, nil
 }
 
-func (s FileStore) Put(upload Upload) (Attachment, error) {
+func (s FileStore) Put(upload Upload) (Attachment, error) { return s.put(upload, false) }
+
+// PutPasted is Put for an image zmina attach carried from the owner's terminal: the entry gets the mark file
+// (pastedMark) that PrunePasted goes by. The mark is beside the metadata, not in it: an attachment's metadata is what
+// messages and the shift's receipts carry, and where it came from is only this store's business.
+func (s FileStore) PutPasted(upload Upload) (Attachment, error) { return s.put(upload, true) }
+
+// Pasted says whether the entry id was stored by PutPasted.
+func (s FileStore) Pasted(id string) bool {
+	if !ValidID(id) {
+		return false
+	}
+
+	_, err := os.Stat(filepath.Join(s.root(id), pastedMark))
+
+	return err == nil
+}
+
+func (s FileStore) put(upload Upload, pasted bool) (Attachment, error) {
 	if !ValidID(upload.ID) || !fileName(upload.Name) || len(upload.Data) > MaxFileBytes {
 		return Attachment{}, errors.New("attachment needs a valid ID, plain filename and at most 8 MiB")
 	}
@@ -97,7 +116,8 @@ func (s FileStore) Put(upload Upload) (Attachment, error) {
 	meta := Attachment{ID: upload.ID, Name: upload.Name, Size: len(upload.Data), Type: http.DetectContentType(upload.Data), SHA256: hex.EncodeToString(sum[:])}
 	if existing, _, err := s.Get(upload.ID); err == nil {
 		// The size is derived from the bytes, which the hash already pins: a file stored before sizes were kept is the
-		// same file, and keeps its metadata as stored (a message's hash is made from it).
+		// same file, and keeps its metadata as stored (a message's hash is made from it). So does its mark: the
+		// entry is as it was first stored, whoever asks for it again.
 		same := existing
 		same.Width, same.Height = 0, 0
 		if same != meta {
@@ -158,6 +178,11 @@ func (s FileStore) Put(upload Upload) (Attachment, error) {
 	if err = fsx.WriteFile(filepath.Join(temp, "metadata.json"), raw, 0600); err != nil {
 		return Attachment{}, err
 	}
+	if pasted {
+		if err = fsx.WriteFile(filepath.Join(temp, pastedMark), nil, 0600); err != nil {
+			return Attachment{}, err
+		}
+	}
 	if err = os.Rename(temp, s.root(upload.ID)); err != nil {
 		return Attachment{}, err
 	}
@@ -165,6 +190,52 @@ func (s FileStore) Put(upload Upload) (Attachment, error) {
 		return Attachment{}, err
 	}
 	return meta, nil
+}
+
+// pastedMark is the empty file in an entry's directory that marks an image zmina attach carried from the owner's terminal
+// to this store (the terminal had typed the path of a file of the owner's machine, which the role on this node cannot
+// open).
+const pastedMark = "pasted"
+
+// PastePrefix starts the name such an image is stored under. The name tells nothing: Chat keeps a file under the name the
+// owner gave it, so an upload of his may start the same way. Only the mark (pastedMark) says a pasted image.
+const PastePrefix = "paste-"
+
+// PrunePasted removes the images attach stored for this role (the entries with pastedMark) before cutoff: the role
+// has read them by the time they are a week old, and a store that only grows would, with a screenshot a day, fill the
+// room the owner's attachments need. Files the owner attached in Chat, and every entry stored with no mark, are never
+// touched. Call it under the crew state lock, as Put.
+func (s FileStore) PrunePasted(cutoff time.Time) error {
+	dir := filepath.Join(s.Dir, Hash(s.Role))
+
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	var errs []error
+
+	for _, entry := range entries {
+		if !entry.IsDir() || !ValidID(entry.Name()) {
+			continue
+		}
+
+		if !s.Pasted(entry.Name()) {
+			continue
+		}
+
+		if info, err := entry.Info(); err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+
+		errs = append(errs, os.RemoveAll(filepath.Join(dir, entry.Name())))
+	}
+
+	return errors.Join(errs...)
 }
 
 // Sized fills in the size of the images among attachments stored before sizes were kept (D-21 s1): read once from the

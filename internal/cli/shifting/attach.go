@@ -228,18 +228,8 @@ func attachCommandLine(argv []string) string {
 // placedAwayAt is the node a role of the crew at path runs on when the crew file places it on another node than this one, else "".
 func placedAwayAt(path, name string) string {
 	c, err := crew.Load(path)
-	if err != nil || !c.Spread() || c.Here == "" {
+	if err != nil {
 		return ""
 	}
-
-	r, ok := c.Roles[c.Canonical(name)]
-	if !ok || c.PlacedHere(r) {
-		return ""
-	}
-
-	if at := c.PlacementOf(r); at != c.Here {
-		return at
-	}
-
-	return ""
+	return c.AwayNode(name)
 }

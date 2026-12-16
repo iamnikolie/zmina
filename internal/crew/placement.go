@@ -602,3 +602,22 @@ func NewCrewKey(key string) bool {
 
 	return roleRe.MatchString(key) && !slices.Contains(ReservedKeys(), key)
 }
+
+// AwayNode returns the node to use for a role placed away from this node.
+// It returns an empty string when no redirection is needed.
+func (c *Crew) AwayNode(name string) string {
+	if !c.Spread() || c.Here == "" {
+		return ""
+	}
+
+	r, ok := c.Roles[c.Canonical(name)]
+	if !ok || c.PlacedHere(r) {
+		return ""
+	}
+
+	if at := c.PlacementOf(r); at != c.Here {
+		return at
+	}
+
+	return ""
+}
