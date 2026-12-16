@@ -18,7 +18,7 @@ goes as an owner-signed request over the mesh protocol, the way the cockpit's `t
 Only the owner's node can write to another node's crew: the request is signed with `owner.key`, which only that node
 holds (`terminalRequest`, `HoldsOwnerKey`). On the owner's node, zmina signs a far write for one of two callers.
 
-**(a) The owner's own console.** The process passes `ownerHandIn` (cmd/owner_hand.go): no `$ZMINA_ROLE`, and a Codex
+**(a) The owner's own console.** The process passes `OwnerHandIn` (internal/cli/actor.go): no `$ZMINA_ROLE`, and a Codex
 thread only when `actAs` makes it the hand and no crew of the node could own it (`codexThreadOfNoCrew`). On top of
 that, `$ZMINA_CREW` must be unset. A session zmina started for a crew carries it, and `entered()` already marks such a
 session's hand answers as `owner, entered by a session of crew X` (cmd/entered_test.go `TestEnteredFromAnotherCrew`),

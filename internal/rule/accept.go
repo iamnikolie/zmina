@@ -387,13 +387,14 @@ func isSkillFile(p string) bool {
 // one too.
 var protected = []struct{ path, why string }{
 	{"internal/rule/", "rules engine"},
-	{"internal/cli/ruling/", "rules engine: modes, facts, takes, journal; criteria, checker; routing"},
+	{"internal/cli/ruling/rules_*", "rules engine: modes, facts, takes, journal"},
+	{"internal/cli/ruling/criteria*", "criteria and checker"},
+	{"internal/cli/ruling/area.go", "rules engine: registration and passes"},
 	{"internal/cli/rules.go", "rules engine: the env its facts are gathered with, priority"},
 	{"internal/crew/rules.go", "rules: key and who wrote it"},
 	{"internal/crew/history.go", "crew history: who wrote each version"},
 	{"internal/crew/rank.go", "rank: key, owner-only keys"},
 	{"internal/asks/rule.go", "verdict on the ask"},
-	{"cmd/owner_hand.go", "the owner's hand"},
 	{"internal/cli/actor.go", "the owner's hand: who acts"},
 	{"internal/cli/crewing/crew_history.go", "crew history restore"},
 	{"internal/cli/crew_history.go", "crew history: a version not kept, a file noticed"},
@@ -402,6 +403,7 @@ var protected = []struct{ path, why string }{
 	// Where the engine hooks into answers and the ledger: a redo's demotion and a verdict compared with the answer, an ask closed
 	// by the rule and the views that hide its verdict, who closed a task and whether that close was bound to its hand-out.
 	{"internal/cli/asking/todo.go", "answers: a redo's demotion, a verdict compared"},
+	{"internal/cli/ask_store.go", "asks: store used by rules and answers"},
 	{"internal/cli/answers.go", "answers: what a plugin's voice says of them"},
 	{"internal/cli/asking/todo_lead.go", "a lead's answers: a verdict compared"},
 	{"internal/asks/", "asks: closed by the rule, a verdict hidden"},

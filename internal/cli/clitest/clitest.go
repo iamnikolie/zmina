@@ -127,34 +127,45 @@ func RootOver(a *cli.App, commands ...[]cli.Command) *cobra.Command {
 
 	cli.AddGroups(root)
 
-	for _, c := range commands {
-		if err := cli.AddTo(root, a, c); err != nil {
-			panic(err)
-		}
-
-		parents := map[string]*cobra.Command{}
-
-		for _, child := range c {
-			if child.Parent == "" || parents[child.Parent] != nil {
-				continue
-			}
-
-			parent := &cobra.Command{Use: child.Parent, Hidden: true}
-			root.AddCommand(parent)
-			parents[child.Parent] = parent
-
-			if err := cli.AddChildren(parent, a, c); err != nil {
-				panic(err)
-			}
-		}
-
-		for _, child := range c {
-			if child.Parent != "" {
-				root.AddCommand(child.Build(a))
+	// A single area may supply children of a parent owned by another.
+	// Stand in for only those missing parents, once across all groups.
+	parents := map[string]bool{}
+	for _, group := range commands {
+		for _, c := range group {
+			if c.Parent != "" {
+				parents[c.Parent] = true
 			}
 		}
 	}
-
+	var children []cli.Command
+	for _, group := range commands {
+		for _, c := range group {
+			if c.Parent != "" {
+				children = append(children, c)
+				continue
+			}
+			built := c.Build(a)
+			built.GroupID = c.Group
+			root.AddCommand(built)
+			delete(parents, built.Name())
+		}
+	}
+	for name := range parents {
+		root.AddCommand(&cobra.Command{Use: name, Hidden: true})
+	}
+	if err := cli.AddTo(root, a, children); err != nil {
+		panic(err)
+	}
+	for _, parent := range root.Commands() {
+		if parent.Name() == "sys" {
+			for _, child := range parent.Commands() {
+				root.AddCommand(a.AliasCommand(child.Name(), "sys", child.Name()))
+			}
+		}
+	}
+	if err := cli.CheckNamesOn(root); err != nil {
+		panic(err)
+	}
 	return root
 }
 

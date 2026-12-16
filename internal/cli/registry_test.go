@@ -65,7 +65,16 @@ func TestTwoCommandsOfOneNameFail(t *testing.T) {
 	require.ErrorContains(t, err, "two commands named same")
 }
 
-// The plumbing a hook runs is known by its name, and the SessionStart hook's brief by its flag.
+func TestChildCannotShadowSiblingAlias(t *testing.T) {
+	parent := &cobra.Command{Use: "task"}
+	parent.AddCommand(&cobra.Command{Use: "list", Aliases: []string{"ls"}})
+	root := &cobra.Command{Use: "zmina"}
+	root.AddCommand(parent)
+	var r Registry
+	r.AddUnder("task", func(*App) *cobra.Command { return &cobra.Command{Use: "ls"} })
+	require.ErrorContains(t, AddTo(root, &App{}, r.Commands()), "two commands named ls under zmina task")
+}
+
 // A command registered under a parent is added to that parent alone, never to the root; a second one of its word fails.
 func TestACommandUnderAParentHangsThereOnly(t *testing.T) {
 	var r Registry
@@ -83,7 +92,6 @@ func TestACommandUnderAParentHangsThereOnly(t *testing.T) {
 	root.AddCommand(sys)
 
 	require.NoError(t, AddTo(root, a, r.Commands()))
-	require.NoError(t, AddChildren(sys, a, r.Commands()))
 
 	var top, under []string
 	for _, c := range root.Commands() {
@@ -98,7 +106,10 @@ func TestACommandUnderAParentHangsThereOnly(t *testing.T) {
 	assert.Equal(t, []string{"sim"}, under)
 
 	r.AddUnder("sys", leaf("sim"))
-	assert.ErrorContains(t, AddChildren(&cobra.Command{Use: "sys"}, a, r.Commands()), "two commands named sim")
+	another := &cobra.Command{Use: "zmina"}
+	another.AddCommand(&cobra.Command{Use: "sys"})
+	assert.ErrorContains(t, AddTo(another, a, r.Commands()), "two commands named sim")
+	assert.ErrorContains(t, AddTo(&cobra.Command{Use: "zmina"}, a, r.Commands()), "no parent command named sys")
 }
 
 func TestIsHookRun(t *testing.T) {

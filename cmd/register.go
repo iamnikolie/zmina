@@ -4,6 +4,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/shifting"
 )
 
 // The help groups, as cmd's own files name them (cli.Groups lists them).
@@ -31,38 +32,39 @@ func register(group string, build func(*app) *cobra.Command) {
 	topCommands = append(topCommands, topCommand{group: group, build: build})
 }
 
-// addTopCommands builds every registered command over a and adds it to root in its help group. The groups are added too, and a
-// command no file registered (an old name, sys) is listed under Setup.
-func (a *app) addTopCommands(root *cobra.Command) {
+// addCommands composes the command tree, including aliases made from the
+// children of sys. The final check covers names supplied outside the areas too.
+func (a *app) addCommands(root *cobra.Command, registries []*cli.Registry) {
 	cli.AddGroups(root)
-
 	for _, t := range topCommands {
 		c := t.build(a)
 		c.GroupID = t.group
 		root.AddCommand(c)
 	}
-
-	// The areas that moved out of cmd (docs/cli-layers.md), over the same run.
-	for _, r := range areas {
-		if err := cli.AddTo(root, a.App, r.Commands()); err != nil {
-			panic(err)
-		}
+	sys := sysCommand()
+	root.AddCommand(sys)
+	groups := make([][]cli.Command, 0, len(registries))
+	for _, r := range registries {
+		groups = append(groups, r.Commands())
 	}
-}
-
-// addAreaChildren adds the areas' commands that hang under another top-level command (zmina task after-merge, zmina lines
-// show) to it, whichever area or cmd builds it: once every top-level command is on root.
-func (a *app) addAreaChildren(root *cobra.Command) {
-	for _, top := range root.Commands() {
-		if top.Name() == "sys" {
-			continue // sysCommands hangs them itself: each one is also kept under its old top-level name
-		}
-
-		for _, r := range areas {
-			if err := cli.AddChildren(top, a.App, r.Commands()); err != nil {
-				panic(err)
-			}
-		}
+	if err := cli.AddTo(root, a.App, groups...); err != nil {
+		panic(err)
+	}
+	for _, c := range sys.Commands() {
+		root.AddCommand(a.AliasCommand(c.Name(), "sys", c.Name()))
+	}
+	// The old names kept for commands that moved or were renamed: each runs the new command.
+	root.AddCommand(
+		a.AliasCommand("note", "send", cli.DispatcherWord, "--when-idle", "--signal"),
+		a.AliasCommand("stop", "down", "--shift"),
+		a.AliasCommand("start", "up", "--shift"),
+		a.terminalAliases(),
+		shifting.ExplainAlias(a.App, "explain"),
+		shifting.ExplainAlias(a.App, "why"),
+	)
+	root.AddCommand(movedCommands(a)...)
+	if err := cli.CheckNamesOn(root); err != nil {
+		panic(err)
 	}
 }
 

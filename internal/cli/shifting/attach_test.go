@@ -17,6 +17,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestAttachListsTerminalsWithoutCockpit(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	out, _, err := zm(t, "", "attach", "--json")
+	require.NoError(t, err)
+	require.JSONEq(t, "[]", out)
+
+	file := testCrew(t, "  dev: {}\n")
+	out, _, err = zm(t, file, "attach", "--json")
+	require.NoError(t, err)
+	require.Contains(t, out, `"role":"dev"`)
+}
+
 func attachFixture(t *testing.T, name, transport string) (*area, string, string) {
 	t.Helper()
 	file := testCrew(t, "  dev:\n    runtime: codex\n    codex_transport: "+transport+"\n    model: test-model\n    reasoning_effort: high\n    profile: test-profile\n    sandbox: read-only\n    approval_policy: on-request\n")

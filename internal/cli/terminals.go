@@ -18,70 +18,53 @@ import (
 // TerminalHistory is a role's screen history on node: this machine's own when node is "" or this node, through the mesh
 // otherwise.
 func (a *App) TerminalHistory(ctx context.Context, node, key, role string, lines int) (string, error) {
-	if here, err := a.isHere(node); err != nil || here {
-		if err != nil {
-			return "", err
-		}
-
-		return a.Local(a).History(key, role, lines)
-	}
-
-	n, err := OpenNode()
+	n, err := remoteTerminalNode(node)
 	if err != nil {
 		return "", err
 	}
-
+	if n == nil {
+		return a.localTerminalHistory(key, role, lines)
+	}
 	return n.TerminalHistory(ctx, mesh.Exec{}, node, key, role, lines)
 }
 
 // TerminalList is the roles whose terminals node serves, as TerminalHistory reaches it.
 func (a *App) TerminalList(ctx context.Context, node string) ([]mesh.TerminalTarget, error) {
-	if here, err := a.isHere(node); err != nil || here {
-		if err != nil {
-			return nil, err
-		}
-
-		return a.Local(a).List()
-	}
-
-	n, err := OpenNode()
+	n, err := remoteTerminalNode(node)
 	if err != nil {
 		return nil, err
 	}
-
+	if n == nil {
+		return a.localTerminals()
+	}
 	return n.TerminalList(ctx, mesh.Exec{}, node)
 }
 
 // OpenTerminal opens a role's terminal on node, as TerminalHistory reaches it.
 func (a *App) OpenTerminal(ctx context.Context, node, crew, role string, cols, rows uint16) (mesh.Terminal, error) {
-	if here, err := a.isHere(node); err != nil || here {
-		if err != nil {
-			return nil, err
-		}
-
-		return a.Local(a).Open(ctx, crew, role, cols, rows)
+	n, err := remoteTerminalNode(node)
+	if err != nil {
+		return nil, err
 	}
+	if n == nil {
+		return a.localTerminal(ctx, crew, role, cols, rows)
+	}
+	return n.OpenTerminal(ctx, mesh.Exec{}, node, crew, role, cols, rows)
+}
 
+// remoteTerminalNode returns the caller for a mesh request, or nil for a local terminal.
+func remoteTerminalNode(node string) (*mesh.Node, error) {
+	if node == "" {
+		return nil, nil
+	}
 	n, err := OpenNode()
 	if err != nil {
 		return nil, err
 	}
-
-	return n.OpenTerminal(ctx, mesh.Exec{}, node, crew, role, cols, rows)
-}
-
-// isHere says whether node is this machine: "" or this node's own name.
-func (a *App) isHere(node string) (bool, error) {
-	if node == "" {
-		return true, nil
+	if node == n.Name {
+		return nil, nil
 	}
-
-	n, err := OpenNode()
-	if err != nil {
-		return false, err
-	}
-
-	return node == n.Name, nil
+	return n, nil
 }
 
 // PrintTerminals prints the role terminals of this node, or of a mesh peer (node), one crew/role · state a line or as JSON:

@@ -107,8 +107,8 @@ func (a *area) diagnose() []cli.DoctorCheck {
 	}
 
 	checkDisk(c, add)
-	cli.CheckScreenRules(c, add)
-	cli.CheckTurnDoctor(c, add)
+	checkScreenRules(c, add)
+	checkTurnDoctor(c, add)
 
 	hasClaude, hasCodex := false, false
 	for _, r := range c.Roles {
@@ -119,7 +119,7 @@ func (a *area) diagnose() []cli.DoctorCheck {
 		a.checkClaude(c, add)
 		a.checkRegistry(c, add)
 	}
-	cli.CheckSource(c, add)
+	checkSource(c, add)
 	doctor.CheckBoot(c, add)
 	doctor.CheckStart(c, time.Now(), add)
 	doctor.CheckContext(c, add)
@@ -255,7 +255,7 @@ func (a *area) diagnose() []cli.DoctorCheck {
 	checkVersions(c, st, a.Version, add)
 	a.checkNode(add)
 	a.Check("placement", c, st, add)
-	cli.CheckOrgDrift(c, a.CrewKey(), add)
+	checkOrgDrift(c, a.CrewKey(), add)
 
 	return out
 }

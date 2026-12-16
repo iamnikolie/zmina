@@ -49,7 +49,9 @@ func over(run *cli.App) *area {
 
 	// Each shift holds the duties the machine's crews share, as cmd composes it.
 	if run.Compose == nil {
-		run.Compose = func(s *shift.Shift) { s.Duties = cli.MachineDuties{Crew: s.Crew, Now: s.Now, Log: s.LogEvent} }
+		run.Compose = func(_ *cli.App, s *shift.Shift) {
+			s.Duties = cli.MachineDuties{Crew: s.Crew, Now: s.Now, Log: s.LogEvent}
+		}
 	}
 
 	return &area{App: run}

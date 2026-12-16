@@ -16,7 +16,7 @@ import (
 
 // inventoryGolden is every command the tree holds, as commandInventory writes it.
 var inventoryGolden = func() string {
-	path, _ := filepath.Abs(filepath.Join("testdata", "commands.golden"))
+	path, _ := filepath.Abs(filepath.Join("testdata", "commands.txt"))
 
 	return path
 }()

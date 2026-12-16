@@ -214,7 +214,7 @@ func (a *area) todoAddCommand() *cobra.Command {
 
 				var far *cli.AcrossFrom
 				if lead == "" {
-					lead, far = a.FarLead(s, ask.Role)
+					lead, far = a.farLead(s, ask.Role)
 				}
 
 				if lead != "" && !ask.Security {
@@ -261,7 +261,7 @@ func (a *area) todoAddCommand() *cobra.Command {
 
 				switch {
 				case far != nil:
-					fmt.Fprintln(a.Err, "zmina:", a.TellFarLead(s, far, lead, added))
+					fmt.Fprintln(a.Err, "zmina:", a.tellFarLead(s, far, lead, added))
 				case lead != "":
 					if said := todoflow.TellLead(s, lead, added); said != "" {
 						fmt.Fprintln(a.Err, "zmina:", said)
@@ -607,7 +607,7 @@ func (a *area) todoList(asJSON, full, all bool, to string) error {
 		}
 
 		items, problems := todolist.TodoFor(s.Crew, s.Now(), s.Views(), to, all)
-		cli.WithPushed(items, s.State)
+		withPushed(items, s.State)
 		for _, p := range problems {
 			fmt.Fprintln(a.Err, "zmina: warning:", p)
 		}
@@ -785,7 +785,7 @@ func (a *area) todoAnswerCommand(action string) *cobra.Command {
 				return fmt.Errorf("%s is kept on %s: its lead answers it from here as itself, with no --from, --by or --rec-sum",
 					args[0], ref.Node)
 			case far && !ref.Here:
-				return a.ReplyAcross(ref, action, strings.Join(args[1:], " "))
+				return a.replyAcross(ref, action, strings.Join(args[1:], " "))
 			case far:
 				args[0] = ref.ID
 			}

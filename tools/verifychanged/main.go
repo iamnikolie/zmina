@@ -3,7 +3,8 @@
 //
 // Narrow is when every rule holds: BASE is given and an ancestor of HEAD; the tree is clean; at most 5 files changed,
 // tests included; at most 80 lines of non-test Go changed (added and removed); at most 2 package dirs (a file that is
-// not Go counts for its dir; a text of internal/reference is tested in cmd, internal/cli/reading and internal/reference); no Makefile,
+// not Go counts for its dir). Production changes in internal/cli and its areas also run the whole-tree tests in cmd.
+// Embedded texts run the packages in textsTestedBy. No Makefile,
 // go.mod, go.sum, .golangci.yml, .github/, tools/, any
 // testdata/, internal/task/, internal/crew/, internal/shift/state*.go (the stored formats), no file with TestMain or
 // named *fake*, *harness* or *helper*; outside cmd, no changed line in an exported declaration (a helper other
@@ -17,7 +18,7 @@
 // Full prints verify-changed: full at <head12>: <the first rule that failed> and runs make verify.
 //
 // The Makefile hands it test-fast's own commands and flags (-turn, -shard, -flags), so the two cannot drift. It never
-// edits the tree and never runs the race detector: that stays in make test, before a push. Dependents of a touched
+// edits the tree and never runs the race detector: that stays in make test, before a push. Other dependents of a touched
 // package are not run; go vet ./... still builds them, and the merge gate's make verify runs them.
 //
 // Same runs are not always cached runs: go keeps a test result only while every file and dir of the module the test
@@ -287,17 +288,23 @@ func decide(s summary) decision {
 
 	var pkgs []string
 
-	for _, f := range s.Files {
-		dirs := []string{path.Dir(f.Path)}
-		if t, ok := textsTestedBy[dirs[0]]; ok {
-			dirs = append(t, dirs[0])
+	add := func(dir string) {
+		p := goPackage(dir)
+		if !slices.Contains(pkgs, p) {
+			pkgs = append(pkgs, p)
 		}
-
-		for i, dir := range dirs {
-			p := goPackage(dir)
-			if (f.PackageAtHead || i < len(dirs)-1) && !slices.Contains(pkgs, p) {
-				pkgs = append(pkgs, p)
-			}
+	}
+	for _, f := range s.Files {
+		dir := path.Dir(f.Path)
+		if f.PackageAtHead {
+			add(dir)
+		}
+		for _, d := range textsTestedBy[dir] {
+			add(d)
+		}
+		// Several areas are exercised exclusively by cmd's integration tests.
+		if isGo(f.Path) && !isTest(f.Path) && (dir == "internal/cli" || strings.HasPrefix(dir, "internal/cli/")) {
+			add(splitDir)
 		}
 	}
 
@@ -309,7 +316,6 @@ func decide(s summary) decision {
 func isGo(p string) bool   { return strings.HasSuffix(p, ".go") }
 func isTest(p string) bool { return strings.HasSuffix(p, "_test.go") }
 
-// goPackage names a dir as go test takes it.
 // textsTestedBy are the dirs of embedded texts that hold no Go, with the packages whose tests read them: a change to the
 // reference is tested where it is embedded and where it is checked against the command tree.
 var textsTestedBy = map[string][]string{
@@ -317,6 +323,7 @@ var textsTestedBy = map[string][]string{
 	"internal/reference/roles": {"cmd", "internal/cli/reading", "internal/reference"},
 }
 
+// goPackage names a dir as go test takes it.
 func goPackage(dir string) string {
 	if dir == "." {
 		return "."

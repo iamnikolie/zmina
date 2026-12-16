@@ -55,10 +55,18 @@ func init() {
 // Services are what this machine's page serves to the mesh for the owner's page on another node: terminals, chat, status,
 // to-do and alarms, items and transcripts (the mesh adds its own).
 func Services(run *cli.App) *mesh.TerminalServices {
-	svc := &mesh.TerminalServices{}
+	svc := run.LocalTerminals()
 	(&area{App: run}).addServices(svc)
 
 	return svc
+}
+
+func (a *area) addServices(svc *mesh.TerminalServices) {
+	svc.ChatRead, svc.ChatReadSince, svc.ChatSend = a.localChatRead, a.localChatReadSince, a.localChatSend
+	svc.ChatSendFiles, svc.ChatUpload, svc.ChatFile = a.localChatSendFiles, a.localChatUpload, a.localChatFile
+	svc.ChatAction, svc.ChatPaths, svc.ChatRoleFile = a.localChatAction, a.localChatPaths, a.localChatRoleFile
+	svc.ChatLooked, svc.Status, svc.TodoAct, svc.AlarmAct = a.localChatLooked, a.localStatus, a.localTodoAct, a.localAlarmAct
+	svc.Items, svc.WorkAct, svc.Transcript = a.localItems, a.LocalWorkAct, a.localTranscript
 }
 
 // forCrew is the area over the crew at path, as the run's Aimed.

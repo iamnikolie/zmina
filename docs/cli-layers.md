@@ -90,13 +90,13 @@ fields stay with the `ui` area, outside `App`.
 - Registration: each command file's `init` adds a factory to its area's registry (`func(*cli.App) *cobra.Command`, a
   closure that wraps the same `*cli.App` pointer of the run in the area's type). The area exports one entry point,
   `Area()`, its `*cli.Registry`, that `cmd` composes. Factories, never built commands: every root is fresh. A
-  duplicate path fails.
+  duplicate path, a collision with an alias or an unknown parent fails when the root is built.
 - Work an area does on the ticker's beat is registered by name (`Registry.AddBeat`); the beat (`zmina tick`, the
   `shifting` area's) runs the roles under the lock and then calls `App.Beat(name, now)` in the order `cmd` gives
   (`App.BeatOrder`, `cmd/beat.go`), so the order stays in one place and no area imports another's work. Doctor's
   checks that read other areas are registered the same way (`Registry.AddCheck`, `App.Check(name, ...)`). A name no
   area of the run registered is skipped (a root of one area's commands has no other area's work), and
-  `cmd/areas_test.go` checks that every name the code calls is registered in the whole composition.
+  `cmd/areas_test.go` checks that every name the code calls is registered and each scheduled handler appears exactly once in the beat order.
 - `cmd` composes: it builds the root, asks each area for its commands, hangs them under their parents (`sys` gathers
   children from several areas), adds aliases, help groups and the pre-run hook.
 - `sim` runs whole command lines through a fresh root. `cmd` puts its factories on the run: `App.Root` builds the
@@ -106,9 +106,9 @@ fields stay with the `ui` area, outside `App`.
   other areas reach the mesh through, `App.Remote`, `App.FarSend`, `App.SyncNode`, `App.HandAcross`, `App.TellCrew`).
 - What a shift gets beyond its own (its node, the other crews, duties, the peers that hold its roles: `internal/cli`)
   each area registers (`Registry.AddCompose`: the mesh's message reconciling and admitted lines, the scout's tasks);
-  what this node answers its terminals and the mesh's peers likewise (`Registry.AddServices`: the cockpit's, the
+  the shared local terminals are available to `attach` directly. Areas extend the node's services (`Registry.AddServices`: the cockpit's, the
   crew file's, the mesh's). `cli.Gather` collects the areas' beats, checks and parts once, and
-  `Composition.Wire` sets them on each run (`App.Beats`, `App.Checks`, `App.Compose`, `App.Local`).
+  `Composition.Wire` sets them on each run (`App.Beat`, `App.Check`, `App.Compose`, `App.Local`).
 - The version stays stamped at `cmd.version` and is handed to `App`.
 - The run is shared by pointer: a command that copies its area's value to run another one quietly copies the run
   too (`App.Copy`), or the copy's writers become the original's.
@@ -158,7 +158,7 @@ tests leave `cmd`.
 
 Each step is one pull request, `make verify` green, no change in what any command does or prints.
 
-0. The safety net: the command inventory golden test (`cmd/inventory_test.go`, `cmd/testdata/commands.golden`) and
+0. The safety net: the command inventory golden test (`cmd/inventory_test.go`, `cmd/testdata/commands.txt`) and
    `internal/cli/layers_test.go`, with `cmd` as the one package whose imports are not checked yet.
 1. Texts: `cmd/skill_*.md`, `planner.md`, `dev.md`, `reviewer.md` move to `internal/reference` (`skill/`, `roles/`),
    embedded there, order kept.

@@ -302,7 +302,7 @@ func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts .
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "zmina") })
 	peers := a.cockpitPeers
 	if peers == nil {
-		peers = board.NewPeerCache(cli.MeshPeers, cli.MeshFetch)
+		peers = board.NewPeerCache(MeshPeers, MeshFetch)
 	}
 
 	snapshot := func() board.Snapshot { return a.cockpitSnapshot(peers) }
@@ -420,8 +420,8 @@ func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts .
 		var line string
 
 		var err error
-		if node, crew, ok := cli.PeerCrew(in.Crew); ok {
-			line, err = a.PeerAct(r.Context(), node, "todo/act", mesh.TerminalRequest{Crew: crew, Action: in.Action, ID: in.ID, Text: in.Text})
+		if node, crew, ok := PeerCrew(in.Crew); ok {
+			line, err = PeerAct(r.Context(), node, "todo/act", mesh.TerminalRequest{Crew: crew, Action: in.Action, ID: in.ID, Text: in.Text})
 		} else {
 			line, err = a.localTodoAct(ownCrewKey(in.Crew), in.Action, in.ID, in.Text)
 		}
@@ -449,8 +449,8 @@ func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts .
 		var line string
 
 		var err error
-		if node, crew, ok := cli.PeerCrew(in.Crew); ok {
-			line, err = a.PeerAct(r.Context(), node, "alarm/act", mesh.TerminalRequest{Crew: crew, Action: in.Action, ID: in.ID,
+		if node, crew, ok := PeerCrew(in.Crew); ok {
+			line, err = PeerAct(r.Context(), node, "alarm/act", mesh.TerminalRequest{Crew: crew, Action: in.Action, ID: in.ID,
 				When: in.When, Text: in.Text, Role: in.Role})
 		} else {
 			line, err = a.localAlarmAct(in.Crew, in.Action, in.ID, in.When, in.Text, in.Role)

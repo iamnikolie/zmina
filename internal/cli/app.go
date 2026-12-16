@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -51,13 +52,13 @@ type App struct {
 	// Compose gives a new shift what the layers above the run own: its node, the messages it reconciles, the other
 	// crews of the organization, the scout's tasks, the machine's duties, the lines it admits (nil: none; cmd sets
 	// it for every run it builds).
-	Compose func(s *shift.Shift)
+	Compose func(run *App, s *shift.Shift)
 	// Root builds the whole command tree over a run, and Wire composes a run as cmd composes its own (its version,
 	// Compose, Root, Wire): for a command that runs other command lines in this process, as zmina sim does (nil:
 	// none; cmd sets them for every run it builds).
 	Root func(run *App) *cobra.Command
-	// Beats are the areas' work for the ticker's beat by name (Registry.AddBeat), set by cmd.
-	Beats map[string]func(a *App, now time.Time)
+	// The shared registry stays private and read-only after Gather.
+	composition *Composition
 	// BeatOrder is the order the ticker's beat runs the areas' work in, after the roles' own (zmina tick), set by cmd.
 	BeatOrder []BeatStep
 	// Rang does what one rung alarm of the beat left (its notify command, its tells): a line for the log and how it
@@ -106,20 +107,20 @@ type App struct {
 	// Clock is the time a command that waits tells and spends (nil: the real one; tests set a fake that waits for nothing).
 	Clock *PollClock
 
-	// Local are this machine's own terminals, chat and page services, as the mesh serves them (set by cmd from the
-	// cockpit).
+	// Local builds this node's terminal and area services for the mesh.
 	Local func(a *App) *mesh.TerminalServices
 
-	// Checks are the areas' doctor checks by name (Registry.AddCheck), set by cmd.
-	Checks map[string]func(a *App, c *crew.Crew, st *shift.State, add Add)
-	Wire   func(run *App)
+	Wire func(run *App)
 }
 
 // Beat runs the areas' work for the ticker's beat registered under name. A name no area of this run registered is
 // skipped: a root of one area's commands (its tests) has no other area's work. cmd's tests check that every name
 // called is registered in the whole composition.
 func (a *App) Beat(name string, now time.Time) {
-	if run, ok := a.Beats[name]; ok {
+	if a.composition == nil {
+		return
+	}
+	if run, ok := a.composition.beats[name]; ok {
 		run(a, now)
 	}
 }
@@ -127,7 +128,10 @@ func (a *App) Beat(name string, now time.Time) {
 // Check runs the doctor check an area registered under name; one no area of this run registered is skipped, as in
 // Beat.
 func (a *App) Check(name string, c *crew.Crew, st *shift.State, add Add) {
-	if run, ok := a.Checks[name]; ok {
+	if a.composition == nil {
+		return
+	}
+	if run, ok := a.composition.checks[name]; ok {
 		run(a, c, st, add)
 	}
 }
@@ -136,11 +140,7 @@ func (a *App) Check(name string, c *crew.Crew, st *shift.State, add Add) {
 // writers, never a's.
 func (a *App) Copy() *App {
 	run := *a
-	run.Compose, run.Root, run.Wire = nil, nil, nil
-
-	if a.Wire != nil {
-		a.Wire(&run)
-	}
+	run.BeatOrder = slices.Clone(a.BeatOrder)
 
 	return &run
 }

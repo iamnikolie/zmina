@@ -366,9 +366,9 @@ Then it reads the merge's diff (the headings of each Markdown section it touches
 is given to and, when another closed it as done (its lead), that one too; the review counts only from the seat that
 closed it with its verdict, that seat the review's own (its assignee), bound to its hand-out, and none of the author's
 side (`reviewer` fails `dev, the review is designer's`, `designer, closed on its name alone`). The diff touches no
-stored format and nothing of the rules: the rules engine and what it stands on (`internal/rule/`, `internal/cli/ruling/`, `internal/cli/rules.go`,
-`internal/crew/rules.go`, `history.go`, `rank.go`, `internal/asks/rule.go`, `cmd/owner_hand.go`, `internal/cli/actor.go`, `internal/cli/crewing/crew_history.go`,
-`internal/cli/crew_history.go`, `internal/cli/asking/todo_action.go`, `internal/cli/actions.go`, where it hooks into answers and the ledger: `internal/cli/asking/todo.go`, `internal/cli/answers.go`, `internal/cli/asking/todo_lead.go`, `internal/asks/`,
+stored format and nothing of the rules: the rules engine and what it stands on (`internal/rule/`, `internal/cli/ruling/rules_*`, `internal/cli/ruling/criteria*`, `internal/cli/ruling/area.go`, `internal/cli/rules.go`,
+`internal/crew/rules.go`, `history.go`, `rank.go`, `internal/asks/rule.go`, `internal/cli/actor.go`, `internal/cli/crewing/crew_history.go`,
+`internal/cli/crew_history.go`, `internal/cli/asking/todo_action.go`, `internal/cli/actions.go`, where it hooks into answers and the ledger: `internal/cli/asking/todo.go`, `internal/cli/ask_store.go`, `internal/cli/answers.go`, `internal/cli/asking/todo_lead.go`, `internal/asks/`,
 `internal/ledger/`; what writes a batch's facts and where a crew file comes in, `internal/cli/tasking/task_land.go`, `internal/cli/tasking/review_branch.go`, `internal/cli/review_branch.go`,
 `internal/worktree/land.go`, `internal/cli/crewing/crew_pull.go`, `internal/cli/crewing/crew_push.go`, `internal/cli/crew_sync.go`, `internal/crew/put.go`, `edit.go`; the criteria store and its checker, `internal/loop/`, `internal/cli/working/loop.go`, `internal/cli/loop.go`, `internal/donecheck/`, the
 `Makefile`, `tools/`, `.golangci.yml`), the `rules:` key, the Rules section of this reference. The accept rule says yes

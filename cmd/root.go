@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -14,7 +15,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
 	"github.com/iamnikolie/zmina/internal/cli/messaging"
 	"github.com/iamnikolie/zmina/internal/cli/running"
-	"github.com/iamnikolie/zmina/internal/cli/shifting"
 )
 
 // version is stamped at link time (-X github.com/iamnikolie/zmina/cmd.version=…).
@@ -27,7 +27,7 @@ type app struct{ *cli.App }
 // wired is a's run with what cmd composes into it: the version, the areas' beats, checks, services and shift parts
 // (composition), the order of the beat, and the seams one area reaches another through.
 func (a *app) wired() *cli.App {
-	a.Version, a.BeatOrder = version, beatOrder
+	a.Version, a.BeatOrder = version, slices.Clone(beatOrder)
 	composition.Wire(a.App)
 
 	if a.AnswerTurn == nil {
@@ -95,20 +95,7 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 	cli.Bind(root, a.App)
 	root.CompletionOptions.HiddenDefaultCmd = true
 
-	a.addTopCommands(root)
-	// The old names kept for commands that moved or were renamed: each runs the new command.
-	root.AddCommand(
-		a.AliasCommand("note", "send", cli.DispatcherWord, "--when-idle", "--signal"),
-		a.AliasCommand("stop", "down", "--shift"),
-		a.AliasCommand("start", "up", "--shift"),
-		a.terminalAliases(),
-		shifting.ExplainAlias(a.App, "explain"),
-		shifting.ExplainAlias(a.App, "why"),
-	)
-	root.AddCommand(a.sysCommands()...)
-	// Before the moved names, which find the command they run on root as it is then.
-	a.addAreaChildren(root)
-	root.AddCommand(movedCommands(a)...)
+	a.addCommands(root, areas)
 	groupRest(root)
 	cli.RefuseStrayWords(root)
 	// A line cobra refuses (a flag the command has not, words it does not take) says how the command is used (usage_errors.go).

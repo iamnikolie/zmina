@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/alarm"
-	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/autonomy"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doc"
@@ -73,11 +72,6 @@ func TaskStore(c *crew.Crew) *task.Store {
 // EventLog is the crew's event log.
 func EventLog(c *crew.Crew) *events.Log {
 	return &events.Log{Path: c.Layout().Events()}
-}
-
-// AskStore is the crew's asks to the owner.
-func AskStore(c *crew.Crew) *asks.Store {
-	return &asks.Store{Dir: c.Layout().Asks(), Rename: c.Canonical}
 }
 
 // LocalCrews finds the crews: ~/.zmina/crew.yaml and every ~/.zmina/<name>/crew.yaml, looked up again on each call

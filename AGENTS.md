@@ -14,7 +14,7 @@ Go + cobra. The command line is in layers (`docs/cli-layers.md`, its rules check
   groups, the version, the wiring of each run. No logic goes there.
 `NewRoot(out, err)` builds the whole tree per run, every command with its own flags (no package-level flag
 variables). `internal/reference/skill/skill_*.md` (one file a section) and `internal/reference/roles/*.md` are
-embedded and are the spec. `cmd/testdata/commands.golden` is every command and flag: a move leaves it as it is.
+embedded and are the spec. `cmd/testdata/commands.txt` is every command and flag: a move leaves it as it is.
 
 Everything else lives in `internal/*`, one package per subject, each saying what it is in its package comment. The map,
 always current: `go list -f '{{.ImportPath}}: {{.Doc}}' ./internal/... | sed 's#.*/internal/##'`. A new package

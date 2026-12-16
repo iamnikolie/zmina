@@ -53,20 +53,20 @@ func (c *Composition) HasCheck(name string) bool { _, ok := c.checks[name]; retu
 // Wire gives a what is composed: the beats and checks by name, and, unless a test set its own, the services it
 // answers (App.Local) and what each shift it builds gets (App.Compose).
 func (c *Composition) Wire(a *App) {
-	a.Beats, a.Checks = c.beats, c.checks
+	a.composition = c
 
 	if a.Local == nil {
 		a.Local = c.Services
 	}
 
 	if a.Compose == nil {
-		a.Compose = func(s *shift.Shift) { c.compose(a, s) }
+		a.Compose = c.compose
 	}
 }
 
 // Services are what this node answers its terminals and the mesh's peers over run: every area's part.
 func (c *Composition) Services(run *App) *mesh.TerminalServices {
-	svc := &mesh.TerminalServices{}
+	svc := run.LocalTerminals()
 	for _, part := range c.services {
 		part(run, svc)
 	}

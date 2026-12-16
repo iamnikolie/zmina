@@ -31,7 +31,7 @@ type fakeMesh struct {
 }
 
 func (f *fakeMesh) cache() *board.PeerCache {
-	c := board.NewPeerCache(cli.MeshPeers, cli.MeshFetch)
+	c := board.NewPeerCache(cockpit.MeshPeers, cockpit.MeshFetch)
 	c.Now = func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.now }
 	c.Peers = func() (string, []mesh.Peer, string) {
 		return "node-a", []mesh.Peer{{Name: "node-b"}, {Name: "node-c", OK: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}}, f.why

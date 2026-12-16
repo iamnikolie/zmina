@@ -59,7 +59,7 @@ func (a *area) uiSeatActRoute(mux *http.ServeMux) {
 			return
 		}
 
-		if _, _, ok := cli.PeerCrew(in.Crew); ok {
+		if _, _, ok := PeerCrew(in.Crew); ok {
 			http.Error(w, board.NotHereYet, http.StatusNotImplemented)
 
 			return

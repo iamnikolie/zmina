@@ -20,24 +20,17 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/iamnikolie/zmina/internal/pass"
-
-	"github.com/iamnikolie/zmina/internal/ledger"
-	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
-
 	"github.com/iamnikolie/zmina/internal/asks"
-	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/task"
-	"github.com/iamnikolie/zmina/internal/todoflow"
-	"github.com/iamnikolie/zmina/internal/todolist"
-
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/iamnikolie/zmina/internal/pass"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
+	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
@@ -730,144 +723,6 @@ func (a *App) FarID(id, prefix string) (FarRef, bool, error) {
 	return FarRef{Node: m[1], ID: local, Here: m[1] == c.Here}, true, nil
 }
 
-// ReplyAcross sends an answer to, or a lift of, ask ref.id kept on ref.node, from the calling role: the node there checks the
-// ask is addressed to it. A park is the owner's list's: a lead lifts what it cannot settle.
-func (a *App) ReplyAcross(ref FarRef, action, words string) error {
-	switch {
-	case action == "park":
-		return fmt.Errorf("%s/%s waits on you, not on the owner: answer it, or lift it to him (zmina todo lift %s/%s)",
-			ref.Node, ref.ID, ref.Node, ref.ID)
-	case action == "answer" && strings.TrimSpace(words) == "":
-		return errors.New("an answer needs words")
-	}
-
-	head := action + " " + ref.ID
-	if words != "" {
-		head += ": " + words
-	}
-
-	return a.FarSend(a, ref, "an answer to it", mesh.KindAskReply, mesh.AskReply{AskID: ref.ID, Action: action, Answer: words}, head)
-}
-
-// FarLead is the lead role works under when that lead runs on another node of the crew, with the way a line to it goes from here:
-// "" and nil when role has no lead, its lead runs here or is moving, the caller is not role itself, or no line to it can go from
-// here (the question then goes to the owner, as it did before).
-func (a *App) FarLead(s *shift.Shift, role string) (string, *AcrossFrom) {
-	r, err := s.Role(role)
-	if err != nil || r.Lead == "" || todoflow.BaseRole(s.By) != todoflow.BaseRole(role) {
-		return "", nil
-	}
-
-	lr, err := s.Role(r.Lead)
-	if err != nil || s.Crew.PlacedHere(lr) || s.MovingLine(r.Lead) != "" {
-		return "", nil
-	}
-
-	x, err := a.AcrossOf(s, r.Lead, "", "a question to it")
-	if err != nil || x == nil {
-		return "", nil
-	}
-
-	return r.Lead, x
-}
-
-// TellFarLead sends a worker's lead on another node a line of the question ask (on its list, or on the owner's for security), as
-// tellLead says it to a lead here, with the ask named <node>/A-n. A line that cannot be queued leaves the question on the owner's
-// list. It returns what the asker is told on stderr.
-func (a *App) TellFarLead(s *shift.Shift, x *AcrossFrom, lead string, ask asks.Ask) string {
-	ref := txt.IfEmpty(s.Crew.Here, s.Node) + "/" + ask.ID
-
-	var text string
-
-	if ask.ForOwner() {
-		text = "your worker asked the owner " + ref + " «" + todoflow.Quoted(todoflow.CmpTitle(ask), todoflow.TurnHeadMax) + "»: a question about " +
-			"security goes to him at once; his answer goes to " + ask.Role + "."
-	} else {
-		text = "asks you " + ref + " " + FarQuestion(ask) + ": answer it with zmina todo yes|done|answer " + ref +
-			", or lift it to the owner with zmina todo lift " + ref + " (it is kept there; this line is all of it that reaches you)."
-	}
-
-	about := ""
-	if ask.Task != "" {
-		about = x.Me.Name + " " + ask.Task
-	}
-
-	where := ask.ID + " is on the list of your lead " + lead + " on " + x.Node + ", who"
-	if ask.ForOwner() {
-		where = ask.ID + " is on the owner's list (security), and your lead " + lead + " on " + x.Node
-	}
-
-	line, err := a.QueueAcross(s, x, lead, mesh.KindCrewLine, mesh.CrewLine{Text: text, Task: about}, text, about)
-	if err != nil {
-		if ask.ForOwner() {
-			return where + " could not be told: " + err.Error()
-		}
-
-		// Its lead never hears of it: the owner's list has it, as it would have before leads.
-		ask.To, ask.Updated = "", s.Now()
-		if perr := AskStore(s.Crew).Put(ask); perr != nil {
-			return ask.ID + ": its lead " + lead + " on " + x.Node + " could not be told (" + err.Error() + "), and it stays on its list: " +
-				perr.Error()
-		}
-
-		return ask.ID + " is on the owner's list: its lead " + lead + " on " + x.Node + " could not be told: " + err.Error()
-	}
-
-	s.Log(x.From, "line-across", ask.Task, fmt.Sprintf("%s to %s on %s: %s", line.Rec.RequestID, lead, x.Node, ask.ID))
-
-	return where + " is sent it (zmina lines receipts show " + line.Rec.RequestID + "; it goes with the next sync)"
-}
-
-// FarQuestionMax bounds farQuestion, as its line's body encodes it: the rest of the line and its envelope fit with it into what a
-// node that has not said it takes more takes (mesh.OldBodyMax), so a long question is cut rather than its line refused.
-const FarQuestionMax = 2400
-
-// FarQuestionLeast is the fewest characters farQuestion cuts each part to: twelve options of it still fit.
-const FarQuestionLeast = 16
-
-// FarQuestion is a worker's question as its lead on another node reads it, whole: the line is all of it that crosses (no read of an
-// ask kept on another node is built), so it carries the question, not only its title, with the options and the recommendation and
-// its reason, each bounded as a line quotes them, and cut shorter while the whole is over farQuestionMax.
-func FarQuestion(ask asks.Ask) string {
-	n := todoflow.TurnAnswerMax
-	for {
-		q := FarQuestionCut(ask, n)
-		if b, err := json.Marshal(q); err != nil || len(b) <= FarQuestionMax || n <= FarQuestionLeast {
-			return q
-		}
-
-		n = n * 3 / 4
-	}
-}
-
-// FarQuestionCut is farQuestion with the question, the recommendation and its reason each cut to n characters.
-func FarQuestionCut(ask asks.Ask, n int) string {
-	head := min(n, todoflow.TurnHeadMax)
-
-	q := "«" + todoflow.Quoted(ask.Text, n) + "»"
-	if t := strings.TrimSpace(ask.Title); t != "" && t != strings.TrimSpace(ask.Text) {
-		q = "«" + todoflow.Quoted(t, head) + "»: " + q
-	}
-
-	if len(ask.Options) > 0 {
-		opts := make([]string, 0, len(ask.Options))
-		for _, o := range ask.Options {
-			opts = append(opts, "«"+todoflow.Quoted(o, head)+"»")
-		}
-
-		q += " · options: " + strings.Join(opts, " | ")
-	}
-
-	if ask.Rec != "" {
-		q += " · recommended: «" + todoflow.Quoted(ask.Rec, n) + "»"
-		if ask.Reason != "" {
-			q += ", because «" + todoflow.Quoted(ask.Reason, n) + "»"
-		}
-	}
-
-	return q
-}
-
 func OlderPeer(p mesh.Peer) string {
 	if p.StoresLong() {
 		return ""
@@ -875,39 +730,6 @@ func OlderPeer(p mesh.Peer) string {
 
 	return fmt.Sprintf(" (it has not said it takes more: an older zmina, or not met directly; a zmina that stores "+
 		"long lines takes %d)", mesh.BodyMax)
-}
-
-// WithPushed sets each todo item's last push from the state.
-func WithPushed(items []todolist.Item, st *shift.State) {
-	for i := range items {
-		items[i].Pushed = st.Pushed[items[i].ID]
-	}
-}
-
-// FarTaskRe is a task's id as a far id may write it: T-14, t14 (an address <node>/<crew> is not one).
-var FarTaskRe = regexp.MustCompile(`^(?i)t-?[0-9]{1,9}$`)
-
-// CloseAcross sends a close, drop or reopen of task ref.id kept on ref.node, from the calling role: only --note goes with it;
-// the node there checks the caller filed it.
-func (a *App) CloseAcross(ref FarRef, st task.State, o TaskChange) error {
-	if st != task.Done && st != task.Dropped && st != task.Open {
-		return fmt.Errorf("%s/%s is kept on %s: from here it is closed (done, dropped) or opened again (open), nothing else",
-			ref.Node, ref.ID, ref.Node)
-	}
-
-	if o.Role != "" || o.On != "" || o.Title != "" || o.Project != "" || o.URL != "" ||
-		len(o.Refs) > 0 || len(o.Unrefs) > 0 || o.Budget != "" || o.Force ||
-		o.Verdict != "" || o.NoReview || o.Findings != nil || o.SetCriteria != nil || o.Check != nil || o.ClearCheck ||
-		o.Handoff != "" {
-		return fmt.Errorf("%s/%s is kept on %s: a close of it from here carries only --note", ref.Node, ref.ID, ref.Node)
-	}
-
-	head := string(st) + " " + ref.ID
-	if o.Note != "" {
-		head += ": " + o.Note
-	}
-
-	return a.FarSend(a, ref, "a close of it", mesh.KindTaskClose, mesh.TaskClose{TaskID: ref.ID, State: string(st), Note: o.Note}, head)
 }
 
 // OwnRoleTarget reads <crew>/<role> or <node>/<crew>/<role> that names this crew: the role when no node is named, or the node
@@ -941,110 +763,6 @@ func (a *App) OwnRoleTarget(s *shift.Shift, arg string) (string, bool) {
 	}
 
 	return t.Role + "@" + t.Node, true
-}
-
-// TaskForAnotherCrew refuses task new <crew>/<role> or <node>/<crew>/<role> for another crew's role: a task is its own crew's
-// ledger's, and none is carried between crews. The role itself is reached by a line, which zmina carries to its node: the refusal
-// names that send, never a dispatcher to pass the task on. Nil when arg names no other crew: a role of this crew (with its crew,
-// or its node and crew, too: createTaskNew reads it as the role or its copy on that node).
-func (a *App) TaskForAnotherCrew(arg, asked string) error {
-	if !strings.Contains(arg, "/") {
-		return nil
-	}
-
-	text := txt.QuoteArg(asked)
-	if strings.TrimSpace(asked) == "" {
-		text = `"<text>"`
-	}
-
-	parts := strings.Split(arg, "/")
-
-	var crewKey string
-
-	switch len(parts) {
-	case 2:
-		crewKey = parts[0]
-	case 3:
-		crewKey = parts[1]
-	default:
-		return fmt.Errorf("task new %s: a role is <role>, <crew>/<role> or <node>/<crew>/<role>", arg)
-	}
-
-	if crewKey == a.CrewKey() {
-		return nil
-	}
-
-	return fmt.Errorf("task new %s: a task is its own crew's ledger's, and none is carried between crews; the role is reached by "+
-		"a line, which zmina carries to its node: zmina send %s %s", arg, ShellWord(arg), text)
-}
-
-// TaskAcrossFlags are the flags a task for a role on another node carries; any other is set on that node, where the task is made.
-var TaskAcrossFlags = []string{"title", "project", "repo", "worktree", "criteria", "note", "wait"}
-
-// RoutePickFlags are the flags task new --route reads to pick the seat; a review's own (--of, --branch, --rereview) are not among
-// them: a review is filed on the node that holds what it reviews.
-var RoutePickFlags = []string{"route", "kind", "after"}
-
-// TaskAcross checks and queues a task for role's copy on node ("" for the node the crew file places it on, another
-// one), from the calling role: the flags it may carry, its repo named as the crew there names it, then the record and the
-// envelope. nil, nil when the task is not one that crosses (acrossOf): the caller refuses it as before. away is the line
-// that refuses it here (PlacedAway's, or AwayCopy's for role@node).
-func (a *App) TaskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, away string, n ledger.NewTask) (*AcrossLine, error) {
-	x, err := a.AcrossOf(s, role, node, "a task for it")
-
-	// The owner's hand, or a role not placed here: the way it had, its dispatcher there, is said with why this one is not.
-	if fr, rerr := s.Role(s.By); err != nil && (rerr != nil || !s.Crew.PlacedHere(fr)) {
-		return nil, fmt.Errorf("%s; a task for it from here goes from a role of this crew placed here, as itself ($ZMINA_ROLE), "+
-			"and %q is none", away, s.By)
-	}
-
-	if x == nil || err != nil {
-		return nil, err
-	}
-
-	var others []string
-
-	// With --route the routes picked the seat: the flags they read are spent on the pick, and carry nothing there.
-	routed, _ := cmd.Flags().GetBool("route")
-
-	// The command's own flags set on its line; the root's (--crew) say where it runs, not what the task is.
-	cmd.LocalFlags().VisitAll(func(f *pflag.Flag) {
-		if routed && slices.Contains(RoutePickFlags, f.Name) {
-			return
-		}
-
-		if f.Changed && !slices.Contains(TaskAcrossFlags, f.Name) {
-			others = append(others, "--"+f.Name)
-		}
-	})
-
-	if len(others) > 0 {
-		return nil, fmt.Errorf("%s is placed on %s: a task for it carries only --%s; drop %s here, or set them where the task is "+
-			"made, on %s (zmina task new %s … %s, run there)", role, x.Node, strings.Join(TaskAcrossFlags, ", --"),
-			strings.Join(others, ", "), x.Node, role, strings.Join(others, " "))
-	}
-
-	// --wait: the closure's outcome carries the answer, which this node's command is holding for.
-	wait, _ := cmd.Flags().GetDuration("wait")
-
-	p := mesh.TaskRequest{Asked: asked, Title: n.Title, Project: n.Project, Repo: n.Repo, Worktree: n.Worktree, Note: n.Note, Wait: wait > 0}
-	if err := CheckTaskRequest(&p, n.Criteria); err != nil {
-		return nil, fmt.Errorf("%s is placed on %s: %w", role, x.Node, err)
-	}
-
-	head := asked
-	if p.Title != "" {
-		head = p.Title
-	}
-
-	line, err := a.QueueAcross(s, x, role, mesh.KindTaskRequest, p, head, "")
-	if err != nil {
-		return nil, err
-	}
-
-	s.Log(x.From, "task-across", "", fmt.Sprintf("%s for %s on %s: %s", line.Rec.RequestID, role, x.Node, line.Rec.Head))
-
-	return line, nil
 }
 
 // CheckTaskRequest checks a task request as both ends do: something asked, criteria that clean, a worktree only with a repo,
@@ -1146,63 +864,4 @@ func DispatchStandOf(c *crew.Crew, key string, now time.Time) pass.Stand {
 	}
 
 	return pass.StandOf(c, key, &d, seen, now)
-}
-
-// PeerCrew reads a page's crew key that names a crew of another node, <node>/<crew>, as the cockpit labels a peer's
-// crews; ok false for this node's own crews.
-func PeerCrew(key string) (node, crew string, ok bool) {
-	node, crew, ok = strings.Cut(key, "/")
-	if !ok || node == "" || crew == "" {
-		return "", "", false
-	}
-
-	me, err := OpenNode()
-	if err != nil || node == me.Name {
-		return "", "", false
-	}
-
-	return node, crew, true
-}
-
-// PeerAct sends the owner's answer to the node the item lives on, signed with the owner's key: that node does it as
-// its own page would, and says what it did.
-func (a *App) PeerAct(ctx context.Context, node, op string, req mesh.TerminalRequest) (string, error) {
-	me, err := OpenNode()
-	if err != nil {
-		return "", err
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, PeerActTimeout)
-	defer cancel()
-
-	line, err := me.Act(ctx, mesh.Exec{}, node, op, req)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", node, err)
-	}
-
-	return line, nil
-}
-
-// MeshPeers is this node's name and its address book; why says when the peers cannot be read from here.
-func MeshPeers() (string, []mesh.Peer, string) {
-	n, err := OpenNode()
-	if err != nil {
-		return "", nil, ""
-	}
-
-	peers, _ := n.Peers()
-	if !n.HoldsOwnerKey() {
-		return n.Name, peers, "read from the owner's node (it holds owner.key)"
-	}
-
-	return n.Name, peers, ""
-}
-
-func MeshFetch(ctx context.Context, node, kind string) ([]byte, error) {
-	n, err := OpenNode()
-	if err != nil {
-		return nil, err
-	}
-
-	return n.CrewStatus(ctx, mesh.Exec{}, node, kind)
 }

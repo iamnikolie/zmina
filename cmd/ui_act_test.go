@@ -2,12 +2,11 @@ package cmd
 
 import (
 	"context"
-	"io"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/assert"
@@ -27,18 +26,17 @@ func TestCockpitAnswersAPeersItem(t *testing.T) {
 	require.NoError(t, err)
 	id := strings.TrimSpace(out)
 
-	node, crew, ok := cli.PeerCrew("box/ops")
+	node, crew, ok := cockpit.PeerCrew("box/ops")
 	require.True(t, ok)
 	assert.Equal(t, []string{"box", "ops"}, []string{node, crew})
-	_, _, ok = cli.PeerCrew("laptop/ops")
+	_, _, ok = cockpit.PeerCrew("laptop/ops")
 	assert.False(t, ok, "this node's own crew is not a peer's")
-	_, _, ok = cli.PeerCrew("ops")
+	_, _, ok = cockpit.PeerCrew("ops")
 	assert.False(t, ok)
 
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
-	_, err = a.PeerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "ops", Action: "yes", ID: id, Text: "outdated"})
+	_, err = cockpit.PeerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "ops", Action: "yes", ID: id, Text: "outdated"})
 	require.ErrorContains(t, err, "recommendation changed")
-	line, err := a.PeerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "ops", Action: "yes", ID: id, Text: "yes"})
+	line, err := cockpit.PeerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "ops", Action: "yes", ID: id, Text: "yes"})
 	require.NoError(t, err)
 	assert.Contains(t, line, id+" · yes")
 
@@ -46,8 +44,8 @@ func TestCockpitAnswersAPeersItem(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, strings.Join(bodies(st.Signals), "\n"), id+" · yes: yes")
 
-	_, err = a.PeerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "ops", Action: "rm -rf", ID: id})
+	_, err = cockpit.PeerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "ops", Action: "rm -rf", ID: id})
 	require.ErrorContains(t, err, "action:")
-	_, err = a.PeerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "nope", Action: "yes", ID: id})
+	_, err = cockpit.PeerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "nope", Action: "yes", ID: id})
 	require.ErrorContains(t, err, "no crew")
 }

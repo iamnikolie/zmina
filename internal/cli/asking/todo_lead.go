@@ -21,7 +21,7 @@ func (a *area) todoLiftCommand() *cobra.Command {
 			case err != nil:
 				return err
 			case far && !ref.Here:
-				return a.ReplyAcross(ref, "lift", "")
+				return a.replyAcross(ref, "lift", "")
 			case far:
 				args[0] = ref.ID
 			}

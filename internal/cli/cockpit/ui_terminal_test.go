@@ -139,7 +139,7 @@ func TestTerminalHistoryReadsScrollbackWithoutCopyMode(t *testing.T) {
 	require.NoError(t, client.Start("dev", home, nil, []string{"sh", "-c", `printf '[zmina:abcdefghijkl] a line\n'; i=1; while [ "$i" -le 400 ]; do printf 'HISTORY_%03d\n' "$i"; i=$((i+1)); done; exec cat`}))
 	defer func() { _ = client.Kill("dev") }()
 	require.Eventually(t, func() bool {
-		text, e := a.localTerminalHistory("default", "dev", 10000)
+		text, e := a.TerminalHistory(t.Context(), "", "default", "dev", 10000)
 		return e == nil && strings.Contains(text, "HISTORY_400")
 	}, 3*time.Second, 20*time.Millisecond)
 	response, err := http.Get(srv.URL + "/api/terminal/history?crew=default&role=dev")
@@ -156,6 +156,6 @@ func TestTerminalHistoryReadsScrollbackWithoutCopyMode(t *testing.T) {
 	out, err := cmd.Output()
 	require.NoError(t, err)
 	require.Equal(t, "0", strings.TrimSpace(string(out)))
-	_, err = a.localTerminalHistory("default", "not-a-role", 10000)
+	_, err = a.TerminalHistory(t.Context(), "", "default", "not-a-role", 10000)
 	require.Error(t, err)
 }

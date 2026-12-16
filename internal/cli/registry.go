@@ -118,38 +118,67 @@ func (r *Registry) AddUnder(parent string, build func(*App) *cobra.Command) {
 	r.commands = append(r.commands, Command{Parent: parent, Build: build})
 }
 
-// AddTo builds every top-level command over a and adds it to root in its help group. A path already on root fails: two areas
-// that register one name would otherwise leave cobra to pick one.
-func AddTo(root *cobra.Command, a *App, commands []Command) error {
-	return addUnder(root, "", a, commands)
-}
-
-// AddChildren builds the commands that hang under parent (by its word) over a and adds them to it. A word parent
-// already has fails, as in AddTo.
-func AddChildren(parent *cobra.Command, a *App, commands []Command) error {
-	return addUnder(parent, parent.Name(), a, commands)
-}
-
-// addUnder adds to target the commands whose Parent is word.
-func addUnder(target *cobra.Command, word string, a *App, commands []Command) error {
-	for _, c := range commands {
-		if c.Parent != word {
-			continue
-		}
-
-		built := c.Build(a)
-		built.GroupID = c.Group
-
-		for _, have := range target.Commands() {
-			if have.Name() == built.Name() {
-				return fmt.Errorf("zmina: two commands named %s", built.Name())
+// AddTo builds all areas over one run. Resolve children only after all top-level
+// commands are known, even if a child registered before its parent.
+func AddTo(root *cobra.Command, a *App, groups ...[]Command) error {
+	var children []Command
+	for _, group := range groups {
+		for _, c := range group {
+			if c.Parent != "" {
+				children = append(children, c)
+				continue
 			}
+			cmd := c.Build(a)
+			cmd.GroupID = c.Group
+			root.AddCommand(cmd)
 		}
-
-		target.AddCommand(built)
 	}
-
+	top, err := indexCommands(root)
+	if err != nil {
+		return err
+	}
+	parents := make(map[string]*cobra.Command)
+	for _, child := range children {
+		parent := top[child.Parent]
+		if parent == nil || parent.Name() != child.Parent {
+			return fmt.Errorf("zmina: no parent command named %s", child.Parent)
+		}
+		parent.AddCommand(child.Build(a))
+		parents[child.Parent] = parent
+	}
+	for _, parent := range parents {
+		if _, err := indexCommands(parent); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// CheckNamesOn verifies the complete sibling list, including any aliases added
+// after the areas were composed.
+func CheckNamesOn(parent *cobra.Command) error {
+	_, err := indexCommands(parent)
+	return err
+}
+
+// Read Commands once per parent. Cobra sorts it again after every insertion.
+func indexCommands(parent *cobra.Command) (map[string]*cobra.Command, error) {
+	commands := parent.Commands()
+	index := make(map[string]*cobra.Command, len(commands))
+	for _, c := range commands {
+		name := c.Name()
+		if index[name] != nil {
+			return nil, fmt.Errorf("zmina: two commands named %s under %s", name, parent.CommandPath())
+		}
+		index[name] = c
+		for _, alias := range c.Aliases {
+			if index[alias] != nil {
+				return nil, fmt.Errorf("zmina: two commands named %s under %s", alias, parent.CommandPath())
+			}
+			index[alias] = c
+		}
+	}
+	return index, nil
 }
 
 // Bind makes root the run's: its persistent --config and --crew set a's crew file, and before each command a learns

@@ -187,7 +187,7 @@ func (a *App) NewShift() (*shift.Shift, error) {
 	// What the areas and the mesh give a shift (its node, the messages it reconciles, the other crews, the scout's
 	// tasks, the machine's duties, the lines it admits), composed by cmd.
 	if a.Compose != nil {
-		a.Compose(s)
+		a.Compose(a, s)
 	}
 
 	if a.ShiftSeams != nil {

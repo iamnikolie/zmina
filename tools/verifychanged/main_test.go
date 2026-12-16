@@ -44,6 +44,13 @@ func TestDecideNarrowTestsAReferenceTextWhereItIsRead(t *testing.T) {
 	assert.Equal(t, decision{Narrow: true, Packages: []string{"./cmd", "./internal/cli/reading", "./internal/reference"}}, d)
 }
 
+func TestNarrowCommandChangesRunWholeTreeTests(t *testing.T) {
+	for _, dir := range []string{"internal/cli", "internal/cli/ruling", "internal/cli/asking", "internal/cli/showing", "internal/cli/tasking", "internal/cli/working"} {
+		d := decide(fix(goFile(dir+"/command.go", 1, 1)))
+		assert.Equal(t, decision{Narrow: true, Packages: []string{"./cmd", "./" + dir}}, d)
+	}
+}
+
 func TestDecideNarrowListsBothPackages(t *testing.T) {
 	d := decide(fix(goFile("internal/route/route.go", 4, 2), goFile("cmd/route.go", 3, 1)))
 

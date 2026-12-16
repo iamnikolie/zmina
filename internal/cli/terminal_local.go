@@ -1,11 +1,10 @@
-package cockpit
+package cli
 
 import (
 	"context"
 	"errors"
 	"fmt"
 
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -13,22 +12,16 @@ import (
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
-// services are what this machine's page serves to the mesh: its terminals, chat, status, to-do and alarms, items and
-// transcripts, of roles resolved from this node's crew files, including running copies. The mesh adds its own (cmd).
-func (a *area) addServices(svc *mesh.TerminalServices) {
-	svc.List, svc.Open, svc.History = a.localTerminals, a.localTerminal, a.localTerminalHistory
-	svc.ChatRead, svc.ChatReadSince, svc.ChatSend = a.localChatRead, a.localChatReadSince, a.localChatSend
-	svc.ChatSendFiles, svc.ChatUpload, svc.ChatFile = a.localChatSendFiles, a.localChatUpload, a.localChatFile
-	svc.ChatAction, svc.ChatPaths, svc.ChatRoleFile = a.localChatAction, a.localChatPaths, a.localChatRoleFile
-	svc.ChatLooked, svc.Status, svc.TodoAct, svc.AlarmAct = a.localChatLooked, a.localStatus, a.localTodoAct, a.localAlarmAct
-	svc.Items, svc.WorkAct, svc.Transcript = a.localItems, a.LocalWorkAct, a.localTranscript
+// LocalTerminals serves this machine's terminals to both attach and the mesh.
+func (a *App) LocalTerminals() *mesh.TerminalServices {
+	return &mesh.TerminalServices{List: a.localTerminals, Open: a.localTerminal, History: a.localTerminalHistory}
 }
 
-func (a *area) localTerminalHistory(key, role string, lines int) (string, error) {
+func (a *App) localTerminalHistory(key, role string, lines int) (string, error) {
 	if lines < 1 || lines > 10000 {
 		return "", errors.New("history lines: 1–10000")
 	}
-	c, err := a.crewArea(key)
+	c, err := a.CrewRun(key)
 	if err != nil {
 		return "", err
 	}
@@ -50,7 +43,7 @@ func (a *area) localTerminalHistory(key, role string, lines int) (string, error)
 				}
 			}
 		}
-		t, err := s.Tmux.(*cli.LazyTmux).Client()
+		t, err := s.Tmux.(*LazyTmux).Client()
 		if err != nil {
 			return err
 		}
@@ -61,10 +54,10 @@ func (a *area) localTerminalHistory(key, role string, lines int) (string, error)
 	return mesh.HistoryText(shift.MaskTags(text)), err
 }
 
-func (a *area) localTerminals() ([]mesh.TerminalTarget, error) {
+func (a *App) localTerminals() ([]mesh.TerminalTarget, error) {
 	out := []mesh.TerminalTarget{}
-	for _, c := range cli.LocalCrews(a.ExtraCrew()) {
-		err := a.forCrew(c.Path).ReadState(func(s *shift.Shift) error {
+	for _, c := range LocalCrews(a.ExtraCrew()) {
+		err := a.Aimed(c.Path).ReadState(func(s *shift.Shift) error {
 			for _, v := range s.Views() {
 				out = append(out, mesh.TerminalTarget{Crew: c.Key, Role: v.Role, State: string(v.State), Runtime: v.Runtime})
 			}
@@ -76,11 +69,12 @@ func (a *area) localTerminals() ([]mesh.TerminalTarget, error) {
 	}
 	return out, nil
 }
-func (a *area) localTerminal(ctx context.Context, key, role string, cols, rows uint16) (mesh.Terminal, error) {
+
+func (a *App) localTerminal(ctx context.Context, key, role string, cols, rows uint16) (mesh.Terminal, error) {
 	if cols < 2 || cols > 500 || rows < 2 || rows > 300 {
 		return nil, errors.New("invalid terminal size")
 	}
-	c, err := a.crewArea(key)
+	c, err := a.CrewRun(key)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +83,7 @@ func (a *area) localTerminal(ctx context.Context, key, role string, cols, rows u
 		if _, err := s.Role(role); err != nil {
 			return err
 		}
-		t, err := s.Tmux.(*cli.LazyTmux).Client()
+		t, err := s.Tmux.(*LazyTmux).Client()
 		if err != nil {
 			return err
 		}

@@ -112,7 +112,7 @@ func (a *area) uiWorkRoute(mux *http.ServeMux, shared func() []byte) {
 				ctx, cancel := context.WithTimeout(r.Context(), board.PeerCostTimeout)
 				defer cancel()
 
-				raw, ferr := cli.MeshFetch(ctx, node, "work:"+crew+"/"+id)
+				raw, ferr := MeshFetch(ctx, node, "work:"+crew+"/"+id)
 				if ferr == nil {
 					var p board.WorkPage
 					if json.Unmarshal(raw, &p) == nil {

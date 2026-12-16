@@ -134,7 +134,7 @@ func (a *area) parseTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) e
 	}
 
 	if !o.routed {
-		if err := a.TaskForAnotherCrew(args[0], strings.Join(args[1:], " ")); err != nil {
+		if err := a.taskForAnotherCrew(args[0], strings.Join(args[1:], " ")); err != nil {
 			cmd.SilenceUsage = true
 
 			return err
@@ -239,7 +239,7 @@ func (a *area) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*
 		if o.routed && o.ask.Branch == "" && errors.As(err, &tell) && tell.Decision.AwaySeat != "" {
 			seat := tell.Decision.AwaySeat
 
-			x, xerr := a.TaskAcross(s, cmd, seat, "", strings.Join(args, " "), s.PlacedAway(seat), o.n)
+			x, xerr := a.taskAcross(s, cmd, seat, "", strings.Join(args, " "), s.PlacedAway(seat), o.n)
 			if xerr != nil {
 				return fmt.Errorf("the routes pick %s (%s): %w", seat, tell.Decision.Headline(), xerr)
 			}
@@ -274,7 +274,7 @@ func (a *area) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o 
 	}
 
 	if at != "" {
-		x, err := a.TaskAcross(s, cmd, role, at, strings.Join(args[1:], " "), s.AwayCopy(role, at), o.n)
+		x, err := a.taskAcross(s, cmd, role, at, strings.Join(args[1:], " "), s.AwayCopy(role, at), o.n)
 		if err != nil {
 			return nil, err
 		}
@@ -293,7 +293,7 @@ func (a *area) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o 
 			return nil, fmt.Errorf("a review of a branch is filed on the node that has the branch: %s", line)
 		}
 
-		x, err := a.TaskAcross(s, cmd, args[0], "", strings.Join(args[1:], " "), line, o.n)
+		x, err := a.taskAcross(s, cmd, args[0], "", strings.Join(args[1:], " "), line, o.n)
 		if err != nil {
 			return nil, err
 		}
@@ -639,7 +639,7 @@ func (a *area) taskShowCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// <node>/T-n: a task of this crew kept on another of its nodes (a lead's worker's), read there as task show
 			// <node>/<crew> T-n reads it; this node's own is read here.
-			if m := cli.FarIDRe.FindStringSubmatch(strings.TrimSpace(args[0])); len(args) == 1 && m != nil && cli.FarTaskRe.MatchString(m[2]) {
+			if m := cli.FarIDRe.FindStringSubmatch(strings.TrimSpace(args[0])); len(args) == 1 && m != nil && farTaskRe.MatchString(m[2]) {
 				ref, far, err := a.FarID(args[0], "T-")
 				switch {
 				case err != nil:
@@ -1297,7 +1297,7 @@ func (a *area) setTask(id string, st task.State, o cli.TaskChange) error {
 	if ref, far, err := a.FarID(id, "T-"); err != nil {
 		return err
 	} else if far && !ref.Here {
-		return a.CloseAcross(ref, st, o)
+		return a.closeAcross(ref, st, o)
 	} else if far {
 		id = ref.ID
 	}

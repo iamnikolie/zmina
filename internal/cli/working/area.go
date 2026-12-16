@@ -8,11 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/iamnikolie/zmina/internal/acceptance"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/loop"
-	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // area is the run as this area's commands see it.
@@ -56,18 +54,3 @@ func LoopWith(run *cli.App, c *crew.Crew, env loop.Env) *loop.Loop {
 
 // LoopPass is one pass of the merge loop over a run, as zmina _loop runs it, under the loop's lock.
 func LoopPass(run *cli.App) error { return (&area{run}).loopPass() }
-
-// ForceReview keeps an accepted review by `by` on work id's acceptance without the checks a review goes through: the
-// record an older zmina may have kept, for the checks that read it on.
-func ForceReview(run *cli.App, s *shift.Shift, id, by string) error {
-	a := &area{run}
-
-	v, err := a.acceptanceView(s, id)
-	if err != nil {
-		return err
-	}
-
-	v.r.Review = &acceptance.Review{Judgment: acceptance.Judgment{Run: v.r.Run.ID}, By: by, Accepted: true}
-
-	return a.writeAcceptance(s, v, "review")
-}
