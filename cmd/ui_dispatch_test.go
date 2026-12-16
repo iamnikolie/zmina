@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 )
@@ -47,7 +48,7 @@ dispatch:
 	four := 4
 
 	now := time.Date(2026, 12, 11, 15, 0, 0, 0, c.Location())
-	log := EventLog(c)
+	log := cli.EventLog(c)
 
 	for _, e := range []events.Event{
 		{TS: now.Add(-48 * time.Hour), Role: "dispatcher", Event: "pass-step", Detail: "order nudge: tell dev: go on with T-1 (order nudge)"},

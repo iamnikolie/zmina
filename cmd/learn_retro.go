@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
@@ -74,7 +75,7 @@ func retroLedgers(c *crew.Crew, place string) (in retro.Input, bad int, err erro
 	}
 	defer l.Release()
 	var problems []string
-	in.Tasks, problems, err = TaskStore(c).Scan()
+	in.Tasks, problems, err = cli.TaskStore(c).Scan()
 	if err != nil {
 		return in, 0, err
 	}
@@ -84,12 +85,12 @@ func retroLedgers(c *crew.Crew, place string) (in retro.Input, bad int, err erro
 		return in, 0, err
 	}
 	bad += len(problems)
-	in.Asks, problems, err = AskStore(c).Scan()
+	in.Asks, problems, err = cli.AskStore(c).Scan()
 	if err != nil {
 		return in, 0, err
 	}
 	bad += len(problems)
-	in.Later, problems, err = LaterStore(c).Scan()
+	in.Later, problems, err = cli.LaterStore(c).Scan()
 	if err != nil {
 		return in, 0, err
 	}
@@ -109,7 +110,7 @@ func retroLocal(path, place, probe string, w retro.Window, now time.Time) (retro
 		return retro.Crew{}, err
 	}
 	var unreadable int
-	in.Events, unreadable, err = EventLog(c).Scan(events.Filter{})
+	in.Events, unreadable, err = cli.EventLog(c).Scan(events.Filter{})
 	if err != nil {
 		return retro.Crew{}, err
 	}

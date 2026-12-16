@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -266,7 +267,7 @@ func reportOutcome(s *shift.Shift, store *remotereq.Store, me *mesh.Node, r remo
 // heldRequest reports a request record kept past remotereq.Keep: its task is still in the ledger, whatever its state, since a
 // closed task may be reopened and closed again, and that outcome goes back from this record.
 func heldRequest(c *crew.Crew) func(remotereq.Record) bool {
-	tasks := TaskStore(c)
+	tasks := cli.TaskStore(c)
 
 	return func(r remotereq.Record) bool {
 		_, ok := requestTask(tasks, r)
@@ -278,7 +279,7 @@ func heldRequest(c *crew.Crew) func(remotereq.Record) bool {
 // outcomesDue reports whether any task a request made has an outcome to queue, as the files were last saved: the look the
 // beat takes before the lock.
 func outcomesDue(c *crew.Crew, records []remotereq.Record) bool {
-	tasks := TaskStore(c)
+	tasks := cli.TaskStore(c)
 
 	for _, r := range records {
 		if t, ok := requestTask(tasks, r); ok && outcomeDue(r, t) {

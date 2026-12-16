@@ -82,7 +82,7 @@ func loopCrewFile(t *testing.T, change string) (string, func(dir string, args ..
 	}
 
 	head := git(tk.Worktree, "rev-parse", "HEAD")
-	store := TaskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 
 	tk.State, tk.Closed = task.Done, &task.Closure{By: "dev", At: time.Now().Add(-time.Minute)}
 	require.NoError(t, store.Put(tk))
@@ -179,7 +179,7 @@ func TestLoopTaskReopenedDuringTheGateIsNotMerged(t *testing.T) {
 
 	a, env, _ := testLoop(t, file)
 	env.onVerify = func() {
-		store := TaskStore(mustCrew(t, file))
+		store := cli.TaskStore(mustCrew(t, file))
 		tk, err := store.Get("T-1")
 		require.NoError(t, err)
 		tk.State = task.Open
@@ -334,7 +334,7 @@ func TestLoopBeatSpawnsOnlyWhenDue(t *testing.T) {
 func damageTask(t *testing.T, file, id string) string {
 	t.Helper()
 
-	path := filepath.Join(TaskStore(mustCrew(t, file)).Dir, id+".json")
+	path := filepath.Join(cli.TaskStore(mustCrew(t, file)).Dir, id+".json")
 	require.NoError(t, os.WriteFile(path, []byte(`{"id": "`+id+`", "review": {"of": "T-1", "round": 2, "verdict": "reject"`), 0o600))
 
 	return path

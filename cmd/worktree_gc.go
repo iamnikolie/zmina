@@ -146,7 +146,7 @@ func (a *app) worktreeSweepPass(ctx context.Context) []string {
 	var gone []string
 
 	for _, m := range missing {
-		if !FirstNoiseNotice(s.Crew.StateDir(), "moved-repositories", m.Repo) {
+		if !cli.FirstNoiseNotice(s.Crew.StateDir(), "moved-repositories", m.Repo) {
 			continue
 		}
 		lines = append(lines, "worktree sweep: "+m.Line())
@@ -162,7 +162,7 @@ func (a *app) worktreeSweepPass(ctx context.Context) []string {
 	var needHand []string
 
 	for _, c := range rest {
-		if c.Why != ledger.KeptBaseGone || !FirstNoiseNotice(s.Crew.StateDir(), "base-gone", c.ID+" "+c.Kept) {
+		if c.Why != ledger.KeptBaseGone || !cli.FirstNoiseNotice(s.Crew.StateDir(), "base-gone", c.ID+" "+c.Kept) {
 			continue
 		}
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -22,7 +23,7 @@ func priorityFor(c *crew.Crew) *shift.Priority {
 		return nil
 	}
 
-	return &shift.Priority{Mode: mode, Crew: CrewKeyAt(c.Path), Others: func(now time.Time) ([]rule.PriorityCrew, []string) {
+	return &shift.Priority{Mode: mode, Crew: cli.CrewKeyAt(c.Path), Others: func(now time.Time) ([]rule.PriorityCrew, []string) {
 		return priorityOthers(c.Path, now)
 	}}
 }
@@ -38,8 +39,8 @@ func priorityMode(c *crew.Crew) crew.RuleMode {
 // waiting task, and the crews whose state could not be read. A crew file that does not load runs no beat, so it holds no start and is
 // left out; so is a retired crew.
 func priorityOthers(self string, now time.Time) (held []rule.PriorityCrew, unread []string) {
-	for _, uc := range LocalCrews("") {
-		if SamePath(uc.Path, self) {
+	for _, uc := range cli.LocalCrews("") {
+		if cli.SamePath(uc.Path, self) {
 			continue
 		}
 
@@ -59,7 +60,7 @@ func priorityOthers(self string, now time.Time) (held []rule.PriorityCrew, unrea
 			continue
 		}
 
-		id, since := shift.WaitingTask(TaskStore(c).Active(), st)
+		id, since := shift.WaitingTask(cli.TaskStore(c).Active(), st)
 		held = append(held, rule.PriorityCrew{Crew: uc.Key, Rank: int(c.Rank), Task: id, Since: since})
 	}
 

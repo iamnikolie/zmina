@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 )
@@ -81,7 +82,7 @@ func TestNodeEventReachesEveryCrew(t *testing.T) {
 		c, err := crew.Load(file)
 		require.NoError(t, err)
 
-		evs, err := EventLog(c).Read(events.Filter{})
+		evs, err := cli.EventLog(c).Read(events.Filter{})
 		require.NoError(t, err)
 		require.Len(t, evs, 1, file)
 		assert.Equal(t, "terminal-unbound", evs[0].Event)

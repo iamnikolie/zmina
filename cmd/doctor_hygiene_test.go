@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/later"
@@ -78,24 +79,24 @@ func TestDoctorHygiene(t *testing.T) {
 	now := time.Now()
 	old := now.Add(-20 * 24 * time.Hour)
 
-	_, err = AskStore(c).Add(asks.Ask{Kind: asks.Check, Text: "old check"}, old)
+	_, err = cli.AskStore(c).Add(asks.Ask{Kind: asks.Check, Text: "old check"}, old)
 	require.NoError(t, err)
-	_, err = AskStore(c).Add(asks.Ask{Kind: asks.Check, Text: "new check"}, now)
+	_, err = cli.AskStore(c).Add(asks.Ask{Kind: asks.Check, Text: "new check"}, now)
 	require.NoError(t, err)
 	// A decided item waits on nobody, however old: it is no old question for the owner.
-	_, err = AskStore(c).Add(asks.Ask{Kind: asks.Decided, Text: "old call", Reason: "why"}, old)
+	_, err = cli.AskStore(c).Add(asks.Ask{Kind: asks.Decided, Text: "old call", Reason: "why"}, old)
 	require.NoError(t, err)
-	_, err = LaterStore(c).Add(later.Item{Text: "old idea"}, old)
+	_, err = cli.LaterStore(c).Add(later.Item{Text: "old idea"}, old)
 	require.NoError(t, err)
 
 	wt := filepath.Join(dir, "wt")
 	require.NoError(t, os.MkdirAll(wt, 0o700))
 
-	done, err := TaskStore(c).Add(task.Task{Role: "dispatcher", Asked: "x", Worktree: wt}, old)
+	done, err := cli.TaskStore(c).Add(task.Task{Role: "dispatcher", Asked: "x", Worktree: wt}, old)
 	require.NoError(t, err)
 	done.State = task.Done
-	require.NoError(t, TaskStore(c).Put(done))
-	_, err = TaskStore(c).Add(task.Task{Role: "dispatcher", Asked: "y", Worktree: wt}, old)
+	require.NoError(t, cli.TaskStore(c).Put(done))
+	_, err = cli.TaskStore(c).Add(task.Task{Role: "dispatcher", Asked: "y", Worktree: wt}, old)
 	require.NoError(t, err)
 
 	out, _, _ = zm(t, crewFile, "doctor")
@@ -139,10 +140,10 @@ func TestDoctorWorktreeGC(t *testing.T) {
 	wt := filepath.Join(dir, "wt")
 	require.NoError(t, os.MkdirAll(wt, 0o700))
 
-	done, err := TaskStore(c).Add(task.Task{Role: "dispatcher", Asked: "x", Worktree: wt}, time.Now())
+	done, err := cli.TaskStore(c).Add(task.Task{Role: "dispatcher", Asked: "x", Worktree: wt}, time.Now())
 	require.NoError(t, err)
 	done.State = task.Done
-	require.NoError(t, TaskStore(c).Put(done))
+	require.NoError(t, cli.TaskStore(c).Put(done))
 
 	at := time.Date(2026, 11, 10, 4, 5, 0, 0, c.Location())
 

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/rule"
@@ -139,7 +140,7 @@ func (a *app) criteriaDraftsCommand() *cobra.Command {
 			}
 
 			return a.ReadState(func(s *shift.Shift) error {
-				items, _, err := AskStore(s.Crew).Scan()
+				items, _, err := cli.AskStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}
@@ -270,7 +271,7 @@ func criteriaCheckRow(s *shift.Shift, ch criteria.Check) string {
 	if ch.Ask != "" {
 		of = " · " + ch.Ask
 
-		if it, err := AskStore(s.Crew).Get(ch.Ask); err == nil && it.RuleHidden() {
+		if it, err := cli.AskStore(s.Crew).Get(ch.Ask); err == nil && it.RuleHidden() {
 			outcome = "outcome kept until " + ch.Ask + " is answered"
 		}
 	}

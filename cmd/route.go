@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/route"
@@ -178,7 +179,7 @@ func (a *app) routeInput(s *shift.Shift, ask routeAsk) (route.Input, error) {
 			continue
 		}
 
-		t, err := TaskStore(s.Crew).Get(ref.id)
+		t, err := cli.TaskStore(s.Crew).Get(ref.id)
 		if err != nil {
 			return in, fmt.Errorf("%s: %w", ref.flag, err)
 		}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -38,7 +39,7 @@ func (a *app) coordConflicts() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ts, bad, err := TaskStore(cr).Scan()
+			ts, bad, err := cli.TaskStore(cr).Scan()
 			if err != nil {
 				return err
 			}

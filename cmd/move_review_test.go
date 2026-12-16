@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -263,7 +264,7 @@ func TestMoveRefusesATaskAskedFromAnotherNode(t *testing.T) {
 		PayloadSHA256: strings.Repeat("ab", 32)}
 
 	w.as("alpha", func() {
-		store := TaskStore(mustCrew(t, w.file("alpha")))
+		store := cli.TaskStore(mustCrew(t, w.file("alpha")))
 		tk, err := store.Get(id)
 		require.NoError(t, err)
 
@@ -349,7 +350,7 @@ func TestMoveTaskClosedDuringTheGraceLeavesTheJournal(t *testing.T) {
 
 	// The role finishes its task inside the grace.
 	w.as("alpha", func() {
-		st := TaskStore(mustCrew(t, w.file("alpha")))
+		st := cli.TaskStore(mustCrew(t, w.file("alpha")))
 
 		tk, err := st.Get("T-2")
 		require.NoError(t, err)
@@ -1020,7 +1021,7 @@ func (w *moveWorld) checkpoint() {
 		ref, err := record.Save(c.StateDir(), record.Document{Version: 1, Kind: "checkpoint", Task: "T-2", Role: "dev", By: "dev", At: time.Now(), Shape: shape, Values: values})
 		require.NoError(w.t, err)
 
-		st := TaskStore(c)
+		st := cli.TaskStore(c)
 
 		tk, err := st.Get("T-2")
 		require.NoError(w.t, err)
@@ -1294,7 +1295,7 @@ func TestATakeDoesNotReuseAClosedTaskOfAnEarlierTry(t *testing.T) {
 	require.Len(t, orphan, 1)
 
 	w.as("beta", func() {
-		st := TaskStore(mustCrew(t, w.file("beta")))
+		st := cli.TaskStore(mustCrew(t, w.file("beta")))
 
 		tk, err := st.Get(orphan[0].ID)
 		require.NoError(t, err)

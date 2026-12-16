@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/rule"
@@ -33,7 +34,7 @@ import (
 // took nothing, "" when it took it. The caller holds the state lock.
 func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask asks.Ask, f rule.AcceptFacts, g rulework.AcceptGate) (string,
 	error) {
-	tasks, badTasks, err := TaskStore(s.Crew).ScanFiles()
+	tasks, badTasks, err := cli.TaskStore(s.Crew).ScanFiles()
 	if err != nil {
 		return "", err
 	}
@@ -144,7 +145,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 						return err
 					}
 
-					crew.LogVersions(EventLog(s.Crew), e.Saved.Versions)
+					crew.LogVersions(cli.EventLog(s.Crew), e.Saved.Versions)
 				}
 
 				if err := e.SetRule(kind, mode); err != nil {
@@ -157,7 +158,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 					return err
 				}
 
-				crew.LogVersions(EventLog(s.Crew), e.Saved.Versions)
+				crew.LogVersions(cli.EventLog(s.Crew), e.Saved.Versions)
 				a.warnCrewHistory(e.Saved)
 
 				if len(e.Saved.Versions) == 0 {
@@ -280,7 +281,7 @@ func (a *app) rulesSetPings(word string) error {
 				return err
 			}
 
-			crew.LogVersions(EventLog(s.Crew), e.Saved.Versions)
+			crew.LogVersions(cli.EventLog(s.Crew), e.Saved.Versions)
 		}
 
 		if err := e.SetPings(n); err != nil {
@@ -293,7 +294,7 @@ func (a *app) rulesSetPings(word string) error {
 			return err
 		}
 
-		crew.LogVersions(EventLog(s.Crew), e.Saved.Versions)
+		crew.LogVersions(cli.EventLog(s.Crew), e.Saved.Versions)
 		a.warnCrewHistory(e.Saved)
 
 		if len(e.Saved.Versions) == 0 {

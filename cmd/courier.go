@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -386,7 +387,7 @@ func (a *app) courier(ctx context.Context, poll, maxLife time.Duration) error {
 	}
 
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return NoCrewFile(&crew.NoFileError{Path: path})
+		return cli.NoCrewFile(&crew.NoFileError{Path: path})
 	}
 
 	dir := filepath.Dir(path)

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -87,7 +88,7 @@ func TestRuleAcceptBatchReadsTheStoredRepo(t *testing.T) {
 			clone := filepath.Join(filepath.Dir(f.file), "aaa")
 			f.git(filepath.Dir(f.file), "clone", "-q", f.repo, clone)
 
-			store := TaskStore(mustCrew(t, f.file))
+			store := cli.TaskStore(mustCrew(t, f.file))
 			t1, err := store.Get("T-1")
 			require.NoError(t, err)
 			t1.Repo = "aaa"

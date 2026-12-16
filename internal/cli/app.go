@@ -31,4 +31,10 @@ type App struct {
 	// ShiftSeams replaces what a new shift talks to (its tmux, session registry, inbox socket) once it is built
 	// (nil: the real ones; tests set fakes).
 	ShiftSeams func(s *shift.Shift)
+	// Version is the zmina version a new shift records (cmd's, stamped at link time).
+	Version string
+	// Compose gives a new shift what the layers above the run own: its node, the messages it reconciles, the other
+	// crews of the organization, the scout's tasks, the machine's duties, the lines it admits (nil: none; cmd sets
+	// it for every run it builds).
+	Compose func(s *shift.Shift)
 }

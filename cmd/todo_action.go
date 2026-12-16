@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -174,7 +175,7 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 			ruleSaid = rulework.RuleCrewSyncAsk(s.Crew, &ask)
 		}
 
-		store := AskStore(s.Crew)
+		store := cli.AskStore(s.Crew)
 
 		ask.Entered = s.Entered
 
@@ -234,7 +235,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 
 		// A role, a Codex session a seat owns or not, is never the owner's yes.
 		if s.By != "hand" {
-			return fmt.Errorf("a yes to a crew push is the owner's, through a plugin; a role (%s) does not give it%s", s.By, CodexThreadWords(s.By))
+			return fmt.Errorf("a yes to a crew push is the owner's, through a plugin; a role (%s) does not give it%s", s.By, cli.CodexThreadWords(s.By))
 		}
 
 		// Nor is a Codex session another crew of the node could own: the crew this yes reads is the caller's pick (--crew), and the
@@ -253,7 +254,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 				crew.PluginActionCrewPush)
 		}
 
-		store := AskStore(s.Crew)
+		store := cli.AskStore(s.Crew)
 
 		ask, err := store.Get(id)
 		if err != nil {
@@ -332,7 +333,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 	}
 
 	err = a.WithState(func(s *shift.Shift) error {
-		store := AskStore(s.Crew)
+		store := cli.AskStore(s.Crew)
 
 		ask, err := store.Get(run.id)
 		if err != nil {

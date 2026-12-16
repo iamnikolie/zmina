@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/alarm"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/execution"
 	"github.com/iamnikolie/zmina/internal/later"
@@ -56,7 +57,7 @@ func (a *app) laterAddCommand() *cobra.Command {
 					}
 				}
 
-				it, err := LaterStore(s.Crew).Add(later.Item{Text: strings.Join(args, " "), Note: note, By: s.By},
+				it, err := cli.LaterStore(s.Crew).Add(later.Item{Text: strings.Join(args, " "), Note: note, By: s.By},
 					s.Now())
 				if err != nil {
 					return err
@@ -99,7 +100,7 @@ func (a *app) laterLsCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.ReadState(func(s *shift.Shift) error {
-				items, problems, err := LaterStore(s.Crew).Scan()
+				items, problems, err := cli.LaterStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}
@@ -185,7 +186,7 @@ func (a *app) laterCloseCommand(use string, st later.State) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.WithState(func(s *shift.Shift) error {
-				store := LaterStore(s.Crew)
+				store := cli.LaterStore(s.Crew)
 
 				// An item an open sweep lists is closed on evidence: a note that says what shows it.
 				if it, err := store.Get(args[0]); err == nil {
@@ -239,7 +240,7 @@ func (a *app) laterTakeCommand() *cobra.Command {
 					return errors.New(line)
 				}
 
-				store := LaterStore(s.Crew)
+				store := cli.LaterStore(s.Crew)
 
 				it, err := store.Get(args[0])
 				if err != nil {
@@ -478,13 +479,9 @@ func (a *app) parkedWorks(s *shift.Shift, id string) []string {
 	return out
 }
 
-func LaterStore(c *crew.Crew) *later.Store {
-	return &later.Store{Dir: c.Layout().Later()}
-}
-
 // laterBack is when each parked item comes back to the owner's todo (later add --until), by item id.
 func laterBack(c *crew.Crew) map[string]time.Time {
-	alarms, _, _ := AlarmStore(c).Scan()
+	alarms, _, _ := cli.AlarmStore(c).Scan()
 	out := map[string]time.Time{}
 
 	for _, al := range alarms {

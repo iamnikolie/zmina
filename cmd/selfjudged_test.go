@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
@@ -70,7 +71,7 @@ func TestTaskShowSaysWhoSetEachCheck(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, shown, "(self-set: the author's own check, not verified) · set by the author (dev): self-set")
 
-	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{Task: "T-1"})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{Task: "T-1"})
 	require.NoError(t, err)
 
 	var passed string
@@ -115,7 +116,7 @@ func TestTaskShowReadsAnOlderTasksSetterFromTheLog(t *testing.T) {
 	t.Setenv("ZMINA_ROLE", "")
 
 	// As an older zmina wrote it: no setter on the task.
-	s := TaskStore(mustCrew(t, file))
+	s := cli.TaskStore(mustCrew(t, file))
 	tk, err := s.Get("T-1")
 	require.NoError(t, err)
 
@@ -381,7 +382,7 @@ func TestTaskShowKeepsWhoSetTheCheckThatRan(t *testing.T) {
 	}
 
 	// As an older zmina wrote it: nothing kept on the closure or the task. The owner's checks after the close do not count.
-	s := TaskStore(mustCrew(t, file))
+	s := cli.TaskStore(mustCrew(t, file))
 	tk, err := s.Get("T-1")
 	require.NoError(t, err)
 
@@ -406,7 +407,7 @@ func TestALegacyNoteLeavesTheCriteriaSetterUnknown(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "")
 
-	s := TaskStore(mustCrew(t, file))
+	s := cli.TaskStore(mustCrew(t, file))
 	tk, err := s.Get("T-1")
 	require.NoError(t, err)
 
@@ -425,7 +426,7 @@ func TestALegacyNoteLeavesTheCriteriaSetterUnknown(t *testing.T) {
 	assert.Contains(t, shown, "criteria (set by nobody known (not kept)):\n")
 
 	c := mustCrew(t, file)
-	tasks, _, err := TaskStore(c).ScanFiles()
+	tasks, _, err := cli.TaskStore(c).ScanFiles()
 	require.NoError(t, err)
 	withSetByFromLog(c, tasks)
 
@@ -485,7 +486,7 @@ func TestReclosingKeepsWhoSetTheCheckThatRan(t *testing.T) {
 	assert.True(t, strings.HasSuffix(checked(), self), checked())
 
 	// As an older zmina wrote it, then closed again after the owner set the task's check.
-	s := TaskStore(mustCrew(t, file))
+	s := cli.TaskStore(mustCrew(t, file))
 	tk, err := s.Get("T-1")
 	require.NoError(t, err)
 
@@ -518,7 +519,7 @@ func TestAnOnTextLeavesTheSetterUnknown(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "")
 
-	s := TaskStore(mustCrew(t, file))
+	s := cli.TaskStore(mustCrew(t, file))
 	tk, err = s.Get("T-1")
 	require.NoError(t, err)
 
@@ -555,7 +556,7 @@ func checkedLine(t *testing.T, file string) string {
 func asLegacy(t *testing.T, file string, edit func(*task.Task)) {
 	t.Helper()
 
-	s := TaskStore(mustCrew(t, file))
+	s := cli.TaskStore(mustCrew(t, file))
 	tk, err := s.Get("T-1")
 	require.NoError(t, err)
 

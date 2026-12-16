@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/review"
@@ -134,7 +135,7 @@ func (a *app) reviewLoop(s *shift.Shift, id string) {
 	}
 
 	if err != nil {
-		fmt.Fprintf(a.Err, "zmina: warning: review of %s: %s (zmina task show says where the review stands)\n", id, refusalReason(err))
+		fmt.Fprintf(a.Err, "zmina: warning: review of %s: %s (zmina task show says where the review stands)\n", id, cli.RefusalReason(err))
 	}
 }
 
@@ -161,7 +162,7 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		// review made by hand would come on top of the one zmina makes.
 		return review.Waits(s, root, "no seat takes it: "+review.NoSeat(pick.d))
 	case err != nil:
-		return review.Waits(s, root, "no seat takes it: "+refusalReason(err))
+		return review.Waits(s, root, "no seat takes it: "+cli.RefusalReason(err))
 	case pick.d.Rule != route.Review.Number():
 		// The review rule found no seat and the routes went on (to the pool, which takes anything): a review is the
 		// review rule's, so it waits for its seats.
@@ -201,7 +202,7 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 	planted.Done(s, root, t)
 
 	if err != nil && t.ID == "" {
-		return review.Waits(s, root, "its task could not be made: "+refusalReason(err))
+		return review.Waits(s, root, "its task could not be made: "+cli.RefusalReason(err))
 	}
 
 	logged := fmt.Sprintf("round %d of %d: %s of %s (rule %d: %s)", round, rounds, t.ID, root.ID, pick.d.Rule, pick.d.Why)
@@ -327,7 +328,7 @@ func (a *app) handTo(s *shift.Shift, t task.Task, pane tmux.Pane, start bool) (w
 	}
 
 	if _, err := a.handOut(s, t); err != nil {
-		return refusalReason(err), false
+		return cli.RefusalReason(err), false
 	}
 
 	return "", false
@@ -417,7 +418,7 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *r
 	)
 
 	if pane, err := s.Tmux.Probe(back.Role); err != nil {
-		notStarted = refusalReason(err)
+		notStarted = cli.RefusalReason(err)
 	} else {
 		notStarted, started = a.handTo(s, back, pane, true)
 	}
@@ -474,7 +475,7 @@ func (a *app) reviewBeat() {
 		for _, id := range ids {
 			said, err := a.reviewStep(s, id)
 			if err != nil {
-				said = append(said, id+": review: "+refusalReason(err))
+				said = append(said, id+": review: "+cli.RefusalReason(err))
 			}
 
 			a.printTick(said)

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -329,7 +330,7 @@ func (a *app) reconcileReports(s *shift.Shift) error {
 		return err
 	}
 	crewKey := ""
-	for _, c := range LocalCrews("") {
+	for _, c := range cli.LocalCrews("") {
 		if c.Path == s.Crew.Path {
 			crewKey = c.Key
 			break

@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -82,7 +83,7 @@ func quotedView(v shift.View) shift.View {
 
 // lastEvent is the newest event of the log about a role that says how it came to be down.
 func lastEvent(s *shift.Shift, role string) *explainEvent {
-	evs, err := EventLog(s.Crew).Read(events.Filter{Role: role, Since: s.Now().Add(-30 * 24 * time.Hour)})
+	evs, err := cli.EventLog(s.Crew).Read(events.Filter{Role: role, Since: s.Now().Add(-30 * 24 * time.Hour)})
 	if err != nil {
 		return nil
 	}

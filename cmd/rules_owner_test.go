@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -111,7 +112,7 @@ func TestReadRuleTakesTheModeFromTheFileNow(t *testing.T) {
 func TestRuleAcceptReviewClosedByTheAuthorFails(t *testing.T) {
 	file := ruleCrew(t, "shadow", task.VerdictAccept)
 
-	store := TaskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 	rev, err := store.Get("T-2")
 	require.NoError(t, err)
 

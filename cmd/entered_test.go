@@ -26,7 +26,7 @@ func opsAsk(t *testing.T, ops, id string) asks.Ask {
 	c, err := crew.Load(ops)
 	require.NoError(t, err)
 
-	a, err := AskStore(c).Get(id)
+	a, err := cli.AskStore(c).Get(id)
 	require.NoError(t, err)
 
 	return a
@@ -133,7 +133,7 @@ func TestEnteredFromASharedCodexSeatOfAnotherCrew(t *testing.T) {
 	c, err := crew.Load(def)
 	require.NoError(t, err)
 
-	own, err := AskStore(c).Get("A-1")
+	own, err := cli.AskStore(c).Get("A-1")
 	require.NoError(t, err)
 	assert.Equal(t, "dev", own.By)
 	assert.Empty(t, own.Entered)
@@ -181,7 +181,7 @@ type crewPids map[string]map[string]int
 
 func (c crewPids) of(path string) map[string]int {
 	for file, pids := range c {
-		if SamePath(file, path) {
+		if cli.SamePath(file, path) {
 			return pids
 		}
 	}
@@ -226,7 +226,7 @@ func enteredAcross(t *testing.T, target string, pidsOf func(path string) map[str
 	_, errOut, err := run(thread, "todo", "add", "--option", "yes", "--option", "no", "Is it ready?")
 	require.NoError(t, err, errOut)
 
-	all, _, err := AskStore(mustCrew(t, target)).Scan()
+	all, _, err := cli.AskStore(mustCrew(t, target)).Scan()
 	require.NoError(t, err)
 
 	last := all[0]

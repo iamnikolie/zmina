@@ -348,7 +348,7 @@ func TestOwnRestartGivesUp(t *testing.T) {
 
 // Inside walks real parents with ps.
 func TestProcParentReadsPS(t *testing.T) {
-	got, err := ProcParent(os.Getpid())
+	got, err := cli.ProcParent(os.Getpid())
 	require.NoError(t, err)
 	assert.Equal(t, os.Getppid(), got)
 }

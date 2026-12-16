@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todolist"
@@ -24,7 +25,7 @@ func leadAsk(t *testing.T, file, id string) asks.Ask {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	a, err := AskStore(c).Get(id)
+	a, err := cli.AskStore(c).Get(id)
 	require.NoError(t, err)
 
 	return a

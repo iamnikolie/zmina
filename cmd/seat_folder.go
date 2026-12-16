@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/seatfolder"
 	"github.com/iamnikolie/zmina/internal/space"
@@ -495,7 +496,7 @@ func (a *app) seatFolderSeedCommand() *cobra.Command {
 func seatFolderNotes(c *crew.Crew, now time.Time) []placementNote {
 	var out []placementNote
 
-	shelf := CrewKeyAt(c.Path)
+	shelf := cli.CrewKeyAt(c.Path)
 
 	for _, name := range c.Foldered() {
 		r := c.Roles[name]

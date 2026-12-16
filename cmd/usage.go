@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -108,7 +109,7 @@ func (a *app) usageCommand() *cobra.Command {
 
 			crews := []uiCrew{{Key: a.CrewKey(), Path: a.CrewPath()}}
 			if all {
-				crews = LocalCrews(a.extraCrew())
+				crews = cli.LocalCrews(a.extraCrew())
 			}
 
 			node := ""

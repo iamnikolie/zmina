@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -376,7 +377,7 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 
 		here := txt.IfEmpty(s.Crew.Here, s.Node)
 
-		ask, err := AskStore(s.Crew).Get(p.AskID)
+		ask, err := cli.AskStore(s.Crew).Get(p.AskID)
 		if err != nil {
 			return refusedf("%v on %s", err, here)
 		}
@@ -510,7 +511,7 @@ func (a *app) tellFarLead(s *shift.Shift, x *acrossFrom, lead string, ask asks.A
 
 		// Its lead never hears of it: the owner's list has it, as it would have before leads.
 		ask.To, ask.Updated = "", s.Now()
-		if perr := AskStore(s.Crew).Put(ask); perr != nil {
+		if perr := cli.AskStore(s.Crew).Put(ask); perr != nil {
 			return ask.ID + ": its lead " + lead + " on " + x.node + " could not be told (" + err.Error() + "), and it stays on its list: " +
 				perr.Error()
 		}

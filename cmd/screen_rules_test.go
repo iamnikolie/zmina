@@ -172,7 +172,7 @@ func TestRefusedScreenRulesAreToldOnTheErrorStreamAndInTheLog(t *testing.T) {
 
 	assert.NotContains(t, run(), "screen-rules.yaml", "once in a process")
 
-	evs, err := EventLog(mustCrew(t, crewFile)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, crewFile)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var told []events.Event

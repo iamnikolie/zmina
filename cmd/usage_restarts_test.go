@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 )
@@ -17,7 +18,7 @@ func TestUsageShowsRestarts(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	log := EventLog(c)
+	log := cli.EventLog(c)
 	now := time.Now()
 	for _, e := range []events.Event{
 		{TS: now.Add(-time.Hour), Role: "dev", Event: "restarted", Task: "T-1", Detail: "context 262k over restart_at 250k; note T-1 7b2b6944f4c7"},

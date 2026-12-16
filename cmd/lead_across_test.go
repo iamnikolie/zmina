@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -58,7 +59,7 @@ func (w *linesWorld) askOn(node, id string) asks.Ask {
 		c, err := crew.Load(file)
 		require.NoError(w.t, err)
 
-		a, err = AskStore(c).Get(id)
+		a, err = cli.AskStore(c).Get(id)
 		require.NoError(w.t, err)
 	})
 

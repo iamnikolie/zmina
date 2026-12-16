@@ -405,7 +405,7 @@ func TestCertBeatPutsAnExpiringCertificateOnTheOwnersTodo(t *testing.T) {
 	require.NoError(t, err)
 
 	heard := func() (certEvents []events.Event, notes []string, open []asks.Ask) {
-		evs, err := EventLog(c).Read(events.Filter{})
+		evs, err := cli.EventLog(c).Read(events.Filter{})
 		require.NoError(t, err)
 
 		for _, e := range evs {
@@ -418,7 +418,7 @@ func TestCertBeatPutsAnExpiringCertificateOnTheOwnersTodo(t *testing.T) {
 			notes = st.Notes
 		}
 
-		for _, it := range AskStore(c).Pending() {
+		for _, it := range cli.AskStore(c).Pending() {
 			if it.By == "zmina housekeeping" {
 				open = append(open, it)
 			}
@@ -611,7 +611,7 @@ func TestCertBeatOfTheCrewThatTakesTheDutyClosesTheLastHoldersItem(t *testing.T)
 	require.Len(t, zminaItems(t, def), 1, "def has its own")
 	assert.Empty(t, zminaItems(t, ops), "and ops's is closed, though ops is not running")
 
-	closed, err := AskStore(mustCrew(t, ops)).Get("A-1")
+	closed, err := cli.AskStore(mustCrew(t, ops)).Get("A-1")
 	require.NoError(t, err)
 	assert.Contains(t, closed.Answer, "another crew of this machine keeps it now")
 
@@ -653,7 +653,7 @@ func TestCertBeatKeepsTheOwnersCloseWhenTheDutyChangesHands(t *testing.T) {
 	require.Len(t, items, 1)
 
 	// The owner puts it aside; the holder's next beat sees it so.
-	_, err = AskStore(mustCrew(t, ops)).Close(items[0].ID, asks.Done, "later", now)
+	_, err = cli.AskStore(mustCrew(t, ops)).Close(items[0].ID, asks.Done, "later", now)
 	require.NoError(t, err)
 	first.certBeat(me, now.Add(time.Minute))
 

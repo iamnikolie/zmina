@@ -51,7 +51,7 @@ func TestTaskRecordsAndEventsUseLocalDisplayTime(t *testing.T) {
 		if err := s.Tasks.Put(tk); err != nil {
 			return err
 		}
-		return EventLog(s.Crew).Add(events.Event{TS: at, Role: "dev", Task: tk.ID, Event: "reviewed"})
+		return cli.EventLog(s.Crew).Add(events.Event{TS: at, Role: "dev", Task: tk.ID, Event: "reviewed"})
 	}))
 	for _, args := range [][]string{{"task", "result", "1"}, {"task", "checkpoint", "1"}, {"task", "show", "1"}, {"log", "--task", "1"}} {
 		t.Run(args[0]+"/"+args[1], func(t *testing.T) {

@@ -13,9 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -274,35 +272,6 @@ func runningUI(addr, token string) string {
 // uiCrew is one crew the page shows: Key names it in the page's calls (default, or its ~/.zmina/<key>/ config).
 type uiCrew = usage.Crew
 
-// LocalCrews finds the crews: ~/.zmina/crew.yaml and every ~/.zmina/<name>/crew.yaml, looked up again on each call
-// so a new crew shows without a restart; extra is a crew file given with --crew or $ZMINA_CREW.
-func LocalCrews(extra string) []uiCrew {
-	var out []uiCrew
-
-	seen := map[string]bool{}
-	add := func(key, path string) {
-		if _, err := os.Stat(path); err == nil && !seen[path] {
-			seen[path] = true
-			out = append(out, uiCrew{Key: key, Path: path})
-		}
-	}
-
-	add("default", crew.ExpandHome("~/.zmina/crew.yaml"))
-
-	files, _ := filepath.Glob(crew.ExpandHome("~/.zmina/*/crew.yaml"))
-	sort.Strings(files)
-
-	for _, f := range files {
-		add(filepath.Base(filepath.Dir(f)), f)
-	}
-
-	if extra != "" {
-		add(strings.TrimSuffix(filepath.Base(extra), filepath.Ext(extra)), extra)
-	}
-
-	return out
-}
-
 // forCrew is this run of the command line aimed at one crew file.
 func (a *app) forCrew(path string) *app {
 	return &app{App: &cli.App{Out: a.Out, Err: io.Discard, CrewFile: path, Verb: a.Verb, ShiftSeams: a.ShiftSeams}}
@@ -310,7 +279,7 @@ func (a *app) forCrew(path string) *app {
 
 // crewApp resolves a page call's crew key to one of the crews found, never to a path the page names.
 func (a *app) crewApp(key string) (*app, error) {
-	for _, c := range LocalCrews(a.extraCrew()) {
+	for _, c := range cli.LocalCrews(a.extraCrew()) {
 		if c.Key == key {
 			return a.forCrew(c.Path), nil
 		}
@@ -434,7 +403,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 		c, err := a.crewApp(r.URL.Query().Get("crew"))
 		if err == nil {
 			err = c.ReadState(func(s *shift.Shift) error {
-				t, err := TaskStore(s.Crew).Get(r.URL.Query().Get("id"))
+				t, err := cli.TaskStore(s.Crew).Get(r.URL.Query().Get("id"))
 				if err != nil {
 					return err
 				}
@@ -448,7 +417,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 						out.Result = &d
 					}
 				}
-				out.Log, _ = EventLog(s.Crew).Read(events.Filter{Task: t.ID, Last: 50})
+				out.Log, _ = cli.EventLog(s.Crew).Read(events.Filter{Task: t.ID, Last: 50})
 
 				if line := c.taskCost(t, s); !strings.HasSuffix(line, noTurns) {
 					out.Cost = strings.TrimPrefix(line, "cost: ")
@@ -591,7 +560,7 @@ func alarmAction(s *shift.Shift, action, id, when, text, role string) (string, e
 // takeBack is `task set <id> waiting --on -` from the page: a task waiting on a person, or set aside, waits on the
 // owner again and comes back to the todo.
 func (a *app) takeBack(s *shift.Shift, id string) (string, error) {
-	t, err := TaskStore(s.Crew).Get(asks.Normalize(id))
+	t, err := cli.TaskStore(s.Crew).Get(asks.Normalize(id))
 	if err != nil {
 		return "", err
 	}
@@ -790,7 +759,7 @@ func (a *app) uiSnapshot() board.Snapshot {
 		Later: []board.Later{}, Alarms: []board.Alarm{}, Tasks: []board.Task{}, Log: []board.Event{}, Tints: map[string]string{}}
 	pinned := map[string]string{}
 
-	for _, uc := range LocalCrews(a.extraCrew()) {
+	for _, uc := range cli.LocalCrews(a.extraCrew()) {
 		cv := board.CrewView{Key: uc.Key, Name: uc.Key, Roles: []board.Role{}}
 
 		err := a.forCrew(uc.Path).ReadState(func(s *shift.Shift) error {

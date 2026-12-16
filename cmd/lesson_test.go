@@ -324,7 +324,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		st, _ = lesson.LoadState(lessonDir(s.Crew))
 		assert.Equal(t, []string{"LS-1"}, st.Open.Applied, "only committed lessons: a squash is known by their names")
-		ask, err := AskStore(s.Crew).Get(st.Open.Todo)
+		ask, err := cli.AskStore(s.Crew).Get(st.Open.Todo)
 		require.NoError(t, err)
 		assert.Contains(t, ask.Text, "1 new lessons wait for this MR.")
 
@@ -342,7 +342,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 		st, _ = lesson.LoadState(lessonDir(s.Crew))
 		assert.Equal(t, []string{"LS-1", "LS-3"}, st.Open.Applied)
 		assert.Equal(t, testgit.Run(t, origin, "rev-parse", branch), st.Open.Tip)
-		ask, err := AskStore(s.Crew).Get(st.Open.Todo)
+		ask, err := cli.AskStore(s.Crew).Get(st.Open.Todo)
 		require.NoError(t, err)
 		assert.Contains(t, ask.Text, "LS-3 -> CLAUDE.md: A third")
 		assert.NotContains(t, ask.Text, "new lessons wait for this MR.")
@@ -521,7 +521,7 @@ func TestLessonQuestionsAreNotAskedTwice(t *testing.T) {
 	require.Len(t, questions(), 1)
 	assert.Contains(t, questions()[0], "check the ops host after an outage")
 	assert.Contains(t, questions()[0], "zmina todo add", "the note says how to put one to the owner")
-	assert.Empty(t, AskStore(mustCrew(t, file)).Pending(), "nothing on the owner's todo")
+	assert.Empty(t, cli.AskStore(mustCrew(t, file)).Pending(), "nothing on the owner's todo")
 
 	// The same rule filed again by another role asks nothing new, and its lesson is settled.
 	triage("ops", "Check the ops host after an outage")
@@ -595,7 +595,7 @@ func TestLessonQuestionIsAskedAgainWhenItsTodoFailed(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, strings.Join(signalsOf(t, c), "\n"), "check the ops host after an outage")
-	assert.Empty(t, AskStore(c).Pending())
+	assert.Empty(t, cli.AskStore(c).Pending())
 	assert.Len(t, mustLessonState(t, file).Asked, 1)
 
 	l, err = lessonStore(c).Get("LS-1")
@@ -608,7 +608,7 @@ func TestLessonQuestionIsAskedAgainWhenItsTodoFailed(t *testing.T) {
 func TestOldLessonQuestionsLeaveTheOwnersTodo(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 
 	old, err := store.Add(asks.Ask{Kind: asks.Check, Title: lesson.QuestionsTitle, Text: "The lessons run committed nothing; it has questions for you.\nQuestion: LS-4 (Use Go): every role?",
 		Role: "ticker", By: "ticker"}, time.Now().Add(-48*time.Hour))
@@ -673,7 +673,7 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 				}
 
 				if mode == "fold" {
-					mrTodo, err := AskStore(c).Add(asks.Ask{Kind: asks.Check, Title: "Lessons MR to review"}, now)
+					mrTodo, err := cli.AskStore(c).Add(asks.Ask{Kind: asks.Check, Title: "Lessons MR to review"}, now)
 					require.NoError(t, err)
 
 					open := &lesson.Open{Branch: "lessons/review", Target: "main", Base: "base", Tip: "old-tip",
@@ -705,7 +705,7 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 				// Asked: in the dispatcher's notes (fold, questions only), or on the new MR's todo; never a todo of its own.
 				asking := func() bool {
 					if mode == "new MR" {
-						for _, p := range AskStore(c).Pending() {
+						for _, p := range cli.AskStore(c).Pending() {
 							if strings.Contains(p.Text, question) {
 								return true
 							}
@@ -714,7 +714,7 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 						return false
 					}
 
-					for _, p := range AskStore(c).Pending() {
+					for _, p := range cli.AskStore(c).Pending() {
 						assert.NotEqual(t, lesson.QuestionsTitle, p.Title, "no todo of its own for the owner")
 					}
 
@@ -809,7 +809,7 @@ func TestLessonFreeQuestionsAboutTwoLessonsAreBothAsked(t *testing.T) {
 		}))
 	}
 
-	assert.Empty(t, AskStore(c).Pending(), "nothing on the owner's todo")
+	assert.Empty(t, cli.AskStore(c).Pending(), "nothing on the owner's todo")
 
 	notes := strings.Join(signalsOf(t, c), "\n")
 	assert.Contains(t, notes, "LS-1 needs confirmation")

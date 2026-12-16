@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 )
 
@@ -73,7 +74,7 @@ func (a *app) rulePassDone(id string) (bool, error) {
 		return false, err
 	}
 
-	it, err := AskStore(c).Get(id)
+	it, err := cli.AskStore(c).Get(id)
 	if err != nil {
 		return false, err
 	}

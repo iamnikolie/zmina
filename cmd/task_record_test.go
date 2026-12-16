@@ -58,7 +58,7 @@ func TestResultResubmittedOnNewHandout(t *testing.T) {
 	}
 	read := func() task.Task {
 		t.Helper()
-		got, err := TaskStore(c).Get("T-1")
+		got, err := cli.TaskStore(c).Get("T-1")
 		require.NoError(t, err)
 		return got
 	}
@@ -133,7 +133,7 @@ func TestUITaskIncludesLatestRoleShapedResult(t *testing.T) {
 	}
 	ref, err := record.Save(c.StateDir(), record.Document{Version: 1, Kind: "result", Task: "T-1", Role: "dev", Shape: shape, Values: values})
 	require.NoError(t, err)
-	ts := TaskStore(c)
+	ts := cli.TaskStore(c)
 	tk, err := ts.Get("1")
 	require.NoError(t, err)
 	tk.Result = &ref
@@ -187,7 +187,7 @@ func TestCheckpointFreshnessUsesTaskSnapshotAndExplicitRevalidation(t *testing.T
 	for i := 0; i < 2; i++ {
 		_, _, err = zm(t, file, "task", "checkpoint", "1", "--file", body)
 		require.NoError(t, err)
-		tk, err := TaskStore(c).Get("1")
+		tk, err := cli.TaskStore(c).Get("1")
 		require.NoError(t, err)
 		if i == 0 {
 			first = *tk.Checkpoint
@@ -199,7 +199,7 @@ func TestCheckpointFreshnessUsesTaskSnapshotAndExplicitRevalidation(t *testing.T
 			_, err := s.Park(tk, "Remaining work")
 			return err
 		}))
-		parked, err := TaskStore(c).Get("1")
+		parked, err := cli.TaskStore(c).Get("1")
 		require.NoError(t, err)
 		require.False(t, parked.HandoffIncomplete, "a just-saved checkpoint is valid even with a real advancing CLI clock")
 		if i == 0 {
@@ -208,7 +208,7 @@ func TestCheckpointFreshnessUsesTaskSnapshotAndExplicitRevalidation(t *testing.T
 			parked.Updated = time.Now()
 			parked.Note = "New task context"
 			parked.HandoffIncomplete = true
-			require.NoError(t, TaskStore(c).Put(parked))
+			require.NoError(t, cli.TaskStore(c).Put(parked))
 		}
 	}
 }

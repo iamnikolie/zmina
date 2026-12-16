@@ -54,7 +54,7 @@ func (a *app) spaceAt() (spaceHere, error) {
 		return spaceHere{}, err
 	}
 
-	h := spaceHere{crew: cr, key: CrewKeyAt(cr.Path)}
+	h := spaceHere{crew: cr, key: cli.CrewKeyAt(cr.Path)}
 
 	if cr.Org == "" {
 		return spaceHere{}, fmt.Errorf("crew %s's file says no org:, so it is in no organization and has no shared space", h.key)

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -299,7 +300,7 @@ func (a *app) crewLineWhere(rec message.CrewLineOut) string {
 
 // sameFile reports whether two paths name one file: the same path, or the same file through a link.
 func sameFile(x, y string) bool {
-	if SamePath(x, y) {
+	if cli.SamePath(x, y) {
 		return true
 	}
 

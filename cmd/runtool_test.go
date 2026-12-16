@@ -10,7 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/host"
 )
 
 // hangingTools puts programs of these names first on PATH that never answer, and shortens the deadlines so a test
@@ -26,16 +28,16 @@ func hangingTools(t *testing.T, names ...string) {
 
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	keepPS, keepService := psTimeout, serviceTimeout
-	psTimeout, serviceTimeout = 150*time.Millisecond, 150*time.Millisecond
+	keepPS, keepService := cli.PSTimeout, serviceTimeout
+	cli.PSTimeout, serviceTimeout = 150*time.Millisecond, 150*time.Millisecond
 
-	t.Cleanup(func() { psTimeout, serviceTimeout = keepPS, keepService })
+	t.Cleanup(func() { cli.PSTimeout, serviceTimeout = keepPS, keepService })
 }
 
 // A program that does not answer is killed at its deadline, and the error says so.
 func TestRunToolEndsAProgramThatDoesNotAnswer(t *testing.T) {
 	start := time.Now()
-	_, err := RunTool(100*time.Millisecond, true, "sh", "-c", "exec sleep 30")
+	_, err := host.RunTool(100*time.Millisecond, true, "sh", "-c", "exec sleep 30")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no answer in 100ms")
@@ -44,11 +46,11 @@ func TestRunToolEndsAProgramThatDoesNotAnswer(t *testing.T) {
 
 // A program that answers keeps its output (with combined, its standard error too) and its own exit status.
 func TestRunToolReturnsWhatTheProgramPrinted(t *testing.T) {
-	out, err := RunTool(5*time.Second, false, "sh", "-c", "echo out; echo err >&2")
+	out, err := host.RunTool(5*time.Second, false, "sh", "-c", "echo out; echo err >&2")
 	require.NoError(t, err)
 	assert.Equal(t, "out\n", string(out))
 
-	out, err = RunTool(5*time.Second, true, "sh", "-c", "echo out; echo err >&2; exit 3")
+	out, err = host.RunTool(5*time.Second, true, "sh", "-c", "echo out; echo err >&2; exit 3")
 	require.Error(t, err)
 	assert.Contains(t, string(out), "out")
 	assert.Contains(t, string(out), "err")
@@ -59,11 +61,11 @@ func TestRunToolReturnsWhatTheProgramPrinted(t *testing.T) {
 func TestProcessReadsEndWhenPSDoesNotAnswer(t *testing.T) {
 	hangingTools(t, "ps")
 
-	_, err := ProcArgs(os.Getpid())
+	_, err := cli.ProcArgs(os.Getpid())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no answer")
 
-	_, err = ProcParent(os.Getpid())
+	_, err = cli.ProcParent(os.Getpid())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no answer")
 }

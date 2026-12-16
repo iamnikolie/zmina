@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/learn"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -37,7 +38,7 @@ func (a *app) learnFollow(c *crew.Crew, st *learn.State, now time.Time) {
 		risen[r.Signal] = r.Risen
 	}
 
-	tasks := TaskStore(c)
+	tasks := cli.TaskStore(c)
 	has := learn.Versions{}
 
 	for i := range st.Picks {
@@ -85,7 +86,7 @@ func (a *app) learnFollow(c *crew.Crew, st *learn.State, now time.Time) {
 // the routes give project zmina; nothing, or a lapse (its recommendation is nothing), makes none. A pick whose task
 // could not be made, nor the dispatcher told, keeps the question open: the next beat tries again.
 func (a *app) learnAnswered(c *crew.Crew, st *learn.State, now time.Time) {
-	ask, err := AskStore(c).Get(st.Open.Ask)
+	ask, err := cli.AskStore(c).Get(st.Open.Ask)
 	if err != nil || ask.Open() {
 		return
 	}
@@ -149,7 +150,7 @@ func (a *app) learnTask(c *crew.Crew, st *learn.State, cd learn.Candidate, now t
 	text := fmt.Sprintf("%s: %s. Signal %s. Evidence: %s Cause: %s Change: %s Risk: %s The counter checks it after it "+
 		"ships: %s", mark, cd.Title, cd.Signal, cd.Evidence, cd.Cause, cd.Change, cd.Risk, cd.Forecast)
 
-	tasks := TaskStore(c)
+	tasks := cli.TaskStore(c)
 
 	if open.After == nil {
 		n, err := tasks.Highest()

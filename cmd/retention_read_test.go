@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/record"
@@ -30,7 +31,7 @@ func TestArchivedResultAndCheckpointAreStillRead(t *testing.T) {
 	require.NoError(t, err)
 
 	old := time.Now().UTC().Add(-90 * 24 * time.Hour)
-	store := TaskStore(c)
+	store := cli.TaskStore(c)
 
 	tk, err := store.Get("T-1")
 	require.NoError(t, err)
@@ -83,7 +84,7 @@ func TestArchivedResultAndCheckpointAreStillRead(t *testing.T) {
 	_, errOut, err := zm(t, file, "task", "new", "--route", "--after", "T-1", "the second piece")
 	require.NoError(t, err, errOut)
 
-	_, err = LaterStore(c).Add(later.Item{Text: "go on from the checkpoint", Checkpoint: tk.Checkpoint}, time.Now())
+	_, err = cli.LaterStore(c).Add(later.Item{Text: "go on from the checkpoint", Checkpoint: tk.Checkpoint}, time.Now())
 	require.NoError(t, err)
 	read("later", "take", "L-1", "dev")
 

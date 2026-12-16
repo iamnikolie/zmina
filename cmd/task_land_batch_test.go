@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -23,7 +24,7 @@ func filedBatch(t *testing.T, closer string, closedAt time.Time) (*batchFixture,
 	f := newBatchFixture(t)
 	f.git(f.next, "checkout", "-q", "--detach")
 	f.git(f.repo, "branch", "other", "main")
-	store := TaskStore(mustCrew(t, f.file))
+	store := cli.TaskStore(mustCrew(t, f.file))
 
 	for _, tk := range []task.Task{{ID: "T-1", Role: "designer"}, {ID: "T-2", Role: "dev"}} {
 		by := tk.Role
@@ -138,7 +139,7 @@ func TestTaskSetRoleOfALandedDoneTaskIsRefused(t *testing.T) {
 // A done task with no landing, and a task with a landing that is not done, are handed to another role as before.
 func TestTaskSetRoleOfATaskNotLandedOrNotDone(t *testing.T) {
 	f := newBatchFixture(t)
-	store := TaskStore(mustCrew(t, f.file))
+	store := cli.TaskStore(mustCrew(t, f.file))
 	now := time.Now()
 
 	for _, tk := range []task.Task{

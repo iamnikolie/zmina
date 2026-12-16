@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -180,7 +181,7 @@ func (a *app) pushKey() (string, error) {
 		path = abs
 	}
 
-	for _, c := range LocalCrews("") {
+	for _, c := range cli.LocalCrews("") {
 		if c.Path == path {
 			return c.Key, nil
 		}
@@ -252,7 +253,7 @@ func (a *app) localCrewPut(key string, payload []byte, base string, create bool,
 	// leaving the name out.
 	path := ""
 
-	for _, c := range LocalCrews("") {
+	for _, c := range cli.LocalCrews("") {
 		if key != "" && c.Key == key {
 			path = c.Path
 
@@ -276,7 +277,7 @@ func (a *app) localCrewPut(key string, payload []byte, base string, create bool,
 		Home: crew.ExpandHome("~/.zmina")})
 	if err == nil {
 		if c, err := crew.Load(path); err == nil {
-			crew.LogVersions(EventLog(c), res.Saved.Versions)
+			crew.LogVersions(cli.EventLog(c), res.Saved.Versions)
 		}
 	}
 

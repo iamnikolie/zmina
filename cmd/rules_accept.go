@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/loop"
@@ -183,7 +184,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	)
 
 	err := a.ReadState(func(s *shift.Shift) error {
-		ask, err := AskStore(s.Crew).Get(id)
+		ask, err := cli.AskStore(s.Crew).Get(id)
 		if err != nil {
 			return err
 		}
@@ -208,7 +209,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 			return nil
 		}
 
-		tasks, badTasks, err := TaskStore(s.Crew).ScanFiles()
+		tasks, badTasks, err := cli.TaskStore(s.Crew).ScanFiles()
 		if err != nil {
 			return err
 		}
@@ -304,7 +305,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 	)
 
 	err = a.WithState(func(s *shift.Shift) error {
-		ask, err := AskStore(s.Crew).Get(id)
+		ask, err := cli.AskStore(s.Crew).Get(id)
 		if err != nil {
 			return err
 		}
@@ -333,7 +334,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 
 		ask.Settle()
 
-		if err := AskStore(s.Crew).Put(ask); err != nil {
+		if err := cli.AskStore(s.Crew).Put(ask); err != nil {
 			return err
 		}
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -93,12 +94,12 @@ func (a *app) farWorkWrite(ref work.Ref, action, note, yes string) error {
 			return err
 		}
 
-		ask, err := AskStore(s.Crew).Get(strings.TrimSpace(yes))
+		ask, err := cli.AskStore(s.Crew).Get(strings.TrimSpace(yes))
 		if err != nil {
 			return err
 		}
 
-		if err := workops.FarYes(ref, ask, TaskStore(s.Crew), EventLog(s.Crew)); err != nil {
+		if err := workops.FarYes(ref, ask, cli.TaskStore(s.Crew), cli.EventLog(s.Crew)); err != nil {
 			return err
 		}
 
@@ -169,11 +170,11 @@ func (a *app) farWorkCaller(s *shift.Shift, what string, ref work.Ref, yes bool)
 				what, ref)
 		case home != "":
 			return "", fmt.Errorf("this session is crew %s's, not the owner's console: run it from the cockpit seat or a plain terminal, "+
-				"or with --yes A-n", CrewKeyAt(crew.ExpandHome(home)))
+				"or with --yes A-n", cli.CrewKeyAt(crew.ExpandHome(home)))
 		}
 
 		if err := a.OwnerHandIn(s, what); err != nil {
-			return "", CodexThreadHint(s, err)
+			return "", cli.CodexThreadHint(s, err)
 		}
 	}
 

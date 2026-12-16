@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/limits"
@@ -560,7 +561,7 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 	open := st.Open
 
 	ownerDone := false
-	if ask, err := AskStore(c).Get(open.Todo); err == nil && !ask.Open() {
+	if ask, err := cli.AskStore(c).Get(open.Todo); err == nil && !ask.Open() {
 		ownerDone = true
 	}
 
@@ -618,12 +619,12 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 
 		if !done {
 			if waiting != cur.Open.Waiting {
-				if ask, err := AskStore(s.Crew).Get(cur.Open.Todo); err == nil && ask.Open() {
+				if ask, err := cli.AskStore(s.Crew).Get(cur.Open.Todo); err == nil && ask.Open() {
 					ask.Text = lesson.WithWaiting(ask.Text, waiting)
 					ask.Updated = s.Now()
 
 					// Said once, not at every beat: the count is remembered whether or not the todo took it.
-					if err := AskStore(s.Crew).Put(ask); err != nil {
+					if err := cli.AskStore(s.Crew).Put(ask); err != nil {
 						problems.Add("todo "+ask.ID, err)
 					}
 				}
@@ -665,14 +666,14 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 			what = "merged"
 		}
 
-		if ask, err := AskStore(s.Crew).Get(cur.Open.Todo); err == nil && ask.Open() {
-			if _, err := AskStore(s.Crew).Close(ask.ID, asks.Done, "the MR was "+what, s.Now()); err != nil {
+		if ask, err := cli.AskStore(s.Crew).Get(cur.Open.Todo); err == nil && ask.Open() {
+			if _, err := cli.AskStore(s.Crew).Close(ask.ID, asks.Done, "the MR was "+what, s.Now()); err != nil {
 				problems.Add("todo "+ask.ID, err)
 			}
 		}
 
 		if catchupCmd != "" {
-			_, err := AskStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: "Pull the merged lessons",
+			_, err := cli.AskStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: "Pull the merged lessons",
 				Text: "The lessons MR is merged, but the checkout the roles read is ahead, dirty or on another branch, " +
 					"so zmina left it alone. Bring it up with: " + catchupCmd, Role: "ticker", By: "ticker"}, s.Now())
 			if err != nil {

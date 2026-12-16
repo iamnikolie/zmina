@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/decisions"
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -20,7 +21,7 @@ func TestDecisionCommandsPreserveIndividualSafeguards(t *testing.T) {
 	newWork(t, file)
 	now := time.Now()
 	base := asks.Ask{Kind: asks.Decision, Text: "Pick a month", Role: "hand", About: "calendar", Class: asks.Look, Work: "W-1", Options: []string{"April", "May"}, Rec: "April", Reason: "Fits the release"}
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	one, err := store.Add(base, now)
 	require.NoError(t, err)
 	two, err := store.Add(base, now)

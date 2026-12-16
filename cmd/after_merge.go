@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -264,10 +265,10 @@ func (a *app) deployedCommand() *cobra.Command {
 			)
 
 			if err := a.ReadState(func(s *shift.Shift) error {
-				tasks, bad, err := TaskStore(s.Crew).ScanFiles()
+				tasks, bad, err := cli.TaskStore(s.Crew).ScanFiles()
 				unread = rulework.UnreadableLedger(bad, nil)
 
-				items, _, _ := AskStore(s.Crew).Scan()
+				items, _, _ := cli.AskStore(s.Crew).Scan()
 				view = reached.NewView(tasks, items)
 
 				for _, t := range tasks {
@@ -431,7 +432,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 
 		c = s.Crew
 
-		tasks, bad, err := TaskStore(c).ScanFiles()
+		tasks, bad, err := cli.TaskStore(c).ScanFiles()
 		if err != nil {
 			return err
 		}
@@ -445,7 +446,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 		}
 
 		// The accept items say which batch was taken in; a list that does not read finds no landing by a batch this pass.
-		items, _, _ := AskStore(c).Scan()
+		items, _, _ := cli.AskStore(c).Scan()
 		view = reached.NewView(tasks, items)
 		look = reached.Candidates(tasks, now)
 
@@ -539,7 +540,7 @@ func afterMergeLookAt(ctx context.Context, c *crew.Crew, v reached.View, pending
 			// The record counts while it covers the branch: a task reopened and given more work is looked for again.
 			r, head, stale, err := reached.Now(gctx, v, t, "ticker", now)
 			if err != nil && ctx.Err() == nil {
-				f.line = fmt.Sprintf("after merge %s: %s", t.ID, refusalReason(err))
+				f.line = fmt.Sprintf("after merge %s: %s", t.ID, cli.RefusalReason(err))
 			}
 
 			if r != nil && r != t.Reached {
@@ -755,8 +756,8 @@ func (a *app) afterMergeRecord(s *shift.Shift, f afterMergeFound) string {
 		line = fmt.Sprintf("after merge %s: failed, %s", t.ID, detail)
 
 		if ferr != nil {
-			s.AddNotes([]string{fmt.Sprintf("%s: the check after merge failed (%s), and no task was made for it: %s", t.ID, why, refusalReason(ferr))})
-			line += ": no task: " + refusalReason(ferr)
+			s.AddNotes([]string{fmt.Sprintf("%s: the check after merge failed (%s), and no task was made for it: %s", t.ID, why, cli.RefusalReason(ferr))})
+			line += ": no task: " + cli.RefusalReason(ferr)
 		}
 	case !am.Merged.IsZero() && t.AfterMerge.Merged.IsZero():
 		s.Log(t.Role, "after-merge-merged", t.ID, "due "+am.Due().In(loc).Format("2 Jan 15:04"))
@@ -764,7 +765,7 @@ func (a *app) afterMergeRecord(s *shift.Shift, f afterMergeFound) string {
 
 	t.AfterMerge = &am
 	if err := s.Tasks.Put(t); err != nil {
-		return fmt.Sprintf("after merge %s: %s", t.ID, refusalReason(err))
+		return fmt.Sprintf("after merge %s: %s", t.ID, cli.RefusalReason(err))
 	}
 
 	return line

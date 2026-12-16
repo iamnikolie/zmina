@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rulework"
 )
@@ -62,7 +63,7 @@ func (a *app) rulesReportCommand() *cobra.Command {
 				return err
 			}
 
-			items, _, err := AskStore(c).Scan()
+			items, _, err := cli.AskStore(c).Scan()
 			if err != nil {
 				return err
 			}

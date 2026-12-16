@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -100,7 +101,7 @@ func (a *app) setRetired(date, movedTo string) error {
 			return err
 		}
 
-		crew.LogVersions(EventLog(s.Crew), e.Saved.Versions)
+		crew.LogVersions(cli.EventLog(s.Crew), e.Saved.Versions)
 		a.warnCrewHistory(e.Saved)
 
 		if date != "" {

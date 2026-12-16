@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -82,7 +83,7 @@ func TestPriorityOthersReadsTheCrewsOfThisMachine(t *testing.T) {
 	require.NoError(t, err)
 
 	created := now.Add(-20 * time.Minute).Truncate(time.Second)
-	_, err = TaskStore(acme).Add(task.Task{Role: "alex", Asked: "x"}, created)
+	_, err = cli.TaskStore(acme).Add(task.Task{Role: "alex", Asked: "x"}, created)
 	require.NoError(t, err)
 
 	broken, err := crew.Load(paths["broken"])

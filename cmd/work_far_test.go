@@ -90,7 +90,7 @@ func (w *farWorld) work(id string) work.Work {
 func details(t *testing.T, file, kind string) []string {
 	t.Helper()
 
-	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var out []string
@@ -120,7 +120,7 @@ func (w *farWorld) sessions() []string {
 func (w *farWorld) ask(about, taskID string, st asks.State, by, answer string) string {
 	w.t.Helper()
 
-	store := AskStore(mustCrew(w.t, w.from))
+	store := cli.AskStore(mustCrew(w.t, w.from))
 	it, err := store.Add(asks.Ask{Kind: asks.Decision, Text: "close it?", Rec: "yes", Work: about, Task: taskID, Role: "dev"}, time.Now())
 	require.NoError(w.t, err)
 
@@ -274,7 +274,7 @@ func TestWorkDoneFarYesSpentOnce(t *testing.T) {
 	_, _, err := zm(t, w.from, "todo", "add", "--decide", "--work", "box/ops/W-1", "--rec", "close it", "close the invoices work?")
 	require.NoError(t, err)
 
-	got, err := AskStore(mustCrew(t, w.from)).Get("A-1")
+	got, err := cli.AskStore(mustCrew(t, w.from)).Get("A-1")
 	require.NoError(t, err)
 	assert.Equal(t, "box/ops/W-1", got.Work, "a far work is taken as written")
 

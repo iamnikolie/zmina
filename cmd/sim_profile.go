@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/registry"
@@ -95,7 +96,7 @@ func (a *app) simProfile(from, to time.Time) (*sim.Profile, error) {
 	sessions, ledgers, _, _, problems := usage.Sessions([]uiCrew{{Key: a.CrewKey(), Path: a.CrewPath()}}, "", readFrom, nil, nil, false)
 	p.Notes = append(p.Notes, problems...)
 
-	tasks, err := TaskStore(c).All()
+	tasks, err := cli.TaskStore(c).All()
 	if err != nil {
 		p.Notes = append(p.Notes, "tasks: "+err.Error())
 	}

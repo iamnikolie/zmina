@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/alarm"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
@@ -30,7 +31,7 @@ func parked(t *testing.T, file, text string, age time.Duration, mut func(*later.
 		mut(&it)
 	}
 
-	it, err = LaterStore(c).Add(it, time.Now().Add(-age))
+	it, err = cli.LaterStore(c).Add(it, time.Now().Add(-age))
 	require.NoError(t, err)
 
 	return it.ID
@@ -53,18 +54,18 @@ func staleCrew(t *testing.T, extra string) string {
 	require.NoError(t, err)
 
 	kept := parked(t, file, "kept lately", 40*day, nil)
-	_, err = LaterStore(c).Keep(kept, "still the plan", "", time.Now().Add(-3*day))
+	_, err = cli.LaterStore(c).Keep(kept, "still the plan", "", time.Now().Add(-3*day))
 	require.NoError(t, err)
 
 	waiting := parked(t, file, "waits for the first of the month", 40*day, nil)
-	_, err = AlarmStore(c).Add(alarm.Alarm{Kind: alarm.Later, At: time.Now().Add(10 * day), When: "+10d", Later: waiting,
+	_, err = cli.AlarmStore(c).Add(alarm.Alarm{Kind: alarm.Later, At: time.Now().Add(10 * day), When: "+10d", Later: waiting,
 		Text: "waits"}, time.Now())
 	require.NoError(t, err)
 
 	parked(t, file, "brought back by its alarm", 40*day, func(it *later.Item) { it.Back = time.Now().Add(-day) })
 
 	closed := parked(t, file, "already closed", 40*day, nil)
-	_, err = LaterStore(c).Close(closed, later.Done, "", time.Now())
+	_, err = cli.LaterStore(c).Close(closed, later.Done, "", time.Now())
 	require.NoError(t, err)
 
 	return file
@@ -206,7 +207,7 @@ func TestLaterSweepMakesOneTaskThatCarriesEveryItem(t *testing.T) {
 	assert.NotContains(t, shown, "young idea")
 	assert.NotContains(t, shown, "later take L-n", "dev is no dispatcher: it proposes, the dispatcher takes")
 
-	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{Task: "T-1"})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{Task: "T-1"})
 	require.NoError(t, err)
 
 	var swept []string
@@ -451,7 +452,7 @@ func TestSweepTaskForcedClosedIsRecordedAsUnchecked(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "only the owner or the dispatcher closes a task past its check")
 
-	got, err := TaskStore(mustCrew(t, file)).Get("T-1")
+	got, err := cli.TaskStore(mustCrew(t, file)).Get("T-1")
 	require.NoError(t, err)
 	assert.Equal(t, task.Open, got.State)
 
@@ -563,11 +564,11 @@ func TestLaterTakeOfAParkedSweepIsASweepAgain(t *testing.T) {
 
 	// The item is one of the parked list; old enough, it is still nobody's to sweep.
 	c := mustCrew(t, file)
-	it, err := LaterStore(c).Get("L-8")
+	it, err := cli.LaterStore(c).Get("L-8")
 	require.NoError(t, err)
 	assert.Equal(t, "T-1", it.From)
 	it.Created = time.Now().Add(-40 * day)
-	require.NoError(t, LaterStore(c).Put(it))
+	require.NoError(t, cli.LaterStore(c).Put(it))
 
 	out, _, err = zm(t, file, "later", "sweep", "dev", "--dry-run")
 	require.NoError(t, err)
@@ -645,7 +646,7 @@ func TestLaterKeepNamesTheSweepItAnswers(t *testing.T) {
 	c := mustCrew(t, file)
 
 	for id, want := range map[string]string{"L-1": "T-1", "L-3": "", "L-4": ""} {
-		it, err := LaterStore(c).Get(id)
+		it, err := cli.LaterStore(c).Get(id)
 		require.NoError(t, err)
 		assert.Equal(t, want, it.KeptFor, id)
 	}
@@ -655,10 +656,10 @@ func TestLaterKeepNamesTheSweepItAnswers(t *testing.T) {
 	assert.Contains(t, err.Error(), "1 of 2 parked items have no verdict: L-2")
 
 	// The clock was put back after the keep: the verdict is the sweep's own id, not a time.
-	it, err := LaterStore(c).Get("L-1")
+	it, err := cli.LaterStore(c).Get("L-1")
 	require.NoError(t, err)
 	it.Reviewed = time.Now().Add(-100 * day)
-	require.NoError(t, LaterStore(c).Put(it))
+	require.NoError(t, cli.LaterStore(c).Put(it))
 
 	_, _, err = zm(t, file, "later", "keep", "L-2", "--note", "waiting on the vendor")
 	require.NoError(t, err)
@@ -685,7 +686,7 @@ func TestLaterSweepByHandWarnsOfAnUnreadableTaskFile(t *testing.T) {
 func TestLaterSweepByHandWarnsOfAnUnreadableParkedFile(t *testing.T) {
 	file := staleCrew(t, "")
 
-	require.NoError(t, os.WriteFile(filepath.Join(LaterStore(mustCrew(t, file)).Dir, "L-9.json"), []byte(`{"id": "L-9", `), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(cli.LaterStore(mustCrew(t, file)).Dir, "L-9.json"), []byte(`{"id": "L-9", `), 0o600))
 
 	out, errOut, err := zm(t, file, "later", "sweep", "dev")
 	require.NoError(t, err)

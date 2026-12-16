@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -188,7 +189,7 @@ func (a *app) attachProcess(name string, raw bool) (*exec.Cmd, error) {
 			process.Env = attachEnvironment(os.Environ(), s.Env(r))
 			return process.Err
 		}
-		client, err := s.Tmux.(*LazyTmux).client()
+		client, err := s.Tmux.(*cli.LazyTmux).Client()
 		if err != nil {
 			return err
 		}

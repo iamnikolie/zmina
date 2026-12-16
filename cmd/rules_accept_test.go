@@ -47,7 +47,7 @@ func ruleCrew(t *testing.T, mode, review string) string {
 	require.NoError(t, err)
 
 	head = strings.TrimSpace(head)
-	store := TaskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 
 	tk.State = task.Done
 	tk.Closed = &task.Closure{By: "dev", At: time.Now().Add(-time.Minute), State: task.Done,
@@ -90,7 +90,7 @@ func rulesPassWith(t *testing.T, file string, env *testLoopEnv) {
 func ruleAskOf(t *testing.T, file, id string) asks.Ask {
 	t.Helper()
 
-	a, err := AskStore(mustCrew(t, file)).Get(id)
+	a, err := cli.AskStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 
 	return a
@@ -99,7 +99,7 @@ func ruleAskOf(t *testing.T, file, id string) asks.Ask {
 func askCount(t *testing.T, file string) int {
 	t.Helper()
 
-	items, _, err := AskStore(mustCrew(t, file)).Scan()
+	items, _, err := cli.AskStore(mustCrew(t, file)).Scan()
 	require.NoError(t, err)
 
 	return len(items)

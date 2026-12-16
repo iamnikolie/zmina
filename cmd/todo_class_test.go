@@ -23,7 +23,7 @@ import (
 func TestTodoDecideIsListedFirstAndMarked(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 
 	look, _, err := zm(t, file, "todo", "add", "pick a colour", "--rec", "blue")
 	require.NoError(t, err)
@@ -84,11 +84,11 @@ func TestALookLapsesAfterTheShelf(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	withTop(t, file, "ask_shelf: 3d\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	now := time.Now()
 	old := now.Add(-4 * 24 * time.Hour)
 
-	tk, err := TaskStore(c).Add(task.Task{Role: "dev", Asked: "ship it", State: task.Waiting}, old)
+	tk, err := cli.TaskStore(c).Add(task.Task{Role: "dev", Asked: "ship it", State: task.Waiting}, old)
 	require.NoError(t, err)
 
 	add := func(a asks.Ask, at time.Time) string {
@@ -124,7 +124,7 @@ func TestALookLapsesAfterTheShelf(t *testing.T) {
 		assert.True(t, got.Open(), id)
 	}
 
-	tk, err = TaskStore(c).Get(tk.ID)
+	tk, err = cli.TaskStore(c).Get(tk.ID)
 	require.NoError(t, err)
 	assert.False(t, tk.Answered.IsZero(), "the waiting task is answered")
 
@@ -156,7 +156,7 @@ func TestAnUnclassedAskFromAnOlderZminaNeverLapses(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	withTop(t, file, "ask_shelf: 3d\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	now := time.Now()
 	old := now.Add(-30 * 24 * time.Hour)
 
@@ -220,11 +220,11 @@ func TestALapsedCheckAboutAWaitingTaskSettlesIt(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	now := time.Now()
 	old := now.Add(-8 * 24 * time.Hour)
 
-	tk, err := TaskStore(c).Add(task.Task{Role: "dev", Asked: "deploy", State: task.Waiting}, old)
+	tk, err := cli.TaskStore(c).Add(task.Task{Role: "dev", Asked: "deploy", State: task.Waiting}, old)
 	require.NoError(t, err)
 	_, err = store.Add(asks.Ask{Kind: asks.Check, Text: "sign in on the box", Role: "dev", Task: tk.ID, Class: asks.Look}, old)
 	require.NoError(t, err)
@@ -238,7 +238,7 @@ func TestALapsedCheckAboutAWaitingTaskSettlesIt(t *testing.T) {
 	items, _ = todolist.Todo(c, now, nil)
 	assert.Empty(t, ids(items), "neither the check nor its task waits on the owner")
 
-	tk, err = TaskStore(c).Get(tk.ID)
+	tk, err = cli.TaskStore(c).Get(tk.ID)
 	require.NoError(t, err)
 	assert.Equal(t, task.Waiting, tk.State, "the task itself stays as it is")
 	assert.False(t, tk.Ignored.IsZero())

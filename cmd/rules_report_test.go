@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rulework"
 )
@@ -174,7 +175,7 @@ func TestRulesReportCommand(t *testing.T) {
 	_, _, err = zm(t, file, "rules", "report", "--kind", "nope")
 	require.ErrorContains(t, err, "--kind nope: no such kind")
 
-	store := AskStore(mustCrew(t, file))
+	store := cli.AskStore(mustCrew(t, file))
 	now := time.Now()
 
 	for i := range 10 {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -269,7 +270,7 @@ func lineCard(s *shift.Shift, id string) (board.TextCard, bool) {
 			Act: "zmina lines --role " + ack.Role}, true
 	}
 
-	evs, err := EventLog(s.Crew).Read(events.Filter{})
+	evs, err := cli.EventLog(s.Crew).Read(events.Filter{})
 	if err == nil {
 		for _, e := range slices.Backward(evs) {
 			if (e.Event == "acked" || e.Event == "ack-dropped") && strings.HasPrefix(e.Detail, id+" ") {
@@ -298,7 +299,7 @@ func alarmText(s *shift.Shift, id string) string {
 
 // alarmCard is alarmText's lines; false when the alarm does not read.
 func alarmCard(s *shift.Shift, id string) (board.TextCard, bool) {
-	al, err := AlarmStore(s.Crew).Get(id)
+	al, err := cli.AlarmStore(s.Crew).Get(id)
 	if err != nil {
 		return board.TextCard{Head: id + " · " + err.Error()}, false
 	}

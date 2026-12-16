@@ -81,7 +81,7 @@ func TestTaskDoneByHandIsQuiet(t *testing.T) {
 
 	c, err := (&app{App: &cli.App{CrewFile: file}}).LoadCrew()
 	require.NoError(t, err)
-	t1, err := TaskStore(c).Get("T-1")
+	t1, err := cli.TaskStore(c).Get("T-1")
 	require.NoError(t, err)
 	assert.Nil(t, t1.Closed)
 }

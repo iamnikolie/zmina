@@ -268,7 +268,7 @@ func TestUnverifiedFindingsGoAsWritten(t *testing.T) {
 			after: func(t *testing.T, file string) {
 				v := readTask(t, file, "T-3")
 				v.Created = time.Now().Add(-review.VerifyWait - time.Minute)
-				require.NoError(t, TaskStore(mustCrew(t, file)).Put(v))
+				require.NoError(t, cli.TaskStore(mustCrew(t, file)).Put(v))
 				assert.Contains(t, reviewBeatOutput(t, file), "review T-2 rejected T-1: reopened for dev")
 				assert.Equal(t, task.Dropped, readTask(t, file, "T-3").State, "the verify is dropped")
 			},
@@ -333,7 +333,7 @@ func normalized(t *testing.T, file string, outputs []string) string {
 		b.WriteString("out: " + o + "\n")
 	}
 
-	all, err := TaskStore(mustCrew(t, file)).All()
+	all, err := cli.TaskStore(mustCrew(t, file)).All()
 	require.NoError(t, err)
 
 	for _, tk := range all {
@@ -351,7 +351,7 @@ func normalized(t *testing.T, file string, outputs []string) string {
 		b.WriteString("task: " + string(raw) + "\n")
 	}
 
-	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	for _, e := range evs {
@@ -585,7 +585,7 @@ func TestAVerifyWhoseLinkWasLostKeepsItsWorktree(t *testing.T) {
 				rev.Review.Verify = nil
 			}
 
-			store := TaskStore(mustCrew(t, file))
+			store := cli.TaskStore(mustCrew(t, file))
 			for _, x := range []task.Task{root, rev, v} {
 				require.NoError(t, store.Put(x))
 			}

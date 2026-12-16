@@ -17,6 +17,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/chat"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/terminal"
@@ -116,7 +117,7 @@ func uiSeatTmux() (*tmux.Client, error) { return tmux.New(seatSocket) }
 // seatNamespace is the CLAUDE_CONFIG_DIR the sessions run under: the default crew's namespace, as the owner's roles run
 // under it, else the cockpit's own.
 func seatNamespace() string {
-	if cs := LocalCrews(""); len(cs) > 0 {
+	if cs := cli.LocalCrews(""); len(cs) > 0 {
 		if cr, err := crew.Load(cs[0].Path); err == nil && cr.Namespace != "" {
 			return cr.Namespace
 		}

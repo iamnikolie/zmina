@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/execution"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -155,7 +156,7 @@ func recordExec(s *shift.Shift, stream string, e execution.Event) (execution.Sta
 	e.At, e.By = s.Now().UTC(), s.By
 	if e.Kind == execution.Start && s.By != "hand" && s.Crew.AutonomyBudget > 0 {
 		return execution.AppendGuarded(s.Crew.StateDir(), stream, e, func() error {
-			return ReserveUnit(s.Crew, e.At, s.By, "effect/"+stream+"/"+e.Key)
+			return cli.ReserveUnit(s.Crew, e.At, s.By, "effect/"+stream+"/"+e.Key)
 		})
 	}
 	return execution.Append(s.Crew.StateDir(), stream, e)

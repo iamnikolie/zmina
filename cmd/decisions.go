@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/decisions"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/recovery"
@@ -70,7 +71,7 @@ func (a *app) decisionsCommand() *cobra.Command {
 func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark, allRecords bool) error {
 	now := s.Now()
 	if op == "why" {
-		q, err := AskStore(s.Crew).Get(args[0])
+		q, err := cli.AskStore(s.Crew).Get(args[0])
 		if err != nil {
 			return err
 		}
@@ -85,7 +86,7 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 		if err != nil {
 			return err
 		}
-		tasks, err := TaskStore(s.Crew).All()
+		tasks, err := cli.TaskStore(s.Crew).All()
 		if err != nil {
 			return err
 		}
@@ -113,7 +114,7 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 		}
 		return a.printJSON(rows)
 	}
-	all, bad, err := AskStore(s.Crew).Scan()
+	all, bad, err := cli.AskStore(s.Crew).Scan()
 	if err != nil {
 		return err
 	}
@@ -187,7 +188,7 @@ func (a *app) answerDecisionGroup(token, option string) error {
 		if err := a.OwnerHandIn(s, "answer a group of decisions"); err != nil {
 			return err
 		}
-		all, bad, err := AskStore(s.Crew).Scan()
+		all, bad, err := cli.AskStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}

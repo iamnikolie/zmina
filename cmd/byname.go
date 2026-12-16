@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
@@ -329,7 +330,7 @@ func (n *names) read() map[string][]string {
 		paths[key] = append(paths[key], path)
 	}
 
-	for _, c := range LocalCrews("") {
+	for _, c := range cli.LocalCrews("") {
 		add(c.Key, c.Path)
 	}
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/findings"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -151,7 +152,7 @@ func (a *app) startVerify(s *shift.Shift, root, rev task.Task, found []task.Find
 		AskedFor: func(id string) string { return review.VerifyAsked(id, root, rev, ask, crewCmd) },
 	})
 	if err != nil && t.ID == "" {
-		return unverified("its task could not be made: " + refusalReason(err))
+		return unverified("its task could not be made: " + cli.RefusalReason(err))
 	}
 
 	rev.Review.Verify = &task.ReviewVerify{Task: t.ID, Findings: len(found), Family: family}

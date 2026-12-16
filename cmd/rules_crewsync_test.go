@@ -110,7 +110,7 @@ func TestRuleCrewSyncYesInShadowComparedWithTheOwnersYes(t *testing.T) {
 	assert.Equal(t, asks.RuleAgree, a.Rule.Agreed)
 	assert.Equal(t, "crew-sync v1: yes · agree", rulework.RuleWords(a))
 
-	evs, err := EventLog(mustCrew(t, w.file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, w.file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var shadow []string

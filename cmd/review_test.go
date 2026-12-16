@@ -102,7 +102,7 @@ func saveHandoff(t *testing.T, file, id string, args []string) {
 		}
 	}
 
-	tk, err := TaskStore(mustCrew(t, file)).Get(id)
+	tk, err := cli.TaskStore(mustCrew(t, file)).Get(id)
 	if err != nil || len(tk.Works) == 0 || tk.Result != nil || tk.Review != nil || tk.Verify != nil || !tk.State.Active() {
 		return
 	}
@@ -116,7 +116,7 @@ func saveHandoff(t *testing.T, file, id string, args []string) {
 func readTask(t *testing.T, file, id string) task.Task {
 	t.Helper()
 
-	got, err := TaskStore(mustCrew(t, file)).Get(id)
+	got, err := cli.TaskStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 
 	return got
@@ -125,7 +125,7 @@ func readTask(t *testing.T, file, id string) task.Task {
 func taskCount(t *testing.T, file string) int {
 	t.Helper()
 
-	all, err := TaskStore(mustCrew(t, file)).All()
+	all, err := cli.TaskStore(mustCrew(t, file)).All()
 	require.NoError(t, err)
 
 	return len(all)
@@ -172,7 +172,7 @@ func isUp(t *testing.T, file, role string) bool {
 func eventsNamed(t *testing.T, file, name string) []events.Event {
 	t.Helper()
 
-	all, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
+	all, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var out []events.Event
@@ -645,7 +645,7 @@ func TestReviewRejectReopenNoteNamesTheReviewedHead(t *testing.T) {
 
 			if c.noHead {
 				rev.Review.Head = ""
-				require.NoError(t, TaskStore(mustCrew(t, file)).Put(rev))
+				require.NoError(t, cli.TaskStore(mustCrew(t, file)).Put(rev))
 
 				at = ""
 			}
@@ -885,7 +885,7 @@ func TestTheBeatRecoversWhatACrashLeft(t *testing.T) {
 	id := workTask(t, file, "dev")
 	closeAs(t, file, "dev", id)
 
-	store := TaskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 
 	// The review exists, the closing does not name it.
 	work := readTask(t, file, id)
@@ -1106,7 +1106,7 @@ func editCrew(t *testing.T, file, from, to string) {
 func acceptDelivery(t *testing.T, file, id string) {
 	t.Helper()
 
-	store := TaskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 	got := readTask(t, file, id)
 	got.Delivery = &task.Delivery{ID: "packet", Role: got.Role, Gen: 1, QueuedAt: time.Now().Add(-time.Hour), AcceptedAt: time.Now().Add(-50 * time.Minute)}
 	require.NoError(t, store.Put(got))
@@ -1243,7 +1243,7 @@ func TestANoSeatReviewEndsAfterADay(t *testing.T) {
 	setClosedAgo := func(ago time.Duration) {
 		got := readTask(t, file, id)
 		got.Closed.At = time.Now().Add(-ago)
-		require.NoError(t, TaskStore(mustCrew(t, file)).Put(got))
+		require.NoError(t, cli.TaskStore(mustCrew(t, file)).Put(got))
 	}
 
 	setClosedAgo(23 * time.Hour)
@@ -1494,7 +1494,7 @@ func handoffFile(t *testing.T, file, id string) string {
 	c := mustCrew(t, file)
 	body := testHandoff
 
-	tk, err := TaskStore(c).Get(id)
+	tk, err := cli.TaskStore(c).Get(id)
 	require.NoError(t, err)
 
 	if r, err := c.Role(strings.SplitN(tk.Role, "#", 2)[0]); err == nil {

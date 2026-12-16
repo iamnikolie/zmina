@@ -41,7 +41,7 @@ func TestACodexThreadOfNoSeatSignsAsCodexThreadWhereSeatsAreShared(t *testing.T)
 		require.NoError(t, err, errOut)
 	}
 
-	asks, _, err := AskStore(mustCrew(t, file)).Scan()
+	asks, _, err := cli.AskStore(mustCrew(t, file)).Scan()
 	require.NoError(t, err)
 
 	by := map[string]string{}
@@ -138,7 +138,7 @@ func errString(err error) string {
 func lastBy(t *testing.T, file, event string) string {
 	t.Helper()
 
-	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	got := "-"
@@ -190,7 +190,7 @@ func TestCodexThreadSignsSeatEditsRestoresRetentionAndRefusedScreenRules(t *test
 
 			_, errOut, err = seats.zm(t, c.role, c.thread, "ls")
 			require.NoError(t, err, errOut)
-			assert.Equal(t, c.want, lastBy(t, file, screenRulesEvent), "a refused screen-rules.yaml")
+			assert.Equal(t, c.want, lastBy(t, file, cli.ScreenRulesEvent), "a refused screen-rules.yaml")
 			assert.Equal(t, 1, strings.Count(errOut, "is ignored and the embedded screen rules stay in force"), errOut)
 			assert.Zero(t, strings.Count(errOut, `unknown key "nonsense_key"`),
 				"an earlier command already warned of this crew-file version")

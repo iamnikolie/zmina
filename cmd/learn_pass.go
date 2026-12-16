@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doc"
@@ -408,7 +409,7 @@ func (a *app) learnAsk(c *crew.Crew, cands []learn.Candidate, rev int) (string, 
 	var id string
 
 	err := a.WithState(func(s *shift.Shift) error {
-		added, err := AskStore(s.Crew).Add(ask, s.Now())
+		added, err := cli.AskStore(s.Crew).Add(ask, s.Now())
 		if err != nil {
 			return err
 		}
@@ -434,7 +435,7 @@ func (a *app) learnExamples(in *learn.Input, first, last string) map[string]map[
 		tasks[r.Signal] = map[string]bool{}
 	}
 
-	for _, uc := range LocalCrews(a.extraCrew()) {
+	for _, uc := range cli.LocalCrews(a.extraCrew()) {
 		c, err := crew.Load(uc.Path)
 		if err != nil {
 			continue
@@ -445,7 +446,7 @@ func (a *app) learnExamples(in *learn.Input, first, last string) map[string]map[
 			continue
 		}
 
-		evs, _ := EventLog(c).Read(events.Filter{})
+		evs, _ := cli.EventLog(c).Read(events.Filter{})
 
 		for i := len(evs) - 1; i >= 0; i-- {
 			e := evs[i]
@@ -488,7 +489,7 @@ func (a *app) learnCost(tasks map[string]map[string]bool, since time.Time) []lea
 		return nil
 	}
 
-	cells, _ := usage.Cells(LocalCrews(a.extraCrew()), "", since, prices)
+	cells, _ := usage.Cells(cli.LocalCrews(a.extraCrew()), "", since, prices)
 
 	byTask := map[string]float64{}
 	for _, cl := range cells {

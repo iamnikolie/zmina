@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -62,12 +63,12 @@ func (a *app) workTrees(now time.Time, only string) []string {
 
 		c = s.Crew
 
-		if tasks, _, err = TaskStore(c).ScanFiles(); err != nil {
+		if tasks, _, err = cli.TaskStore(c).ScanFiles(); err != nil {
 			return err
 		}
 
 		// The accept items say which batch was taken in; a list that does not read finds no landing by a batch this pass.
-		items, _, _ = AskStore(c).Scan()
+		items, _, _ = cli.AskStore(c).Scan()
 
 		return nil
 	}) != nil || c == nil {

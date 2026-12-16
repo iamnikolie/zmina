@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -54,7 +55,7 @@ func (a *app) coordWait(on string) string {
 }
 
 func coordRead(c *crew.Crew, st *shift.State, place, probe string, terms bool) (coord.Snapshot, error) {
-	tasks, bad, err := TaskStore(c).Scan()
+	tasks, bad, err := cli.TaskStore(c).Scan()
 	if err != nil {
 		return coord.Snapshot{}, err
 	}

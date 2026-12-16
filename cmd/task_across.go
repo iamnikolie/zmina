@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -297,7 +298,7 @@ func (a *app) takeUpRequest(s *shift.Shift, store *remotereq.Store, me *mesh.Nod
 			}
 
 			if resume {
-				if r, made, err = store.Make(r, TaskStore(s.Crew), made, now); err == nil {
+				if r, made, err = store.Make(r, cli.TaskStore(s.Crew), made, now); err == nil {
 					s.Log(made.Role, "task", made.ID, fmt.Sprintf("new, asked by %s@%s (%s): %s", r.From.Role, r.From.Node, r.ID, made.Asked))
 				}
 
@@ -322,7 +323,7 @@ func (a *app) takeUpRequest(s *shift.Shift, store *remotereq.Store, me *mesh.Nod
 				break
 			}
 
-			if r, t, err = store.Make(r, TaskStore(s.Crew), t, now); err == nil {
+			if r, t, err = store.Make(r, cli.TaskStore(s.Crew), t, now); err == nil {
 				s.Log(t.Role, "task", t.ID, fmt.Sprintf("new, asked by %s@%s (%s): %s", r.From.Role, r.From.Node, r.ID, t.Asked))
 			}
 		case remotereq.Created:
@@ -441,7 +442,7 @@ func reservedTask(s *shift.Shift, r remotereq.Record) (t task.Task, ok bool, err
 		return t, false, nil
 	}
 
-	t, err = TaskStore(s.Crew).Get(r.Task)
+	t, err = cli.TaskStore(s.Crew).Get(r.Task)
 
 	switch {
 	case errors.Is(err, task.ErrNotFound):
@@ -467,7 +468,7 @@ func unhanded(c *crew.Crew, records []remotereq.Record, handed func(task.Task) b
 			continue
 		}
 
-		t, err := TaskStore(c).Get(r.Task)
+		t, err := cli.TaskStore(c).Get(r.Task)
 		if err != nil || !t.State.Active() || t.RemoteRequest == nil || t.RemoteRequest.ID != r.ID ||
 			t.RemoteRequest.From != r.From || handed(t) {
 			continue

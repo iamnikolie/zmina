@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -178,7 +179,7 @@ func TestALightRejectOfAWorksStepAsksTheOwner(t *testing.T) {
 	closeAs(t, file, "reviewer", rev.ID, "--verdict", "reject", "--note", "the limit is off by one")
 	assert.Equal(t, task.Done, readTask(t, file, id).State, "a light reject reopens nothing")
 
-	items, _, err := AskStore(mustCrew(t, file)).Scan()
+	items, _, err := cli.AskStore(mustCrew(t, file)).Scan()
 	require.NoError(t, err)
 
 	var held []asks.Ask

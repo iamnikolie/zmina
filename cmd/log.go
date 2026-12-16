@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -46,7 +47,7 @@ func (a *app) logCommand() *cobra.Command {
 					f.Since = s.Now().Add(-d)
 				}
 
-				evs, err := EventLog(s.Crew).Read(f)
+				evs, err := cli.EventLog(s.Crew).Read(f)
 				if err != nil {
 					return err
 				}
@@ -129,12 +130,12 @@ func ledgerTitles(s *shift.Shift, evs []events.Event) map[string]string {
 		return out
 	}
 
-	tasks, _, _ := TaskStore(s.Crew).Scan()
+	tasks, _, _ := cli.TaskStore(s.Crew).Scan()
 	for _, t := range tasks {
 		out[t.ID] = t.Headline()
 	}
 
-	items, _, _ := LaterStore(s.Crew).Scan()
+	items, _, _ := cli.LaterStore(s.Crew).Scan()
 	for _, it := range items {
 		out[it.ID] = it.Text
 	}

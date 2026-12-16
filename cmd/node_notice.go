@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -15,13 +16,13 @@ import (
 // no log of its own, and each crew's dispatcher reads its own (zmina log). A crew whose file does not load is left
 // out.
 func nodeEvent(kind, detail string) {
-	for _, c := range LocalCrews("") {
+	for _, c := range cli.LocalCrews("") {
 		cr, err := crew.Load(c.Path)
 		if err != nil {
 			continue
 		}
 
-		_ = EventLog(cr).Add(events.Event{Event: kind, By: "mesh", Detail: detail})
+		_ = cli.EventLog(cr).Add(events.Event{Event: kind, By: "mesh", Detail: detail})
 	}
 }
 

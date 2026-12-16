@@ -24,7 +24,7 @@ func TestTalkerDoesOnlyWhatItMay(t *testing.T) {
 
 	var prompt string
 
-	crews := LocalCrews(file)
+	crews := cli.LocalCrews(file)
 	require.NotEmpty(t, crews)
 	key := crews[0].Key
 

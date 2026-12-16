@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/chat"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -66,7 +67,7 @@ func roleRoots(s *shift.Shift, role string) ([]string, error) {
 	base, _, _ := shift.SplitInstance(role)
 	dirs := []string{r.Dir, os.TempDir(), "/tmp"}
 
-	tasks, _, _ := TaskStore(s.Crew).Scan()
+	tasks, _, _ := cli.TaskStore(s.Crew).Scan()
 	for _, t := range tasks {
 		if t.Worktree == "" {
 			continue

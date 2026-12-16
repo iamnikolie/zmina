@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/limits"
@@ -173,7 +174,7 @@ func (a *app) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 	open := pst.Open
 
 	ownerDone := false
-	if ask, err := AskStore(c).Get(open.Todo); err == nil && !ask.Open() {
+	if ask, err := cli.AskStore(c).Get(open.Todo); err == nil && !ask.Open() {
 		ownerDone = true
 	}
 
@@ -218,14 +219,14 @@ func (a *app) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 			what = "merged"
 		}
 
-		if ask, err := AskStore(s.Crew).Get(cur.Open.Todo); err == nil && ask.Open() {
-			if _, err := AskStore(s.Crew).Close(ask.ID, asks.Done, "the prune MR was "+what, s.Now()); err != nil {
+		if ask, err := cli.AskStore(s.Crew).Get(cur.Open.Todo); err == nil && ask.Open() {
+			if _, err := cli.AskStore(s.Crew).Close(ask.ID, asks.Done, "the prune MR was "+what, s.Now()); err != nil {
 				problems.Add("todo "+ask.ID, err)
 			}
 		}
 
 		if catchupCmd != "" {
-			if _, err := AskStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: "Pull the pruned rules",
+			if _, err := cli.AskStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: "Pull the pruned rules",
 				Text: "The prune MR is merged, but the checkout the roles read is ahead, dirty or on another branch, so " +
 					"zmina left it alone. Bring it up with: " + catchupCmd, Role: "ticker", By: "ticker"}, s.Now()); err != nil {
 				problems.Add("the todo to pull the pruned rules", err)

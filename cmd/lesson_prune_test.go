@@ -127,7 +127,7 @@ func TestLessonPruneEndToEnd(t *testing.T) {
 
 	a := &app{App: &cli.App{Out: os.Stdout, Err: os.Stderr, CrewFile: file}}
 	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
-		ask, err := AskStore(s.Crew).Get(pst.Open.Todo)
+		ask, err := cli.AskStore(s.Crew).Get(pst.Open.Todo)
 		require.NoError(t, err)
 		text = ask.Text
 

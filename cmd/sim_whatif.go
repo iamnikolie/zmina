@@ -18,6 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/sim"
 )
 
@@ -108,7 +109,7 @@ func runSimJobs(jobs []simJob, parallel int) ([]*sim.Metrics, error) {
 			defer cancel()
 
 			c := exec.CommandContext(ctx, exe, "sim", "_job")
-			c.WaitDelay = ToolWaitDelay
+			c.WaitDelay = host.ToolWaitDelay
 			c.Stdin = bytes.NewReader(in)
 
 			var stderr bytes.Buffer

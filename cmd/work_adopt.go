@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -269,7 +270,7 @@ func (a *app) ownerlessBeat(parent context.Context, s *shift.Shift) []string {
 	var fresh []workops.LooseItem
 
 	for _, l := range items {
-		if FirstNoiseNotice(s.Crew.StateDir(), "ownerless", l.Key()) {
+		if cli.FirstNoiseNotice(s.Crew.StateDir(), "ownerless", l.Key()) {
 			fresh = append(fresh, l)
 		}
 	}

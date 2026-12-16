@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/flow"
@@ -27,7 +28,7 @@ func flowCrew(t *testing.T) string {
 	mid := dayStart(time.Now(), c.Location())
 	at := func(m int) time.Time { return mid.Add(time.Duration(m) * time.Minute) }
 
-	log := EventLog(c)
+	log := cli.EventLog(c)
 
 	for _, e := range []events.Event{
 		{TS: at(0), Event: "task", Task: "T-1", Detail: "new: first"},

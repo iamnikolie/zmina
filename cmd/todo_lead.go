@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todoflow"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -47,7 +48,7 @@ func (a *app) todoLiftCommand() *cobra.Command {
 // its id, class and words; a look's shelf counts from the lift (Looked), so it waits its whole shelf on him. The asker is told when
 // it is up.
 func (a *app) liftAsk(s *shift.Shift, id string) (string, error) {
-	store := AskStore(s.Crew)
+	store := cli.AskStore(s.Crew)
 
 	ask, err := store.Get(id)
 	if err != nil {

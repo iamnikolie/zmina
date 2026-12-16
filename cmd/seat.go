@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -395,7 +396,7 @@ func (a *app) editSeatIn(role, detail string, temp bool, fn func(s *shift.Shift,
 
 // savedSeat tells what a saved edit of the crew file did: its versions and event, and where the change has still to go.
 func (a *app) savedSeat(s *shift.Shift, e *crew.Edit, role, did, detail string) {
-	crew.LogVersions(EventLog(s.Crew), e.Saved.Versions)
+	crew.LogVersions(cli.EventLog(s.Crew), e.Saved.Versions)
 	a.warnCrewHistory(e.Saved)
 
 	s.Log(role, "seat", "", strings.TrimSpace(did+" "+detail))

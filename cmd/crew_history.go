@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -58,7 +59,7 @@ func (a *app) crewHistoryCommand() *cobra.Command {
 
 			raw, err := os.ReadFile(path)
 			if errors.Is(err, os.ErrNotExist) {
-				return NoCrewFile(&crew.NoFileError{Path: path})
+				return cli.NoCrewFile(&crew.NoFileError{Path: path})
 			}
 
 			if err != nil {
@@ -66,7 +67,7 @@ func (a *app) crewHistoryCommand() *cobra.Command {
 			}
 
 			// The file as it is now is the newest version: an edit by hand since the last command is recorded first.
-			if err := NoticeCrewFile(path, raw); err != nil {
+			if err := cli.NoticeCrewFile(path, raw); err != nil {
 				fmt.Fprintln(a.Err, "zmina: warning:", err)
 			}
 
@@ -258,20 +259,6 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 	if rulesChange != "" {
 		fmt.Fprintf(a.Out, "%s; a kind it sets on reads as shadow until zmina rules set <kind> on\n", rulesChange)
 	}
-
-	return nil
-}
-
-// NoticeCrewFile keeps the crew file in its history when it is not what was last recorded: an edit made outside
-// zmina is told in a crew-changed event on the first command that loads the file. When nothing changed it reads two
-// small files and writes nothing, so every command and the ticker's every beat may call it.
-func NoticeCrewFile(path string, raw []byte) error {
-	r, err := crew.HistoryOf(path).Notice(raw)
-	if err != nil {
-		return err
-	}
-
-	crew.LogVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(path)}.Events()}, []crew.Recorded{r})
 
 	return nil
 }

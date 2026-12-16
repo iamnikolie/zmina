@@ -304,7 +304,7 @@ func mustReadlink(p string) string {
 // it (sourceBeat moves a clean one level, or tells the owner). The fetch changes no file of the work tree: only sourceBeat's
 // fast-forward of a clean clone does, and only a hand in it otherwise.
 func (a *app) sourceFetchBeat(now time.Time) {
-	if SourceOf == nil {
+	if cli.SourceOf == nil {
 		return
 	}
 
@@ -333,11 +333,11 @@ func (a *app) sourceFetchBeat(now time.Time) {
 // checkSource is doctor's line for the crew file against git: a fail when the crew would start nothing, a warning for a clone
 // behind or ahead of its remote and for folders of settings not committed.
 func checkSource(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	if SourceOf == nil {
+	if cli.SourceOf == nil {
 		return
 	}
 
-	src := SourceOf(c)
+	src := cli.SourceOf(c)
 	if err := src.StartErr(); err != nil {
 		add("source", "fail", "%s", err)
 	} else {

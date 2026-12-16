@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"path/filepath"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/findings"
 	"github.com/iamnikolie/zmina/internal/plant"
 	"github.com/iamnikolie/zmina/internal/review"
@@ -121,7 +122,7 @@ func (a *app) plantDecide(s *shift.Shift, rev task.Task) []string {
 		case accept:
 			r.Outcome, r.Why = review.PlantMissed, "accepted"
 		case err != nil:
-			r.Outcome, r.Why = review.PlantUnread, refusalReason(err)
+			r.Outcome, r.Why = review.PlantUnread, cli.RefusalReason(err)
 		default:
 			r.Outcome, r.Why = review.PlantMissed, fmt.Sprintf("rejected, %d %s, none at %s", len(found), txt.Plural(len(found), "finding", "findings"),
 				r.Plant.Where())

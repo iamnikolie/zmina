@@ -39,7 +39,7 @@ func putAsk(t *testing.T, file, id string, change func(a *asks.Ask)) {
 
 	a := leadAsk(t, file, id)
 	change(&a)
-	require.NoError(t, AskStore(c).Put(a))
+	require.NoError(t, cli.AskStore(c).Put(a))
 }
 
 // A role's questions to the owner spend its ask_budget: the last one left is said, one past it is refused with what to do
@@ -68,10 +68,10 @@ func TestAskBudgetRefusesALookPastIt(t *testing.T) {
 	require.ErrorContains(t, err, "zmina todo decided")
 	require.ErrorContains(t, err, "zmina send dispatcher --when-idle")
 
-	_, err = AskStore(mustCrew(t, file)).Get("A-4")
+	_, err = cli.AskStore(mustCrew(t, file)).Get("A-4")
 	require.Error(t, err, "nothing written")
 
-	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	found := false
@@ -126,7 +126,7 @@ func TestAskBudgetRefusesALookPastIt(t *testing.T) {
 // nothing.
 func TestAskBudgetCountsLapsedForAWeek(t *testing.T) {
 	file := testCrew(t, "  dev:\n    ask_budget: 1\n")
-	store := AskStore(mustCrew(t, file))
+	store := cli.AskStore(mustCrew(t, file))
 	now := time.Now()
 
 	old, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "Rename the flag?", Rec: "keep it", Role: "dev",

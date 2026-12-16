@@ -48,14 +48,14 @@ func TestNoiseClaimAcrossConcurrentCommands(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 24 {
 		wg.Go(func() {
-			if FirstNoiseNotice(dir, "test", "same") {
+			if cli.FirstNoiseNotice(dir, "test", "same") {
 				winners.Add(1)
 			}
 		})
 	}
 	wg.Wait()
 	assert.EqualValues(t, 1, winners.Load())
-	assert.True(t, FirstNoiseNotice(dir, "test", "other"))
+	assert.True(t, cli.FirstNoiseNotice(dir, "test", "other"))
 }
 
 func TestTickLinesFoldAcrossCommands(t *testing.T) {

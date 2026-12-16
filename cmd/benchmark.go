@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/benchmark"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/spf13/cobra"
@@ -30,7 +31,7 @@ func (a *app) benchmarkCommand() *cobra.Command {
 			return err
 		}
 		from := time.Now().Add(-d)
-		tasks, bad, err := TaskStore(crew).ScanFiles()
+		tasks, bad, err := cli.TaskStore(crew).ScanFiles()
 		if err != nil {
 			return err
 		}

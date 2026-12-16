@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/acceptance"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -80,7 +81,7 @@ func (a *app) acceptanceView(s *shift.Shift, id string) (acceptanceView, error) 
 		return v, err
 	}
 	v.w = w
-	steps, bad, err := TaskStore(s.Crew).Scan()
+	steps, bad, err := cli.TaskStore(s.Crew).Scan()
 	if err != nil {
 		return v, err
 	}

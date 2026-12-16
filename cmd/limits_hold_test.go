@@ -405,7 +405,7 @@ func TestLimitsReleaseLiftsAHoldByHand(t *testing.T) {
 
 	reset := time.Now().UTC().Add(90 * time.Minute).Truncate(time.Minute)
 
-	item, err := AskStore(c).Add(asks.Ask{Kind: asks.Check, Title: "claude 5h window held", Role: "ticker", By: "limits-hold", Blocks: "dispatcher"}, time.Now())
+	item, err := cli.AskStore(c).Add(asks.Ask{Kind: asks.Check, Title: "claude 5h window held", Role: "ticker", By: "limits-hold", Blocks: "dispatcher"}, time.Now())
 	require.NoError(t, err)
 	holdBook(t, c, reset, item.ID)
 
@@ -445,7 +445,7 @@ func TestLimitsReleaseLiftsAHoldByHand(t *testing.T) {
 	require.Len(t, book.Waits, 1)
 	assert.Equal(t, "dev", book.Waits[0].Role)
 
-	got, err := AskStore(c).Get(item.ID)
+	got, err := cli.AskStore(c).Get(item.ID)
 	require.NoError(t, err)
 	assert.False(t, got.Open(), "its todo item closes")
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todolist"
@@ -29,7 +30,7 @@ func (a *app) workPage(key, id string, far []board.WorkItem) (board.WorkPage, er
 			return err
 		}
 
-		tasks, _, _ := TaskStore(s.Crew).Scan()
+		tasks, _, _ := cli.TaskStore(s.Crew).Scan()
 		b := workops.Book(s.Crew, nodeHere(), key, works, tasks)
 
 		w, ok := b.Get(id)

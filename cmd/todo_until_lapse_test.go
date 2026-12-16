@@ -83,12 +83,12 @@ func readAskFile(t *testing.T, store *asks.Store, id string) string {
 func TestAnAskPastItsUntilTakesItsRecommendationOnce(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	now := untilT0
 	a := untilApp(file, &now)
 	until := untilT0.Add(3 * time.Hour)
 
-	tk, err := TaskStore(c).Add(task.Task{Role: "dev", Asked: "pick a region", State: task.Waiting}, untilT0)
+	tk, err := cli.TaskStore(c).Add(task.Task{Role: "dev", Asked: "pick a region", State: task.Waiting}, untilT0)
 	require.NoError(t, err)
 
 	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "Choose a region", Rec: "blue",
@@ -135,7 +135,7 @@ func TestAnAskPastItsUntilTakesItsRecommendationOnce(t *testing.T) {
 	assert.Contains(t, line, "the owner can still change")
 	assert.Equal(t, tk.ID, card.Task)
 
-	tk, err = TaskStore(c).Get(tk.ID)
+	tk, err = cli.TaskStore(c).Get(tk.ID)
 	require.NoError(t, err)
 	assert.False(t, tk.Answered.IsZero(), "its waiting task is answered")
 
@@ -165,7 +165,7 @@ func TestAnAskPastItsUntilTakesItsRecommendationOnce(t *testing.T) {
 func TestAnAskPastItsUntilFromTheDispatcherTellsItOnce(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	now := untilT0
 	a := untilApp(file, &now)
 	until := untilT0.Add(3 * time.Hour)
@@ -193,7 +193,7 @@ func TestAnAskPastItsUntilFromTheDispatcherTellsItOnce(t *testing.T) {
 func TestAnAskPastItsUntilWithoutARecommendationStaysOpen(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	now := untilT0
 	a := untilApp(file, &now)
 	until := untilT0.Add(3 * time.Hour)
@@ -233,7 +233,7 @@ func TestAnAskPastItsUntilWithoutARecommendationStaysOpen(t *testing.T) {
 func TestADecidePastItsUntilKeepsItsRecommendationForTheOwner(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	now := untilT0
 	a := untilApp(file, &now)
 	until := untilT0.Add(3 * time.Hour)
@@ -265,7 +265,7 @@ func TestADecidePastItsUntilKeepsItsRecommendationForTheOwner(t *testing.T) {
 func TestAsksWithoutAnUntilToLapseAreUnchanged(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	now := untilT0
 	a := untilApp(file, &now)
 
@@ -323,7 +323,7 @@ func TestALookWithAnUntilIsNotTakenByTheShelf(t *testing.T) {
 			file := testCrew(t, "  dev: {}\n")
 			withTop(t, file, "ask_shelf: 1h\n")
 			c := mustCrew(t, file)
-			store := AskStore(c)
+			store := cli.AskStore(c)
 			now := untilT0
 			a := untilApp(file, &now)
 			until := untilT0.Add(3 * time.Hour)
@@ -370,7 +370,7 @@ func TestAnUntilLapseWhoseStateDidNotSaveTellsOnTheNextBeat(t *testing.T) {
 
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	now := untilT0.Add(4 * time.Hour)
 	a := untilApp(file, &now)
 
@@ -423,7 +423,7 @@ func TestAnUntilLapseAfterACrashRecordsOneDecisionAcrossMidnight(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	withTop(t, file, "timezone: UTC\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	now := untilT0.Add(4 * time.Hour)
 	a := untilApp(file, &now)
 

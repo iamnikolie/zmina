@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -33,7 +34,7 @@ func (a *app) taskForCommand() *cobra.Command {
 			}
 
 			return a.ReadState(func(s *shift.Shift) error {
-				tasks, problems, err := TaskStore(s.Crew).Scan()
+				tasks, problems, err := cli.TaskStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}

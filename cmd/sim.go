@@ -21,6 +21,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
+	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/sim"
@@ -400,7 +401,7 @@ func simGitRun(dir string, args ...string) error {
 
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.WaitDelay = ToolWaitDelay
+	cmd.WaitDelay = host.ToolWaitDelay
 
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("the sim's repository: git %s: %w: %s", args[0], err, out)

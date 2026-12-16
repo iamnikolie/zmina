@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -32,7 +33,7 @@ func openNode() (*mesh.Node, error) {
 func crewHealth() []mesh.CrewHealth {
 	out := []mesh.CrewHealth{}
 
-	for _, c := range LocalCrews("") {
+	for _, c := range cli.LocalCrews("") {
 		if h, ok := healthOf(c); ok {
 			out = append(out, h)
 		}
@@ -210,26 +211,6 @@ func notRunning(to mesh.Address, h mesh.CrewHealth, at time.Time) string {
 	}
 
 	return line
-}
-
-// NoCrewFile says which crews exist here when the one asked for does not: on a node whose only crews are named, the
-// plain command finds no default crew.
-func NoCrewFile(none *crew.NoFileError) error {
-	crews := LocalCrews("")
-	if len(crews) == 0 {
-		return none
-	}
-
-	var names []string
-	for _, c := range crews {
-		if c.Key == "default" {
-			names = append(names, "default (no flag)")
-		} else {
-			names = append(names, c.Key+" (--config "+c.Key+")")
-		}
-	}
-
-	return fmt.Errorf("crew: %s does not exist; the crews here: %s", none.Path, strings.Join(names, ", "))
 }
 
 // heldWithin is how old what a peer told of the roles it has up may be before it is no evidence of what runs there now: the

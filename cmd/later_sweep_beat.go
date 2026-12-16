@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -158,7 +159,7 @@ func (a *app) laterSweepBeat(now time.Time) {
 
 		switch {
 		case failure != nil:
-			line += ": " + refusalReason(failure)
+			line += ": " + cli.RefusalReason(failure)
 		case down:
 			line += " (" + made.Role + " is down: it is told to the dispatcher if the task stays unaccepted)"
 		}
@@ -229,7 +230,7 @@ func (a *app) lookForSweep(s *shift.Shift, now time.Time) sweepCandidate {
 // sweepFailed is what a failed attempt leaves: the line in the tick output, the marker that keeps the next attempt an hour
 // away, and one event for each reason a day.
 func (a *app) sweepFailed(c sweepCandidate, path string, now time.Time, err error) {
-	reason := refusalReason(err)
+	reason := cli.RefusalReason(err)
 	m := readSweepMarker(path)
 	key := failureKey(reason)
 
@@ -238,7 +239,7 @@ func (a *app) sweepFailed(c sweepCandidate, path string, now time.Time, err erro
 	if m.Reason != key || m.Told.After(now) || now.Sub(m.Told) >= sweepFailEvery {
 		m.Reason, m.Told = key, now
 
-		_ = EventLog(c.crew).Add(events.Event{TS: now, Event: sweepFailEvent, Role: c.cfg.Role, By: "ticker", Detail: reason})
+		_ = cli.EventLog(c.crew).Add(events.Event{TS: now, Event: sweepFailEvent, Role: c.cfg.Role, By: "ticker", Detail: reason})
 	}
 
 	m.write(path)

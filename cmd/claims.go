@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/claim"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/record"
@@ -256,7 +257,7 @@ func (a *app) premark(id, kind string, values map[string]string) *premarked {
 		return nil
 	}
 
-	t, err := TaskStore(c).Get(id)
+	t, err := cli.TaskStore(c).Get(id)
 	if err != nil {
 		return nil
 	}

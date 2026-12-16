@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
@@ -147,7 +148,7 @@ func withSetByFromLog(c *crew.Crew, tasks []task.Task) map[string]bool {
 		return nil
 	}
 
-	all, err := EventLog(c).Read(events.Filter{Since: since.Add(-time.Second)})
+	all, err := cli.EventLog(c).Read(events.Filter{Since: since.Add(-time.Second)})
 	if err != nil {
 		return nil
 	}

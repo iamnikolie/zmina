@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -18,7 +19,7 @@ import (
 func askIn(t *testing.T, file, id string) asks.Ask {
 	t.Helper()
 
-	a, err := AskStore(mustCrew(t, file)).Get(id)
+	a, err := cli.AskStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 
 	return a

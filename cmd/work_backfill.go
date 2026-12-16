@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -31,7 +32,7 @@ func (a *app) workBackfillCommand() *cobra.Command {
 			}
 
 			return run(func(s *shift.Shift) error {
-				all, _, err := TaskStore(s.Crew).Scan()
+				all, _, err := cli.TaskStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}
@@ -74,7 +75,7 @@ func (a *app) workBackfillCommand() *cobra.Command {
 
 					for _, t := range g.Tasks {
 						t.Works = append(t.Works, w.ID)
-						if err := TaskStore(s.Crew).Put(t); err != nil {
+						if err := cli.TaskStore(s.Crew).Put(t); err != nil {
 							return err
 						}
 					}

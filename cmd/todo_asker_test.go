@@ -273,10 +273,10 @@ func TestOwnersAnswerToADownAskerIsTheDispatchersToSend(t *testing.T) {
 			c, err := crew.Load(file)
 			require.NoError(t, err)
 
-			tk, err := TaskStore(c).Get("T-1")
+			tk, err := cli.TaskStore(c).Get("T-1")
 			require.NoError(t, err)
 			tk.State = state
-			require.NoError(t, TaskStore(c).Put(tk))
+			require.NoError(t, cli.TaskStore(c).Put(tk))
 
 			// A down seat with work starts for a line once reconcile says so (the dispatcher's send, below); the answer, with the key
 			// off or the task parked, does not.
@@ -308,7 +308,7 @@ func TestOwnersAnswerToADownAskerIsTheDispatchersToSend(t *testing.T) {
 				assert.False(t, isUp(t, file, "dev"), when)
 				assert.Empty(t, inboxOf(t, file, "dev"), "nothing queued for the down asker "+when)
 
-				tk, err := TaskStore(c).Get("T-1")
+				tk, err := cli.TaskStore(c).Get("T-1")
 				require.NoError(t, err)
 				assert.Equal(t, state, tk.State, "the task stays as it was "+when)
 
@@ -375,10 +375,10 @@ func TestOwnersAnswerStartsADownAskerOnItsTask(t *testing.T) {
 			c, err := crew.Load(file)
 			require.NoError(t, err)
 
-			tk, err := TaskStore(c).Get("T-1")
+			tk, err := cli.TaskStore(c).Get("T-1")
 			require.NoError(t, err)
 			tk.State = tc.state
-			require.NoError(t, TaskStore(c).Put(tk))
+			require.NoError(t, cli.TaskStore(c).Put(tk))
 
 			body, err := os.ReadFile(file)
 			require.NoError(t, err)

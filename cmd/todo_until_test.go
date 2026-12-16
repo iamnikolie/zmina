@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,7 +23,7 @@ func TestTodoAddUntil(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "A-1\n", out)
 
-	ask, err := AskStore(mustCrew(t, file)).Get("A-1")
+	ask, err := cli.AskStore(mustCrew(t, file)).Get("A-1")
 	require.NoError(t, err)
 	assert.WithinDuration(t, before.Add(6*time.Hour), ask.Until, time.Minute)
 	assert.Contains(t, string(mustRead(t, filepath.Join(filepath.Dir(file), "asks", "A-1.json"))), `"until": "`)
@@ -56,7 +57,7 @@ func TestTodoAddUntil(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "add", "Sign in")
 	require.NoError(t, err)
 
-	ask, _ = AskStore(mustCrew(t, file)).Get("A-2")
+	ask, _ = cli.AskStore(mustCrew(t, file)).Get("A-2")
 	assert.True(t, ask.Until.IsZero())
 	assert.NotContains(t, string(mustRead(t, filepath.Join(filepath.Dir(file), "asks", "A-2.json"))), `"until"`)
 }
@@ -64,7 +65,7 @@ func TestTodoAddUntil(t *testing.T) {
 // An ask file written before until was kept reads as before and, written back, is the same file.
 func TestOldAskWithoutUntilIsWrittenBackUnchanged(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
-	store := AskStore(mustCrew(t, file))
+	store := cli.AskStore(mustCrew(t, file))
 	old := `{
   "id": "A-1",
   "kind": "decision",

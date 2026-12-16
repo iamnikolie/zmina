@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
@@ -403,7 +404,7 @@ func (a *app) taskNewOpen(s *shift.Shift, pick rolePick, o *taskNewOpts) (t task
 		}
 
 		t.Works = []string{w.ID}
-		if err := TaskStore(s.Crew).Put(t); err != nil {
+		if err := cli.TaskStore(s.Crew).Put(t); err != nil {
 			return task.Task{}, tmux.Pane{}, false, err
 		}
 	}
@@ -752,7 +753,7 @@ func (a *app) taskLsCommand() *cobra.Command {
 			return a.ReadState(func(s *shift.Shift) error {
 				a.warnStanding(s)
 
-				tasks, problems, err := TaskStore(s.Crew).Scan()
+				tasks, problems, err := cli.TaskStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}
@@ -841,7 +842,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 			return a.ReadState(func(s *shift.Shift) error {
 				a.warnStanding(s)
 
-				t, err := TaskStore(s.Crew).Get(args[0])
+				t, err := cli.TaskStore(s.Crew).Get(args[0])
 				if err != nil {
 					return err
 				}
@@ -909,7 +910,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				}
 
 				if len(t.Refs) > 0 {
-					fmt.Fprintln(a.Out, "refs:", PrintableLine(strings.Join(t.Refs, " ")))
+					fmt.Fprintln(a.Out, "refs:", cli.PrintableLine(strings.Join(t.Refs, " ")))
 				}
 
 				if t.Repo != "" {
@@ -921,7 +922,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				}
 
 				if r := t.RemoteRequest; r != nil {
-					fmt.Fprintf(a.Out, "asked from: %s (request %s)\n", PrintableLine(r.From.String()), PrintableLine(r.ID))
+					fmt.Fprintf(a.Out, "asked from: %s (request %s)\n", cli.PrintableLine(r.From.String()), cli.PrintableLine(r.ID))
 				}
 
 				if t.Route != nil {
@@ -1018,7 +1019,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				if !full {
 					last = 8
 				}
-				evs, _ := EventLog(s.Crew).Read(events.Filter{Task: t.ID, Last: last})
+				evs, _ := cli.EventLog(s.Crew).Read(events.Filter{Task: t.ID, Last: last})
 				for _, e := range evs {
 					detail := e.Detail
 					if !full {
@@ -1090,7 +1091,7 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogg
 	}
 
 	if len(t.Sweep) > 0 && t.State.Active() {
-		items, _, _ := LaterStore(s.Crew).Scan()
+		items, _, _ := cli.LaterStore(s.Crew).Scan()
 		fmt.Fprintf(a.Out, "check: zmina later swept %s · closing it as done waits on it; %d of %d parked items have no verdict\n",
 			t.ID, len(later.Unswept(items, t.Sweep, t.ID)), len(t.Sweep))
 	}
@@ -1331,7 +1332,7 @@ func (a *app) taskParkCommand() *cobra.Command {
 			var parked task.Task
 
 			err := a.WithState(func(s *shift.Shift) error {
-				t, err := TaskStore(s.Crew).Get(args[0])
+				t, err := cli.TaskStore(s.Crew).Get(args[0])
 				if err != nil {
 					return err
 				}

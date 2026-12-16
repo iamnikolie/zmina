@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -42,13 +43,13 @@ func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, er
 		return nil, "", err
 	}
 
-	closed, err := AskStore(s.Crew).CloseBy(ask.ID, asks.Yes, actionPushing, by, s.Now())
+	closed, err := cli.AskStore(s.Crew).CloseBy(ask.ID, asks.Yes, actionPushing, by, s.Now())
 	if err != nil {
 		return nil, "", err
 	}
 
 	closed.Action = &run.act
-	if err := AskStore(s.Crew).Put(closed); err != nil {
+	if err := cli.AskStore(s.Crew).Put(closed); err != nil {
 		return nil, "", err
 	}
 
@@ -66,7 +67,7 @@ func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, er
 // item for the owner's digest; a push refused or failed took nothing, and the dispatcher is told how to ask again. The caller holds
 // the state lock.
 func crewSyncTaken(s *shift.Shift, run *actionRun, result string) error {
-	store := AskStore(s.Crew)
+	store := cli.AskStore(s.Crew)
 
 	ask, err := store.Get(run.id)
 	if err != nil {

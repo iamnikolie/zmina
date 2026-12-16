@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -205,7 +206,7 @@ func logOrgChanged(d org.Declaration, was int64, by string) {
 		detail = d.Describe() + " (first held here)"
 	}
 
-	for _, c := range LocalCrews("") {
+	for _, c := range cli.LocalCrews("") {
 		if !slices.Contains(d.CrewNames(), c.Key) && crewFileOrg(c.Path) != d.Name {
 			continue
 		}
@@ -215,7 +216,7 @@ func logOrgChanged(d org.Declaration, was int64, by string) {
 			continue
 		}
 
-		_ = EventLog(cr).Add(events.Event{Event: "org-changed", By: by, Detail: detail})
+		_ = cli.EventLog(cr).Add(events.Event{Event: "org-changed", By: by, Detail: detail})
 	}
 }
 

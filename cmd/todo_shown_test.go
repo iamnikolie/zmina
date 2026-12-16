@@ -47,7 +47,7 @@ func TestAnOldYesNeverTakesAnEditedRecommendation(t *testing.T) {
 	assert.Contains(t, err.Error(), "changed since it was shown")
 
 	c := mustCrew(t, file)
-	got, err := AskStore(c).Get(id)
+	got, err := cli.AskStore(c).Get(id)
 	require.NoError(t, err)
 	assert.True(t, got.Open(), "nothing was approved")
 	assert.NotContains(t, strings.Join(signalsOf(t, c), "\n"), "yes: red")
@@ -98,7 +98,7 @@ func TestAYesIsOfferedOnlyForARecommendationCarriedWhole(t *testing.T) {
 func TestTodoJSONSaysWhetherTheListIsWhole(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 
 	_, err := store.Add(asks.Ask{Class: asks.Decide, Kind: asks.Decision, Text: "Approve the plan", Rec: "yes"}, time.Now())
 	require.NoError(t, err)
@@ -135,7 +135,7 @@ func TestTodoJSONSaysWhetherTheListIsWhole(t *testing.T) {
 
 	// A task or a parked item that does not read is the same.
 	require.NoError(t, os.Remove(filepath.Join(store.Dir, second.ID+".json")))
-	tasks := TaskStore(c)
+	tasks := cli.TaskStore(c)
 	require.NoError(t, os.MkdirAll(tasks.Dir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(tasks.Dir, "T-9.json"), []byte("{"), 0o600))
 
@@ -148,7 +148,7 @@ func TestALapsedLookIsToldOnceTheDispatchersQueueHasRoom(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Choose a region", Rec: "blue"},
@@ -197,16 +197,16 @@ func TestALapsedLooksTaskIsSettledOnceItWrites(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	old := time.Now().Add(-8 * 24 * time.Hour)
 
-	tk, err := TaskStore(c).Add(task.Task{Role: "dev", Asked: "deploy", State: task.Waiting}, old)
+	tk, err := cli.TaskStore(c).Add(task.Task{Role: "dev", Asked: "deploy", State: task.Waiting}, old)
 	require.NoError(t, err)
 	it, err := store.Add(asks.Ask{Kind: asks.Decision, Text: "Deploy now?", Rec: "yes", Role: "dev", Task: tk.ID, Class: asks.Look}, old)
 	require.NoError(t, err)
 
-	dir := TaskStore(c).Dir
+	dir := cli.TaskStore(c).Dir
 	require.NoError(t, os.Chmod(dir, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
@@ -226,7 +226,7 @@ func TestALapsedLooksTaskIsSettledOnceItWrites(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, got.Lapse)
 
-	tk, err = TaskStore(c).Get(tk.ID)
+	tk, err = cli.TaskStore(c).Get(tk.ID)
 	require.NoError(t, err)
 	assert.False(t, tk.Answered.IsZero(), "the task is settled as answered")
 	assert.Equal(t, "zmina (lapsed)", tk.AnsweredBy)
@@ -256,7 +256,7 @@ func TestALapsedLooksNoteIsOwedUntilTheStateSaves(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Choose a region", Rec: "blue"},
@@ -302,7 +302,7 @@ func TestALapsedLooksNoteCommittedBeforeACrashIsToldOnce(t *testing.T) {
 			file := testCrew(t, "  dev: {}\n")
 			withTop(t, file, "ask_shelf: 7d\n")
 			c := mustCrew(t, file)
-			store := AskStore(c)
+			store := cli.AskStore(c)
 			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 			it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Choose a region", Rec: "blue"},
@@ -349,7 +349,7 @@ func TestALapsedLeadsQuestionNamesTheLead(t *testing.T) {
 	file := testCrew(t, "  research-lead: {}\n  researcher: {lead: research-lead}\n")
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
-	store := AskStore(c)
+	store := cli.AskStore(c)
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Which source?", Rec: "the archive",

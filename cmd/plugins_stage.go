@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
@@ -177,7 +178,7 @@ func readGaps(c *crew.Crew, now time.Time) plugin.Gaps {
 
 	// A crew push whose yes is being run has no result yet: it is not told as ended until it has one (or the push is long past
 	// its deadline, and then as it stands).
-	if all, _, _ := AskStore(c).Scan(); len(all) > 0 {
+	if all, _, _ := cli.AskStore(c).Scan(); len(all) > 0 {
 		for _, a := range all {
 			if a.Action != nil && a.Action.Result == actionPushing && now.Sub(a.Updated) < actionInFlight {
 				g.Items[a.ID] = true
@@ -185,19 +186,19 @@ func readGaps(c *crew.Crew, now time.Time) plugin.Gaps {
 		}
 	}
 
-	if bad, _ := AskStore(c).Unreadable(); len(bad) > 0 {
+	if bad, _ := cli.AskStore(c).Unreadable(); len(bad) > 0 {
 		for name := range bad {
 			g.Items[strings.TrimSuffix(name, ".json")] = true
 		}
 	}
 
-	if bad, _ := TaskStore(c).Unreadable(); len(bad) > 0 {
+	if bad, _ := cli.TaskStore(c).Unreadable(); len(bad) > 0 {
 		for name := range bad {
 			g.Items[strings.TrimSuffix(name, ".json")] = true
 		}
 	}
 
-	if _, problems, _ := LaterStore(c).Scan(); len(problems) > 0 {
+	if _, problems, _ := cli.LaterStore(c).Scan(); len(problems) > 0 {
 		g.Items[plugin.LaterAll] = true
 	}
 
@@ -220,15 +221,15 @@ func (w *pluginWorld) isOpen(key string) bool {
 func itemOpen(c *crew.Crew, id string) bool {
 	switch {
 	case strings.HasPrefix(id, "A-"):
-		a, err := AskStore(c).Get(id)
+		a, err := cli.AskStore(c).Get(id)
 
 		return err != nil || a.Open()
 	case strings.HasPrefix(id, "T-"):
-		t, err := TaskStore(c).Get(id)
+		t, err := cli.TaskStore(c).Get(id)
 
 		return err != nil || t.State == task.Waiting && !c.OnOthers(t.On) && !t.Answered.After(t.Updated) && !t.Ignored.After(t.Updated)
 	case strings.HasPrefix(id, "L-"):
-		it, err := LaterStore(c).Get(id)
+		it, err := cli.LaterStore(c).Get(id)
 
 		return err != nil || it.State == later.Parked && !it.Back.IsZero()
 	}
@@ -293,7 +294,7 @@ func standingDialog(s *shift.Shift, c *crew.Crew, v shift.View) (plugin.DialogFa
 
 	if len(v.Tasks) > 0 {
 		f.Task = v.Tasks[0]
-		if t, err := TaskStore(c).Get(f.Task); err == nil {
+		if t, err := cli.TaskStore(c).Get(f.Task); err == nil {
 			f.TaskTitle = t.Headline()
 		}
 	}
@@ -332,7 +333,7 @@ func standingStuck(s *shift.Shift, c *crew.Crew, v shift.View, now time.Time) (p
 
 	if len(v.Tasks) > 0 {
 		f.Task = v.Tasks[0]
-		if t, err := TaskStore(c).Get(f.Task); err == nil {
+		if t, err := cli.TaskStore(c).Get(f.Task); err == nil {
 			f.TaskTitle = t.Headline()
 		}
 	}
@@ -358,7 +359,7 @@ func turnAsked(c *crew.Crew, role string, rec *shift.TurnRecord) bool {
 		since = rec.At.Add(-turnAskWindow)
 	}
 
-	asked, _, _ := AskStore(c).Scan()
+	asked, _, _ := cli.AskStore(c).Scan()
 
 	for _, a := range asked {
 		// A decided item asks nothing of the owner: it is no card a plugin was told of.
@@ -368,7 +369,7 @@ func turnAsked(c *crew.Crew, role string, rec *shift.TurnRecord) bool {
 		}
 	}
 
-	tasks, _, _ := TaskStore(c).Scan()
+	tasks, _, _ := cli.TaskStore(c).Scan()
 
 	for _, t := range tasks {
 		if t.Role == role && t.State == task.Waiting && !c.OnOthers(t.On) && t.Updated.After(since) {
@@ -407,7 +408,7 @@ func standingTurn(c *crew.Crew, v shift.View) (plugin.DialogFacts, bool, bool) {
 
 	if len(v.Tasks) > 0 {
 		f.Task = v.Tasks[0]
-		if t, err := TaskStore(c).Get(f.Task); err == nil {
+		if t, err := cli.TaskStore(c).Get(f.Task); err == nil {
 			f.TaskTitle = t.Headline()
 		}
 	}
@@ -440,7 +441,7 @@ func (w *pluginWorld) itemFacts(it todolist.Item) plugin.Item {
 	c := w.crew
 
 	ref := it.Task
-	if t, err := TaskStore(c).Get(it.Task); it.Task != "" && err == nil && t.Headline() != "" {
+	if t, err := cli.TaskStore(c).Get(it.Task); it.Task != "" && err == nil && t.Headline() != "" {
 		ref += " " + t.Headline()
 	}
 
@@ -489,7 +490,7 @@ func closureOf(c *crew.Crew, e plugin.Entry, at time.Time) plugin.Closure {
 
 	switch {
 	case strings.HasPrefix(e.ID, "A-"):
-		ask, err := AskStore(c).Get(e.ID)
+		ask, err := cli.AskStore(c).Get(e.ID)
 		if err != nil {
 			return cl
 		}
@@ -513,7 +514,7 @@ func closureOf(c *crew.Crew, e plugin.Entry, at time.Time) plugin.Closure {
 			cl.By = ""
 		}
 	case strings.HasPrefix(e.ID, "T-"):
-		t, err := TaskStore(c).Get(e.ID)
+		t, err := cli.TaskStore(c).Get(e.ID)
 
 		switch {
 		case err != nil:
@@ -523,7 +524,7 @@ func closureOf(c *crew.Crew, e plugin.Entry, at time.Time) plugin.Closure {
 			cl.How, cl.By, cl.At = plugin.HowAnswered, t.AnsweredBy, t.Answered
 		}
 	case strings.HasPrefix(e.ID, "L-"):
-		switch it, err := LaterStore(c).Get(e.ID); {
+		switch it, err := cli.LaterStore(c).Get(e.ID); {
 		case err != nil:
 		case it.State == later.Done || it.State == later.Taken:
 			cl.How = plugin.HowDone
@@ -877,12 +878,12 @@ func pluginLog(c *crew.Crew, caller, event, name string, d plugin.Due, note stri
 		}
 	}
 
-	_ = EventLog(c).Add(events.Event{TS: time.Now(), Event: event, By: caller, Task: taskRefOf(d.Entry.ID), Detail: detail})
+	_ = cli.EventLog(c).Add(events.Event{TS: time.Now(), Event: event, By: caller, Task: taskRefOf(d.Entry.ID), Detail: detail})
 }
 
 // pluginProblem puts a line of the delivery that needs looking at in the event log, as the caller it really is, cut.
 func pluginProblem(c *crew.Crew, caller, name, line string) {
-	_ = EventLog(c).Add(events.Event{TS: time.Now(), Event: "plugin-error", By: caller,
+	_ = cli.EventLog(c).Add(events.Event{TS: time.Now(), Event: "plugin-error", By: caller,
 		Detail: name + ": " + shift.QuoteN(line, pluginProblemMax)})
 }
 

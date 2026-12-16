@@ -52,7 +52,7 @@ func (a *app) loopBeat(now time.Time) {
 			return nil
 		}
 
-		tasks, _, err := TaskStore(c).ScanFiles()
+		tasks, _, err := cli.TaskStore(c).ScanFiles()
 		if err != nil {
 			return err
 		}
@@ -423,7 +423,7 @@ type loopCrew struct {
 // Tasks is every task of the ledger, or an error naming the files that do not read: a review that did not load may be the
 // one that rejects, so the loop takes nothing from a ledger it cannot read whole.
 func (lc *loopCrew) Tasks() ([]task.Task, error) {
-	return wholeLedger(TaskStore(lc.c).ScanFiles())
+	return wholeLedger(cli.TaskStore(lc.c).ScanFiles())
 }
 
 // errLedgerPartial is a ledger with task files that do not read; the pass takes nothing and says so.
@@ -442,7 +442,7 @@ func wholeLedger(tasks []task.Task, bad map[string]string, err error) ([]task.Ta
 	return tasks, err
 }
 
-func (lc *loopCrew) Get(id string) (task.Task, error) { return TaskStore(lc.c).Get(id) }
+func (lc *loopCrew) Get(id string) (task.Task, error) { return cli.TaskStore(lc.c).Get(id) }
 
 // Put records what the loop did on the task as it is now: its loop record, and where its merge put the work when the task has no
 // record of that yet. The rest of the task is not the loop's, and stays as whoever changed it meanwhile left it.
@@ -473,7 +473,7 @@ func loopTake(cur *task.Task, t task.Task) {
 // crew as its file says now still runs this loop.
 func (lc *loopCrew) Merge(fn func([]task.Task, bool) (*task.Task, error)) error {
 	return lc.a.WithState(func(s *shift.Shift) error {
-		tasks, err := wholeLedger(TaskStore(s.Crew).ScanFiles())
+		tasks, err := wholeLedger(cli.TaskStore(s.Crew).ScanFiles())
 		if err != nil {
 			return err
 		}
@@ -532,7 +532,7 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 		var notHanded string
 
 		if pane, err := s.Tmux.Probe(back.Role); err != nil {
-			notHanded = refusalReason(err)
+			notHanded = cli.RefusalReason(err)
 		} else {
 			notHanded, _ = lc.a.handTo(s, back, pane, true)
 		}

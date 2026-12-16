@@ -32,7 +32,7 @@ func seatRuleCrew(t *testing.T) string {
 	require.NoError(t, os.WriteFile(file, append(raw, []byte("rules: {seat: {mode: shadow, max: 3}}\n")...), 0o600))
 
 	c := mustCrew(t, file)
-	store := TaskStore(c)
+	store := cli.TaskStore(c)
 	now := time.Now()
 
 	_, err = store.Add(task.Task{ID: "T-1", Role: "dev", Asked: "fix the login", State: task.Open,
@@ -154,7 +154,7 @@ func TestRuleSeatShadowDecidedDisagrees(t *testing.T) {
 func TestRuleSeatRefusals(t *testing.T) {
 	file := seatRuleCrew(t)
 
-	_, err := TaskStore(mustCrew(t, file)).Add(task.Task{ID: "T-3", Role: "designer", Asked: "draw it", State: task.Open}, time.Now())
+	_, err := cli.TaskStore(mustCrew(t, file)).Add(task.Task{ID: "T-3", Role: "designer", Asked: "draw it", State: task.Open}, time.Now())
 	require.NoError(t, err)
 
 	_, _, err = zm(t, file, "todo", "add", "--rule", "seat", "--task", "T-3")

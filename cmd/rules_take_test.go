@@ -154,7 +154,7 @@ func idleFor(t *testing.T, file string, d time.Duration) {
 func queueEmpty(t *testing.T, file string) {
 	t.Helper()
 
-	store := TaskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 	tk, err := store.Get("T-2")
 	require.NoError(t, err)
 
@@ -364,7 +364,7 @@ func TestRuleSeatTakeReadsTheMaxWithTheMode(t *testing.T) {
 	}}
 
 	require.NoError(t, a.WithState(func(s *shift.Shift) error {
-		tk, err := TaskStore(s.Crew).Get("T-2")
+		tk, err := cli.TaskStore(s.Crew).Get("T-2")
 		require.NoError(t, err)
 
 		var f rule.SeatFacts
@@ -372,7 +372,7 @@ func TestRuleSeatTakeReadsTheMaxWithTheMode(t *testing.T) {
 		pids := rulework.SeatLedgerFacts(&f, s, tk)
 		rulework.SeatHostFacts(&f, s.Crew, a.hostForRules(), pids, time.Now())
 
-		ask, err := AskStore(s.Crew).Get("A-1")
+		ask, err := cli.AskStore(s.Crew).Get("A-1")
 		require.NoError(t, err)
 
 		why, err := rulework.TakeSeat(s, ask, f, func(string) error { return nil })

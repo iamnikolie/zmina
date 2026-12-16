@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
@@ -27,7 +28,7 @@ func reachedRev(t *testing.T, dir, ref string) string {
 func reachedDone(t *testing.T, file, id string) {
 	t.Helper()
 
-	store := TaskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 	tk, err := store.Get(id)
 	require.NoError(t, err)
 
@@ -115,12 +116,12 @@ func TestReachedRecordsABatchTakenIn(t *testing.T) {
 
 	git(repo, "branch", "next", head)
 
-	store := TaskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 	tk.Landed = &task.Landed{Into: "next", Commit: head, Prev: base, At: time.Now()}
 	require.NoError(t, store.Put(tk))
 	reachedDone(t, file, "T-1")
 
-	item, err := AskStore(mustCrew(t, file)).Add(asks.Ask{Kind: asks.Decided, Text: "Took next into local main", Reason: "green",
+	item, err := cli.AskStore(mustCrew(t, file)).Add(asks.Ask{Kind: asks.Decided, Text: "Took next into local main", Reason: "green",
 		Rule: &asks.Rule{Kind: rule.KindAccept, Branch: "next", Head: head, Base: base}}, time.Now())
 	require.NoError(t, err)
 
@@ -300,7 +301,7 @@ func TestReachedBatchIsTheNewestThatHoldsTheLanding(t *testing.T) {
 	base := reachedRev(t, repo, "main")
 	c := mustCrew(t, file)
 
-	_, err := AskStore(c).Add(asks.Ask{Kind: asks.Decided, Text: "Took next", Reason: "green",
+	_, err := cli.AskStore(c).Add(asks.Ask{Kind: asks.Decided, Text: "Took next", Reason: "green",
 		Rule: &asks.Rule{Kind: rule.KindAccept, Branch: "next", Head: first, Base: base,
 			Snapshot: &asks.Snapshot{Repo: repo, Landed: []asks.LandedTask{{Task: "T-1", Commit: first}}}}}, time.Now().Add(-time.Hour))
 	require.NoError(t, err)
@@ -311,13 +312,13 @@ func TestReachedBatchIsTheNewestThatHoldsTheLanding(t *testing.T) {
 	second := reachedRev(t, repo, tk.Branch)
 	git(repo, "branch", "next", second)
 
-	store := TaskStore(c)
+	store := cli.TaskStore(c)
 	tk = afterMergeTask(t, file, "T-1")
 	tk.Landed = &task.Landed{Into: "next", Commit: second, At: time.Now()}
 	require.NoError(t, store.Put(tk))
 	reachedDone(t, file, "T-1")
 
-	_, err = AskStore(c).Add(asks.Ask{Kind: asks.Decided, Text: "Took next", Reason: "green",
+	_, err = cli.AskStore(c).Add(asks.Ask{Kind: asks.Decided, Text: "Took next", Reason: "green",
 		Rule: &asks.Rule{Kind: rule.KindAccept, Branch: "next", Head: second, Base: reachedRev(t, repo, "main"),
 			Snapshot: &asks.Snapshot{Repo: repo, Landed: []asks.LandedTask{{Task: "T-1", Commit: second}}}}}, time.Now())
 	require.NoError(t, err)

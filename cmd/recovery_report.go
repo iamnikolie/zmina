@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/pass"
@@ -45,7 +46,7 @@ func (a *app) recoveryReportCommand() *cobra.Command {
 			}
 		}
 		from := now.Add(-age)
-		evs, err := EventLog(c).Read(events.Filter{Since: from.Add(-30 * 24 * time.Hour)})
+		evs, err := cli.EventLog(c).Read(events.Filter{Since: from.Add(-30 * 24 * time.Hour)})
 		if err != nil {
 			return err
 		}

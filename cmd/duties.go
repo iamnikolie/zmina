@@ -3,6 +3,7 @@ package cmd
 import (
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/duty"
 	"github.com/iamnikolie/zmina/internal/events"
@@ -46,7 +47,7 @@ func (m machineDuties) Reopen(cond string) error { return duty.Reopen(zminaHome(
 // own lock, so waiting for another's could wait for a crew that waits for this one. A busy crew keeps its item until its own beat
 // closes it (a crew that keeps the duty no longer closes what it has), and so does one whose todo does not read.
 func (m machineDuties) Release(cond string) {
-	for _, other := range LocalCrews("") {
+	for _, other := range cli.LocalCrews("") {
 		c, err := crew.Load(other.Path)
 		if err != nil || c.StateDir() == m.crew.StateDir() {
 			continue
@@ -57,7 +58,7 @@ func (m machineDuties) Release(cond string) {
 			continue
 		}
 
-		closed, err := shift.Yield(AskStore(c), l.State, cond, m.now())
+		closed, err := shift.Yield(cli.AskStore(c), l.State, cond, m.now())
 		if err == nil {
 			err = l.Save()
 		}

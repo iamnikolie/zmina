@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/pass"
 	"github.com/iamnikolie/zmina/internal/word"
@@ -208,7 +209,7 @@ func TestTodoAddRefusesARepeat(t *testing.T) {
 		"--option", "now", "--reason", "the fix is ready", "--again", "the client moved the launch to Friday")
 	require.NoError(t, err, errOut)
 
-	again, err := AskStore(&crew.Crew{Path: filepath.Join(os.Getenv("HOME"), ".zmina", "acme", "crew.yaml")}).Get(strings.TrimSpace(out))
+	again, err := cli.AskStore(&crew.Crew{Path: filepath.Join(os.Getenv("HOME"), ".zmina", "acme", "crew.yaml")}).Get(strings.TrimSpace(out))
 	require.NoError(t, err)
 	assert.Equal(t, "the fix is ready; asked again: the client moved the launch to Friday", again.Reason)
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/review"
@@ -74,7 +75,7 @@ func (a *app) branchReviewClosed(s *shift.Shift, t task.Task) {
 	case err != nil || now == "":
 		why := "it is gone"
 		if err != nil {
-			why = refusalReason(err)
+			why = cli.RefusalReason(err)
 		}
 
 		detail += "; " + r.Branch + " not read now: " + why

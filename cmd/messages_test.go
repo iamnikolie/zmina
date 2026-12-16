@@ -69,7 +69,7 @@ func TestTypedLocalReportReceiptsBodyAndLogicalDedup(t *testing.T) {
 	assert.Equal(t, 2, dest.Revisions[dest.Latest].Count)
 	c, err := crew.Load(to)
 	require.NoError(t, err)
-	all, err := TaskStore(c).All()
+	all, err := cli.TaskStore(c).All()
 	require.NoError(t, err)
 	assert.Empty(t, all, "a report never creates a task")
 	st, err := shift.Read(c.StateDir())

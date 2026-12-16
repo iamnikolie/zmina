@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doc"
 )
@@ -67,7 +68,7 @@ type uiDoc struct {
 func (a *app) uiDocIndex() []uiDoc {
 	out := []uiDoc{}
 
-	for _, c := range LocalCrews(a.extraCrew()) {
+	for _, c := range cli.LocalCrews(a.extraCrew()) {
 		org, say := "", c.Key
 		if cr, err := crew.Load(c.Path); err == nil {
 			org, say = cr.Org, crewSay(cr.Org, cr.Name)

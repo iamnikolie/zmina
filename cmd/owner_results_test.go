@@ -25,7 +25,7 @@ func TestCompletionReceiptsAreResults(t *testing.T) {
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	old := time.Now().Add(-48 * time.Hour)
 	for _, quiet := range []bool{false, true} {
-		_, err := AskStore(c).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work",
+		_, err := cli.AskStore(c).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work",
 			Work: "W-1", Title: "Published", Text: "Details are here", Quiet: quiet}, old)
 		require.NoError(t, err)
 	}
@@ -36,7 +36,7 @@ func TestCompletionReceiptsAreResults(t *testing.T) {
 	assert.Contains(t, out, "result")
 	assert.Contains(t, out, "A-1")
 
-	_, err = AskStore(c).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, By: "dev", Work: "W-1",
+	_, err = cli.AskStore(c).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, By: "dev", Work: "W-1",
 		Title: "Done: sign off", Text: "Please sign off"}, old)
 	require.NoError(t, err)
 	cv := board.CrewView{Key: "office", Name: "office"}
@@ -90,7 +90,7 @@ func TestDeliveredWorkKeepsItsAuthorResult(t *testing.T) {
 	require.NoError(t, err)
 	legacy, err := workStore(c).Add(work.Work{Title: "Legacy", DoneWhen: "Shared"}, now)
 	require.NoError(t, err)
-	tk, err := TaskStore(c).Add(task.Task{Role: "dev", Asked: "Publish", State: task.Done,
+	tk, err := cli.TaskStore(c).Add(task.Task{Role: "dev", Asked: "Publish", State: task.Done,
 		Works: []string{w.ID, legacy.ID}, Closed: &task.Closure{State: task.Done, At: now}}, now)
 	require.NoError(t, err)
 	save := func(url string) {
@@ -102,7 +102,7 @@ func TestDeliveredWorkKeepsItsAuthorResult(t *testing.T) {
 		ref, err := record.Save(c.StateDir(), record.Document{Version: 1, Kind: "result", Task: tk.ID, Role: tk.Role, Shape: shape, Values: values})
 		require.NoError(t, err)
 		tk.Result = &ref
-		require.NoError(t, TaskStore(c).Put(tk))
+		require.NoError(t, cli.TaskStore(c).Put(tk))
 	}
 	const delivered, latest = "https://example.org/delivered", "https://example.org/latest"
 	save(delivered)
@@ -186,7 +186,7 @@ func TestSharedStepChecksStayWithTheWorkAndItsRevision(t *testing.T) {
 	}
 	seed(w1, "build")
 	seed(w2, "ship")
-	tk, err := TaskStore(c).Add(task.Task{Role: "dev", Asked: "Build and ship", State: task.Done,
+	tk, err := cli.TaskStore(c).Add(task.Task{Role: "dev", Asked: "Build and ship", State: task.Done,
 		Works: []string{w1.ID, w2.ID}, Closed: &task.Closure{State: task.Done, At: now}}, now)
 	require.NoError(t, err)
 	var prompts []string
@@ -224,6 +224,6 @@ func TestSharedStepChecksStayWithTheWorkAndItsRevision(t *testing.T) {
 	index(3)
 	assert.Equal(t, []int{0}, get(w2))
 	tk.State, tk.Closed = task.Open, nil
-	require.NoError(t, TaskStore(c).Put(tk))
+	require.NoError(t, cli.TaskStore(c).Put(tk))
 	assert.Empty(t, get(w2), "a reopened step no longer checks off lines")
 }

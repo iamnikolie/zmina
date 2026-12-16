@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -9,7 +10,7 @@ import (
 // checkSelfJudged is zmina doctor's self-judged section: each place this crew's file and ledger let a role judge its own case, with
 // the count of open tasks it applies to. It shows and refuses nothing: a place something stands in is a warning, never a failure.
 func checkSelfJudged(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	tasks, badTasks, err := TaskStore(c).ScanFiles()
+	tasks, badTasks, err := cli.TaskStore(c).ScanFiles()
 	if err != nil {
 		return
 	}
@@ -17,7 +18,7 @@ func checkSelfJudged(c *crew.Crew, add func(name, level, format string, args ...
 	// Who set what on a task written before zmina kept it is read from the log.
 	withSetByFromLog(c, tasks)
 
-	items, badAsks, _ := AskStore(c).Scan()
+	items, badAsks, _ := cli.AskStore(c).Scan()
 
 	// The counts below leave out what did not read: said, so that none of them reads as the whole.
 	if unread := rulework.UnreadableLedger(badTasks, badAsks); len(unread) > 0 {

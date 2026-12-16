@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -168,7 +169,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return fmt.Errorf("%s's file is not taken here: %w", target, err)
 			}
 
-			crew.LogVersions(EventLog(cr), put.Saved.Versions)
+			crew.LogVersions(cli.EventLog(cr), put.Saved.Versions)
 
 			for _, w := range put.Warnings {
 				fmt.Fprintf(a.Err, "zmina: warning: %s\n", w)

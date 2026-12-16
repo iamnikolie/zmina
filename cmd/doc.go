@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doc"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -52,7 +53,7 @@ func (a *app) docURL(slug string) string {
 	key := "default"
 
 	path := a.CrewPath()
-	for _, c := range LocalCrews(a.extraCrew()) {
+	for _, c := range cli.LocalCrews(a.extraCrew()) {
 		if c.Path == path {
 			key = c.Key
 		}

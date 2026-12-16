@@ -52,17 +52,17 @@ func newLateCrew(t *testing.T) *lateCrew {
 func (l *lateCrew) handOut(t *testing.T, d task.Delivery) {
 	t.Helper()
 
-	tk, err := TaskStore(l.c).Get("T-1")
+	tk, err := cli.TaskStore(l.c).Get("T-1")
 	require.NoError(t, err)
 
 	tk.Delivery = &d
-	require.NoError(t, TaskStore(l.c).Put(tk))
+	require.NoError(t, cli.TaskStore(l.c).Put(tk))
 }
 
 func (l *lateCrew) task(t *testing.T) task.Task {
 	t.Helper()
 
-	tk, err := TaskStore(l.c).Get("T-1")
+	tk, err := cli.TaskStore(l.c).Get("T-1")
 	require.NoError(t, err)
 
 	return tk
@@ -82,7 +82,7 @@ func (l *lateCrew) body(t *testing.T, text string) string {
 func (l *lateCrew) lateEvents(t *testing.T) int {
 	t.Helper()
 
-	evs, err := EventLog(l.c).Read(events.Filter{Task: "T-1"})
+	evs, err := cli.EventLog(l.c).Read(events.Filter{Task: "T-1"})
 	require.NoError(t, err)
 
 	n := 0
@@ -432,7 +432,7 @@ func TestTaskFileWithoutAGenerationIsNotGated(t *testing.T) {
 
 			tk := l.task(t)
 			tk.Delivery = d
-			require.NoError(t, TaskStore(l.c).Put(tk))
+			require.NoError(t, cli.TaskStore(l.c).Put(tk))
 
 			asSession(t, "review", "sess-anyone")
 
@@ -468,11 +468,11 @@ func TestLateDoneIsRefusedBeforeTheCheckRuns(t *testing.T) {
 	cr, err := crew.Load(c.file)
 	require.NoError(t, err)
 
-	tk, err := TaskStore(cr).Get("T-1")
+	tk, err := cli.TaskStore(cr).Get("T-1")
 	require.NoError(t, err)
 
 	tk.Delivery = &task.Delivery{ID: "pkt-a", Role: "dev", Gen: 3, Session: "sess-new", QueuedAt: time.Now().UTC()}
-	require.NoError(t, TaskStore(cr).Put(tk))
+	require.NoError(t, cli.TaskStore(cr).Put(tk))
 
 	asSession(t, "dev", "sess-old")
 
@@ -482,7 +482,7 @@ func TestLateDoneIsRefusedBeforeTheCheckRuns(t *testing.T) {
 	assert.NotContains(t, errOut, "running its check")
 	assert.NoFileExists(t, marker, "the check was not run for a session that does not hold the task")
 
-	got, err := TaskStore(cr).Get("T-1")
+	got, err := cli.TaskStore(cr).Get("T-1")
 	require.NoError(t, err)
 	assert.Equal(t, task.Open, got.State)
 	assert.Nil(t, got.Closed)
@@ -498,7 +498,7 @@ func TestLateDoneIsRefusedBeforeTheCheckRuns(t *testing.T) {
 	assert.Contains(t, errOut, "running its check")
 	assert.FileExists(t, marker)
 
-	got, err = TaskStore(cr).Get("T-1")
+	got, err = cli.TaskStore(cr).Get("T-1")
 	require.NoError(t, err)
 	require.NotNil(t, got.Closed)
 	assert.Equal(t, 3, got.Closed.Gen)
@@ -536,7 +536,7 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 	require.NoError(t, err)
 
 	delivery := func() task.Delivery {
-		tk, err := TaskStore(c).Get("T-1")
+		tk, err := cli.TaskStore(c).Get("T-1")
 		require.NoError(t, err)
 		require.NotNil(t, tk.Delivery)
 
@@ -577,13 +577,13 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 	want.Session = "sid-2"
 	assert.Equal(t, want, moved, "the hand-out, its number and its acceptance are as they were: only its conversation moved")
 
-	tk, err := TaskStore(c).Get("T-1")
+	tk, err := cli.TaskStore(c).Get("T-1")
 	require.NoError(t, err)
 	require.NotNil(t, tk.Checkpoint, "its checkpoint is the task's (the restart note the role was asked for)")
 	assert.Equal(t, 1, tk.Checkpoint.Gen)
 	assert.Empty(t, tk.Late)
 
-	evs, err := EventLog(c).Read(events.Filter{Task: "T-1"})
+	evs, err := cli.EventLog(c).Read(events.Filter{Task: "T-1"})
 	require.NoError(t, err)
 
 	rebound, late := 0, 0
@@ -611,7 +611,7 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 	assert.Contains(t, err.Error(), "stop reporting on T-1 from this session")
 	assert.Equal(t, moved, delivery(), "a late report moves nothing back")
 
-	tk, err = TaskStore(c).Get("T-1")
+	tk, err = cli.TaskStore(c).Get("T-1")
 	require.NoError(t, err)
 	assert.Nil(t, tk.Result)
 	require.Len(t, tk.Late, 1)
@@ -624,7 +624,7 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 	_, err = n.zm(t, file, "task", "done", "1")
 	require.NoError(t, err)
 
-	tk, err = TaskStore(c).Get("T-1")
+	tk, err = cli.TaskStore(c).Get("T-1")
 	require.NoError(t, err)
 	require.NotNil(t, tk.Closed)
 	assert.Equal(t, 1, tk.Closed.Gen)

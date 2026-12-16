@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
@@ -590,7 +591,7 @@ func (a *app) moveHandoff(ctx context.Context, j move.Journal) (move.PollAnswer,
 		b.Hop = &move.BundleHop{Session: j.Hop.Session, Transfer: j.Hop.Transfer, Epoch: j.Hop.Epoch}
 	}
 
-	store := TaskStore(cr)
+	store := cli.TaskStore(cr)
 
 	for i := range j.Tasks {
 		jt := &j.Tasks[i]
@@ -800,7 +801,7 @@ func (a *app) placeRole(cr *crew.Crew, role, from, node, base, after, by string)
 		return "", fmt.Errorf("the crew file written here is %s, not %s that the move was made for", sum[:12], after[:12])
 	}
 
-	crew.LogVersions(EventLog(cr), saved.Versions)
+	crew.LogVersions(cli.EventLog(cr), saved.Versions)
 
 	return sum, nil
 }

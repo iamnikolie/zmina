@@ -38,7 +38,7 @@ func skippedEvents(t *testing.T, file string) []events.Event {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	evs, err := EventLog(c).Read(events.Filter{})
+	evs, err := cli.EventLog(c).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var out []events.Event

@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -39,7 +40,7 @@ func (a *app) workBook(s *shift.Shift) (*work.Book, error) {
 		fmt.Fprintln(a.Err, "zmina: warning:", p)
 	}
 
-	tasks, taskProblems, err := TaskStore(s.Crew).Scan()
+	tasks, taskProblems, err := cli.TaskStore(s.Crew).Scan()
 	if err != nil {
 		return nil, err
 	}
@@ -453,7 +454,7 @@ func (a *app) workAddCommand() *cobra.Command {
 				}
 
 				name := ref.String()
-				store := TaskStore(s.Crew)
+				store := cli.TaskStore(s.Crew)
 
 				for _, id := range args[1:] {
 					t, err := store.Get(id)
@@ -971,7 +972,7 @@ func (a *app) taskWorks(s *shift.Shift, given []string) ([]string, string, error
 
 	var held []task.Task
 
-	for _, t := range TaskStore(s.Crew).Active() {
+	for _, t := range cli.TaskStore(s.Crew).Active() {
 		if t.Role == s.By && len(t.Works) > 0 {
 			held = append(held, t)
 		}
@@ -1015,7 +1016,7 @@ func (a *app) askWork(s *shift.Shift, ask *asks.Ask) error {
 		return nil
 	}
 
-	t, err := TaskStore(s.Crew).Get(ask.Task)
+	t, err := cli.TaskStore(s.Crew).Get(ask.Task)
 	if err != nil || len(t.Works) != 1 {
 		return nil
 	}
@@ -1065,12 +1066,12 @@ func (a *app) workOutCommand() *cobra.Command {
 					return err
 				}
 
-				ask, err := AskStore(s.Crew).Get(out.Yes)
+				ask, err := cli.AskStore(s.Crew).Get(out.Yes)
 				if err != nil {
 					return err
 				}
 
-				if err := workops.OutwardYes(w, ask, TaskStore(s.Crew)); err != nil {
+				if err := workops.OutwardYes(w, ask, cli.TaskStore(s.Crew)); err != nil {
 					return err
 				}
 

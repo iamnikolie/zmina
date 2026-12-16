@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/planning"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/spf13/cobra"
@@ -76,7 +77,7 @@ func (a *app) planCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		tasks, bad, err := TaskStore(crew).ScanFiles()
+		tasks, bad, err := cli.TaskStore(crew).ScanFiles()
 		if err != nil {
 			return err
 		}
@@ -84,7 +85,7 @@ func (a *app) planCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		items, lp, err := LaterStore(crew).Scan()
+		items, lp, err := cli.LaterStore(crew).Scan()
 		if err != nil {
 			return err
 		}

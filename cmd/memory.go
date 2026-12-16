@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/lesson"
@@ -422,7 +423,7 @@ func (a *app) memoryAsk(c *crew.Crew, title, text string) string {
 	var id string
 
 	_ = a.WithState(func(s *shift.Shift) error {
-		added, err := AskStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Title: title, Text: text,
+		added, err := cli.AskStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Title: title, Text: text,
 			Role: "zmina", By: "memory"}, s.Now())
 		if err != nil {
 			return err

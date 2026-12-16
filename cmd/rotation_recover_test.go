@@ -64,10 +64,10 @@ func TestRotationAbortRefuses(t *testing.T) {
 	require.ErrorContains(t, err, "no rotation of it to abort")
 
 	path := rotationRecord(t, file, "dev", rotLost)
-	keep := HasTranscript
-	HasTranscript = func(string, string) bool { return false }
+	keep := cli.HasTranscript
+	cli.HasTranscript = func(string, string) bool { return false }
 
-	t.Cleanup(func() { HasTranscript = keep })
+	t.Cleanup(func() { cli.HasTranscript = keep })
 
 	_, _, err = zm(t, file, "rotation", "abort", "dev")
 	require.ErrorContains(t, err, "its old conversation sid-new is gone")
@@ -77,7 +77,7 @@ func TestRotationAbortRefuses(t *testing.T) {
 	require.NoError(t, perr)
 	assert.NotContains(t, out, "--resume", "nothing was put down")
 
-	HasTranscript = func(string, string) bool { return true }
+	cli.HasTranscript = func(string, string) bool { return true }
 	rotationRecord(t, file, "dev", rotRebuilt)
 
 	_, _, err = zm(t, file, "rotation", "abort", "dev")

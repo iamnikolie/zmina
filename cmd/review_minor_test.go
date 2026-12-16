@@ -65,7 +65,7 @@ func acceptWith(t *testing.T, file, id, remaining string) string {
 func parkedItems(t *testing.T, file string) []later.Item {
 	t.Helper()
 
-	items, problems, err := LaterStore(mustCrew(t, file)).Scan()
+	items, problems, err := cli.LaterStore(mustCrew(t, file)).Scan()
 	require.NoError(t, err)
 	require.Empty(t, problems)
 

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
@@ -279,7 +280,7 @@ func (a *app) takeWork(ctx context.Context, b move.Bundle, by string, repos []st
 func takeRepos(cr *crew.Crew, b move.Bundle, node string) ([]string, error) {
 	var known []task.Task
 
-	if all, err := TaskStore(cr).All(); err == nil {
+	if all, err := cli.TaskStore(cr).All(); err == nil {
 		known = all
 	}
 

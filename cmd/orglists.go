@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
@@ -51,7 +52,7 @@ func (a *app) orgTasks(name string) error {
 			sub := a.copy()
 			sub.CrewFile, sub.Config = p.File, ""
 			g.err = sub.ReadState(func(s *shift.Shift) error {
-				all, problems, err := TaskStore(s.Crew).Scan()
+				all, problems, err := cli.TaskStore(s.Crew).Scan()
 				tasks, g.partial = all, problems
 
 				return err
@@ -120,9 +121,9 @@ func (a *app) orgRows(o orgAt, head, none string, got []placeRows) error {
 
 		switch {
 		case g.err != nil:
-			notes = append(notes, label+" not read: "+txt.Clip(PrintableLine(g.err.Error()), 200))
+			notes = append(notes, label+" not read: "+txt.Clip(cli.PrintableLine(g.err.Error()), 200))
 		case len(g.partial) > 0:
-			notes = append(notes, label+" not all read: "+txt.Clip(PrintableLine(strings.Join(g.partial, "; ")), 200))
+			notes = append(notes, label+" not all read: "+txt.Clip(cli.PrintableLine(strings.Join(g.partial, "; ")), 200))
 		}
 
 		for _, r := range g.rows {
@@ -147,7 +148,7 @@ func (a *app) printOrgRows(head, none string, rows [][]string, notes []string) e
 		}
 
 		for j := range r {
-			r[j] = PrintableLine(r[j])
+			r[j] = cli.PrintableLine(r[j])
 		}
 
 		fmt.Fprintln(w, strings.Join(r, "\t"))
@@ -177,7 +178,7 @@ func (a *app) orgFiles(name string) error {
 
 	revs, notes, err := o.spaceLog()
 	if err != nil {
-		return a.printOrgRows("", "shared files not read: "+txt.Clip(PrintableLine(err.Error()), 300), nil, nil)
+		return a.printOrgRows("", "shared files not read: "+txt.Clip(cli.PrintableLine(err.Error()), 300), nil, nil)
 	}
 
 	live := orgops.LiveFiles(revs)
@@ -222,7 +223,7 @@ func (o orgAt) spaceLog() ([]space.Revision, []string, error) {
 			return revs, notes, nil
 		}
 
-		notes = append(notes, label+" not read: "+txt.Clip(PrintableLine(err.Error()), 200))
+		notes = append(notes, label+" not read: "+txt.Clip(cli.PrintableLine(err.Error()), 200))
 	}
 
 	return nil, nil, errors.New(cmp.Or(strings.Join(notes, "; "), "no member crew to read it from"))

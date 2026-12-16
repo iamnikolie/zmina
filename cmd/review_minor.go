@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/findings"
 	"github.com/iamnikolie/zmina/internal/later"
@@ -31,7 +32,7 @@ func minorsKey(c *crew.Crew, root task.Task) string {
 func (a *app) parkMinors(s *shift.Shift, root, rev task.Task) []string {
 	minors, said, err := a.acceptMinors(s, rev)
 	if err != nil {
-		s.Log(rev.Role, "review-minors", rev.ID, "not read, nothing parked: "+refusalReason(err))
+		s.Log(rev.Role, "review-minors", rev.ID, "not read, nothing parked: "+cli.RefusalReason(err))
 
 		return nil
 	}
@@ -61,7 +62,7 @@ func (a *app) parkMinors(s *shift.Shift, root, rev task.Task) []string {
 		base = filepath.Base(crew.ResolvePath(s.Crew.Dir, root.Repo))
 	}
 
-	it, added, err := LaterStore(s.Crew).Append(later.Item{Text: minorsTitle + base, Key: minorsKey(s.Crew, root), By: "zmina"}, lines, s.Now())
+	it, added, err := cli.LaterStore(s.Crew).Append(later.Item{Text: minorsTitle + base, Key: minorsKey(s.Crew, root), By: "zmina"}, lines, s.Now())
 	if err != nil {
 		s.Log(rev.Role, "review-minors", rev.ID, fmt.Sprintf("%d minor %s not parked: %s", len(minors), txt.Plural(len(minors), "finding", "findings"), err))
 

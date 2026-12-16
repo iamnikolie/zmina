@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/peernote"
@@ -49,7 +50,7 @@ func crossCrewSender(cr *crew.Crew, who, what string, to mesh.Address) error {
 
 	if disp == "" {
 		return fmt.Errorf("%s to %s: across crews only the dispatcher sends, and this crew has none; a role (%s) does not%s",
-			what, to, who, CodexThreadWords(who))
+			what, to, who, cli.CodexThreadWords(who))
 	}
 
 	named := disp
@@ -58,7 +59,7 @@ func crossCrewSender(cr *crew.Crew, who, what string, to mesh.Address) error {
 	}
 
 	return fmt.Errorf("%s to %s: across crews only the dispatcher sends, to the other crew's dispatcher; this crew's is %s, and a role "+
-		"(%s) does not%s. Ask it: zmina send %s --when-idle \"<what to tell %s>\"", what, to, named, who, CodexThreadWords(who), disp, to)
+		"(%s) does not%s. Ask it: zmina send %s --when-idle \"<what to tell %s>\"", what, to, named, who, cli.CodexThreadWords(who), disp, to)
 }
 
 // tellAllowed is crossCrewSender for zmina tell: nothing is refused for this crew itself, and a role of a crew in an organization

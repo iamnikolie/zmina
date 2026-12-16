@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -171,7 +172,7 @@ func TestWorkOwnerlessListsAndAdoptsThePile(t *testing.T) {
 	slices.Sort(kept)
 	assert.Equal(t, []string{"branch old pile", "branch ui/board pile", "worktree agent-x (branch worktree-agent-x) pile"}, kept)
 
-	all, _, err := AskStore(mustCrew(t, file)).Scan()
+	all, _, err := cli.AskStore(mustCrew(t, file)).Scan()
 	require.NoError(t, err)
 	require.Len(t, all, 1)
 	assert.Equal(t, asks.Check, all[0].Kind)
@@ -239,7 +240,7 @@ func TestWorkOwnerlessPlacesByLandingAndNeedsAWork(t *testing.T) {
 	c := mustCrew(t, file)
 	tk := afterMergeTask(t, file, "T-1")
 	tk.Landed = &task.Landed{Into: "batch-a", Commit: strings.Repeat("a", 40)}
-	require.NoError(t, TaskStore(c).Put(tk))
+	require.NoError(t, cli.TaskStore(c).Put(tk))
 
 	byName := map[string]workops.LooseItem{}
 	for _, l := range listLoose(t, file) {
@@ -250,7 +251,7 @@ func TestWorkOwnerlessPlacesByLandingAndNeedsAWork(t *testing.T) {
 	assert.Equal(t, "T-1 landed in it", byName["batch-a"].Why)
 
 	tk.Works = nil
-	require.NoError(t, TaskStore(c).Put(tk))
+	require.NoError(t, cli.TaskStore(c).Put(tk))
 
 	byName = map[string]workops.LooseItem{}
 	for _, l := range listLoose(t, file) {

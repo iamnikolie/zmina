@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/stretchr/testify/require"
@@ -38,7 +39,7 @@ func TestAutonomyBlocksTeamAndAllowsOwner(t *testing.T) {
 	require.True(t, strings.Contains(out, "T-2"))
 	c, err := crew.Load(file)
 	require.NoError(t, err)
-	store := TaskStore(c)
+	store := cli.TaskStore(c)
 	_, err = store.AddAt(task.Task{By: "peer", Role: "dev", ID: "T-3"}, time.Now())
 	require.ErrorContains(t, err, "exhausted")
 	_, err = store.Add(task.Task{By: "schedule", Role: "qa"}, time.Now())
@@ -52,7 +53,7 @@ func TestAutonomyExistingReservationPrecedesBudget(t *testing.T) {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 	c.AutonomyBudget = 1
-	store := TaskStore(c)
+	store := cli.TaskStore(c)
 	now := time.Now()
 	x := task.Task{ID: "T-1", Role: "dev", By: "peer"}
 	_, err = store.AddAt(x, now.AddDate(0, 0, -1))

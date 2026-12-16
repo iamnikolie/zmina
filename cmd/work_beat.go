@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -38,7 +39,7 @@ func (a *app) workBeat(now time.Time) {
 	if open || measure || slices.ContainsFunc(works, func(w work.Work) bool { return workops.ReceiptDue(w) || w.Retract != nil }) {
 		var checked workops.Landings
 		if open {
-			tasks, _, err := TaskStore(c).Scan()
+			tasks, _, err := cli.TaskStore(c).Scan()
 			if err != nil {
 				return
 			}
@@ -74,7 +75,7 @@ func (a *app) settleParked(s *shift.Shift) {
 		return
 	}
 
-	items, _, err := LaterStore(s.Crew).Scan()
+	items, _, err := cli.LaterStore(s.Crew).Scan()
 	if err != nil {
 		return
 	}

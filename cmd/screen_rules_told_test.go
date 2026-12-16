@@ -21,19 +21,19 @@ import (
 const badScreenRules = "rules:\n  - id: acme.bad\n    engine: claude\n    sets: usage_limit\n    means: m\n    match: {regexp: '('}\n"
 
 // asNewProcess forgets what this process told: the next command is what a new process of the ticker is.
-func asNewProcess() { screenRulesTold.Clear() }
+func asNewProcess() { cli.ScreenRulesTold.Clear() }
 
 // refusedEvents is how many events the log has for a refused screen-rules.yaml.
 func refusedEvents(t *testing.T, crewFile string) int {
 	t.Helper()
 
-	evs, err := EventLog(mustCrew(t, crewFile)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, crewFile)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	n := 0
 
 	for _, e := range evs {
-		if e.Event == screenRulesEvent {
+		if e.Event == cli.ScreenRulesEvent {
 			n++
 		}
 	}
@@ -206,12 +206,12 @@ func TestRefusalLinesAreCleanedOfControls(t *testing.T) {
 		Err:     errors.New("open /crew\x1b]0;title\a\x7f\u009b/screen-rules.yaml: bad \u202e" + strings.Repeat("w", 400)),
 	}
 
-	reason := refusalReason(o.Err)
+	reason := cli.RefusalReason(o.Err)
 	assert.LessOrEqual(t, len([]rune(reason)), 300)
 
 	var line string
 
-	for _, text := range []string{reason, PrintableLine(o.Path)} {
+	for _, text := range []string{reason, cli.PrintableLine(o.Path)} {
 		line += text + "\n"
 	}
 
@@ -221,7 +221,7 @@ func TestRefusalLinesAreCleanedOfControls(t *testing.T) {
 
 	var out bytes.Buffer
 
-	(&app{App: &cli.App{Err: &out}}).tellRefusedScreenRules(mustCrew(t, testCrew(t, "")), o)
+	(&app{App: &cli.App{Err: &out}}).TellRefusedScreenRules(mustCrew(t, testCrew(t, "")), o)
 
 	for _, bad := range []string{"\x1b", "\x7f", "\u009b", "\a", "\u202e"} {
 		assert.NotContains(t, out.String(), bad)

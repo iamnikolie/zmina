@@ -845,7 +845,7 @@ func TestAnArmingThatFailsIsSaidOnce(t *testing.T) {
 
 	assert.Empty(t, told(t, log))
 
-	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var said []string

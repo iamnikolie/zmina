@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -85,7 +86,7 @@ func (a *app) farCloseBeat() {
 
 // farPending are the tasks of crew c with a close as done that waits on its check.
 func farPending(c *crew.Crew) ([]task.Task, error) {
-	all, err := TaskStore(c).All()
+	all, err := cli.TaskStore(c).All()
 	if err != nil {
 		return nil, err
 	}

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -35,7 +36,7 @@ func (a *app) budgetTick(now time.Time) {
 
 	_ = a.ReadState(func(s *shift.Shift) error {
 		roles = roleBudgets(s.Crew)
-		all, _ := TaskStore(s.Crew).All()
+		all, _ := cli.TaskStore(s.Crew).All()
 
 		for _, t := range all {
 			if t.Budget > 0 && t.State.Active() {

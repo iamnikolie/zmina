@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -26,10 +27,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/word"
 )
-
-func AskStore(c *crew.Crew) *asks.Store {
-	return &asks.Store{Dir: c.Layout().Asks(), Rename: c.Canonical}
-}
 
 // recommendIsRec lets --recommend stand for --rec.
 func recommendIsRec(_ *pflag.FlagSet, name string) pflag.NormalizedName {
@@ -281,7 +278,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 					budgetSaid = said
 				}
 
-				added, err := AskStore(s.Crew).Add(ask, s.Now())
+				added, err := cli.AskStore(s.Crew).Add(ask, s.Now())
 				if err != nil {
 					return err
 				}
@@ -417,7 +414,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 					}
 				}
 
-				added, err := AskStore(s.Crew).Add(ask, s.Now())
+				added, err := cli.AskStore(s.Crew).Add(ask, s.Now())
 				if err != nil {
 					return err
 				}
@@ -461,7 +458,7 @@ func (a *app) todoBeat(now time.Time) {
 		return
 	}
 
-	all, _, _ := AskStore(c).Scan()
+	all, _, _ := cli.AskStore(c).Scan()
 	parked := todoflow.LaterStates(c)
 
 	if !slices.ContainsFunc(all, func(it asks.Ask) bool {
@@ -495,7 +492,7 @@ func (a *app) todoEditCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.WithState(func(s *shift.Shift) error {
-				store := AskStore(s.Crew)
+				store := cli.AskStore(s.Crew)
 
 				ask, err := store.Get(args[0])
 				if err != nil {
@@ -656,7 +653,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 
 		var parked []later.Item
 		if to == "" {
-			parked = LaterStore(s.Crew).Parked()
+			parked = cli.LaterStore(s.Crew).Parked()
 		}
 
 		if asJSON {

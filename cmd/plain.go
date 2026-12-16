@@ -20,6 +20,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/lesson"
@@ -301,7 +302,7 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 		}
 	}
 
-	if items, _, err := AskStore(s.Crew).Scan(); err == nil {
+	if items, _, err := cli.AskStore(s.Crew).Scan(); err == nil {
 		for _, a := range items {
 			if a.Open() && a.ForOwner() && !a.CompletionNotice() {
 				add(plainJob{kind: plain.Ask, id: a.ID, print: plain.Print(plainVersion+lang, a.Title, a.Text, a.Rec, a.Reason, strings.Join(a.Options, "\x1f")),
@@ -325,7 +326,7 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 			order: 0, at: w.Created, doneWhen: w.DoneWhen})
 	}
 
-	tasks, _, _ := TaskStore(s.Crew).Scan()
+	tasks, _, _ := cli.TaskStore(s.Crew).Scan()
 	for _, t := range tasks {
 		parents := []work.Work{}
 		seen := map[string]bool{}
@@ -713,7 +714,7 @@ func (a *app) plainIndexCommand() *cobra.Command {
 // different checklist, even while the next index run is pending.
 func plainShowStep(c *crew.Crew, id, parent string) (plain.Entry, bool) {
 	ps := plainStore(c)
-	t, err := TaskStore(c).Get(id)
+	t, err := cli.TaskStore(c).Get(id)
 	allowLegacy := parent == ""
 	if err == nil && !t.State.Active() {
 		for _, ref := range t.Works {

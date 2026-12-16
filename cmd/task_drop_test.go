@@ -103,7 +103,7 @@ func TestDroppingAnAcceptedTaskTellsItsSeatOnce(t *testing.T) {
 	// The seat took its packet: the line left the queue, and the hand-out was submitted and accepted.
 	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Inbox = nil })
 
-	store := TaskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 	tk, err := store.Get("T-1")
 	require.NoError(t, err)
 
@@ -248,7 +248,7 @@ func TestALeadsDropFromAnotherNodeTellsTheSeat(t *testing.T) {
 		c, err := crew.Load(file)
 		require.NoError(t, err)
 
-		store := TaskStore(c)
+		store := cli.TaskStore(c)
 		tk, err := store.Get(id)
 		require.NoError(t, err)
 
@@ -294,7 +294,7 @@ func TestADropIsToldPastAFullQueue(t *testing.T) {
 
 	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Inbox = full })
 
-	store := TaskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 	tk, err := store.Get("T-1")
 	require.NoError(t, err)
 
@@ -367,7 +367,7 @@ func TestAVerifyDroppedForItsWaitTellsItsSeat(t *testing.T) {
 	v.Created = now.Add(-review.VerifyWait - time.Minute)
 	v.Delivery = &task.Delivery{ID: "pkt-v", Role: v.Role, Gen: 1, Line: "[zmina T-3] Read handoff packet \"x\"", QueuedAt: now,
 		SentAt: now, AcceptedAt: now}
-	require.NoError(t, TaskStore(mustCrew(t, file)).Put(v))
+	require.NoError(t, cli.TaskStore(mustCrew(t, file)).Put(v))
 	withRole(t, file, v.Role, func(rs *shift.RoleState) { rs.Up, rs.Inbox = true, nil })
 
 	reviewBeatOutput(t, file)
@@ -388,7 +388,7 @@ func TestACutShortTakeWithdrawsThePacketsOfItsTasks(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, countIn(inboxOf(t, file, "dev"), "[zmina T-1] Read handoff packet"))
 
-	store := TaskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 	tk, err := store.Get("T-1")
 	require.NoError(t, err)
 

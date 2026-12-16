@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/orgops"
@@ -163,7 +164,7 @@ func (a *app) printSaid(all []word.Said, problems []string) error {
 
 		row := []string{s.Crew, txt.Dash(s.Node), s.Ref, txt.Age(time.Since(s.At)), txt.Dash(s.Role), txt.Dash(s.About), txt.Clip(said, 140)}
 		for j := range row {
-			row[j] = PrintableLine(row[j])
+			row[j] = cli.PrintableLine(row[j])
 		}
 
 		fmt.Fprintln(w, strings.Join(row, "\t"))
@@ -174,7 +175,7 @@ func (a *app) printSaid(all []word.Said, problems []string) error {
 	}
 
 	for _, p := range problems {
-		fmt.Fprintln(a.Out, txt.Clip(PrintableLine(p), 300))
+		fmt.Fprintln(a.Out, txt.Clip(cli.PrintableLine(p), 300))
 	}
 
 	return nil
@@ -202,7 +203,7 @@ func (a *app) saidHere(file string) (out []word.Said, problems []string, err err
 			return err
 		}
 
-		all, badAsks, err := AskStore(s.Crew).Scan()
+		all, badAsks, err := cli.AskStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}
@@ -293,7 +294,7 @@ func (a *app) ownOrg() orgAt {
 	key := ""
 
 	for k, files := range paths {
-		if slices.ContainsFunc(files, func(f string) bool { return SamePath(f, path) }) {
+		if slices.ContainsFunc(files, func(f string) bool { return cli.SamePath(f, path) }) {
 			key = k
 		}
 	}
@@ -310,7 +311,7 @@ func (a *app) ownOrg() orgAt {
 		o.places = nil
 	}
 
-	if !slices.ContainsFunc(o.places, func(p orgops.Place) bool { return p.File != "" && SamePath(p.File, path) }) {
+	if !slices.ContainsFunc(o.places, func(p orgops.Place) bool { return p.File != "" && cli.SamePath(p.File, path) }) {
 		here := "here"
 		if o.me != nil {
 			here = o.me.Name

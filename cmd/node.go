@@ -1192,32 +1192,10 @@ func queued(me *mesh.Node, id string) bool {
 	return slices.ContainsFunc(out, func(e mesh.Envelope) bool { return e.ID == id })
 }
 
-// CrewKey names the crew this command runs for, as other nodes address it: default, or its ~/.zmina/<name>/.
-func (a *app) CrewKey() string {
-	path := a.CrewPath()
-	if abs, err := filepath.Abs(path); err == nil {
-		path = abs
-	}
-
-	crews := LocalCrews("")
-	for _, c := range crews {
-		if c.Path == path {
-			return c.Key
-		}
-	}
-
-	// No crew named and no default crew here: the node's only crew.
-	if a.CrewFile == "" && a.Config == "" && os.Getenv("ZMINA_CREW") == "" && len(crews) == 1 {
-		return crews[0].Key
-	}
-
-	return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-}
-
 // crewKeys are this node's crews by the names other nodes use.
 func crewKeys() []string {
 	var out []string
-	for _, c := range LocalCrews("") {
+	for _, c := range cli.LocalCrews("") {
 		out = append(out, c.Key)
 	}
 
@@ -1228,7 +1206,7 @@ func crewKeys() []string {
 // localCrew takes.
 func crewFiles() map[string]string {
 	out := map[string]string{}
-	for _, c := range LocalCrews("") {
+	for _, c := range cli.LocalCrews("") {
 		if _, ok := out[c.Key]; !ok {
 			out[c.Key] = c.Path
 		}
@@ -1242,7 +1220,7 @@ func crewFiles() map[string]string {
 func crewDispatchers() map[string]string {
 	out := map[string]string{}
 
-	for _, c := range LocalCrews("") {
+	for _, c := range cli.LocalCrews("") {
 		cr, err := crew.Load(c.Path)
 		if err != nil {
 			continue
@@ -1258,7 +1236,7 @@ func crewDispatchers() map[string]string {
 
 // localCrew resolves a crew of this node by the name other nodes use; "" is the default crew, or the only one.
 func localCrew(key string) (uiCrew, error) {
-	crews := LocalCrews("")
+	crews := cli.LocalCrews("")
 
 	i := slices.IndexFunc(crews, func(c uiCrew) bool { return c.Key == key })
 	if key == "" {

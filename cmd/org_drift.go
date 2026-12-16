@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
@@ -16,7 +17,7 @@ import (
 func orgDriftNames() []string {
 	names, _ := orgStore().Names()
 
-	for _, c := range LocalCrews("") {
+	for _, c := range cli.LocalCrews("") {
 		if says := crewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
 			names = append(names, says)
 		}

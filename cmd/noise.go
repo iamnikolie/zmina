@@ -1,10 +1,7 @@
 package cmd
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,21 +9,6 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
-
-// FirstNoiseNotice claims a diagnostic by content, across commands, without changing state.json. Failures to keep
-// the claim leave the diagnostic visible. Only hashes are stored; no crew file or diagnostic text is copied.
-func FirstNoiseNotice(dir, kind, key string) bool {
-	sum := sha256.Sum256([]byte(key))
-	path := filepath.Join(dir, "noise", kind, hex.EncodeToString(sum[:]))
-	if _, err := os.Stat(path); err == nil {
-		return false
-	}
-	if fsx.MkdirAll(filepath.Dir(path), 0700) != nil {
-		return true
-	}
-	err := fsx.CreateFile(path, []byte("noted\n"), 0600)
-	return !errors.Is(err, os.ErrExist)
-}
 
 type tickRepeat struct {
 	Line    string `json:"line"`

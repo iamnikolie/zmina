@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/org"
 )
 
@@ -41,7 +42,7 @@ func uiOrgs() []board.MapOrg {
 		}
 	}
 
-	for _, c := range LocalCrews("") {
+	for _, c := range cli.LocalCrews("") {
 		says := crewFileOrg(c.Path)
 		if says == "" || !org.ValidName(says) {
 			continue

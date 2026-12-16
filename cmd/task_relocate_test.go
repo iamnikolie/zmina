@@ -43,7 +43,7 @@ func repoOf(t *testing.T, sc *sweepCrew, id string) string {
 	c, err := crew.Load(sc.file)
 	require.NoError(t, err)
 
-	tk, err := TaskStore(c).Get(id)
+	tk, err := cli.TaskStore(c).Get(id)
 	require.NoError(t, err)
 
 	return tk.Repo
@@ -178,7 +178,7 @@ func TestGCDropGoneDropsTheRecordsOfWhatIsGone(t *testing.T) {
 	c, err := crew.Load(sc.file)
 	require.NoError(t, err)
 
-	tk, err := TaskStore(c).Get("T-2")
+	tk, err := cli.TaskStore(c).Get("T-2")
 	require.NoError(t, err)
 	assert.NotEmpty(t, tk.Worktree, "a dry run drops nothing")
 
@@ -187,7 +187,7 @@ func TestGCDropGoneDropsTheRecordsOfWhatIsGone(t *testing.T) {
 	assert.Contains(t, out, "T-2: dropped the worktree record of ")
 	assert.Contains(t, out, "removed 0, dropped 1 worktree records, kept 2")
 
-	tk, err = TaskStore(c).Get("T-2")
+	tk, err = cli.TaskStore(c).Get("T-2")
 	require.NoError(t, err)
 	assert.Empty(t, tk.Worktree)
 	assert.Empty(t, tk.Branch)

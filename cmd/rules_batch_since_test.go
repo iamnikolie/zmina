@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -39,7 +40,7 @@ func TestRuleAcceptBatchReopenRoleClose(t *testing.T) {
 
 			f := newBatchFixture(t)
 			f.git(f.next, "checkout", "-q", "--detach")
-			store := TaskStore(mustCrew(t, f.file))
+			store := cli.TaskStore(mustCrew(t, f.file))
 
 			for _, tk := range []task.Task{{ID: "T-1", Role: "designer"}, {ID: "T-2", Role: "dev"}} {
 				by := tk.Role
@@ -141,7 +142,7 @@ func TestRuleAcceptBatchValueReplacedAfterFiling(t *testing.T) {
 			f.land("T-1", "dev", "a.go")
 			f.review("T-2", "designer", task.VerdictAccept)
 
-			store := TaskStore(mustCrew(t, f.file))
+			store := cli.TaskStore(mustCrew(t, f.file))
 			member, err := store.Get("T-1")
 			require.NoError(t, err)
 			member.Worktree = f.next

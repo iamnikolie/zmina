@@ -178,7 +178,7 @@ func TestPluginsTellOnceAndTellTheEnd(t *testing.T) {
 	assert.Len(t, st.Told, 2)
 
 	// The log says what went out.
-	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var said []string
@@ -213,7 +213,7 @@ func TestAnswerThroughAPluginIsRecorded(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "(answered through plugin pager)")
 
-	ask, err := AskStore(mustCrew(t, file)).Get(id)
+	ask, err := cli.AskStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 	assert.Equal(t, "plugin pager", ask.ClosedBy)
 	assert.Equal(t, "-acme", ask.Answer)
@@ -255,7 +255,7 @@ func TestByNeedsThePluginsOwnRun(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "answer", id, "acme")
 	require.NoError(t, err)
 
-	ask, _ := AskStore(mustCrew(t, file)).Get(id)
+	ask, _ := cli.AskStore(mustCrew(t, file)).Get(id)
 	assert.Equal(t, "owner", ask.ClosedBy)
 }
 
@@ -289,7 +289,7 @@ func TestSecondAnswerIsRefused(t *testing.T) {
 
 	assert.Equal(t, before, notes(), "no note for a refused answer")
 
-	ask, _ := AskStore(mustCrew(t, file)).Get(id)
+	ask, _ := cli.AskStore(mustCrew(t, file)).Get(id)
 	assert.Equal(t, "acme", ask.Answer, "the first answer stands")
 
 	// The same for a task that waits on the owner.
@@ -325,7 +325,7 @@ func TestSecondAnswerIsRefused(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "answer", "T-1", "--by", "pager", "us-east")
 	require.NoError(t, err)
 
-	tk, err := TaskStore(mustCrew(t, file)).Get("T-1")
+	tk, err := cli.TaskStore(mustCrew(t, file)).Get("T-1")
 	require.NoError(t, err)
 	assert.Equal(t, "plugin pager", tk.AnsweredBy)
 }
@@ -414,7 +414,7 @@ func TestPluginsRetryBackoffAndDrop(t *testing.T) {
 	assert.Len(t, told(t, flaky), 4, "dropped: never again")
 	assert.Len(t, told(t, fine), 1)
 
-	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var failed []events.Event
@@ -500,7 +500,7 @@ func TestPluginsMissingProgramBurnsNoTries(t *testing.T) {
 	assert.Empty(t, st.Told, "nothing dropped, nothing told")
 	assert.Contains(t, st.Problem, "program not found")
 
-	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	for _, e := range evs {
@@ -791,14 +791,14 @@ func TestPluginsTellOfReminders(t *testing.T) {
 	deliver(t, file, now)
 
 	// What the alarm leaves when it rings: a check on the todo, from whoever set it, made by the alarm.
-	ask, err := AskStore(c).Add(asks.Ask{Kind: asks.Check, Title: "Stand-up", Text: "Stand-up in the blue room", Role: "remind", By: "alarm"}, time.Now())
+	ask, err := cli.AskStore(c).Add(asks.Ask{Kind: asks.Check, Title: "Stand-up", Text: "Stand-up in the blue room", Role: "remind", By: "alarm"}, time.Now())
 	require.NoError(t, err)
 
-	it, err := LaterStore(c).Add(later.Item{Text: "Renew the domain", By: "hand"}, time.Now())
+	it, err := cli.LaterStore(c).Add(later.Item{Text: "Renew the domain", By: "hand"}, time.Now())
 	require.NoError(t, err)
 
 	it.Back = time.Now()
-	require.NoError(t, LaterStore(c).Put(it))
+	require.NoError(t, cli.LaterStore(c).Put(it))
 
 	deliver(t, file, now.Add(time.Minute))
 
@@ -947,7 +947,7 @@ func TestPluginsTellAPromotionAtOnce(t *testing.T) {
 	require.NoError(t, err)
 	id := askID(t, out)
 
-	legacy, err := AskStore(mustCrew(t, file)).Add(asks.Ask{Kind: asks.Decision, Text: "Wipe the bucket?", Rec: "yes", Role: "dev"}, time.Now())
+	legacy, err := cli.AskStore(mustCrew(t, file)).Add(asks.Ask{Kind: asks.Decision, Text: "Wipe the bucket?", Rec: "yes", Role: "dev"}, time.Now())
 	require.NoError(t, err)
 
 	deliver(t, file, now.Add(time.Minute))

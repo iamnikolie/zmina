@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -18,7 +19,7 @@ func TestMain(m *testing.M) {
 	os.Exit(clitest.Main(m, func() {
 		// The tests' crew files lie in no git repository: the gate of the crew file's source (a crew starts only from
 		// a committed file) is off, and the tests of the source turn it on.
-		SourceOf = nil
+		cli.SourceOf = nil
 
 		// The daily worktree sweep's pass runs in the beat that claims it: a spawn would start this test binary.
 		worktreeSweepStart = sweepInBeat

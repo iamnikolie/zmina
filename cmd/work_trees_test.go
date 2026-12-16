@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -173,7 +174,7 @@ func TestWorkCloseKeepsABranchOthersBuildOn(t *testing.T) {
 	assert.Equal(t, "branch next builds on it", tr.Why)
 
 	// The batch taken in at its head is not open: T-1's branch goes.
-	_, err = AskStore(mustCrew(t, file)).Add(asks.Ask{Kind: asks.Decided, Text: "Took next into local main", Reason: "green",
+	_, err = cli.AskStore(mustCrew(t, file)).Add(asks.Ask{Kind: asks.Decided, Text: "Took next into local main", Reason: "green",
 		Rule: &asks.Rule{Kind: rule.KindAccept, Branch: "next", Head: reachedRev(t, repo, "next"), Base: base}}, time.Now())
 	require.NoError(t, err)
 
@@ -258,7 +259,7 @@ func TestWorkCloseWaitsForTheCheckAfterMerge(t *testing.T) {
 	git(repo, "merge", "-q", "--ff-only", tk.Branch)
 	reachedDone(t, file, "T-1")
 
-	store := TaskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 	tk = afterMergeTask(t, file, "T-1")
 	tk.AfterMerge = &task.AfterMerge{By: "dev", Set: time.Now()}
 	require.NoError(t, store.Put(tk))

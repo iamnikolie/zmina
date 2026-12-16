@@ -159,7 +159,7 @@ func TestFarCloseRunsTheTasksCheckOnItsNode(t *testing.T) {
 		c, err := crew.Load(file)
 		require.NoError(t, err)
 
-		store := TaskStore(c)
+		store := cli.TaskStore(c)
 		tk, err := store.Get(id)
 		require.NoError(t, err)
 
@@ -375,7 +375,7 @@ func TestPendingFarCloseIsSupersededByANewerChange(t *testing.T) {
 				c, err := crew.Load(file)
 				require.NoError(t, err)
 
-				store := TaskStore(c)
+				store := cli.TaskStore(c)
 				tk, err := store.Get(id)
 				require.NoError(t, err)
 
@@ -392,7 +392,7 @@ func TestPendingFarCloseIsSupersededByANewerChange(t *testing.T) {
 				c, err := crew.Load(file)
 				require.NoError(t, err)
 
-				store := TaskStore(c)
+				store := cli.TaskStore(c)
 				tk, err := store.Get(id)
 				require.NoError(t, err)
 
@@ -420,7 +420,7 @@ func TestPendingFarCloseIsSupersededByANewerChange(t *testing.T) {
 				c, err := crew.Load(file)
 				require.NoError(t, err)
 
-				store := TaskStore(c)
+				store := cli.TaskStore(c)
 				tk, err := store.Get(id)
 				require.NoError(t, err)
 
@@ -486,7 +486,7 @@ func TestSupersededFarCloseIsRefusedBeforeItIsApplied(t *testing.T) {
 		c, err := crew.Load(file)
 		require.NoError(t, err)
 
-		store := TaskStore(c)
+		store := cli.TaskStore(c)
 		tk, err := store.Get(id)
 		require.NoError(t, err)
 
@@ -559,7 +559,7 @@ func TestFarCloseWhoseCheckCannotRunIsTheEnvironments(t *testing.T) {
 		c, err := crew.Load(file)
 		require.NoError(t, err)
 
-		store := TaskStore(c)
+		store := cli.TaskStore(c)
 		tk, err := store.Get(id)
 		require.NoError(t, err)
 
@@ -602,7 +602,7 @@ func TestFarCloseFaultIsNotMarkedToldWhenItsNoteWasNotSaved(t *testing.T) {
 		c, err := crew.Load(file)
 		require.NoError(t, err)
 
-		store := TaskStore(c)
+		store := cli.TaskStore(c)
 		tk, err := store.Get(id)
 		require.NoError(t, err)
 

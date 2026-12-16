@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -280,7 +281,7 @@ func (a *app) criteriaCheckAsk(s *shift.Shift, tuned bool, taskID, author string
 	if taskID != "" {
 		var err error
 
-		t, err = TaskStore(s.Crew).Get(taskID)
+		t, err = cli.TaskStore(s.Crew).Get(taskID)
 		if err != nil {
 			return criteria.Ask{}, err
 		}

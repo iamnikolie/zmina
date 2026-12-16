@@ -1,14 +1,11 @@
 package cmd
 
 import (
-	"cmp"
 	"fmt"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/autonomy"
-	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/spf13/cobra"
 )
 
@@ -43,23 +40,4 @@ func (a *app) autonomyCommand() *cobra.Command {
 	}}
 	c.Flags().BoolVar(&asJSON, "json", false, "include every admission as JSON")
 	return c
-}
-
-func ReserveUnit(c *crew.Crew, now time.Time, by, unit string) error {
-	return autonomy.Reserve(c.StateDir(), c.AutonomyBudget, autonomy.Charge{At: now.In(c.Location()), By: cmp.Or(by, "system"), Unit: unit})
-}
-
-// The low-level store charges schedules and inbound remote work too. A
-// verified owner may assign a local task by hand past the automatic cap.
-func (a *app) FilingStore(s *shift.Shift) *task.Store {
-	store := TaskStore(s.Crew)
-	if check := store.BeforeAdd; check != nil {
-		store.BeforeAdd = func(t task.Task) error {
-			if s.By == "hand" && t.By == "hand" && a.OwnerHandIn(s, "manual assignment") == nil {
-				return nil
-			}
-			return check(t)
-		}
-	}
-	return store
 }

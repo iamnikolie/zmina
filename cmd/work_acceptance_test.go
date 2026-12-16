@@ -15,6 +15,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/acceptance"
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
@@ -148,7 +149,7 @@ func TestAcceptanceChecksTheActualDelivery(t *testing.T) {
 	workBeatRun(t, file, time.Now())
 	workBeatRun(t, file, time.Now())
 	checks := func() []asks.Ask {
-		items, _, err := AskStore(c).Scan()
+		items, _, err := cli.AskStore(c).Scan()
 		require.NoError(t, err)
 		var checks []asks.Ask
 		for _, q := range items {

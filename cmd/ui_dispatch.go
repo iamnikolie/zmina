@@ -9,6 +9,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/pass"
@@ -101,7 +102,7 @@ func (a *app) uiDispatch(mux *http.ServeMux) {
 	say := &dispatchSayer{}
 
 	mux.HandleFunc("GET /api/dispatch", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, uiDispatchAll(LocalCrews(a.extraCrew()), time.Now(), say))
+		writeJSON(w, uiDispatchAll(cli.LocalCrews(a.extraCrew()), time.Now(), say))
 	})
 }
 
@@ -152,7 +153,7 @@ func dispatchOf(key string, c *crew.Crew, now time.Time) uiDispatch {
 	d.Limits = uiDispLimits{Nudges: dsp.NudgesMax(), Owner: dsp.OwnerMax(), Window: shortSpan(dsp.WindowSpan())}
 
 	var evs []events.Event
-	if all, err := EventLog(c).Read(events.Filter{Since: now.Add(-7 * 24 * time.Hour)}); err == nil {
+	if all, err := cli.EventLog(c).Read(events.Filter{Since: now.Add(-7 * 24 * time.Hour)}); err == nil {
 		evs = all
 	}
 

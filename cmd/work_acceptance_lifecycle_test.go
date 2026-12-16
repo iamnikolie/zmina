@@ -91,7 +91,7 @@ func TestAcceptanceFinalStageAndInterruptedRerun(t *testing.T) {
 	c := mustCrew(t, file)
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	now := time.Now()
-	tasks, err := TaskStore(c).All()
+	tasks, err := cli.TaskStore(c).All()
 	require.NoError(t, err)
 	w := getWork(t, file, "W-1")
 	w.Parents = []string{"W-2"}

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/orgops"
@@ -166,21 +167,21 @@ func (a *app) orgOverview(name string) error {
 
 		if g.err != nil {
 			fmt.Fprintf(w, "%s\t%s\tnot read\t-\n", short, p.Node)
-			unread = append(unread, fmt.Sprintf("%s not read: %s", label, txt.Clip(PrintableLine(g.err.Error()), 200)))
+			unread = append(unread, fmt.Sprintf("%s not read: %s", label, txt.Clip(cli.PrintableLine(g.err.Error()), 200)))
 
 			continue
 		}
 
 		up := fmt.Sprint(len(g.up))
 		if len(g.up) > 0 {
-			up += ": " + txt.Clip(PrintableLine(strings.Join(g.up, ", ")), 60)
+			up += ": " + txt.Clip(cli.PrintableLine(strings.Join(g.up, ", ")), 60)
 		}
 
 		asks := fmt.Sprint(len(g.asks))
 		if len(g.partial) > 0 {
 			asks += "+?"
 			unread = append(unread, fmt.Sprintf("%s asks not all read: %s", label,
-				txt.Clip(PrintableLine(strings.Join(g.partial, "; ")), 200)))
+				txt.Clip(cli.PrintableLine(strings.Join(g.partial, "; ")), 200)))
 		}
 
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", short, p.Node, up, asks)
@@ -329,7 +330,7 @@ func openAsks(items []todolist.Item) []todolist.Item {
 func (a *app) printRecentShared(o orgAt) {
 	revs, notes, err := o.spaceLog()
 	if err != nil {
-		fmt.Fprintf(a.Out, "shared files not read: %s\n", txt.Clip(PrintableLine(err.Error()), 300))
+		fmt.Fprintf(a.Out, "shared files not read: %s\n", txt.Clip(cli.PrintableLine(err.Error()), 300))
 
 		return
 	}
@@ -349,7 +350,7 @@ func (a *app) printRecentShared(o orgAt) {
 
 	for i := len(revs) - 1; i >= 0 && len(seen) < recentShared; i-- {
 		for _, it := range revs[i].Items {
-			name := PrintableLine(it.Path)
+			name := cli.PrintableLine(it.Path)
 
 			if shelf := space.Shelf(it.Path); space.Reserved(it.Path) {
 				if _, kept := files[it.Path]; !kept || exports[shelf] {
@@ -357,7 +358,7 @@ func (a *app) printRecentShared(o orgAt) {
 				}
 
 				exports[shelf] = true
-				name = fmt.Sprintf("%s/%s/, %d %s", PrintableLine(shelf), space.Tasks, cards[shelf],
+				name = fmt.Sprintf("%s/%s/, %d %s", cli.PrintableLine(shelf), space.Tasks, cards[shelf],
 					txt.Plural(cards[shelf], "task card", "task cards"))
 			} else {
 				if _, kept := files[it.Path]; !kept || seen[it.Path] || len(seen) == recentShared {
@@ -372,8 +373,8 @@ func (a *app) printRecentShared(o orgAt) {
 			}
 
 			lines++
-			fmt.Fprintf(w, "  %s\t%s\t%s/%s\n", txt.Age(time.Since(revs[i].At)), name, PrintableLine(revs[i].Crew),
-				PrintableLine(revs[i].Role))
+			fmt.Fprintf(w, "  %s\t%s\t%s/%s\n", txt.Age(time.Since(revs[i].At)), name, cli.PrintableLine(revs[i].Crew),
+				cli.PrintableLine(revs[i].Role))
 		}
 	}
 

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 )
@@ -114,7 +115,7 @@ func TestUsageSplitsRestartsByOutcome(t *testing.T) {
 	require.NoError(t, err)
 
 	now := time.Now()
-	log := EventLog(c)
+	log := cli.EventLog(c)
 
 	for _, e := range []events.Event{
 		{TS: now.Add(-3 * time.Hour), Role: "dev", Event: "restarted", Task: "T-1", Detail: "context 262k over restart_at 250k; note T-1 aa"},

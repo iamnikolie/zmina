@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/pass"
@@ -69,7 +70,7 @@ func (a *app) passCommand() *cobra.Command {
 					o.Org = passOrg{a: a, dir: o.Dir, last: &last}
 				}
 
-				log := EventLog(c)
+				log := cli.EventLog(c)
 				o.Log = func(event, detail string) {
 					_ = log.Add(events.Event{Role: o.Role, Event: event, By: o.Role, Detail: detail})
 				}

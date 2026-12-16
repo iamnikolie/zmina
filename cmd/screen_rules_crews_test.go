@@ -114,13 +114,13 @@ func TestNoReaderUsesATableKeptForTheProcess(t *testing.T) {
 	allowed := map[string]int{
 		"../internal/shift/shift.go": 1, // Shift.ScreenRules: the embedded table when the shift has no crew rules
 		"screen_reader.go":           1, // screenReader.table: the same, for a reader built with none
-		"root.go":                    1, // newShift: the base the crew's file is read over
+		"../internal/cli/state.go":   1, // App.NewShift: the base the crew's file is read over
 		"screen_rules.go":            1, // doctor: the base the crew's file is read over
 	}
 
 	var found = map[string]int{}
 
-	for _, dir := range []string{".", "../internal/shift"} {
+	for _, dir := range []string{".", "../internal/shift", "../internal/cli"} {
 		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		require.NoError(t, err)
 

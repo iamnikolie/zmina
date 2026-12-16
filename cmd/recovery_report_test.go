@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/pass"
@@ -18,7 +19,7 @@ func TestRecoveryReportAndCandidateReplayAreReadOnly(t *testing.T) {
 	file := testCrew(t, "  dev:\n    boot: hello\n")
 	c, err := crew.Load(file)
 	require.NoError(t, err)
-	history := EventLog(c)
+	history := cli.EventLog(c)
 	now := time.Now()
 	for _, e := range []events.Event{
 		{TS: now.Add(-30 * time.Minute), Role: "dispatcher", Event: "told", Detail: "[zmina] dev: idle for 20m, holds T-1 open, waiting on nothing"},

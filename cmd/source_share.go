@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -65,7 +66,7 @@ func (a *app) shareCrewEdit() {
 // holds another file, and the starts asked of this node by the commits it took. Each is cheap when there is nothing to do: a
 // look at the clone and a small file or two.
 func (a *app) sourceShareBeat(now time.Time) []string {
-	if SourceOf == nil {
+	if cli.SourceOf == nil {
 		return nil
 	}
 

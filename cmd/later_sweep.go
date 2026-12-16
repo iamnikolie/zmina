@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/later"
@@ -55,7 +56,7 @@ func (a *app) laterKeepCommand() *cobra.Command {
 					answers = sw.ID
 				}
 
-				it, err := LaterStore(s.Crew).Keep(args[0], note, answers, s.Now())
+				it, err := cli.LaterStore(s.Crew).Keep(args[0], note, answers, s.Now())
 				if err != nil {
 					return err
 				}
@@ -85,7 +86,7 @@ type ledgerView struct {
 // readLedger reads every task once, with no lock held: the sweep's questions (is one open, when was the last made, who holds
 // what) are all answered from it.
 func readLedger(c *crew.Crew) ledgerView {
-	store := TaskStore(c)
+	store := cli.TaskStore(c)
 
 	var v ledgerView
 
@@ -114,7 +115,7 @@ func (v ledgerView) unreadableNames() []string {
 // nothing does: a sweep made meanwhile, a task handed to the role, a task file that does not read. It reads only the tasks
 // numbered above the view's highest, so it is cheap to ask under the state lock.
 func sweepRaced(c *crew.Crew, v ledgerView, role string) string {
-	newer, bad, err := TaskStore(c).After(v.highest)
+	newer, bad, err := cli.TaskStore(c).After(v.highest)
 	if err != nil {
 		return err.Error()
 	}
@@ -249,14 +250,14 @@ func (a *app) sweepByHand(role string, older time.Duration, most int, dryRun boo
 
 // newerTasks are the tasks that came to the ledger after the view was read.
 func newerTasks(c *crew.Crew, v ledgerView) []task.Task {
-	newer, _, _ := TaskStore(c).After(v.highest)
+	newer, _, _ := cli.TaskStore(c).After(v.highest)
 
 	return newer
 }
 
 // openSweepError is the refusal of a second sweep: it names the open one and how far it is.
 func openSweepError(c *crew.Crew, open task.Task) error {
-	items, _, _ := LaterStore(c).Scan()
+	items, _, _ := cli.LaterStore(c).Scan()
 
 	return fmt.Errorf("%s is an open sweep (%d of %d parked items without a verdict): finish it first (zmina later swept %s)", open.ID,
 		len(later.Unswept(items, open.Sweep, open.ID)), len(open.Sweep), open.ID)
@@ -367,7 +368,7 @@ func sweepRange(ids []string) string {
 // laterStale is the parked items a sweep is about (later.Stale), and the list's files that do not read, which none covers: it
 // reads the list and the alarms and takes no lock.
 func laterStale(c *crew.Crew, tasks []task.Task, now time.Time, older time.Duration) ([]later.Item, []string) {
-	items, unread, _ := LaterStore(c).Scan()
+	items, unread, _ := cli.LaterStore(c).Scan()
 
 	return later.Stale(items, tasks, laterBack(c), now, older), unread
 }
@@ -473,7 +474,7 @@ func (a *app) laterSweptCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.ReadState(func(s *shift.Shift) error {
-				t, err := TaskStore(s.Crew).Get(args[0])
+				t, err := cli.TaskStore(s.Crew).Get(args[0])
 				if err != nil {
 					return err
 				}
@@ -482,7 +483,7 @@ func (a *app) laterSweptCommand() *cobra.Command {
 					return fmt.Errorf("%s is no sweep task (zmina later sweep makes one)", t.ID)
 				}
 
-				items, _, err := LaterStore(s.Crew).Scan()
+				items, _, err := cli.LaterStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}
@@ -520,7 +521,7 @@ func parkedSweep(s *shift.Shift, it later.Item) (task.Task, bool) {
 // ones answered are not asked again), its text is built afresh for the new task and names it, and closing it waits on them,
 // as the first one's did. A sweep with nothing left is refused: there is nothing to continue, and the item is closed as any is.
 func continueSweep(s *shift.Shift, n *ledger.NewTask, it later.Item, from task.Task, role string) error {
-	all, _, err := LaterStore(s.Crew).Scan()
+	all, _, err := cli.LaterStore(s.Crew).Scan()
 	if err != nil {
 		return err
 	}

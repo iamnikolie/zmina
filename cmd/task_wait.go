@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -159,7 +160,7 @@ func (a *app) waitTask(parent context.Context, path, id string, span time.Durati
 	ctx, stop := signal.NotifyContext(parent, waitSignals...)
 	defer stop()
 
-	tasks := TaskStore(c)
+	tasks := cli.TaskStore(c)
 
 	var t task.Task
 

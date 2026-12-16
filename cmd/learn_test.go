@@ -230,7 +230,7 @@ func TestLearnPassAsksAndAPickIsTold(t *testing.T) {
 	assert.Equal(t, 7, st.Snoozed["stuck"], "the rise is reported: it sleeps until it gets worse")
 	assert.Equal(t, learn.Monday(now, c.Location()), st.Passed)
 
-	ask, err := AskStore(c).Get(st.Open.Ask)
+	ask, err := cli.AskStore(c).Get(st.Open.Ask)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"C-1: Wake a busy role sooner", "nothing"}, ask.Options)
 	assert.Equal(t, "nothing", ask.Rec, "a question left to lapse starts nothing")
@@ -242,7 +242,7 @@ func TestLearnPassAsksAndAPickIsTold(t *testing.T) {
 	assert.False(t, learn.PassDue(c, st, now))
 
 	// The owner picks C-1. No route gives project zmina a seat: the dispatcher is told the candidate.
-	_, err = AskStore(c).Close(st.Open.Ask, asks.Answered, "C-1", now)
+	_, err = cli.AskStore(c).Close(st.Open.Ask, asks.Answered, "C-1", now)
 	require.NoError(t, err)
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
@@ -426,7 +426,7 @@ func TestLearnPickCountsFromTheFirstZminaWithItsCommit(t *testing.T) {
 	_, err = learn.StoreOf(c).Add(rows, learn.AddDays(last, 1))
 	require.NoError(t, err)
 
-	tk, err := TaskStore(c).Add(task.Task{Role: "dispatcher", State: task.Done, Repo: repo, Branch: "zmina/t-1", Base: "main",
+	tk, err := cli.TaskStore(c).Add(task.Task{Role: "dispatcher", State: task.Done, Repo: repo, Branch: "zmina/t-1", Base: "main",
 		Fork: fork}, now.AddDate(0, 0, -25))
 	require.NoError(t, err)
 
@@ -447,7 +447,7 @@ func TestLearnPickCountsFromTheFirstZminaWithItsCommit(t *testing.T) {
 	assert.Equal(t, learn.Helped, st.Picks[0].Verdict)
 
 	tk.State = task.Open
-	require.NoError(t, TaskStore(c).Put(tk))
+	require.NoError(t, cli.TaskStore(c).Put(tk))
 
 	st.Picks[0].Verdict, st.Picks[0].Line = "", ""
 	a.learnFollow(c, &st, now)
@@ -499,9 +499,9 @@ func TestLearnPickIsTriedAgainAndMadeOnce(t *testing.T) {
 	require.NoError(t, err)
 
 	now := time.Now()
-	q, err := AskStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
+	q, err := cli.AskStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
 	require.NoError(t, err)
-	_, err = AskStore(c).Close(q.ID, asks.Answered, "C-1", now)
+	_, err = cli.AskStore(c).Close(q.ID, asks.Answered, "C-1", now)
 	require.NoError(t, err)
 
 	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: "2026-11-30", Crews: []string{"default"},
@@ -521,7 +521,7 @@ func TestLearnPickIsTriedAgainAndMadeOnce(t *testing.T) {
 	// The last try made the task but did not come back with it: the next one finds it.
 	require.NoError(t, os.Remove(state))
 
-	made, err := TaskStore(c).Add(task.Task{Role: "dispatcher", State: task.Open,
+	made, err := cli.TaskStore(c).Add(task.Task{Role: "dispatcher", State: task.Open,
 		Asked: "zmina learn C-1 (the owner picked it on " + q.ID + "): Fix."}, now)
 	require.NoError(t, err)
 
@@ -531,7 +531,7 @@ func TestLearnPickIsTriedAgainAndMadeOnce(t *testing.T) {
 	assert.Equal(t, made.ID, st.Picks[0].Task)
 	assert.Equal(t, []string{"default"}, st.Picks[0].Crews)
 
-	highest, err := TaskStore(c).Highest()
+	highest, err := cli.TaskStore(c).Highest()
 	require.NoError(t, err)
 	assert.Equal(t, made.ID, "T-"+strconv.Itoa(highest), "no second task")
 }

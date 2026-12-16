@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
@@ -262,7 +263,7 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 
 	var hops, twins []waiting
 
-	for _, c := range LocalCrews(a.extraCrew()) {
+	for _, c := range cli.LocalCrews(a.extraCrew()) {
 		cr, err := crew.Load(c.Path)
 		if err != nil || !cr.Spread() {
 			continue

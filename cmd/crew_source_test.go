@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/testgit"
 )
@@ -18,10 +19,10 @@ import (
 func withSource(t *testing.T) {
 	t.Helper()
 
-	keep, commits := SourceOf, crew.SourceCommits
-	SourceOf, crew.SourceCommits = crew.ReadCrewSource, true
+	keep, commits := cli.SourceOf, crew.SourceCommits
+	cli.SourceOf, crew.SourceCommits = crew.ReadCrewSource, true
 
-	t.Cleanup(func() { SourceOf, crew.SourceCommits = keep, commits })
+	t.Cleanup(func() { cli.SourceOf, crew.SourceCommits = keep, commits })
 }
 
 // officeClone is a clone with one commit and a crew/ folder, its remote a bare repository beside it.

@@ -77,7 +77,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, testgit.Run(t, origin, "rev-parse", "main"), l.Commit)
 
-		all, _, err := AskStore(s.Crew).Scan()
+		all, _, err := cli.AskStore(s.Crew).Scan()
 		require.NoError(t, err)
 
 		for _, a := range all {
@@ -112,7 +112,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, l.Relapsed)
 
-		all, _, err := AskStore(s.Crew).Scan()
+		all, _, err := cli.AskStore(s.Crew).Scan()
 		require.NoError(t, err)
 
 		for _, a := range all {

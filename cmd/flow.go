@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/flow"
@@ -20,7 +21,7 @@ func flowDays(c *crew.Crew, now, from time.Time) ([]flow.Day, error) {
 	from = dayStart(from, loc)
 	end := dayStart(now, loc).AddDate(0, 0, 1)
 
-	evs, err := EventLog(c).Read(events.Filter{Since: from.Add(-flowLookback)})
+	evs, err := cli.EventLog(c).Read(events.Filter{Since: from.Add(-flowLookback)})
 	if err != nil {
 		return nil, err
 	}

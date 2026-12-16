@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/reached"
@@ -46,7 +47,7 @@ func (a *app) taskReachedCommand() *cobra.Command {
 				}
 
 				if into == "" {
-					tasks, _, err := TaskStore(s.Crew).ScanFiles()
+					tasks, _, err := cli.TaskStore(s.Crew).ScanFiles()
 					if err != nil {
 						return err
 					}
