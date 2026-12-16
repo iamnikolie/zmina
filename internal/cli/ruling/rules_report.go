@@ -1,4 +1,4 @@
-package cmd
+package ruling
 
 import (
 	"fmt"
@@ -16,10 +16,10 @@ import (
 // answers of whoever decides today, and whether the kind is ready to be turned on. It only reads the asks: it never turns a kind
 // on (the crew file is the owner's), never writes an ask and keeps nothing.
 
-func init() { register(groupSetup, (*app).rulesGroup) }
+func init() { commands.Add(cli.GroupSetup, build((*area).rulesGroup)) }
 
 // rulesGroup is zmina rules: what the crew's rules did. Its pass, _rules, is the ticker's and stays a command of its own.
-func (a *app) rulesGroup() *cobra.Command {
+func (a *area) rulesGroup() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "rules",
 		Short: "Decisions by rules: how each kind did in shadow (report), and the owner's set and resume",
@@ -31,7 +31,7 @@ func (a *app) rulesGroup() *cobra.Command {
 	return c
 }
 
-func (a *app) rulesReportCommand() *cobra.Command {
+func (a *area) rulesReportCommand() *cobra.Command {
 	var (
 		kind, since string
 		asJSON      bool
@@ -80,7 +80,7 @@ func (a *app) rulesReportCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) printRuleReport(tallies []rulework.RuleTally, asJSON bool) error {
+func (a *area) printRuleReport(tallies []rulework.RuleTally, asJSON bool) error {
 	if asJSON {
 		if tallies == nil {
 			tallies = []rulework.RuleTally{}

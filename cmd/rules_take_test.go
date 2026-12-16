@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/rule"
@@ -132,7 +133,7 @@ func seatBackNow(t *testing.T, file string) {
 
 	var out bytes.Buffer
 
-	(&app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}).seatBackBeat()
+	(&app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}).wired().Beat("seat-back", time.Now())
 	assert.Empty(t, out.String())
 }
 
@@ -370,7 +371,7 @@ func TestRuleSeatTakeReadsTheMaxWithTheMode(t *testing.T) {
 		var f rule.SeatFacts
 
 		pids := rulework.SeatLedgerFacts(&f, s, tk)
-		rulework.SeatHostFacts(&f, s.Crew, a.hostForRules(), pids, time.Now())
+		rulework.SeatHostFacts(&f, s.Crew, ruling.HostFor(a.wired()), pids, time.Now())
 
 		ask, err := cli.AskStore(s.Crew).Get("A-1")
 		require.NoError(t, err)

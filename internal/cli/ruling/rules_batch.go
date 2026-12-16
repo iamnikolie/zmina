@@ -1,4 +1,4 @@
-package cmd
+package ruling
 
 import (
 	"fmt"
@@ -18,13 +18,13 @@ import (
 // rulesWaitTimeout is how long zmina rules wait waits by default: a pass runs one done_check (30m) after its turn on the machine.
 const rulesWaitTimeout = 2 * time.Hour
 
-// rulesWaitTimedOut is zmina rules wait's exit code when the pass did not come in time, apart from 1 (an error).
-const rulesWaitTimedOut = 124
+// WaitTimedOut is zmina rules wait's exit code when the pass did not come in time, apart from 1 (an error).
+const WaitTimedOut = 124
 
-// rulesWaitEvery is how often zmina rules wait reads the item again.
-var rulesWaitEvery = 5 * time.Second
+// WaitEvery is how often zmina rules wait reads the item again.
+var WaitEvery = 5 * time.Second
 
-func (a *app) rulesWaitCommand() *cobra.Command {
+func (a *area) rulesWaitCommand() *cobra.Command {
 	var timeout time.Duration
 
 	c := &cobra.Command{
@@ -48,13 +48,13 @@ func (a *app) rulesWaitCommand() *cobra.Command {
 				}
 
 				if !time.Now().Before(deadline) {
-					return &cli.ExitError{Code: rulesWaitTimedOut, Msg: fmt.Sprintf("zmina rules wait: %s: no pass in %s", id, timeout)}
+					return &cli.ExitError{Code: WaitTimedOut, Msg: fmt.Sprintf("zmina rules wait: %s: no pass in %s", id, timeout)}
 				}
 
 				select {
 				case <-cmd.Context().Done():
 					return cmd.Context().Err()
-				case <-time.After(rulesWaitEvery):
+				case <-time.After(WaitEvery):
 				}
 			}
 		},
@@ -67,7 +67,7 @@ func (a *app) rulesWaitCommand() *cobra.Command {
 
 // rulePassDone reports whether the rule's pass on typed item id is done (its verdict kept, never said here). An item with no rule,
 // or of a kind the crew file sets off (no pass runs for it), is an error: nothing would come.
-func (a *app) rulePassDone(id string) (bool, error) {
+func (a *area) rulePassDone(id string) (bool, error) {
 	c, err := a.LoadCrew()
 	if err != nil {
 		return false, err

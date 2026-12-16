@@ -1,4 +1,4 @@
-package cmd
+package ruling
 
 import (
 	"encoding/json"
@@ -17,11 +17,11 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-func init() { register(groupSetup, (*app).criteriaCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).criteriaCommand)) }
 
 // criteriaCommand is the owner's criteria for kinds of work read by meaning: he writes them, a checker will hold a draft to
 // them, a verdict will name the version and its sum.
-func (a *app) criteriaCommand() *cobra.Command {
+func (a *area) criteriaCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "criteria",
 		Short: "The owner's criteria for a kind of work read by meaning: set a new version (his hand only), list, show, check a draft",
@@ -33,11 +33,11 @@ func (a *app) criteriaCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) criteriaStore(s *shift.Shift) criteria.Store {
+func (a *area) criteriaStore(s *shift.Shift) criteria.Store {
 	return criteria.Store{Dir: s.Crew.Layout().Criteria()}
 }
 
-func (a *app) criteriaSetCommand() *cobra.Command {
+func (a *area) criteriaSetCommand() *cobra.Command {
 	var file string
 
 	c := &cobra.Command{
@@ -99,7 +99,7 @@ func (a *app) criteriaSetCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) criteriaLsCommand() *cobra.Command {
+func (a *area) criteriaLsCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "ls",
 		Short: "List the kinds with criteria: the latest version, its sum and age, how many versions",
@@ -143,7 +143,7 @@ func versionsWord(n int) string {
 	return fmt.Sprintf("%d versions", n)
 }
 
-func (a *app) criteriaShowCommand() *cobra.Command {
+func (a *area) criteriaShowCommand() *cobra.Command {
 	var version int
 
 	c := &cobra.Command{
@@ -190,7 +190,7 @@ func (a *app) criteriaShowCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) criteriaCheckCommand() *cobra.Command {
+func (a *area) criteriaCheckCommand() *cobra.Command {
 	var (
 		taskID, author, model string
 		budget                float64
@@ -264,7 +264,7 @@ func (a *app) criteriaCheckCommand() *cobra.Command {
 // criteriaCheckAsk is who a check is for: the draft's author and its model family, who runs it, the task. A role checks its
 // own drafts at the default model and budget: naming another author, a model or a budget would let it pick its own
 // checker, so those are the owner's hand. The owner names the author, or the task's role is.
-func (a *app) criteriaCheckAsk(s *shift.Shift, tuned bool, taskID, author string) (criteria.Ask, error) {
+func (a *area) criteriaCheckAsk(s *shift.Shift, tuned bool, taskID, author string) (criteria.Ask, error) {
 	by := s.By
 	role := shift.RoleOf(by)
 
@@ -325,7 +325,7 @@ func criteriaCheckLine(c criteria.Check) string {
 	}
 }
 
-func printCriteriaCheck(a *app, c criteria.Check) {
+func printCriteriaCheck(a *area, c criteria.Check) {
 	checker := string(c.Family)
 	if c.Model != "" {
 		checker += " " + c.Model

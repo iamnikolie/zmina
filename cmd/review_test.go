@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -514,7 +515,7 @@ func TestRouteAndAutoReviewAgreeOnAReview(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(out), &d), out)
 
 		if d.Rule == nil {
-			assert.Equal(t, exitNoRoute, exitCode(err))
+			assert.Equal(t, ruling.ExitNoRoute, exitCode(err))
 
 			return d.To, -1
 		}

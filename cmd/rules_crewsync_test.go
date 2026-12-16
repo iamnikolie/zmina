@@ -12,6 +12,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -62,7 +63,7 @@ func (w *pushWorld) syncPass() {
 	var out bytes.Buffer
 
 	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: w.file, PushTransport: w}}
-	_, err := a.rulesPass(context.Background())
+	_, err := ruling.Pass(context.Background(), a.wired())
 	require.NoError(w.t, err, out.String())
 }
 

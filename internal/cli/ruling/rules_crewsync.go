@@ -1,4 +1,4 @@
-package cmd
+package ruling
 
 import (
 	"context"
@@ -23,7 +23,7 @@ import (
 
 // crewSyncFacts gathers the crew-sync rule's facts of a crew push ask: the asker's marks, both files as the node reads them, and both
 // files' sums now. A fact it cannot gather stays unset, and an unset fact never holds.
-func (a *app) crewSyncFacts(ctx context.Context, c *crew.Crew, ask asks.Ask) rule.CrewSyncFacts {
+func (a *area) crewSyncFacts(ctx context.Context, c *crew.Crew, ask asks.Ask) rule.CrewSyncFacts {
 	f := rule.CrewSyncFacts{Decide: ask.Class == asks.Decide, Security: ask.Security}
 
 	act := ask.Action
@@ -58,7 +58,7 @@ func (a *app) crewSyncFacts(ctx context.Context, c *crew.Crew, ask asks.Ask) rul
 // targetNow is the sum of the file the node holds now, as the node tells it to a request based on no file (crew pull's: it writes
 // nothing); empty when it does not answer. Once a yes pushed the ask, the node took a push based on the ask's target: that was
 // its file then, and the file there now is the one pushed.
-func (a *app) targetNow(ctx context.Context, act asks.Action, raw []byte) string {
+func (a *area) targetNow(ctx context.Context, act asks.Action, raw []byte) string {
 	if strings.HasPrefix(act.Result, "pushed") {
 		return act.Target
 	}

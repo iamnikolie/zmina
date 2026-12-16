@@ -13,6 +13,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/rule"
@@ -108,8 +109,8 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 		return c.Execute()
 	}
 	rules := func(args ...string) error {
-		c := a.rulesGroup()
-		c.SetArgs(args)
+		c := newRoot(a)
+		c.SetArgs(append([]string{"--crew", file, "rules"}, args...))
 
 		return c.Execute()
 	}
@@ -118,11 +119,11 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 		require.NoError(t, todo("decided", "--rule", "accept", "--task", "T-1", "--from", "dev", "--reason", "review passed"))
 	}
 
-	_, err := a.rulesPass(context.Background())
+	_, err := ruling.Pass(context.Background(), a.wired())
 	require.NoError(t, err)
 	require.NoError(t, rules("set", "accept", "on"))
 	require.NoError(t, todo("add", "--rule", "accept", "--task", "T-1", "--from", "dev"))
-	_, err = a.rulesPass(context.Background())
+	_, err = ruling.Pass(context.Background(), a.wired())
 	require.NoError(t, err)
 	require.True(t, rulework.RuleRedoable(ruleAskOf(t, file, "A-12")))
 

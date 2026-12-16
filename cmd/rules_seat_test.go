@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -62,7 +63,7 @@ func seatRulePass(t *testing.T, file string, m host.Memory) {
 		RSS:     func(int) (int64, bool) { return 0, false },
 	}}}
 
-	_, err := a.rulesPass(context.Background())
+	_, err := ruling.Pass(context.Background(), a.wired())
 	require.NoError(t, err, out.String())
 }
 

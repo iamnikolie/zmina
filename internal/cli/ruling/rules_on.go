@@ -1,4 +1,4 @@
-package cmd
+package ruling
 
 import (
 	"context"
@@ -32,7 +32,7 @@ import (
 // the merge loop does (the checkout on main and clean, main where the gate found it, a fast-forward). Then the ask is closed by the
 // rule, the task records the merge, a decided item lands for the owner's digest, and the role that asked is told. It says why it
 // took nothing, "" when it took it. The caller holds the state lock.
-func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask asks.Ask, f rule.AcceptFacts, g rulework.AcceptGate) (string,
+func (a *area) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask asks.Ask, f rule.AcceptFacts, g rulework.AcceptGate) (string,
 	error) {
 	tasks, badTasks, err := cli.TaskStore(s.Crew).ScanFiles()
 	if err != nil {
@@ -105,7 +105,7 @@ func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask 
 }
 
 // rulesSetCommand writes a kind's mode in the crew file, by the owner's hand only: the one way a kind counts as on.
-func (a *app) rulesSetCommand() *cobra.Command {
+func (a *area) rulesSetCommand() *cobra.Command {
 	return &cobra.Command{
 		Use: "set <kind> <off|shadow|on> | set pings <n>",
 		Short: "Set how a kind of typed question is decided, in the crew file (the owner's hand only; on acts only when he set it); " +
@@ -193,7 +193,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 }
 
 // rulesResumeCommand ends a kind's demotion, by the owner's hand only.
-func (a *app) rulesResumeCommand() *cobra.Command {
+func (a *area) rulesResumeCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "resume <kind>",
 		Short: "Put a kind the owner's redo demoted to shadow back to what the crew file says (the owner's hand only)",
@@ -254,7 +254,7 @@ func (a *app) rulesResumeCommand() *cobra.Command {
 
 // rulesSetPings writes rules.pings, by the owner's hand (the caller checked it): how many samples of drafts a rule accepted reach
 // him at once a day, as decides; the rest are looks for his digest.
-func (a *app) rulesSetPings(word string) error {
+func (a *area) rulesSetPings(word string) error {
 	n, err := strconv.Atoi(word)
 	if err != nil {
 		return fmt.Errorf("rules pings: %q: a whole number of pings a day, 0 to %d", word, crew.MaxPings)

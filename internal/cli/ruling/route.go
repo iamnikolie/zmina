@@ -1,4 +1,4 @@
-package cmd
+package ruling
 
 import (
 	"encoding/json"
@@ -13,12 +13,12 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// exitNoRoute is the exit code of zmina route when no rule matched: nothing is picked, pick by hand.
-const exitNoRoute = 2
+// ExitNoRoute is the exit code of zmina route when no rule matched: nothing is picked, pick by hand.
+const ExitNoRoute = 2
 
-func init() { register(groupDispatcher, (*app).routeCommand) }
+func init() { commands.Add(cli.GroupDispatcher, build((*area).routeCommand)) }
 
-func (a *app) routeCommand() *cobra.Command {
+func (a *area) routeCommand() *cobra.Command {
 	var (
 		ask             cli.RouteAsk
 		explain, asJSON bool
@@ -49,7 +49,7 @@ Exit 0 with an answer, 2 when no rule matched (pick by hand) or the crew file ha
 				if err == nil && !d.Matched() {
 					cmd.SilenceErrors = true
 
-					return &cli.ExitError{Code: exitNoRoute}
+					return &cli.ExitError{Code: ExitNoRoute}
 				}
 
 				return err
@@ -67,7 +67,7 @@ Exit 0 with an answer, 2 when no rule matched (pick by hand) or the crew file ha
 }
 
 // printRouteJSON prints the answer's JSON as it reads: a < in a reason (claude 7d 41% < codex week 50%) stays one.
-func (a *app) printRouteJSON(v any) error {
+func (a *area) printRouteJSON(v any) error {
 	enc := json.NewEncoder(a.Out)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
@@ -77,7 +77,7 @@ func (a *app) printRouteJSON(v any) error {
 
 // writeRoute prints the answer: with explain the rules asked first, then the answer's line, then the commands that
 // carry it out.
-func (a *app) writeRoute(d route.Decision, ask cli.RouteAsk, asked string, explain bool) error {
+func (a *area) writeRoute(d route.Decision, ask cli.RouteAsk, asked string, explain bool) error {
 	if explain {
 		if err := d.WriteExplain(a.Out); err != nil {
 			return err
@@ -98,7 +98,7 @@ func (a *app) writeRoute(d route.Decision, ask cli.RouteAsk, asked string, expla
 }
 
 // crewArgs are the flags that aim a printed command at the crew this one was aimed at; none for the default crew.
-func (a *app) crewArgs() string {
+func (a *area) crewArgs() string {
 	switch {
 	case a.CrewFile != "":
 		return " --crew " + cli.ShellWord(a.CrewFile)
@@ -110,7 +110,7 @@ func (a *app) crewArgs() string {
 }
 
 // routeCommands are the command lines that carry the answer out, ready to run.
-func (a *app) routeCommands(d route.Decision, ask cli.RouteAsk, asked string) []string {
+func (a *area) routeCommands(d route.Decision, ask cli.RouteAsk, asked string) []string {
 	text := txt.QuoteArg("…")
 	if asked != "" {
 		text = txt.QuoteArg(asked)

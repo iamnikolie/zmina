@@ -1,4 +1,4 @@
-package cmd
+package ruling
 
 import (
 	"context"
@@ -28,7 +28,7 @@ import (
 
 // ruleBeat is the ticker's step of the rules: with no model and no wait, it spawns a pass (zmina _rules) when the crew file sets
 // a kind of rules and a typed ask waits for its facts, or a rule's take stopped before its end. The pass runs on its own: the merge and make verify it runs take minutes.
-func (a *app) ruleBeat() {
+func (a *area) ruleBeat() {
 	var (
 		c   *crew.Crew
 		due bool
@@ -65,10 +65,10 @@ func (a *app) ruleBeat() {
 	}
 }
 
-func init() { register(groupSetup, (*app).rulesCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).rulesCommand)) }
 
 // rulesCommand is one pass that gathers the facts of the typed asks waiting for them, as the ticker spawns it.
-func (a *app) rulesCommand() *cobra.Command {
+func (a *area) rulesCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:    "_rules",
 		Short:  "Gather the facts of the typed asks and keep each rule's verdict (the ticker starts it)",
@@ -92,7 +92,7 @@ func (a *app) rulesCommand() *cobra.Command {
 
 // rulesPass ends, under the rules' lock, every take that stopped before its end, then gathers every typed ask that waits for its
 // facts, one at a time.
-func (a *app) rulesPass(ctx context.Context) ([]string, error) {
+func (a *area) rulesPass(ctx context.Context) ([]string, error) {
 	c, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return nil, err
@@ -145,7 +145,7 @@ var errNotTyped = errors.New("not waiting for its facts")
 
 // gatherRule gathers the facts of one typed ask, runs its rule and keeps the verdict on the ask, compared with the answer when
 // the ask was answered meanwhile. Facts it cannot gather stay unset, and an unset fact never holds.
-func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id string) (string, error) {
+func (a *area) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id string) (string, error) {
 	var (
 		f    rule.AcceptFacts
 		bf   rule.BatchFacts

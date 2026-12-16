@@ -13,6 +13,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -70,7 +71,7 @@ func rulesPassCheck(t *testing.T, file, answer string, runs *[]criteria.Run) {
 
 	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, Checker: fake}}
 
-	_, err := a.rulesPass(context.Background())
+	_, err := ruling.Pass(context.Background(), a.wired())
 	require.NoError(t, err, out.String())
 }
 
@@ -366,7 +367,7 @@ func TestCriteriaRuleOffGathersNothing(t *testing.T) {
 	}}}
 
 	c := mustCrew(t, file)
-	line, err := pass.gatherRule(context.Background(), c, pass.RuleEnv(c), "A-1")
+	line, err := ruling.Gather(context.Background(), pass.wired(), c, pass.RuleEnv(c), "A-1")
 	require.NoError(t, err)
 	assert.Empty(t, line)
 	assert.Empty(t, runs)
@@ -434,7 +435,7 @@ func TestCriteriaRuleOffDuringTheCheckKeepsNoVerdict(t *testing.T) {
 	}}}
 
 	c := mustCrew(t, file)
-	_, err = pass.gatherRule(context.Background(), c, pass.RuleEnv(c), "A-1")
+	_, err = ruling.Gather(context.Background(), pass.wired(), c, pass.RuleEnv(c), "A-1")
 	require.NoError(t, err)
 
 	a := ruleAskOf(t, file, "A-1")

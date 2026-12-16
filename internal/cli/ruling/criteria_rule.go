@@ -1,4 +1,4 @@
-package cmd
+package ruling
 
 import (
 	"context"
@@ -35,7 +35,7 @@ import (
 // criteriaGather runs zmina's checker on the draft a typed ask of a kind read by meaning names, and reads what the rule needs: the
 // check (nil when none ran), the kind's latest version, the version file's sum now, the draft's sum now, and the earlier checks of
 // the same text under the same version that failed. It runs with no lock but the rules' own: the checker may take minutes.
-func (a *app) criteriaGather(ctx context.Context, c *crew.Crew, held asks.Ask, now time.Time) (rule.CriteriaFacts, *criteria.Check) {
+func (a *area) criteriaGather(ctx context.Context, c *crew.Crew, held asks.Ask, now time.Time) (rule.CriteriaFacts, *criteria.Check) {
 	f := rule.CriteriaFacts{Decide: held.Class == asks.Decide, Security: held.Security, Asked: held.Rule.DraftSum}
 	k, _ := rule.MeaningOf(held.Rule.Kind)
 	store := rulework.CriteriaStoreOf(c)
@@ -117,7 +117,7 @@ func (a *app) criteriaGather(ctx context.Context, c *crew.Crew, held asks.Ask, n
 
 // criteriaDraftsCommand lists the drafts typed asks named, each with its mark: a draft while its ask is open, accepted once a rule or
 // whoever decides took it, not accepted when it was answered otherwise; changed since when the file is no longer the text asked about.
-func (a *app) criteriaDraftsCommand() *cobra.Command {
+func (a *area) criteriaDraftsCommand() *cobra.Command {
 	var (
 		kind string
 		all  bool
@@ -227,7 +227,7 @@ func draftMark(it asks.Ask) string {
 
 // criteriaChecksCommand lists a kind's checks. A check zmina ran for a typed ask still open in shadow shows no outcome: the verdict
 // it leads to is kept from whoever answers that ask until it is answered.
-func (a *app) criteriaChecksCommand() *cobra.Command {
+func (a *area) criteriaChecksCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "checks <kind>",
 		Short: "List a kind's checks: number, age, criteria version, outcome, criteria met, author and checker, the ask it ran for",

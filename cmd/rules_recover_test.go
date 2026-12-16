@@ -13,6 +13,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/host"
@@ -44,7 +45,7 @@ func passStopped(t *testing.T, a *app, step string) {
 
 	a.RuleFault = stopAt(step)
 
-	lines, err := a.rulesPass(context.Background())
+	lines, err := ruling.Pass(context.Background(), a.wired())
 	require.NoError(t, err)
 	assert.Contains(t, strings.Join(lines, "\n"), "the process died here", "the take stopped at "+step)
 }

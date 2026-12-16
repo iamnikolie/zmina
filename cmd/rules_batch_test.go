@@ -15,6 +15,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -542,10 +543,10 @@ func TestRuleAcceptBatchFlags(t *testing.T) {
 
 // rules wait blocks until the pass ran on the item and never says its verdict; with no pass in its time it ends with its own code.
 func TestRulesWait(t *testing.T) {
-	old := rulesWaitEvery
-	rulesWaitEvery = time.Millisecond
+	old := ruling.WaitEvery
+	ruling.WaitEvery = time.Millisecond
 
-	t.Cleanup(func() { rulesWaitEvery = old })
+	t.Cleanup(func() { ruling.WaitEvery = old })
 
 	f := newBatchFixture(t)
 	f.land("T-1", "dev", "a.go")
@@ -557,7 +558,7 @@ func TestRulesWait(t *testing.T) {
 
 	var ee *cli.ExitError
 	require.True(t, errors.As(err, &ee), "%v", err)
-	assert.Equal(t, rulesWaitTimedOut, ee.Code)
+	assert.Equal(t, ruling.WaitTimedOut, ee.Code)
 
 	rulesPassFake(t, f.file)
 

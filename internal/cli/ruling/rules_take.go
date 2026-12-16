@@ -1,4 +1,4 @@
-package cmd
+package ruling
 
 import (
 	"fmt"
@@ -21,7 +21,7 @@ import (
 // files as they are now, and only when they all pass is the ask closed by the rule, spent as his yes would be, and the push handed
 // back to run once outside the state lock. It says why it took nothing, "" when it hands the push back. The caller holds the state
 // lock.
-func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*cli.ActionRun, string, error) {
+func (a *area) crewSyncTake(s *shift.Shift, ask asks.Ask) (*cli.ActionRun, string, error) {
 	act := ask.Action
 	switch {
 	case act == nil || act.Kind != asks.ActionCrewPush:
@@ -107,7 +107,7 @@ func crewSyncTaken(s *shift.Shift, run *cli.ActionRun, result string) error {
 // seatBackBeat is the ticker's look at the instances the seat rule added: each still waits until nothing has waited at its role and
 // its newest instance has held no task for seatBackAfter, and is then taken back by the rule while the kind reads on, or left as it
 // is (and the dispatcher told) when the kind reads otherwise or instances: is no longer what the rule set.
-func (a *app) seatBackBeat() {
+func (a *area) seatBackBeat() {
 	due := false
 
 	if a.ReadState(func(s *shift.Shift) error {

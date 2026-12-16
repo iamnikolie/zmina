@@ -1,4 +1,4 @@
-package cmd
+package ruling
 
 import (
 	"github.com/iamnikolie/zmina/internal/host"
@@ -11,7 +11,7 @@ import (
 // role's plan against its pace line and checkpoint share. Nothing is started: the rule only judges.
 
 // hostForRules is the host the rules read (a.RuleHost, nil: this machine).
-func (a *app) hostForRules() rulework.RuleHost {
+func (a *area) hostForRules() rulework.RuleHost {
 	if a.RuleHost != nil {
 		return *a.RuleHost
 	}
