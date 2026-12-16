@@ -48,7 +48,7 @@ func (a *app) turnEndCommand() *cobra.Command {
 			sid := hook.SessionID
 
 			// Whatever is left is read too, so Claude Code never writes into a closed pipe.
-			if piped(in) {
+			if cli.Piped(in) {
 				_, _ = io.Copy(io.Discard, in)
 			}
 

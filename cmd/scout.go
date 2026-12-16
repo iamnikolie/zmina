@@ -38,7 +38,7 @@ func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task
 
 	args, byRoute := []string{asked}, wt.Role == ""
 	if !byRoute {
-		role, through := throughLead(s, wt.Role, asked)
+		role, through := cli.ThroughLead(s, wt.Role, asked)
 		args = []string{role, through}
 	}
 
@@ -60,7 +60,7 @@ func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task
 
 	// A scout's task is background work unless its task: block says otherwise: while its class waits for the plan's pace it is
 	// made waiting (task.Paced), not handed; the ticker hands it once its class goes again.
-	n.Paced = a.pacedFor(s, pick.Role, task.Task{Class: n.Class, Scout: n.Scout}.ClassOf())
+	n.Paced = a.PacedFor(s, pick.Role, task.Task{Class: n.Class, Scout: n.Scout}.ClassOf())
 
 	t, pane, err := a.OpenTask(s, pick, n)
 	if err != nil || t.WaitsForPace() {
@@ -68,11 +68,11 @@ func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task
 	}
 
 	if pane.State == tmux.Up {
-		return a.handOut(s, t)
+		return a.HandOut(s, t)
 	}
 
 	// A seat that is down is started on it with reconcile: assign; else the task waits for it, as any task does.
-	if started, _ := a.assignTo(s, t, pane); started {
+	if started, _ := a.AssignTo(s, t, pane); started {
 		if again, gerr := s.Tasks.Get(t.ID); gerr == nil {
 			t = again
 		}
@@ -119,32 +119,4 @@ func (a *app) watchResumeCommand() *cobra.Command {
 			})
 		},
 	}
-}
-
-// scoutLine is what watch ls says of a scout under its table.
-func scoutLine(name string, v *shift.ScoutView) string {
-	seat := "the routes pick"
-	if v.Seat != "" {
-		seat = v.Seat
-	}
-
-	var parts []string
-
-	switch {
-	case v.Paused:
-		parts = append(parts, shift.PauseWhy(name, v.Empty[:v.PauseAfter]))
-	case v.Open != "":
-		parts = append(parts, v.Open+" open: no new task until it closes")
-	}
-
-	if !v.Paused && len(v.Empty) > 0 && v.PauseAfter > 0 {
-		parts = append(parts, fmt.Sprintf("%d of %d empty closes", len(v.Empty), v.PauseAfter))
-	}
-
-	out := fmt.Sprintf("%s is a scout: %s; memory %s", name, seat, v.Memory)
-	if len(parts) > 0 {
-		out += "; " + strings.Join(parts, "; ")
-	}
-
-	return out
 }

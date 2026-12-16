@@ -1035,7 +1035,7 @@ func (a *app) workStep(s *shift.Shift, w work.Work, role, text string) (task.Tas
 		return t, err
 	}
 
-	a.assignTo(s, t, pane)
+	a.AssignTo(s, t, pane)
 
 	return t, nil
 }

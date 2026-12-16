@@ -102,7 +102,7 @@ func TestAliasNoticeOnceADay(t *testing.T) {
 	require.Len(t, marks, 2)
 
 	for _, m := range marks {
-		old := time.Now().Add(-aliasNoticeEvery - time.Minute)
+		old := time.Now().Add(-cli.AliasNoticeEvery - time.Minute)
 		require.NoError(t, os.Chtimes(m, old, old))
 	}
 
@@ -132,11 +132,11 @@ func TestAliasNoticeOnceADay(t *testing.T) {
 
 // The ticker's run is as quiet as a hook's, whatever word reaches tick.
 func TestAliasQuiet(t *testing.T) {
-	assert.True(t, aliasQuiet("tick", false))
-	assert.True(t, aliasQuiet("sys tick", false))
-	assert.True(t, aliasQuiet("pending", true))
-	assert.False(t, aliasQuiet("todo ls", false))
-	assert.False(t, aliasQuiet("ticker status", false))
+	assert.True(t, cli.AliasQuiet("tick", false))
+	assert.True(t, cli.AliasQuiet("sys tick", false))
+	assert.True(t, cli.AliasQuiet("pending", true))
+	assert.False(t, cli.AliasQuiet("todo ls", false))
+	assert.False(t, cli.AliasQuiet("ticker status", false))
 }
 
 // Runs side by side tell it once between them.
@@ -159,7 +159,7 @@ func TestAliasNoticeOnceAcrossRuns(t *testing.T) {
 		go func() {
 			defer wg.Done()
 
-			if a.aliasNoticeDue("asks", now) {
+			if a.AliasNoticeDue("asks", now) {
 				told.Add(1)
 			}
 		}()
@@ -180,14 +180,14 @@ func TestAliasNoticeOnceAcrossClocks(t *testing.T) {
 	base := time.Now()
 
 	// A later clock first, an earlier one after it: the earlier is not told again.
-	require.True(t, a.aliasNoticeDue("asks", base.Add(time.Second)))
-	assert.False(t, a.aliasNoticeDue("asks", base))
+	require.True(t, a.AliasNoticeDue("asks", base.Add(time.Second)))
+	assert.False(t, a.AliasNoticeDue("asks", base))
 
 	marks, err := filepath.Glob(filepath.Join(dir, "noise", "alias", "????????????????"))
 	require.NoError(t, err)
 	require.Len(t, marks, 1)
 
-	for round, at := range []time.Time{base.Add(-aliasNoticeEvery - time.Minute), base.Add(aliasNoticeEvery + time.Minute)} {
+	for round, at := range []time.Time{base.Add(-cli.AliasNoticeEvery - time.Minute), base.Add(cli.AliasNoticeEvery + time.Minute)} {
 		require.NoError(t, os.Chtimes(marks[0], at, at))
 
 		var (
@@ -206,7 +206,7 @@ func TestAliasNoticeOnceAcrossClocks(t *testing.T) {
 				// Each run reads its own clock, some later than the run that locks first.
 				now := time.Now().Add(time.Duration((i*7)%32) * time.Millisecond)
 
-				if a.aliasNoticeDue("asks", now) {
+				if a.AliasNoticeDue("asks", now) {
 					told.Add(1)
 				}
 			}()
@@ -244,8 +244,8 @@ func TestAliasNoticeWithoutACrew(t *testing.T) {
 	a := &app{App: &cli.App{CrewFile: filepath.Join(dir, "acme", "crew.yaml")}}
 	now := time.Now()
 
-	assert.True(t, a.aliasNoticeDue("asks", now))
-	assert.True(t, a.aliasNoticeDue("asks", now))
+	assert.True(t, a.AliasNoticeDue("asks", now))
+	assert.True(t, a.AliasNoticeDue("asks", now))
 
 	_, err := os.Stat(filepath.Join(dir, "acme"))
 	assert.True(t, errors.Is(err, os.ErrNotExist))
@@ -261,15 +261,15 @@ func TestAliasNoticeKeepsOneFilePerName(t *testing.T) {
 	a := &app{App: &cli.App{CrewFile: file}}
 	now := time.Now()
 
-	require.True(t, a.aliasNoticeDue("asks", now))
+	require.True(t, a.AliasNoticeDue("asks", now))
 
 	marks, err := filepath.Glob(filepath.Join(dir, "noise", "alias", "*"))
 	require.NoError(t, err)
 	require.Len(t, marks, 1)
 
 	require.NoError(t, os.WriteFile(marks[0]+".lock", nil, 0o600))
-	assert.False(t, a.aliasNoticeDue("asks", now))
-	assert.True(t, a.aliasNoticeDue("todo list", now))
+	assert.False(t, a.AliasNoticeDue("asks", now))
+	assert.True(t, a.AliasNoticeDue("todo list", now))
 
 	all, err := filepath.Glob(filepath.Join(dir, "noise", "alias", "*"))
 	require.NoError(t, err)

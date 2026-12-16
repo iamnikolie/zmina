@@ -815,7 +815,7 @@ func (a *app) tellCommand() *cobra.Command {
 
 			// A role, not a crew: written to as send writes to it, carried to the node its seat is on, never left to a dispatcher.
 			if a.tellNamesRole(args[0]) {
-				a.oldNameNotice(cmd, "send")
+				a.OldNameNotice(cmd, "send")
 
 				return a.tellAsSend(cmd, args, onPurpose)
 			}
@@ -826,7 +826,7 @@ func (a *app) tellCommand() *cobra.Command {
 			}
 
 			err = a.tellLine(cmd, to, args[1:], onPurpose, "zmina tell")
-			a.oldNameNotice(cmd, "send")
+			a.OldNameNotice(cmd, "send")
 
 			return err
 		},

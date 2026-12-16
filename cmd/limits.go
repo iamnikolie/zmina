@@ -230,7 +230,7 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 	}
 
 	for _, h := range r.Holds {
-		fmt.Fprintf(w, "hold\t%s; the owner's own line passes\n", holdWords(h, now))
+		fmt.Fprintf(w, "hold\t%s; the owner's own line passes\n", cli.HoldWords(h, now))
 	}
 
 	return w.Flush()

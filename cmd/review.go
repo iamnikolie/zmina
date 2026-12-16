@@ -14,7 +14,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
-	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/workops"
 )
@@ -226,7 +225,7 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 	}
 
 	// A seat that is not started has the task on the ledger: the ticker tells the dispatcher of a task a down role never took.
-	if why, started := a.handTo(s, t, pane, true); why != "" {
+	if why, started := a.HandTo(s, t, pane, true); why != "" {
 		said += "; " + t.Role + review.NotHandedWords(started, why)
 	}
 
@@ -309,29 +308,6 @@ func continueReview(s *shift.Shift, n *ledger.NewTask, it later.Item, role strin
 	}
 
 	return root, true
-}
-
-// handTo gives task t to its role: the hand-out when the role is up, else, with start, the role is started on it (StartOnTask). It
-// says why the role is not up on the task when it is not: a start that was refused or failed, or a hand-out that failed; started is
-// true when it started the role. A role that was started and not handed its packet is started with a why, which is the hand-out's
-// error: up, not "not started". Without start a role that is down is left down, with no reason and not started: the caller says how
-// it is started.
-func (a *app) handTo(s *shift.Shift, t task.Task, pane tmux.Pane, start bool) (why string, started bool) {
-	if pane.State != tmux.Up {
-		if !start {
-			return "", false
-		}
-
-		started, why = s.StartOnTask(t)
-
-		return why, started
-	}
-
-	if _, err := a.handOut(s, t); err != nil {
-		return cli.RefusalReason(err), false
-	}
-
-	return "", false
 }
 
 // reviewRejected hands a reject back: the author's task is reopened with the reviewer's notes, and the author gets it. A
@@ -420,7 +396,7 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *r
 	if pane, err := s.Tmux.Probe(back.Role); err != nil {
 		notStarted = cli.RefusalReason(err)
 	} else {
-		notStarted, started = a.handTo(s, back, pane, true)
+		notStarted, started = a.HandTo(s, back, pane, true)
 	}
 
 	if notStarted == "" {
@@ -436,7 +412,7 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *r
 		state = "up, its packet not handed"
 	}
 
-	text := fmt.Sprintf("%s reopened after a reject in review %s, %s %s: %s; %s", root.ID, rev.ID, back.Role, state, notStarted, a.upTaskLine(s, back))
+	text := fmt.Sprintf("%s reopened after a reject in review %s, %s %s: %s; %s", root.ID, rev.ID, back.Role, state, notStarted, a.UpTaskLine(s, back))
 
 	_, err = s.NoteOnce("review-reopened/"+root.ID+"/"+strconv.Itoa(round), "zmina", text, false)
 

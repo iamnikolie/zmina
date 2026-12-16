@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -19,7 +20,7 @@ const hookInputMax = 1 << 20
 // readHookInput reads a hook's whole input, up to hookInputMax, and drains what is left so Claude Code never writes
 // into a closed pipe. Nothing when run by hand (a terminal on stdin).
 func readHookInput(in io.Reader) []byte {
-	if !piped(in) {
+	if !cli.Piped(in) {
 		return nil
 	}
 

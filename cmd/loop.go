@@ -517,7 +517,7 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 		}
 		t = cur
 		if t.ClassOf() != task.Urgent {
-			if p := lc.a.pacedFor(s, t.Role, task.Background); p != nil {
+			if p := lc.a.PacedFor(s, t.Role, task.Background); p != nil {
 				return lc.paceBack(s, t, why, *p)
 			}
 		}
@@ -534,12 +534,12 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 		if pane, err := s.Tmux.Probe(back.Role); err != nil {
 			notHanded = cli.RefusalReason(err)
 		} else {
-			notHanded, _ = lc.a.handTo(s, back, pane, true)
+			notHanded, _ = lc.a.HandTo(s, back, pane, true)
 		}
 
 		if notHanded != "" {
 			s.AddNotes([]string{fmt.Sprintf("%s reopened by the merge loop for %s, not handed: %s; %s", back.ID, back.Role, notHanded,
-				lc.a.upTaskLine(s, back))})
+				lc.a.UpTaskLine(s, back))})
 		}
 
 		return nil
@@ -610,7 +610,7 @@ func (lc *loopCrew) File(t task.Task, title, asked string) (string, error) {
 
 	err := lc.a.WithState(func(s *shift.Shift) error {
 		s.By = "zmina"
-		role, text := throughLead(s, route.Base(t.Role), asked)
+		role, text := cli.ThroughLead(s, route.Base(t.Role), asked)
 
 		pick, err := lc.a.PickRole(s, cli.RouteAsk{}, false, "the merge loop: "+title, []string{role, text})
 		if err != nil {
@@ -628,12 +628,12 @@ func (lc *loopCrew) File(t task.Task, title, asked string) (string, error) {
 		}
 
 		if pane.State == tmux.Up {
-			_, err = lc.a.handOut(s, made)
+			_, err = lc.a.HandOut(s, made)
 
 			return err
 		}
 
-		lc.a.assignTo(s, made, pane)
+		lc.a.AssignTo(s, made, pane)
 
 		return nil
 	})

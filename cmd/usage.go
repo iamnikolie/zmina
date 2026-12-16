@@ -23,7 +23,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
@@ -508,69 +507,6 @@ func printUsageNotes(out io.Writer, prices cost.Table, total cost.Row, problems 
 	for _, p := range problems {
 		fmt.Fprintln(out, "missing:", p)
 	}
-}
-
-// closedCost prints a closed task's cost line, nothing when no turn is found for it.
-func (a *app) closedCost(t task.Task) {
-	_ = a.ReadState(func(s *shift.Shift) error {
-		if line := a.taskCost(t, s); !strings.HasSuffix(line, noTurns) {
-			fmt.Fprintln(a.Out, line)
-		}
-
-		return nil
-	})
-}
-
-const noTurns = "no turns of its own found"
-
-// taskCost is one task's cost line: its own turns, and the ones it shares with other tasks held at the same time.
-func (a *app) taskCost(t task.Task, s *shift.Shift) string {
-	prices, err := cost.Load(cli.PricesPath())
-	if err != nil {
-		return "cost: " + err.Error()
-	}
-
-	cells, _ := usage.Cells([]usage.Crew{{Key: a.CrewKey(), Path: s.Crew.Path}}, "", t.Created.Add(-time.Minute), prices)
-
-	var own, shared []cost.Cell
-
-	for _, c := range cells {
-		switch {
-		case c.Task == t.ID:
-			own = append(own, c)
-		case c.How == cost.Shared && slices.Contains(strings.Split(strings.TrimPrefix(c.Task, cost.Shared+" "), "+"), t.ID):
-			shared = append(shared, c)
-		}
-	}
-
-	r := cost.Total(own)
-	if r.Turns == 0 && len(shared) == 0 {
-		return "cost: " + noTurns
-	}
-
-	line := fmt.Sprintf("cost: %s API-equivalent · %d turns", txt.Dollars(r.Cost), r.Turns)
-	if r.Turns > 0 {
-		line += " · " + r.Mix() + " · by " + r.HowMix()
-	}
-
-	if sh := cost.Total(shared); sh.Turns > 0 {
-		line += fmt.Sprintf(" · and %s in %d turns shared with other tasks held at once", txt.Dollars(sh.Cost), sh.Turns)
-	}
-
-	if r.Unpriced > 0 {
-		line += fmt.Sprintf(" · %d turns unpriced", r.Unpriced)
-	}
-
-	if t.Budget > 0 {
-		state := "within"
-		if r.Cost > t.Budget {
-			state = "over"
-		}
-
-		line += fmt.Sprintf(" · %s its %s budget", state, txt.Dollars(t.Budget))
-	}
-
-	return line
 }
 
 // toolView is usage --by tool: not a cost view, the tools' results that fill the context.

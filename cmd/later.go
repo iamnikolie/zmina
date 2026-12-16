@@ -375,9 +375,9 @@ func (a *app) laterTakeCommand() *cobra.Command {
 					notWhy    string
 				)
 
-				if !resume && assignStart(s, role) {
+				if !resume && cli.AssignStart(s, role) {
 					if pane, perr := s.Tmux.Probe(role); perr == nil {
-						startedOn, notWhy = a.assignTo(s, t, pane)
+						startedOn, notWhy = a.AssignTo(s, t, pane)
 					}
 				}
 
@@ -392,7 +392,7 @@ func (a *app) laterTakeCommand() *cobra.Command {
 					if notWhy != "" {
 						fmt.Fprintf(a.Out, " · its packet was not handed: %s", notWhy)
 					}
-				} else if !a.queuesBehind(s, t) {
+				} else if !a.QueuesBehind(s, t) {
 					if _, err := s.HandTask(role, t); err != nil {
 						return err
 					}

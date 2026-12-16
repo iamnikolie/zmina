@@ -234,7 +234,7 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 		fmt.Fprintln(a.Out, line)
 	}
 
-	if line := flowLine(s.Crew, s.Now()); line != "" {
+	if line := cli.FlowLine(s.Crew, s.Now()); line != "" {
 		fmt.Fprintln(a.Out, line)
 	}
 
@@ -242,7 +242,7 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 		fmt.Fprintln(a.Out, line)
 	}
 
-	for _, line := range holdFooter(s) {
+	for _, line := range cli.HoldFooter(s) {
 		fmt.Fprintln(a.Out, line)
 	}
 
@@ -439,7 +439,7 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 		}
 	}
 
-	for _, line := range holdFooter(s) {
+	for _, line := range cli.HoldFooter(s) {
 		fmt.Fprintln(a.Out, line)
 	}
 
@@ -461,7 +461,7 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 		fmt.Fprintln(a.Out, line)
 	}
 
-	if line := flowLine(s.Crew, s.Now()); line != "" {
+	if line := cli.FlowLine(s.Crew, s.Now()); line != "" {
 		fmt.Fprintln(a.Out, line)
 	}
 
@@ -1151,7 +1151,7 @@ func (a *app) startForLine(s *shift.Shift, role, text string, went bool) string 
 		return ""
 	}
 
-	if !startsSeats(s) {
+	if !cli.StartsSeats(s) {
 		return ""
 	}
 

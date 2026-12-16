@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/watch"
 )
@@ -62,7 +63,7 @@ func (a *app) watchLsCommand() *cobra.Command {
 
 				for _, v := range views {
 					if v.Scout != nil {
-						fmt.Fprintf(a.Out, "\n%s\n", scoutLine(v.Name, v.Scout))
+						fmt.Fprintf(a.Out, "\n%s\n", cli.ScoutLine(v.Name, v.Scout))
 					}
 
 					if v.LastError != "" {

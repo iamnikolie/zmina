@@ -312,7 +312,7 @@ func (a *app) sleepCommand() *cobra.Command {
 		Annotations: map[string]string{aliasTo: "down"},
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			defer a.oldNameNotice(cmd, "down <role> --until")
+			defer a.OldNameNotice(cmd, "down <role> --until")
 
 			if until == "" {
 				return errors.New("--until: when it wakes")

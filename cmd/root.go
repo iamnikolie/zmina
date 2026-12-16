@@ -195,8 +195,8 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 	groupRest(root)
 	refuseStrayWords(root)
 	// A line cobra refuses (a flag the command has not, words it does not take) says how the command is used (usage_errors.go).
-	root.SetFlagErrorFunc(flagRefusal)
-	wrapArgErrors(root)
+	root.SetFlagErrorFunc(cli.FlagRefusal)
+	cli.WrapArgErrors(root)
 	a.ownerHelp(root)
 
 	return root

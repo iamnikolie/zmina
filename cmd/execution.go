@@ -211,7 +211,7 @@ func (a *app) execSave() *cobra.Command {
 func (a *app) execObserve() *cobra.Command {
 	var file, handoff string
 	c := &cobra.Command{Use: "observe <task> <key>", Args: cobra.ExactArgs(2), Short: "Record a model result, decision or tool observation for offline replay", RunE: func(cmd *cobra.Command, args []string) error {
-		raw, err := readSmallFile(file, cmd)
+		raw, err := cli.ReadSmallFile(file, cmd)
 		if err != nil {
 			return err
 		}

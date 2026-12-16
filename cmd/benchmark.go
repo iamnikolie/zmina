@@ -54,7 +54,7 @@ func (a *app) benchmarkCommand() *cobra.Command {
 		if err := a.OwnerHand("benchmark run"); err != nil {
 			return err
 		}
-		raw, err := readSmallFile(args[0], cmd)
+		raw, err := cli.ReadSmallFile(args[0], cmd)
 		if err != nil {
 			return err
 		}

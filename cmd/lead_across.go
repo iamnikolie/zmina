@@ -263,7 +263,7 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 		// seat that has it is told once; a dropped task reopened is handed to it again.
 		a.afterDrop(s, was, t)
 
-		if was.State == task.Dropped && t.State == task.Open && !a.queuesBehind(s, t) {
+		if was.State == task.Dropped && t.State == task.Open && !a.QueuesBehind(s, t) {
 			if _, err := s.HandTask(t.Role, t); err != nil {
 				s.Log(t.Role, "task-close-across", t.ID, "reopened, not handed: "+err.Error())
 			} else {

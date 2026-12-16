@@ -243,7 +243,7 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 		return
 	}
 
-	a.assignTo(s, t, pane)
+	a.AssignTo(s, t, pane)
 
 	every := wt.Every
 	if every < 24*time.Hour {

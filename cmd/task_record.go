@@ -3,8 +3,6 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"slices"
 	"strings"
 
@@ -109,31 +107,8 @@ func noteFetched(s *shift.Shift, t task.Task) {
 	_ = shift.RecordRotationEvidence(s.Crew.Layout(), t.Role, shift.EvidenceNoteFetched, t.ID, t.Role, cli.CallerSession(s, t.Role), s.Now())
 }
 
-// saveRecordFile saves a record from a file, and makes it the task's result or checkpoint: unless the session that saves it
-// is not the one the task is handed to now (ledger.Current), whose record is kept as a revision and changes nothing of the task.
-// readSmallFile reads a file, or stdin for -, of at most 1 MiB.
-func readSmallFile(file string, cmd *cobra.Command) ([]byte, error) {
-	in := cmd.InOrStdin()
-	if file != "-" {
-		f, err := os.Open(file)
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = f.Close() }()
-		in = f
-	}
-	raw, err := io.ReadAll(io.LimitReader(in, (1<<20)+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) > 1<<20 {
-		return nil, fmt.Errorf("record exceeds 1 MiB")
-	}
-	return raw, nil
-}
-
 func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command) error {
-	raw, err := readSmallFile(file, cmd)
+	raw, err := cli.ReadSmallFile(file, cmd)
 	if err != nil {
 		return err
 	}

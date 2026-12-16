@@ -44,7 +44,7 @@ func (a *app) limitsTapCommand() *cobra.Command {
 			in := cmd.InOrStdin()
 
 			var input []byte
-			if piped(in) {
+			if cli.Piped(in) {
 				input, _ = io.ReadAll(in)
 			}
 

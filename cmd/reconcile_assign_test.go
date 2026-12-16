@@ -521,7 +521,7 @@ func TestStartsSeatsNamesWhoMay(t *testing.T) {
 	for by, want := range map[string]bool{"hand": true, "ui": true, "ticker": true, "dispatcher": true, "dev": false, "dev2#2": false,
 		"codex-thread": false, "": false} {
 		s.By = by
-		assert.Equal(t, want, startsSeats(s), "%q", by)
+		assert.Equal(t, want, cli.StartsSeats(s), "%q", by)
 	}
 }
 

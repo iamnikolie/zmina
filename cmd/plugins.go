@@ -160,7 +160,7 @@ func (a *app) pluginTestCommand() *cobra.Command {
 			res := plugin.Exec(plugin.Spec{Program: prog, Dir: c.Dir, Stdin: ev.Line(), Timeout: pl.TimeoutD(),
 				Env: plugin.Env(os.Environ(), pl.Name, ev.Event, c.Path)})
 
-			fmt.Fprintf(a.Out, "%s: %s (test) → %s, %s\n", pl.Name, ev.Event, outcome(res, pl.TimeoutD()), res.Took.Round(time.Millisecond))
+			fmt.Fprintf(a.Out, "%s: %s (test) → %s, %s\n", pl.Name, ev.Event, cli.Outcome(res, pl.TimeoutD()), res.Took.Round(time.Millisecond))
 			fmt.Fprintf(a.Out, "program: %s\nexit code: %d\n", prog.Path, res.Code)
 
 			for _, o := range []struct{ label, text string }{{"stdout", res.Stdout}, {"stderr", res.Stderr}} {
@@ -180,14 +180,6 @@ func (a *app) pluginTestCommand() *cobra.Command {
 	c.Flags().StringVar(&event, "event", "ask", "the event to send: ask, blocking, dialog, reminder or answered")
 
 	return c
-}
-
-func outcome(r plugin.Result, timeout time.Duration) string {
-	if r.OK() {
-		return "taken"
-	}
-
-	return "failed (" + r.Reason(timeout) + ")"
 }
 
 func indent(s string) string { return "  " + strings.ReplaceAll(s, "\n", "\n  ") }
@@ -271,7 +263,7 @@ func (a *app) chooseCommand() *cobra.Command {
 			// A plugin's press runs the argv it was told, which keeps this name: its run hears of no new one.
 			err = a.choose(args[0], n, dialog, voice)
 			if voice == "" {
-				a.oldNameNotice(cmd, "keys --choice")
+				a.OldNameNotice(cmd, "keys --choice")
 			}
 
 			return err

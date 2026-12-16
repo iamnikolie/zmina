@@ -659,3 +659,18 @@ func (a *App) CoordPlaces(include []string, org string, local bool) ([]orgops.Pl
 	}
 	return out, nil
 }
+
+// ReportLine records a keyed report from the calling role and says whether it was queued: identical repeats count instead of
+// notifying again.
+func (a *App) ReportLine(s *shift.Shift, key, text string) error {
+	q, err := s.Report(s.By, key, text)
+	if err != nil {
+		return err
+	}
+	if q {
+		// A new report goes to the dispatcher now when it can take one, else with the beat.
+		s.Deliver()
+	}
+	fmt.Fprintf(a.Out, "report %s · queued: %t\n", key, q)
+	return nil
+}

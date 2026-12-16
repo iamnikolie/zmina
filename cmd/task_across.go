@@ -515,7 +515,7 @@ func (a *app) handRequests(s *shift.Shift, tasks []task.Task) []string {
 			continue
 		}
 
-		if _, err := a.handOut(s, t); err != nil {
+		if _, err := a.HandOut(s, t); err != nil {
 			lines = append(lines, "task request: "+err.Error())
 		}
 	}

@@ -7,51 +7,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/crew"
-	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/flow"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
-
-// flowLookback includes earlier task creation, handoff and send-back events in the measurements.
-const flowLookback = 7 * 24 * time.Hour
-
-// flowDays is the flow of the days from the start of `from` (a day of the crew's zone) to the end of today.
-func flowDays(c *crew.Crew, now, from time.Time) ([]flow.Day, error) {
-	loc := c.Location()
-	from = dayStart(from, loc)
-	end := dayStart(now, loc).AddDate(0, 0, 1)
-
-	evs, err := cli.EventLog(c).Read(events.Filter{Since: from.Add(-flowLookback)})
-	if err != nil {
-		return nil, err
-	}
-
-	return flow.Compute(evs, from, end, loc), nil
-}
-
-// dayStart is midnight at the start of t's day in loc.
-func dayStart(t time.Time, loc *time.Location) time.Time {
-	t = t.In(loc)
-
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
-}
-
-// flowLine carries today's measures in ls. It stays empty when nothing landed today or the log is unavailable.
-func flowLine(c *crew.Crew, now time.Time) string {
-	days, err := flowDays(c, now, now)
-	if err != nil {
-		return ""
-	}
-
-	for _, d := range days {
-		if d.Date == now.In(c.Location()).Format(time.DateOnly) && d.Landed > 0 {
-			return "flow today: " + d.Words()
-		}
-	}
-
-	return ""
-}
 
 // flowRow is a day of the flow in JSON: durations in seconds, with how many tasks each was measured on.
 type flowRow struct {
@@ -96,7 +54,7 @@ func (a *app) flowCommand() *cobra.Command {
 
 			now := time.Now()
 
-			days, err := flowDays(c, now, now.Add(-d))
+			days, err := cli.FlowDays(c, now, now.Add(-d))
 			if err != nil {
 				return err
 			}
@@ -118,7 +76,7 @@ func (a *app) flowCommand() *cobra.Command {
 			}
 
 			if len(days) == 0 {
-				fmt.Fprintf(a.Out, "no task landed since %s\n", dayStart(now.Add(-d), c.Location()).Format(time.DateOnly))
+				fmt.Fprintf(a.Out, "no task landed since %s\n", cli.DayStart(now.Add(-d), c.Location()).Format(time.DateOnly))
 
 				return nil
 			}

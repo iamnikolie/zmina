@@ -384,7 +384,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 				}
 				out.Log, _ = cli.EventLog(s.Crew).Read(events.Filter{Task: t.ID, Last: 50})
 
-				if line := c.taskCost(t, s); !strings.HasSuffix(line, noTurns) {
+				if line := c.TaskCost(t, s); !strings.HasSuffix(line, cli.NoTurns) {
 					out.Cost = strings.TrimPrefix(line, "cost: ")
 				}
 

@@ -358,7 +358,7 @@ func (a *app) taskNewPaced(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (s
 	// waits is made waiting for the pace (task.Paced), and not handed.
 	cl := task.Task{Class: o.n.Class, By: s.By}.ClassOf()
 	if o.loop {
-		if why, waits := a.loopWaits(s, pick.Role, cl); waits {
+		if why, waits := a.LoopWaits(s, pick.Role, cl); waits {
 			if o.asJSON {
 				return true, a.PrintJSON(map[string]any{"made": false, "why": why})
 			}
@@ -368,7 +368,7 @@ func (a *app) taskNewPaced(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (s
 			return true, nil
 		}
 	} else {
-		o.n.Paced = a.pacedFor(s, pick.Role, cl)
+		o.n.Paced = a.PacedFor(s, pick.Role, cl)
 	}
 
 	return false, nil
@@ -433,13 +433,13 @@ func (a *app) taskNewHandOut(s *shift.Shift, pick cli.RolePick, o *taskNewOpts, 
 	var err error
 
 	if pane.State == tmux.Up {
-		if t, err = a.handOut(s, t); err != nil {
+		if t, err = a.HandOut(s, t); err != nil {
 			return err
 		}
 	}
 
 	// A role that is down is started on the task when the crew file says reconcile: assign; else it is only recorded.
-	started, notStarted := a.assignTo(s, t, pane)
+	started, notStarted := a.AssignTo(s, t, pane)
 	if started {
 		if again, gerr := s.Tasks.Get(t.ID); gerr == nil {
 			t = again
@@ -472,95 +472,6 @@ func (a *app) taskNewHandOut(s *shift.Shift, pick cli.RolePick, o *taskNewOpts, 
 	return nil
 }
 
-// queuesBehind reports whether a task recorded for an instance of a role with instances: waits behind another: the instance
-// holds another active task, or closed one and goes down. Its packet is then not handed (an instance takes one task to a
-// session): the instance starts on it in a fresh session once it is down (reconcile: assign, else the dispatcher is told of it
-// with the command that starts it). The line that says so goes to stderr.
-func (a *app) queuesBehind(s *shift.Shift, t task.Task) bool {
-	r, err := s.Role(t.Role)
-	if err != nil || r.Instances == 0 || s.Tasks == nil {
-		return false
-	}
-
-	behind := ""
-
-	for _, o := range s.Tasks.Active() {
-		if o.Role == t.Role && o.ID != t.ID {
-			behind = o.ID
-
-			break
-		}
-	}
-
-	id := s.Spent()[t.Role]
-
-	switch {
-	case behind == "" && id == t.ID:
-		// The instance runs another conversation, idle: the task waits for it to go down and resumes in a session of its own.
-		text := fmt.Sprintf("%s waits at %s, idle in another conversation: %s goes down at its prompt and resumes %s in its own; "+
-			"with reconcile: assign zmina starts it, else %s", t.ID, t.Role, t.Role, t.ID, a.upTaskLine(s, t))
-		fmt.Fprintln(a.Err, "zmina: "+text)
-
-		if _, err := s.NoteOnce("instance-waits/"+t.ID+"/"+t.Updated.Format(time.RFC3339Nano), "zmina", text, false); err != nil {
-			fmt.Fprintln(a.Err, "zmina: warning:", err)
-		}
-
-		return true
-	case behind == "":
-		behind = id
-	}
-
-	if behind == "" {
-		return false
-	}
-
-	fmt.Fprintf(a.Err, "zmina: %s queues behind %s on %s: it is handed in a fresh session once %s is done and %s is down\n",
-		t.ID, behind, t.Role, behind, t.Role)
-
-	return true
-}
-
-// startsSeats reports whether whoever runs this command may have a seat started by what it gives it: the owner's hand, the cockpit
-// (ui), the ticker (the later sweep), and the dispatcher. A seat that starts others by giving them work would let one start another in
-// a chain, so no other role does: what it gives a seat that is down waits, as with the key off.
-func startsSeats(s *shift.Shift) bool {
-	switch by := s.By; by {
-	case "hand", "ui", "ticker":
-		return true
-	default:
-		return by != "" && by == s.Crew.Dispatcher
-	}
-}
-
-// assignStart reports whether a task given to a role that is down starts it: the crew file's reconcile: assign is on, whoever gives it
-// may start a seat (startsSeats), and the role is not the dispatcher, which the ticker opens itself on its own resume policy (a fresh
-// start for a task would lose it).
-func assignStart(s *shift.Shift, role string) bool {
-	return s.Crew.Reconcile.Assign && role != s.Crew.Dispatcher && startsSeats(s)
-}
-
-// assignTo is what a task just recorded for a role does to a role that is down (pane): with reconcile: assign the role is started
-// on it, handed as up --task does (shift.StartOnTask). It reports whether it was, and a reason: why not when it was refused, or why
-// its packet was not handed when it was started but not handed; with the key off, or for a role that is up, it does nothing, as before.
-func (a *app) assignTo(s *shift.Shift, t task.Task, pane tmux.Pane) (started bool, why string) {
-	if pane.State == tmux.Up || !assignStart(s, t.Role) {
-		return false, ""
-	}
-
-	why, started = a.handTo(s, t, pane, true)
-
-	switch {
-	case started && why != "":
-		s.Log(t.Role, "assign-started", t.ID, "up for the task it was given (reconcile: assign); its packet was not handed: "+why)
-	case started:
-		s.Log(t.Role, "assign-started", t.ID, "up for the task it was given (reconcile: assign)")
-	case why != "":
-		s.Log(t.Role, "assign-refused", t.ID, why)
-	}
-
-	return started, why
-}
-
 // saidAssigned says what became of a task recorded for a role that is down: the start, or, when the role stays down, the command
 // that starts it, with why zmina did not when it tried (reconcile: assign). A role that is up has nothing to say. With asJSON the
 // output on stdout is the task's, so the start is said on stderr and the command is not said at all, as before. A seat that was
@@ -583,7 +494,7 @@ func (a *app) saidAssigned(s *shift.Shift, t task.Task, pane tmux.Pane, started 
 	case asJSON && why == "":
 		return
 	default:
-		fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task%s\n", t.Role, a.upTaskLine(s, t), notStartedWhy(why))
+		fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task%s\n", t.Role, a.UpTaskLine(s, t), notStartedWhy(why))
 	}
 }
 
@@ -594,22 +505,6 @@ func notStartedWhy(why string) string {
 	}
 
 	return " (not started: " + why + ")"
-}
-
-// handOut gives a task recorded for a role that is up its handoff packet: the line is queued, and goes now when the role can
-// take it, else with the beat. It returns the task as the hand-out left it.
-func (a *app) handOut(s *shift.Shift, t task.Task) (task.Task, error) {
-	if a.queuesBehind(s, t) {
-		return t, nil
-	}
-
-	if _, err := s.HandTask(t.Role, t); err != nil {
-		return t, fmt.Errorf("%s recorded, but handoff failed: %w", t.ID, err)
-	}
-
-	s.DeliverTo(t.Role)
-
-	return s.Tasks.Get(t.ID)
 }
 
 // checkFlags is the flags that give a task its check: --check, with --check-timeout, --check-commit and --check-env-rc.
@@ -650,17 +545,6 @@ func (f *checkFlags) spec(cmd *cobra.Command) (spec *donecheck.Spec, cleared boo
 	}
 
 	return &donecheck.Spec{Run: f.run, Timeout: f.timeout, Commit: f.commit, EnvFaultRC: f.envRC}, false, nil
-}
-
-// upTaskLine is the command that starts a role on a task recorded for it: a copy (dev#2) is started as its role.
-func (a *app) upTaskLine(s *shift.Shift, t task.Task) string {
-	crewArg := "zmina --crew " + txt.QuoteArg(s.Crew.Path)
-
-	if base, num, ok := shift.SplitInstance(t.Role); ok {
-		return fmt.Sprintf("%s up %s --as %d --task %s", crewArg, txt.QuoteArg(base), num, t.ID)
-	}
-
-	return fmt.Sprintf("%s up %s --task %s", crewArg, txt.QuoteArg(t.Role), t.ID)
 }
 
 func (a *app) taskLsCommand() *cobra.Command {
@@ -866,11 +750,11 @@ func (a *app) taskShowCommand() *cobra.Command {
 					fmt.Fprintln(a.Out, "route:", routeLine(t.Route))
 				}
 
-				if line := classLine(t); line != "" {
+				if line := cli.ClassLine(t); line != "" {
 					fmt.Fprintln(a.Out, "class:", line)
 				}
 
-				if line := pacedLine(t, s.Crew.Location()); line != "" {
+				if line := cli.PacedLine(t, s.Crew.Location()); line != "" {
 					fmt.Fprintln(a.Out, "paced:", line)
 				}
 
@@ -950,7 +834,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 					}
 				}
 
-				fmt.Fprintln(a.Out, a.taskCost(t, s))
+				fmt.Fprintln(a.Out, a.TaskCost(t, s))
 
 				last := 20
 				if !full {
@@ -1196,7 +1080,7 @@ func (a *app) taskCloseCommand(use string, st task.State) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if findingsFile != "" {
-				raw, err := readSmallFile(findingsFile, cmd)
+				raw, err := cli.ReadSmallFile(findingsFile, cmd)
 				if err != nil {
 					return fmt.Errorf("--findings: %w", err)
 				}
@@ -1298,7 +1182,7 @@ func (a *app) taskParkCommand() *cobra.Command {
 				return err
 			}
 
-			a.closedCost(parked)
+			a.ClosedCost(parked)
 
 			return nil
 		},
@@ -1583,7 +1467,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 		// Reopened for its own instance, which runs another conversation now: it waits for that one to go down (said once).
 		waits := kept && t.State == task.Open && s.Spent()[t.Role] == t.ID
 		if waits {
-			a.queuesBehind(s, t)
+			a.QueuesBehind(s, t)
 		}
 
 		// A dropped task reopened is handed to its seat again as a task given to it is: its packet was taken out of the queues,
@@ -1598,13 +1482,13 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 		)
 
 		if (o.role != "" || rehand) && t.State.Active() {
-			if t.State == task.Open && assignStart(s, t.Role) {
+			if t.State == task.Open && cli.AssignStart(s, t.Role) {
 				if pane, perr := s.Tmux.Probe(t.Role); perr == nil {
-					startedOn, notStartedW = a.assignTo(s, t, pane)
+					startedOn, notStartedW = a.AssignTo(s, t, pane)
 				}
 			}
 
-			if !startedOn && !a.queuesBehind(s, t) {
+			if !startedOn && !a.QueuesBehind(s, t) {
 				if _, err := s.HandTask(t.Role, t); err != nil {
 					return err
 				}
@@ -1621,7 +1505,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 				fmt.Fprintf(a.Err, "zmina: %s is up, but its packet was not handed: %s (zmina task handoff %s --queue hands it)\n", t.Role, notStartedW, t.ID)
 			}
 		} else if notStartedW != "" {
-			fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task%s\n", t.Role, a.upTaskLine(s, t), notStartedWhy(notStartedW))
+			fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task%s\n", t.Role, a.UpTaskLine(s, t), notStartedWhy(notStartedW))
 		}
 
 		if st != "" && !st.Active() {
@@ -1646,7 +1530,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 
 	// The cost of a closed task is read after the lock: the transcripts take a while, the ticker must not wait.
 	if err == nil && closed != nil {
-		a.closedCost(*closed)
+		a.ClosedCost(*closed)
 	}
 
 	return err

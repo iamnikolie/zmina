@@ -241,7 +241,7 @@ func (a *app) sweepByHand(role string, older time.Duration, most int, dryRun boo
 			txt.Plural(len(t.Sweep), "item", "items"), sweepRange(t.Sweep))
 
 		if pane.State != tmux.Up {
-			fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task\n", t.Role, a.upTaskLine(s, t))
+			fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task\n", t.Role, a.UpTaskLine(s, t))
 		}
 
 		return nil
@@ -332,7 +332,7 @@ func (a *app) startSweep(s *shift.Shift, sp sweepSpec) (task.Task, tmux.Pane, er
 		spanText(sp.Older), strings.Join(ids, ", ")))
 
 	if pane.State == tmux.Up {
-		if t, err = a.handOut(s, t); err != nil {
+		if t, err = a.HandOut(s, t); err != nil {
 			return t, pane, err
 		}
 
@@ -341,7 +341,7 @@ func (a *app) startSweep(s *shift.Shift, sp sweepSpec) (task.Task, tmux.Pane, er
 
 	// A seat that is down is started on the sweep when the crew file says reconcile: assign; the beat's line then says it is up. A
 	// refusal is on the log, and the task stays as it was (the ticker tells the dispatcher of a task a down role never took).
-	started, _ := a.assignTo(s, t, pane)
+	started, _ := a.AssignTo(s, t, pane)
 	if started {
 		pane.State = tmux.Up
 

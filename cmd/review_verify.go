@@ -169,7 +169,7 @@ func (a *app) startVerify(s *shift.Shift, root, rev task.Task, found []task.Find
 		return []string{said}, err
 	}
 
-	if why, started := a.handTo(s, t, pane, true); why != "" {
+	if why, started := a.HandTo(s, t, pane, true); why != "" {
 		said += "; " + t.Role + review.NotHandedWords(started, why)
 	}
 

@@ -25,7 +25,7 @@ func flowCrew(t *testing.T) string {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	mid := dayStart(time.Now(), c.Location())
+	mid := cli.DayStart(time.Now(), c.Location())
 	at := func(m int) time.Time { return mid.Add(time.Duration(m) * time.Minute) }
 
 	log := cli.EventLog(c)
@@ -53,7 +53,7 @@ func TestFlowPrintsTheDayAndLsCarriesIt(t *testing.T) {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	today := dayStart(time.Now(), c.Location()).Format(time.DateOnly)
+	today := cli.DayStart(time.Now(), c.Location()).Format(time.DateOnly)
 	line := "2 landed · work 20m · wait 1h (p90 1h30m) · 1 red gate · result to close 9m · lead 1h30m (p90 2h10m) · 1 repeat review (1 reject)"
 
 	out, _, err := zm(t, file, "flow", "--since", "2d")

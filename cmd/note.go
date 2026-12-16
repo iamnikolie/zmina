@@ -48,7 +48,7 @@ func (a *app) sendDispatcher(words []string, o dispatcherLine) (to string, handl
 
 	return cr.Dispatcher, true, a.WithState(func(s *shift.Shift) error {
 		if o.key != "" {
-			return a.reportLine(s, o.key, text)
+			return a.ReportLine(s, o.key, text)
 		}
 
 		return a.noteLine(s, o.from, text, o.ifUp)

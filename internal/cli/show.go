@@ -3,12 +3,15 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -236,4 +239,39 @@ func Within(path, root string) bool {
 	}
 
 	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+}
+
+// Piped reports whether a reader is not a terminal: a hook's stdin, a pipe or a file.
+func Piped(in io.Reader) bool {
+	f, ok := in.(*os.File)
+	if !ok {
+		return true
+	}
+
+	st, err := f.Stat()
+
+	return err == nil && st.Mode()&os.ModeCharDevice == 0
+}
+
+// saveRecordFile saves a record from a file, and makes it the task's result or checkpoint: unless the session that saves it
+// is not the one the task is handed to now (ledger.Current), whose record is kept as a revision and changes nothing of the task.
+// ReadSmallFile reads a file, or stdin for -, of at most 1 MiB.
+func ReadSmallFile(file string, cmd *cobra.Command) ([]byte, error) {
+	in := cmd.InOrStdin()
+	if file != "-" {
+		f, err := os.Open(file)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = f.Close() }()
+		in = f
+	}
+	raw, err := io.ReadAll(io.LimitReader(in, (1<<20)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > 1<<20 {
+		return nil, fmt.Errorf("record exceeds 1 MiB")
+	}
+	return raw, nil
 }

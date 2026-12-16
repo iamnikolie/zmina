@@ -21,7 +21,7 @@ func (a *app) planCommand() *cobra.Command {
 	var reserve time.Duration
 	var asJSON bool
 	compare := &cobra.Command{Use: "compare <brief.json>", Short: "Generate alternate plans and schedule each backwards from the delivery deadline", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		raw, err := readSmallFile(args[0], cmd)
+		raw, err := cli.ReadSmallFile(args[0], cmd)
 		if err != nil {
 			return err
 		}
