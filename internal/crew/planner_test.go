@@ -12,11 +12,11 @@ import (
 // A role's builtin: that names no text zmina ships fails the crew check, naming the value and the known ones.
 func TestUnknownBuiltinFailsTheCheck(t *testing.T) {
 	_, err := Load(write(t, "dir: "+t.TempDir()+"\nroles:\n  dispatcher:\n  plans:\n    builtin: archivist\n"))
-	require.ErrorContains(t, err, `role plans: builtin "archivist": zmina ships no such role text; known: planner`)
+	require.ErrorContains(t, err, `role plans: builtin "archivist": zmina ships no such role text; known: planner, dev, reviewer`)
 }
 
 // A role with builtin: planner and a planner: block reads the values; a relative specs is in the crew file's
-// directory; the role keeps its own boot.
+// directory; the role's own boot comes after the planner's start line.
 func TestPlannerBlockReadsItsValues(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "") // no warning of a namespace this session runs in
 
@@ -28,7 +28,8 @@ func TestPlannerBlockReadsItsValues(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, c.Warnings)
 	assert.Equal(t, BuiltinPlanner, c.Roles["planner"].Builtin)
-	assert.Equal(t, "read the plan, then wait", c.Roles["planner"].Boot, "a boot of its own stays")
+	assert.Equal(t, c.plannerBoot()+"; then, this crew's own instructions, which win where they differ: read the plan, then wait",
+		c.Roles["planner"].Boot, "a boot of its own follows the shipped text")
 	assert.Empty(t, c.Roles["dispatcher"].Builtin)
 	assert.Equal(t, "half a day, one screen", c.PlannerSlice())
 	assert.Equal(t, filepath.Join(filepath.Dir(path), "plans", "specs"), c.PlannerSpecs())
@@ -140,21 +141,25 @@ func TestPlannerBootLine(t *testing.T) {
 	assert.Empty(t, c.Roles["dispatcher"].Boot, "a role without builtin: gets no planner line")
 }
 
-// A planner role with a boot: of its own keeps it, and so does one whose AGENT.md is in the agents directory: the
-// planner line replaces only the default; a role without builtin: keeps its AGENT.md boot.
+// A planner role with a boot: of its own, or with an AGENT.md in the agents directory, runs the planner's text first
+// and its own after it; a role without builtin: keeps its AGENT.md boot alone.
 func TestPlannerBootKeepsABootOfItsOwn(t *testing.T) {
 	dir := t.TempDir()
 	agents := t.TempDir()
 
-	for _, name := range []string{"plans", "dev"} {
+	for _, name := range []string{"plans", "drafts", "dev"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(agents, name), 0o755))
 		require.NoError(t, os.WriteFile(filepath.Join(agents, name, "AGENT.md"), []byte("x"), 0o600))
 	}
 
 	c, err := Load(write(t, "dir: "+dir+"\nagents: "+agents+"\nplanner:\n  slice: small\nroles:\n  dispatcher:\n"+
-		"  plans:\n    builtin: planner\n    boot: read the plan, then wait\n  dev:\n"))
+		"  plans:\n    builtin: planner\n    boot: read the plan, then wait\n  drafts:\n    builtin: planner\n  dev:\n"))
 	require.NoError(t, err)
-	assert.Equal(t, "read the plan, then wait", c.Roles["plans"].Boot)
+
+	const then = "; then, this crew's own instructions, which win where they differ: "
+
+	assert.Equal(t, c.plannerBoot()+then+"read the plan, then wait", c.Roles["plans"].Boot)
+	assert.Equal(t, c.plannerBoot()+then+"read "+filepath.Join(agents, "drafts", "AGENT.md")+" and boot", c.Roles["drafts"].Boot)
 	assert.Equal(t, "read "+filepath.Join(agents, "dev", "AGENT.md")+" and boot", c.Roles["dev"].Boot)
 }
 
@@ -176,4 +181,31 @@ func TestPlannerAnswerByTakesAOneDigitHour(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "8:05", c.PlannerAnswerBy())
 	assert.Contains(t, c.Roles["plans"].Boot, "; answer_by: 8:05")
+}
+
+// The three ways a role runs a text: built-in alone (builtin: and no text of its own), mixed (builtin: and its own
+// boot: or AGENT.md, which come after the built-in start line), and its own alone (no builtin:).
+func TestBuiltinRoleModes(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+
+	dir := t.TempDir()
+	agents := filepath.Join(dir, "agents")
+	require.NoError(t, os.MkdirAll(filepath.Join(agents, "checker"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(agents, "checker", "AGENT.md"), []byte("# checker\n"), 0o644))
+
+	c, err := Load(write(t, "dir: "+dir+"\nagents: "+agents+"\nroles:\n  dispatcher:\n"+
+		"  builder:\n    builtin: dev\n"+
+		"  mixed:\n    builtin: dev\n    boot: checks run through make check\n"+
+		"  checker:\n    builtin: reviewer\n"+
+		"  own:\n    boot: read AGENTS.md\n"))
+	require.NoError(t, err)
+
+	const then = "; then, this crew's own instructions, which win where they differ: "
+
+	assert.Equal(t, "run zmina skill dev and work by the rules it prints", c.Roles["builder"].Boot)
+	assert.Equal(t, "run zmina skill dev and work by the rules it prints"+then+"checks run through make check",
+		c.Roles["mixed"].Boot)
+	assert.Equal(t, "run zmina skill reviewer and work by the rules it prints"+then+"read agents/checker/AGENT.md and boot",
+		c.Roles["checker"].Boot, "a role's AGENT.md is its own text")
+	assert.Equal(t, "read AGENTS.md", c.Roles["own"].Boot)
 }

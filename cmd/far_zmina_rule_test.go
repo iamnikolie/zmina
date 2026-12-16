@@ -53,7 +53,7 @@ func TestNoSSHIntoFarZmina(t *testing.T) {
 		assert.NotRegexp(t, sshIntoZmina, fine)
 	}
 
-	texts := map[string]string{"skill.md": skillDoc, "planner.md": plannerDoc, "seatBrief": board.SeatBrief}
+	texts := map[string]string{"skill.md": skillDoc, "planner.md": plannerDoc, "dev.md": devDoc, "reviewer.md": reviewerDoc, "seatBrief": board.SeatBrief}
 
 	for _, glob := range []string{"../internal/shift/*.go", "../examples/agents/*/AGENT.md"} {
 		files, err := filepath.Glob(glob)
