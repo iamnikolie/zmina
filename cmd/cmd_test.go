@@ -13,6 +13,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -425,7 +426,7 @@ func TestUsage(t *testing.T) {
 	out, _, err = zm(t, crewFile, "usage", "--json", "--by", "model")
 	require.NoError(t, err)
 
-	var rep usageReport
+	var rep usage.Report
 	require.NoError(t, json.Unmarshal([]byte(out), &rep))
 	require.Len(t, rep.Rows, 2)
 	assert.Equal(t, "claude-opus-5-5", rep.Rows[0].Key)

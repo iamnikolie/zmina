@@ -436,21 +436,6 @@ func TestDoctorSaysVerifyIsOn(t *testing.T) {
 
 // usage counts the findings held back over the window, by verdict and by reviewer, and the rejects that went unverified.
 func TestUsageSaysTheShareOfFindingsHeldBack(t *testing.T) {
-	var out bytes.Buffer
-
-	printFindings(&out, []usage.Review{
-		{Crew: "acme", Reviewer: "reviewer", Outcome: task.VerifyReopen, Findings: 3, Sent: 1, Held: map[string]int{"cosmetic": 1, "fixed": 1}},
-		{Crew: "acme", Reviewer: "reviewer", Outcome: task.VerifyPass, Findings: 2, Held: map[string]int{"unconfirmed": 2}},
-		{Crew: "acme", Reviewer: "dev2", Outcome: task.VerifyReopen, Findings: 3, Sent: 3},
-		{Crew: "acme", Reviewer: "dev2", Outcome: task.VerifyUnverified, Findings: 0},
-	}, false)
-	assert.Equal(t, "\nReview findings: 8 in 3 verified rejects, 4 held back (50%): unconfirmed 2, cosmetic 1, fixed 1; "+
-		"unverified 1 reject (0 findings sent as written); held back by reviewer: dev2 0/3, reviewer 4/5.\n", out.String())
-
-	out.Reset()
-	printFindings(&out, nil, false)
-	assert.Empty(t, out.String(), "nothing verified, nothing said")
-
 	// Read from the crew's review tasks in the window.
 	file := verifyCrew(t, "auto_review: {verify: on}\n")
 	id := workTask(t, file, "dev")

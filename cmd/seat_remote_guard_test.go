@@ -1,15 +1,16 @@
 package cmd
 
 import (
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"os"
-	"strings"
-	"sync"
-	"testing"
 )
 
 func TestSeatRemoteConcurrentOnQueuesOne(t *testing.T) {

@@ -1,6 +1,6 @@
 # The command line in layers
 
-Status: steps 0, 1 and 2 are in (`internal/cli` with the run core: crew, shift, state, stores, actor, process table; `clitest`; the `reading` area). Step 4 has begun: `sim` (`internal/cli/simulate`), `learn` (`internal/cli/learning`) and `doctor` with zmina's upkeep (`internal/cli/checkup`) are areas. The move lands in steps, each one a pull request with every test green and no change in behaviour.
+Status: steps 0, 1 and 2 are in (`internal/cli` with the run core: crew, shift, state, stores, actor, process table; `clitest`; the `reading` area). Step 4 has begun: `sim` (`internal/cli/simulate`), `learn` (`internal/cli/learning`) `doctor` with zmina's upkeep (`internal/cli/checkup`) and what a crew spends (`internal/cli/spending`) are areas. The move lands in steps, each one a pull request with every test green and no change in behaviour.
 
 ## Why
 

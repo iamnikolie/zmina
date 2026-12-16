@@ -1653,8 +1653,8 @@ func (a *app) tickCommand() *cobra.Command {
 			// The crew's own jobs run on a node that runs the crew: a crew over nodes does none on a machine whose node name cannot be
 			// read, or that the file does not list. On a listed node each runs on that node's own ledger (Placement).
 			if runs {
-				a.budgetTick(time.Now())
-				a.morningTick(time.Now())
+				a.Beat("budget", time.Now())
+				a.Beat("morning", time.Now())
 				a.pushTick(time.Now())
 				a.Beat("lessons", time.Now())
 				a.Beat("prune", time.Now())
@@ -1666,7 +1666,7 @@ func (a *app) tickCommand() *cobra.Command {
 				a.afterMergeBeat(time.Now())
 				a.farCloseBeat()
 				a.loopBeat(time.Now())
-				a.paceBeat()
+				a.Beat("pace", time.Now())
 				a.ruleBeat()
 				a.seatBackBeat()
 				a.todoBeat(time.Now())

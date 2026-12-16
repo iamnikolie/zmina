@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -30,7 +31,7 @@ func TestCodexUsageAndBudgets(t *testing.T) {
 	// No process registry entry exists: billing remains available after down.
 	out, _, err := zm(t, crewFile, "usage", "--json")
 	require.NoError(t, err)
-	var rep usageReport
+	var rep usage.Report
 	require.NoError(t, json.Unmarshal([]byte(out), &rep))
 	require.Len(t, rep.Rows, 1)
 	assert.Equal(t, "dev", rep.Rows[0].Key)
@@ -44,7 +45,7 @@ func TestCodexUsageAndBudgets(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "cost: $0.172")
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
-	a.budgetTick(at.Add(time.Second))
+	a.wired().Beat("budget", at.Add(time.Second))
 	st, err := shift.Read(filepath.Dir(crewFile))
 	require.NoError(t, err)
 	require.Len(t, st.Notes, 2)

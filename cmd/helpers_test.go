@@ -32,16 +32,23 @@ func zm(t *testing.T, crewFile string, args ...string) (string, string, error) {
 const fakeClaude = clitest.FakeClaude
 
 var (
-	mustRead    = clitest.MustRead
-	mustCrew    = clitest.MustCrew
-	fakeAuth    = clitest.FakeAuth
-	listing     = clitest.Listing
-	machineTurn = clitest.MachineTurn
-	holdSlot    = clitest.HoldSlot
-	unitCrew    = clitest.UnitCrew
-	stateOf     = clitest.StateOf
-	signalsOf   = clitest.SignalsOf
-	withTop     = clitest.WithTop
+	mustRead      = clitest.MustRead
+	mustCrew      = clitest.MustCrew
+	fakeAuth      = clitest.FakeAuth
+	listing       = clitest.Listing
+	machineTurn   = clitest.MachineTurn
+	holdSlot      = clitest.HoldSlot
+	unitCrew      = clitest.UnitCrew
+	limitsRollout = clitest.LimitsRollout
+	usageCrew     = clitest.UsageCrew
+	usageTurn     = clitest.UsageTurn
+	usageWrite    = clitest.UsageWrite
+	usageZoneCrew = clitest.UsageZoneCrew
+	flowCrew      = clitest.FlowCrew
+	mustScan      = clitest.MustScan
+	stateOf       = clitest.StateOf
+	signalsOf     = clitest.SignalsOf
+	withTop       = clitest.WithTop
 )
 
 // testCrew is clitest.Crew with what cmd's own beat would read of the machine kept out of the test: whether claude's

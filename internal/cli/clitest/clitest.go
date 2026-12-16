@@ -112,7 +112,7 @@ func InheritedFromARole(name string) bool {
 // Root is a root of the given commands only, bound to a fresh run as cmd's root is (cli.Bind): --crew, --config, the
 // verb, the help groups. A command that hangs under a parent (zmina sys retention) is there, and under its old
 // top-level name too, as cmd keeps it.
-func Root(out, errw *bytes.Buffer, commands ...[]cli.Command) (*cobra.Command, *cli.App) {
+func Root(out, errw io.Writer, commands ...[]cli.Command) (*cobra.Command, *cli.App) {
 	a := &cli.App{Out: out, Err: errw}
 	root := &cobra.Command{Use: "zmina", SilenceUsage: true}
 	root.SetOut(out)

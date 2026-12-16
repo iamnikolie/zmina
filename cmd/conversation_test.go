@@ -1,13 +1,14 @@
 package cmd
 
 import (
+	"io"
+	"testing"
+
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"io"
-	"testing"
 )
 
 func TestTaskUpSelectsSavedConversationAndExplicitFresh(t *testing.T) {

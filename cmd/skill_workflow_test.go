@@ -1,10 +1,11 @@
 package cmd
 
 import (
-	"github.com/iamnikolie/zmina/internal/reference"
-	"github.com/stretchr/testify/require"
 	"strings"
 	"testing"
+
+	"github.com/iamnikolie/zmina/internal/reference"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSkillPrimaryTaskWorkflowUsesPacketsAcceptanceAndCheckpoints(t *testing.T) {

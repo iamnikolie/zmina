@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // rotationLinesAt is a rotation's record that began at a time: prepared, then switching and started a second later, then what
@@ -145,7 +146,7 @@ func TestUsageSplitsRestartsByOutcome(t *testing.T) {
 	out, _, err = zm(t, crewFile, "usage", "--json")
 	require.NoError(t, err)
 
-	var report usageReport
+	var report usage.Report
 	require.NoError(t, json.Unmarshal([]byte(out), &report))
 	require.Len(t, report.Restarts, 4)
 

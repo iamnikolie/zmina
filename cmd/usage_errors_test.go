@@ -2,9 +2,10 @@ package cmd
 
 import (
 	"errors"
-	"github.com/iamnikolie/zmina/internal/cli"
 	"strings"
 	"testing"
+
+	"github.com/iamnikolie/zmina/internal/cli"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"

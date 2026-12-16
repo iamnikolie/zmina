@@ -9,13 +9,14 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli/learning"
 	"github.com/iamnikolie/zmina/internal/cli/reading"
 	"github.com/iamnikolie/zmina/internal/cli/simulate"
+	"github.com/iamnikolie/zmina/internal/cli/spending"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // areas are the command areas that moved out of cmd into internal/cli/<area> (docs/cli-layers.md): each one's
 // commands, added to the root over the same run, and its work for the ticker's beat.
-var areas = []*cli.Registry{reading.Area(), simulate.Area(), learning.Area(), checkup.Area()}
+var areas = []*cli.Registry{reading.Area(), simulate.Area(), learning.Area(), checkup.Area(), spending.Area()}
 
 // areaBeats are the areas' work for the ticker's beat, by name (set in init: the beats cmd holds refer back to it).
 var areaBeats map[string]func(*cli.App, time.Time)

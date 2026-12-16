@@ -2,11 +2,12 @@ package cmd
 
 import (
 	_ "embed"
-	"github.com/iamnikolie/zmina/internal/reference"
 	"io"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/iamnikolie/zmina/internal/reference"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"

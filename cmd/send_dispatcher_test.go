@@ -1,10 +1,11 @@
 package cmd
 
 import (
-	"github.com/iamnikolie/zmina/internal/cli"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/iamnikolie/zmina/internal/cli"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

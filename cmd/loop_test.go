@@ -284,11 +284,11 @@ func TestLoopSendBackWaitsForThePace(t *testing.T) {
 	assert.Contains(t, back.Paced.Why, "background work waits while claude 90%")
 	assert.Nil(t, back.Delivery)
 
-	a.paceBeat()
+	a.wired().Beat("pace", time.Now())
 	assert.Equal(t, task.Waiting, afterMergeTask(t, file, "T-1").State, "still ahead")
 
 	tapSevenDay(t, mustCrew(t, file), 30, 4*24*time.Hour+time.Hour)
-	a.paceBeat()
+	a.wired().Beat("pace", time.Now())
 
 	back = afterMergeTask(t, file, "T-1")
 	assert.Equal(t, task.Open, back.State)
