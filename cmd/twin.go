@@ -49,7 +49,7 @@ func (a *app) twinFeedCommand() *cobra.Command {
 		SilenceErrors:      true,
 		SilenceUsage:       true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			defer a.swallowPanic()
+			defer a.SwallowPanic()
 
 			if push {
 				ctx, cancel := context.WithTimeout(context.Background(), twinPushWait)
@@ -108,7 +108,7 @@ type twinHookInput struct {
 // twinHere is the crew and role of a twin hook when the role is a twin with a copy on this node: ok false otherwise, and the hook
 // then does nothing (twin: true was taken off while the copy ran, or the crew does not load).
 func (a *app) twinHere(role string) (*crew.Crew, *crew.Role, bool) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return nil, nil, false
 	}
@@ -204,7 +204,7 @@ func (a *app) twinTurnBegun(role string, in twinHookInput) {
 // twinTell prints, as the hook's additionalContext, what the copy's twins did since this conversation last looked: nothing when
 // nothing came, which is most calls (the stream files are only looked at, not read).
 func (a *app) twinTell(role string, in twinHookInput) {
-	l, ok := a.hookLayout()
+	l, ok := a.HookLayout()
 	if !ok || twin.Unchanged(l, role, in.SessionID) {
 		return
 	}
@@ -233,13 +233,13 @@ func (a *app) twinSpawnPush(role string) {
 		spawn = spawnDetached
 	}
 
-	_ = spawn([]string{"--crew", a.crewPath(), "_twin-feed", "--role", role, "--push"})
+	_ = spawn([]string{"--crew", a.CrewPath(), "_twin-feed", "--role", role, "--push"})
 }
 
 // twinBeat is the ticker's part of twins: for each twin role whose stream has entries waiting for another node of its place, a
 // detached zmina sends them from that node's cursor, so a node that is away costs the beat nothing; it gets them at a later beat.
 func (a *app) twinBeat() {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil || !cr.Spread() || !cr.Runs() || len(cr.Twinned()) == 0 {
 		return
 	}
@@ -267,7 +267,7 @@ func (a *app) twinBeat() {
 
 // twinPushRole is twinPush for one role of the crew as it loads now.
 func (a *app) twinPushRole(ctx context.Context, role string) error {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return err
 	}
@@ -376,7 +376,7 @@ func (a *app) localTwin(call mesh.TwinCall) (mesh.TwinResult, error) {
 		return mesh.TwinResult{}, err
 	}
 
-	cr, err := crew.Load(c.crewPath())
+	cr, err := crew.Load(c.CrewPath())
 	if err != nil {
 		return mesh.TwinResult{}, err
 	}

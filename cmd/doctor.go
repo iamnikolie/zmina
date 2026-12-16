@@ -79,7 +79,7 @@ func (a *app) diagnose() []check {
 		out = append(out, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	}
 
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 	if err != nil {
 		add("crew", "fail", "%v", err)
 

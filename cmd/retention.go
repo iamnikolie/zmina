@@ -17,7 +17,7 @@ import (
 // lines are archived. It runs after the beat's locked phases and holds no state lock; the lock it takes is its own
 // file's. It fails nothing: a problem is a line in the beat's output, and the next pass is tomorrow's.
 func (a *app) retentionBeat(now time.Time) {
-	path := a.crewPath()
+	path := a.CrewPath()
 	if !retention.ReadStamp(filepath.Dir(path)).Due(now) {
 		return
 	}

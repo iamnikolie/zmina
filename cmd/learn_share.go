@@ -56,7 +56,7 @@ func (a *app) learnExportCommand() *cobra.Command {
 			if !mesh.ValidName(probe) {
 				return errors.New("need --probe")
 			}
-			export, err := verifiedLesson(cmd.Context(), a.crewPath(), a.coordHere(), args[0], probe)
+			export, err := verifiedLesson(cmd.Context(), a.CrewPath(), a.coordHere(), args[0], probe)
 			if err != nil {
 				return err
 			}

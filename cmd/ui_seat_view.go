@@ -54,7 +54,7 @@ func (a *app) seatScreenCommand() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			defer a.swallowPanic()
+			defer a.SwallowPanic()
 
 			var in struct {
 				Session string `json:"session_id"`

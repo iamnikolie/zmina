@@ -42,7 +42,7 @@ func loginStampPath(dir string) string { return filepath.Join(dir, "login.json")
 // claude at most once in loginEvery (the stamp is written before the call, so a beat that cannot record it asks nothing), and a
 // claude that could not tell leaves the todo as it is: only a definite answer opens or closes the item.
 func (a *app) loginBeat(now time.Time) {
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 	if err != nil || !hasClaudeRole(c) {
 		return
 	}

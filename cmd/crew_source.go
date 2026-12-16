@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -141,7 +142,7 @@ func (a *app) printSource(src crew.Source, asJSON bool) error {
 // files that differ are made one by the owner first, never by zmina, unless he says the clone's is the one: useClone). The link is checked by loading the crew through it; a crew
 // that would not load gets its file back.
 func (a *app) adoptSource(target string, useClone bool) error {
-	path := a.crewPath()
+	path := a.CrewPath()
 
 	abs, err := filepath.Abs(crew.ExpandHome(target))
 	if err != nil {
@@ -265,7 +266,7 @@ func (a *app) adoptSource(target string, useClone bool) error {
 			how += " --use-clone"
 		}
 
-		if r, err := crew.HistoryOf(path).Record(now, by(), how); err == nil {
+		if r, err := crew.HistoryOf(path).Record(now, cli.By(), how); err == nil {
 			crew.LogVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(path)}.Events()}, []crew.Recorded{r})
 		}
 	}
@@ -307,7 +308,7 @@ func (a *app) sourceFetchBeat(now time.Time) {
 		return
 	}
 
-	path := a.crewPath()
+	path := a.CrewPath()
 	mark := crew.Layout{Dir: filepath.Dir(path)}.SourceFetch()
 
 	if fi, err := os.Stat(mark); err == nil && now.Sub(fi.ModTime()) < sourceFetchEvery {

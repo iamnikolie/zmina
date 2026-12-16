@@ -57,9 +57,9 @@ func (a *app) limitsTapCommand() *cobra.Command {
 // tapLimits records the status line's limits. Every failure is dropped, a panic included: the tap is only ever a
 // side effect of drawing the status line.
 func (a *app) tapLimits(input []byte, now time.Time) {
-	defer a.swallowPanic()
+	defer a.SwallowPanic()
 
-	path, err := filepath.Abs(a.crewPath())
+	path, err := filepath.Abs(a.CrewPath())
 	if err != nil {
 		return
 	}

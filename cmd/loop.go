@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -87,7 +88,7 @@ func (a *app) spawnLoop(c *crew.Crew) error {
 		return a.loopSpawn(c)
 	}
 
-	bin := self()
+	bin := cli.Self()
 	if bin == "" {
 		return errors.New("this zmina's path is not known")
 	}
@@ -126,7 +127,7 @@ func (a *app) loopCommand() *cobra.Command {
 
 // loopPass runs one pass under the loop's lock: a pass that runs already looks at what this one would.
 func (a *app) loopPass() error {
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return err
 	}

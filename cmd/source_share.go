@@ -40,7 +40,7 @@ func sourceSeenHead(path string) string { return filepath.Join(filepath.Dir(path
 // shareCrewEdit pushes the commit a seat command just made of the crew file, and says what came of it: the line that tells the
 // owner what is left to do, if anything. It runs after the state lock is let go: a push goes to the network.
 func (a *app) shareCrewEdit() {
-	path := a.crewPath()
+	path := a.CrewPath()
 	src := crew.ReadSource(path)
 
 	if !src.Pending() {
@@ -69,7 +69,7 @@ func (a *app) sourceShareBeat(now time.Time) []string {
 		return nil
 	}
 
-	path := a.crewPath()
+	path := a.CrewPath()
 	src := crew.ReadSource(path)
 
 	if src.Repo == "" {

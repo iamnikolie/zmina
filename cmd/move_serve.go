@@ -142,7 +142,7 @@ func (a *app) moveCheck(call mesh.MoveCall) (move.Facts, error) {
 		return move.Facts{}, err
 	}
 
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return move.Facts{}, err
 	}
@@ -360,7 +360,7 @@ func (a *app) refuseUnfit(role string) error {
 // movePoll moves the move on at the node the role leaves, as far as it will go now, and says how far it is; at the node the role went to
 // it says whether that node took the work, is taking it, or the move was called off there.
 func (a *app) movePoll(ctx context.Context, call mesh.MoveCall) (move.PollAnswer, error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return move.PollAnswer{}, err
 	}
@@ -406,7 +406,7 @@ func (a *app) movePoll(ctx context.Context, call mesh.MoveCall) (move.PollAnswer
 // from there. One advance of a role's move runs at a node at a time (the move's lock): a second, from another beat, a command or the
 // other node's ticker, is told what the first is doing and touches nothing.
 func (a *app) moveAdvance(ctx context.Context, role, id string) (move.PollAnswer, error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return move.PollAnswer{}, err
 	}
@@ -577,7 +577,7 @@ func (a *app) moveAdvanceLocked(ctx context.Context, role, id string) (move.Poll
 // the journal. It holds no state lock: git talks to a remote, and the role is down and kept down by the journal, so nothing else
 // changes what it works on. It runs under the move's lock, so nothing else writes the journal meanwhile either.
 func (a *app) moveHandoff(ctx context.Context, j move.Journal) (move.PollAnswer, error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return move.PollAnswer{}, err
 	}
@@ -697,7 +697,7 @@ func (a *app) moveCommit(ctx context.Context, call mesh.MoveCall) (move.PollAnsw
 		}
 	}
 
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return move.PollAnswer{}, err
 	}
@@ -810,7 +810,7 @@ func (a *app) placeRole(cr *crew.Crew, role, from, node, base, after, by string)
 // is started on its work again. It does not wait for a step of the move that is running at the node: it waits for it up to a time, then
 // says so.
 func (a *app) moveAbort(ctx context.Context, call mesh.MoveCall) (move.PollAnswer, error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return move.PollAnswer{}, err
 	}
@@ -886,7 +886,7 @@ func (a *app) moveAbort(ctx context.Context, call mesh.MoveCall) (move.PollAnswe
 // call off, and it says so; what a take that was cut short made is taken away; and the tombstone of the move is left, so that no take of
 // it runs afterwards (a stale owner process that still holds the bundle is refused). The answer says which.
 func (a *app) moveCancel(call mesh.MoveCall) (move.PollAnswer, error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return move.PollAnswer{}, err
 	}

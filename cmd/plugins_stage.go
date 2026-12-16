@@ -32,7 +32,7 @@ import (
 // pluginsBeat starts the delivery after the beat. A crew with no plugin starts nothing.
 func (a *app) pluginsBeat(now time.Time) {
 	// Read as the other beats' chores read it (diskBeat): a beat that finds no plugins says nothing and notes nothing, every minute.
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 	if err != nil || len(c.Plugins) == 0 {
 		return
 	}

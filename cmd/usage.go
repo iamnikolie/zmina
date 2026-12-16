@@ -106,7 +106,7 @@ func (a *app) usageCommand() *cobra.Command {
 
 			from := time.Now().Add(-d)
 
-			crews := []uiCrew{{Key: a.crewKey(), Path: a.crewPath()}}
+			crews := []uiCrew{{Key: a.crewKey(), Path: a.CrewPath()}}
 			if all {
 				crews = uiCrews(a.extraCrew())
 			}

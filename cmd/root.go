@@ -196,7 +196,7 @@ func Execute() {
 	// A panic is recorded in the crew's log (panicked), then goes on as it would: its stack on stderr, exit 2.
 	defer func() {
 		if v := recover(); v != nil {
-			a.panicked(v)
+			a.Panicked(v)
 			panic(v)
 		}
 	}()
@@ -229,21 +229,9 @@ func runLine(root *cobra.Command, args []string) error {
 	return root.Execute()
 }
 
-func (a *app) crewPath() string {
-	if a.CrewFile != "" {
-		return crew.ExpandHome(a.CrewFile)
-	}
-
-	if a.Config != "" {
-		return crew.ConfigPath(a.Config)
-	}
-
-	return crew.DefaultPath()
-}
-
 // loadCrew reads the crew file and prints its warnings.
 func (a *app) loadCrew() (*crew.Crew, error) {
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 	if err != nil {
 		var none *crew.NoFileError
 		if errors.As(err, &none) {
@@ -324,7 +312,7 @@ func (a *app) newShift() (*shift.Shift, error) {
 		Peer:              peer.Inbox{},
 		CodexInbox:        codex.Inbox{},
 		AntigravityInbox:  antigravity.Inbox{},
-		Self:              self(),
+		Self:              cli.Self(),
 		Version:           version,
 		ProcArgs:          procArgs,
 		Parent:            a.parentOf(),
@@ -339,7 +327,7 @@ func (a *app) newShift() (*shift.Shift, error) {
 		Events:            eventLog(c),
 		Now:               time.Now,
 		Path:              os.Getenv("PATH"),
-		By:                c.Canonical(by()),
+		By:                c.Canonical(cli.By()),
 		Entered:           a.entered(),
 		Warn:              func(err error) { fmt.Fprintln(a.Err, "zmina: warning:", err) },
 		OtherCrews:        func() []string { return otherCrews(a.crewKey(), mesh.Address{}) },
@@ -547,7 +535,7 @@ func (a *app) entered() string {
 		return a.codexSeatElsewhere(os.Getenv("CODEX_THREAD_ID"))
 	}
 
-	if samePath(crew.ExpandHome(home), a.crewPath()) {
+	if samePath(crew.ExpandHome(home), a.CrewPath()) {
 		return ""
 	}
 
@@ -574,7 +562,7 @@ func (a *app) codexSeatElsewhere(thread string) string {
 		return ""
 	}
 
-	own := a.crewPath()
+	own := a.CrewPath()
 	if len(a.sharedSeatsAt(own, thread)) > 0 {
 		return ""
 	}
@@ -864,19 +852,6 @@ func (a *app) parentOf() func(pid int) (int, error) {
 	}
 
 	return procParent
-}
-
-func self() string {
-	path, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		return real
-	}
-
-	return path
 }
 
 // hasTranscript reports whether a Claude conversation is under a namespace (<namespace>/projects/*/<id>.jsonl). A

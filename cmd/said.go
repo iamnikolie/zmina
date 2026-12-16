@@ -106,7 +106,7 @@ func (a *app) saidLsCommand() *cobra.Command {
 
 			if here {
 				var err error
-				if all, problems, err = a.saidHere(a.crewPath()); err != nil {
+				if all, problems, err = a.saidHere(a.CrewPath()); err != nil {
 					return err
 				}
 			} else {
@@ -285,7 +285,7 @@ func (a *app) saidOrg(ctx context.Context) (out []word.Said, problems []string) 
 // among its places whatever the declaration binds it to; a crew of no organization, or one not under ~/.zmina, is an
 // organization of one on this node.
 func (a *app) ownOrg() orgAt {
-	path := a.crewPath()
+	path := a.CrewPath()
 
 	n := names{}
 	paths := n.read()

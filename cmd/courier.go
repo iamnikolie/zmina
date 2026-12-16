@@ -380,7 +380,7 @@ func (a *app) courierCommand() *cobra.Command {
 // and ends at once with a plain message and exit 0: it is no failure that what was asked for is already there, and a
 // supervisor that starts the courier again must not count it as one.
 func (a *app) courier(ctx context.Context, poll, maxLife time.Duration) error {
-	path, err := filepath.Abs(a.crewPath())
+	path, err := filepath.Abs(a.CrewPath())
 	if err != nil {
 		return err
 	}

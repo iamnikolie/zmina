@@ -204,7 +204,7 @@ func (a *app) coordWrite(kind string) *cobra.Command {
 }
 
 func (a *app) recordAgreement(scope coord.Scope, action coord.Action) (coord.Entry, bool, error) {
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return coord.Entry{}, false, err
 	}

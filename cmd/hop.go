@@ -229,7 +229,7 @@ func (a *app) hopAsk(role, node, by string) error {
 // and an open one is taken on from where it stopped. It shares the moves' time (moveBeatBudget): what it does not finish, the next
 // beat goes on with.
 func (a *app) hopBeat() {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil || !cr.Spread() || !cr.Runs() || len(cr.Roaming()) == 0 {
 		return
 	}
@@ -305,7 +305,7 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 			c.pushTransport = t
 
 			line, err := c.hopStep(ctx, h.role, "")
-			c.hopTell(crew.Layout{Dir: filepath.Dir(c.crewPath())}, h.role, line, err)
+			c.hopTell(crew.Layout{Dir: filepath.Dir(c.CrewPath())}, h.role, line, err)
 		}
 
 		for _, tw := range twins {
@@ -320,7 +320,7 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 
 			c.pushTransport = t
 
-			cr, err := crew.Load(c.crewPath())
+			cr, err := crew.Load(c.CrewPath())
 			if err != nil {
 				continue
 			}
@@ -366,7 +366,7 @@ func (a *app) hopTell(layout crew.Layout, role, line string, err error) {
 // hopStep takes role's hop one step on: it begins one that was asked for, at an idle moment, and drives an open one. id, when given,
 // is the hop it must be. line says what ended (a hop begun, done, called off), "" when it only waits.
 func (a *app) hopStep(ctx context.Context, role, id string) (string, error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return "", err
 	}
@@ -432,7 +432,7 @@ func (a *app) hopStep(ctx context.Context, role, id string) (string, error) {
 // be made is dropped and said why; one whose role is not quiet yet waits (why says for what).
 func (a *app) hopBegin(ask move.HopAsk) (begun bool, why string, err error) {
 	// Under the move's lock, as an abort is: the two never cross.
-	release, err := move.Lock(crew.Layout{Dir: filepath.Dir(a.crewPath())}, ask.Role, 0)
+	release, err := move.Lock(crew.Layout{Dir: filepath.Dir(a.CrewPath())}, ask.Role, 0)
 	if errors.Is(err, move.ErrBusy) {
 		return false, "a step of its hop runs", nil
 	}
@@ -553,7 +553,7 @@ func (a *app) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 		}
 	}
 
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return "", err
 	}
@@ -830,7 +830,7 @@ func (a *app) hopCommitLocked(ctx context.Context, j move.Journal, ans move.Take
 
 // hopAbort is hopAbortLocked under the move's lock.
 func (a *app) hopAbort(ctx context.Context, role, id, why string) (string, error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return "", err
 	}
@@ -949,7 +949,7 @@ func (a *app) hopResumeCommand(ctx context.Context, role, id string) error {
 // hopAbortCommand calls a hop off on the node the role leaves. One not begun yet is only dropped. One whose take was sent is called
 // off only on the target's word that it took nothing (hopSettle), or, with force (the owner's hand), without it.
 func (a *app) hopAbortCommand(ctx context.Context, role, id, by string, force bool) error {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return err
 	}
@@ -1044,7 +1044,7 @@ func (a *app) refuseHop(call mesh.MoveCall) error {
 	}
 
 	// Only the journals beside the crew file are read: every step of every move passes here, and a load of the file is not free.
-	layout := crew.Layout{Dir: filepath.Dir(a.crewPath())}
+	layout := crew.Layout{Dir: filepath.Dir(a.CrewPath())}
 
 	if j, open, _ := move.Open(layout, call.Role); open && j.IsHop() {
 		return fmt.Errorf("%s is hopping to %s (hop %s): a move does not step into it; zmina seat hop %s %s --abort %s calls it off", call.Role,

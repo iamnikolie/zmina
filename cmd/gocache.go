@@ -59,7 +59,7 @@ func writeGoCacheState(dir string, st goCacheState) {
 // on a beat when no check runs (trimGoCache): a slot of the machine's test turn or a lock go_cache.holds names held,
 // or a run waiting for the turn, and it waits for a later beat. Each trim goes to the log.
 func (a *app) goCacheBeat(now time.Time) {
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 	if err != nil || !c.GoCache.On() {
 		return
 	}

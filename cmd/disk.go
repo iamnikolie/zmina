@@ -276,7 +276,7 @@ func diskNote(r diskReading) string {
 // when the disk is full) is tried again on the next beat. A record that cannot be written leaves the beat without a
 // record: it says each filesystem once in this process, then returns, and never loops.
 func (a *app) diskBeat(now time.Time) {
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return
 	}

@@ -39,7 +39,7 @@ func (a *app) learnRetroCommand() *cobra.Command {
 				if org != "" || !mesh.ValidName(probe) {
 					return errors.New("invalid request for one retrospective")
 				}
-				summary, err := retroLocal(a.crewPath(), a.coordHere(), probe, w, now)
+				summary, err := retroLocal(a.CrewPath(), a.coordHere(), probe, w, now)
 				if err != nil {
 					return err
 				}
@@ -127,7 +127,7 @@ func retroLocal(path, place, probe string, w retro.Window, now time.Time) (retro
 
 func (a *app) retroReport(ctx context.Context, org string, w retro.Window, now time.Time, peers bool) (retro.Report, error) {
 	if org == "" {
-		c, err := retroLocal(a.crewPath(), a.coordHere(), "", w, now)
+		c, err := retroLocal(a.CrewPath(), a.coordHere(), "", w, now)
 		if err != nil {
 			return retro.Report{}, err
 		}

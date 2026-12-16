@@ -22,7 +22,7 @@ func TestSwallowedPanicIsRecorded(t *testing.T) {
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: filepath.Join(dir, "crew.yaml"), Verb: "_turn-end"}}
 
 	func() {
-		defer a.swallowPanic()
+		defer a.SwallowPanic()
 
 		var none []int
 
@@ -34,7 +34,7 @@ func TestSwallowedPanicIsRecorded(t *testing.T) {
 	require.Len(t, evs, 1)
 
 	e := evs[0]
-	assert.Equal(t, panicEvent, e.Event)
+	assert.Equal(t, cli.PanicEvent, e.Event)
 	assert.Equal(t, "dev", e.Role)
 	assert.Equal(t, "dev", e.By)
 	assert.True(t, strings.HasPrefix(e.Detail, "_turn-end: runtime error: index out of range [9] with length 0 · at panic_test.go:"), e.Detail)
@@ -48,7 +48,7 @@ func TestPanicOfTheTickIsTheTickers(t *testing.T) {
 	t.Setenv("ZMINA_ROLE", "")
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: filepath.Join(dir, "crew.yaml"), Verb: "tick"}}
-	a.panicked(strings.Repeat("x\n", 400))
+	a.Panicked(strings.Repeat("x\n", 400))
 
 	evs, err := (&events.Log{Path: filepath.Join(dir, "events.jsonl")}).Read(events.Filter{})
 	require.NoError(t, err)
@@ -56,11 +56,11 @@ func TestPanicOfTheTickIsTheTickers(t *testing.T) {
 	assert.Equal(t, "ticker", evs[0].By)
 	assert.Empty(t, evs[0].Role)
 	assert.NotContains(t, evs[0].Detail, "\n")
-	assert.Less(t, len([]rune(evs[0].Detail)), panicDetailMax+20)
+	assert.Less(t, len([]rune(evs[0].Detail)), cli.PanicDetailMax+20)
 }
 
 // No crew directory: nothing is recorded, and nothing fails.
 func TestPanicWithoutACrewRecordsNothing(t *testing.T) {
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: filepath.Join(t.TempDir(), "gone", "crew.yaml")}}
-	assert.NotPanics(t, func() { a.panicked("boom") })
+	assert.NotPanics(t, func() { a.Panicked("boom") })
 }

@@ -99,7 +99,7 @@ func (a *app) coordSnapshot() *cobra.Command {
 		if !mesh.ValidName(probe) {
 			return errors.New("need --probe")
 		}
-		snap, err := coordLocal(a.crewPath(), a.coordHere(), probe, terms)
+		snap, err := coordLocal(a.CrewPath(), a.coordHere(), probe, terms)
 		if err != nil {
 			return err
 		}
@@ -117,7 +117,7 @@ func (a *app) coordPlaces(include []string, org string, local bool) ([]orgops.Pl
 	node, key, _ := strings.Cut(here, "/")
 	places := map[string]orgops.Place{}
 	if local {
-		places[here] = orgops.Place{Node: node, Crew: key, File: a.crewPath()}
+		places[here] = orgops.Place{Node: node, Crew: key, File: a.CrewPath()}
 	}
 	if org != "" {
 		o, err := openOrg(org)

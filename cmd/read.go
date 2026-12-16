@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lean"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -159,7 +160,7 @@ func (a *app) readGuardCommand() *cobra.Command {
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// A Go panic exits 2, which a PreToolUse hook reads as "block this call": the guard fails open instead.
-			defer a.swallowPanic()
+			defer a.SwallowPanic()
 
 			raw, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), 4<<20))
 			if err != nil {
@@ -171,7 +172,7 @@ func (a *app) readGuardCommand() *cobra.Command {
 				return nil
 			}
 
-			d := lean.Guard(in, self(), a.guardRoots)
+			d := lean.Guard(in, cli.Self(), a.guardRoots)
 			if d.Kind == "" {
 				return nil
 			}
@@ -199,7 +200,7 @@ func (a *app) readGuardCommand() *cobra.Command {
 // worktrees directory and the worktrees of its active tasks. Read only when a call names a file outside the session's
 // directory; without a crew file, none.
 func (a *app) guardRoots() []string {
-	path := a.crewPath()
+	path := a.CrewPath()
 	if _, err := os.Stat(path); err != nil {
 		return nil
 	}
@@ -270,7 +271,7 @@ func (a *app) meterAs(role, session, agent string, r lean.Record) {
 		return
 	}
 
-	path := a.crewPath()
+	path := a.CrewPath()
 	if _, err := os.Stat(path); err != nil {
 		return
 	}

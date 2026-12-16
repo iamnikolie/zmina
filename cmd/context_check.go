@@ -40,7 +40,7 @@ func (a *app) contextCheckCommand() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			defer a.swallowPanic()
+			defer a.SwallowPanic()
 
 			raw := readHookInput(cmd.InOrStdin())
 
@@ -112,12 +112,12 @@ func holdsTask(store *task.Store, role, base string) bool {
 
 // contextCheck is the line the in-turn check gives the role, "" when it says nothing.
 func (a *app) contextCheck(role, session, transcript string) string {
-	l, ok := a.hookLayout()
+	l, ok := a.HookLayout()
 	if !ok {
 		return ""
 	}
 
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return ""
 	}

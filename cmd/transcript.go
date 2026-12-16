@@ -77,7 +77,7 @@ func (a *app) localTranscript(call mesh.TranscriptCall) (mesh.TranscriptResult, 
 		return mesh.TranscriptResult{}, err
 	}
 
-	cr, err := crew.Load(c.crewPath())
+	cr, err := crew.Load(c.CrewPath())
 	if err != nil {
 		return mesh.TranscriptResult{}, err
 	}

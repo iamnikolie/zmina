@@ -183,7 +183,7 @@ func (a *app) takeTaskRequest(key string, from mesh.Address, id string, b mesh.C
 // the role that asked (task_outcome.go), and the answered ones past remotereq.Keep go, but for one whose task is still active
 // or has an outcome still to go back.
 func (a *app) taskRequestBeat(now time.Time) {
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 	if err != nil || !c.Spread() {
 		return
 	}

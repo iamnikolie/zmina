@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -307,7 +308,7 @@ func (a *app) pluginDeliverCommand() *cobra.Command {
 			}
 
 			// The log names who ran it: the beat that started it, or the hand that ran it.
-			caller := by()
+			caller := cli.By()
 			if beat {
 				caller = "ticker"
 			}

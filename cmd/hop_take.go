@@ -44,7 +44,7 @@ func (a *app) localRoleHopCtx(ctx context.Context, call mesh.HopCall) ([]byte, e
 		return nil, err
 	}
 
-	cr, err := crew.Load(c.crewPath())
+	cr, err := crew.Load(c.CrewPath())
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +115,7 @@ func hopHolderRefusal(cur crew.Holder, from string, epoch int64) string {
 // handed to it), and the receipt with the record this node takes (one epoch above the source's) — the point of no return — before the
 // record is written. A take that fails before its receipt takes away what it made, the role put down; taken again it is the same answer.
 func (a *app) hopTake(ctx context.Context, here string, call mesh.HopCall) (move.TakeAnswer, error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return move.TakeAnswer{}, err
 	}
@@ -416,7 +416,7 @@ func hopStart(s *shift.Shift, role, session string, taken []string, arrival stri
 
 // hopTaken answers a take of a hop that has its receipt: the same answer, with what the first take may have left finished.
 func (a *app) hopTaken(ctx context.Context, call mesh.HopCall, rec move.TakeAnswer) (move.TakeAnswer, error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return move.TakeAnswer{}, err
 	}
@@ -463,7 +463,7 @@ func (a *app) hopTakenLocked(ctx context.Context, call mesh.HopCall, rec move.Ta
 	}
 
 	if b, err := move.ParseBundle(call.Payload); err == nil && b.Move == call.Move && b.Role == call.Role {
-		if cr, err := crew.Load(a.crewPath()); err == nil {
+		if cr, err := crew.Load(a.CrewPath()); err == nil {
 			b = hopRepos(b, move.Portable(cr.Dir))
 		}
 
@@ -483,7 +483,7 @@ func (a *app) hopTakenLocked(ctx context.Context, call mesh.HopCall, rec move.Ta
 // hopPoll says how a take of the hop stands here: taken (with its receipt), taking (a take runs, or one was cut short and waits for
 // the next take or the cancel), aborted (called off: no take of it runs here), or none (no take of it came).
 func (a *app) hopPoll(ctx context.Context, call mesh.HopCall) (move.PollAnswer, error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return move.PollAnswer{}, err
 	}
@@ -519,7 +519,7 @@ func (a *app) hopPoll(ctx context.Context, call mesh.HopCall) (move.PollAnswer, 
 // finished), one that runs is said so, what one that was cut short made goes, and the tombstone of the hop is left so that no take of it
 // runs afterwards. A take of the hop that another node began is not this sender's to call off.
 func (a *app) hopCancel(ctx context.Context, call mesh.HopCall) (move.PollAnswer, error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return move.PollAnswer{}, err
 	}

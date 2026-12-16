@@ -883,7 +883,7 @@ func (a *app) tellNamesRole(arg string) bool {
 		return name == me.Name || slices.ContainsFunc(peers, func(p mesh.Peer) bool { return p.Name == name })
 	}
 
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return strings.Count(arg, "/") >= 2
 	}
@@ -1136,7 +1136,7 @@ func (a *app) nodeDrop() *cobra.Command {
 					}
 				}
 
-				cr, err := crew.Load(a.crewPath())
+				cr, err := crew.Load(a.CrewPath())
 				if err != nil {
 					cmd.SilenceUsage = true
 
@@ -1194,7 +1194,7 @@ func queued(me *mesh.Node, id string) bool {
 
 // crewKey names the crew this command runs for, as other nodes address it: default, or its ~/.zmina/<name>/.
 func (a *app) crewKey() string {
-	path := a.crewPath()
+	path := a.CrewPath()
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}

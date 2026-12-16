@@ -6,6 +6,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
 )
@@ -62,7 +63,7 @@ func (a *app) turnEndCommand() *cobra.Command {
 				spawn = spawnDetached
 			}
 
-			_ = spawn([]string{"--crew", a.crewPath(), "_turn-end", "--role", role, "--session", sid, "--wait"})
+			_ = spawn([]string{"--crew", a.CrewPath(), "_turn-end", "--role", role, "--session", sid, "--wait"})
 
 			a.recordTurn(role, sid, hook.lastReply())
 
@@ -80,7 +81,7 @@ func (a *app) turnEndCommand() *cobra.Command {
 // recordTurn keeps the question the turn's last reply holds, for the plugins to be told that the owner is awaited (shift.RecordTurn):
 // no state lock, one small file, and nothing it does can be seen or can fail the hook, a panic included.
 func (a *app) recordTurn(role, session, reply string) {
-	defer a.swallowPanic()
+	defer a.SwallowPanic()
 
 	// Only the role's own hook records for it: a command run in another role's environment, or by hand, names a role and a session
 	// it has no say in.
@@ -88,7 +89,7 @@ func (a *app) recordTurn(role, session, reply string) {
 		return
 	}
 
-	if l, ok := a.hookLayout(); ok {
+	if l, ok := a.HookLayout(); ok {
 		_ = shift.RecordTurn(l, role, session, reply, time.Now())
 	}
 }
@@ -96,7 +97,7 @@ func (a *app) recordTurn(role, session, reply string) {
 // spawnDetached starts this zmina in a session of its own with nothing on stdin, stdout or stderr, so the hook that
 // started it returns at once and Claude Code waits for no pipe it holds.
 func spawnDetached(args []string) error {
-	bin := self()
+	bin := cli.Self()
 	if bin == "" {
 		bin = "zmina"
 	}

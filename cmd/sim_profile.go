@@ -92,7 +92,7 @@ func (a *app) simProfile(from, to time.Time) (*sim.Profile, error) {
 		}
 	}
 
-	sessions, ledgers, _, _, problems := usage.Sessions([]uiCrew{{Key: a.crewKey(), Path: a.crewPath()}}, "", readFrom, nil, nil, false)
+	sessions, ledgers, _, _, problems := usage.Sessions([]uiCrew{{Key: a.crewKey(), Path: a.CrewPath()}}, "", readFrom, nil, nil, false)
 	p.Notes = append(p.Notes, problems...)
 
 	tasks, err := taskStore(c).All()

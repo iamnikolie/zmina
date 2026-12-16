@@ -33,7 +33,7 @@ func (a *app) docCommand() *cobra.Command {
 
 // docStore is the crew's documents, next to its crew file.
 func (a *app) docStore() doc.Store {
-	return doc.Store{Dir: crew.Layout{Dir: filepath.Dir(a.crewPath())}.Docs()}
+	return doc.Store{Dir: crew.Layout{Dir: filepath.Dir(a.CrewPath())}.Docs()}
 }
 
 // docSession is the conversation a revision is saved from, when the runtime says it.
@@ -51,7 +51,7 @@ func docSession() string {
 func (a *app) docURL(slug string) string {
 	key := "default"
 
-	path := a.crewPath()
+	path := a.CrewPath()
 	for _, c := range uiCrews(a.extraCrew()) {
 		if c.Path == path {
 			key = c.Key

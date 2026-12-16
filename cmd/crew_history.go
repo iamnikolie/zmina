@@ -54,7 +54,7 @@ func (a *app) crewHistoryCommand() *cobra.Command {
 				return errors.New("--json lists the versions; it goes with neither --diff nor --restore")
 			}
 
-			path := a.crewPath()
+			path := a.CrewPath()
 
 			raw, err := os.ReadFile(path)
 			if errors.Is(err, os.ErrNotExist) {

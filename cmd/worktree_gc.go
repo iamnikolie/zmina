@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -55,7 +56,7 @@ func (a *app) worktreeBeat(now time.Time) {
 
 // spawnWorktreeSweep starts zmina _worktree-sweep for the crew in a session of its own, its output going to the ticker's log.
 func spawnWorktreeSweep(_ *app, c *crew.Crew) error {
-	bin := self()
+	bin := cli.Self()
 	if bin == "" {
 		return errors.New("this zmina's path is not known")
 	}

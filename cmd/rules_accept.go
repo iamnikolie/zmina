@@ -94,7 +94,7 @@ func (a *app) rulesCommand() *cobra.Command {
 // rulesPass ends, under the rules' lock, every take that stopped before its end, then gathers every typed ask that waits for its
 // facts, one at a time.
 func (a *app) rulesPass(ctx context.Context) ([]string, error) {
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return nil, err
 	}

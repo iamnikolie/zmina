@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
@@ -87,7 +88,7 @@ func (a *app) publish(build func(h spaceHere) (space.Operation, map[string][]byt
 
 	op.V, op.OpID, op.Org = space.Version, space.NewOpID(), h.sp.Name
 
-	pub, err := h.sp.Publish(space.Author{Crew: h.key, Node: h.me.Name, Role: by()}, op, blobs, h.budget())
+	pub, err := h.sp.Publish(space.Author{Crew: h.key, Node: h.me.Name, Role: cli.By()}, op, blobs, h.budget())
 	if err != nil {
 		return err
 	}

@@ -752,7 +752,7 @@ func (r *moveRun) abort(ctx context.Context, force bool) error {
 // the beat: what it did not finish it stops, and the next beat goes on (a step another beat, or zmina move, is in is not run twice: the
 // move's lock). Where the beat starts turns with the minute, so that a move that takes all of the time does not keep the others from any.
 func (a *app) moveBeat() {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil || !cr.Spread() || !cr.Runs() {
 		return
 	}

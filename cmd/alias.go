@@ -92,7 +92,7 @@ func aliasQuiet(verb string, hook bool) bool {
 // itself, so one file stays per name. A crew file that is not there keeps no mark (nothing is made where there is no crew)
 // and tells each time, as does a directory that cannot keep one.
 func (a *app) aliasNoticeDue(old string, now time.Time) bool {
-	path := a.crewPath()
+	path := a.CrewPath()
 	if _, err := os.Stat(path); err != nil {
 		return true
 	}

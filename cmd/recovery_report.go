@@ -33,7 +33,7 @@ func (a *app) recoveryReportCommand() *cobra.Command {
 		}
 		// loadCrew also records crew-file edits. Offline reports must not
 		// change history, register a claim or discover an external service.
-		c, err := crew.Load(a.crewPath())
+		c, err := crew.Load(a.CrewPath())
 		if err != nil {
 			return err
 		}

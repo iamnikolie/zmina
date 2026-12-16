@@ -8,18 +8,10 @@ import (
 	"os"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
-
-// by is who runs this command: the role a session runs as ($ZMINA_ROLE), else the owner's hand.
-func by() string {
-	if r := os.Getenv("ZMINA_ROLE"); r != "" {
-		return r
-	}
-
-	return "hand"
-}
 
 // actAs makes a command a shared Codex seat's tool runs the seat's: such a tool runs in the App Server daemon's process, so
 // it has no $ZMINA_ROLE and by() says hand, but it carries its thread ($CODEX_THREAD_ID), and the seat whose live
@@ -80,13 +72,13 @@ func (a *app) actor() string {
 	}
 
 	if os.Getenv("CODEX_THREAD_ID") == "" {
-		return by()
+		return cli.By()
 	}
 
-	who := by()
+	who := cli.By()
 
 	if err := a.readState(func(s *shift.Shift) error { who = s.By; return nil }); err != nil {
-		return by()
+		return cli.By()
 	}
 
 	return who
@@ -149,7 +141,7 @@ func (a *app) ownerHandAs(who, what string) error {
 // thread, or a seat whose record lags, cannot be told from the owner's own Codex); one that does not read is refused for what it may hold.
 // Each crew is only read (crew.Load, shift.Read), as sharedSeatsAt does.
 func (a *app) codexThreadOfNoCrew(what, thread string) error {
-	for _, uc := range uiCrews(a.crewPath()) {
+	for _, uc := range uiCrews(a.CrewPath()) {
 		// A crew file given by --crew outside ~/.zmina is named by its directory, as crewKeyAt names it, not by its file's name.
 		uc.Key = crewKeyAt(uc.Path)
 

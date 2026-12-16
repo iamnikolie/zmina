@@ -59,7 +59,7 @@ func (a *app) attachCommand() *cobra.Command {
 			// A role the crew file places on another node is attached there, over that node's address, as
 			// zmina attach <node>/<crew> <role> does: --config <crew> attach <role> finds it wherever it runs.
 			if !dispatcher && !asJSON && len(args) == 1 && node == "" && crewKey == "" && !strings.Contains(args[0], "@") {
-				if at := placedAwayAt(a.crewPath(), args[0]); at != "" {
+				if at := placedAwayAt(a.CrewPath(), args[0]); at != "" {
 					fmt.Fprintf(a.Err, "zmina: %s runs on %s: attaching there\n", args[0], at)
 					args = []string{at + "/" + a.crewKey(), args[0]}
 				}
@@ -100,7 +100,7 @@ func (a *app) attachCommand() *cobra.Command {
 				return err
 			}
 			if !term.IsTerminal(int(os.Stdin.Fd())) {
-				argv := []string{"zmina", "--crew", a.crewPath(), "attach", args[0]}
+				argv := []string{"zmina", "--crew", a.CrewPath(), "attach", args[0]}
 				if raw {
 					argv = append(argv, "--raw")
 				}

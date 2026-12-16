@@ -13,7 +13,7 @@ import (
 // told in their hellos (roam: true; crew/roam.go). Only a node the crew file lists is heard, for a role that roams here, and
 // only an epoch above this node's is taken (shift's AdoptHolder). A crew with no roaming role reads nothing and takes no lock.
 func (a *app) roamBeat() {
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 	if err != nil || len(c.Roaming()) == 0 || !c.Runs() {
 		return
 	}

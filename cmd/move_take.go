@@ -60,7 +60,7 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 		return move.TakeAnswer{}, err
 	}
 
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return move.TakeAnswer{}, err
 	}

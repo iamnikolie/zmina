@@ -54,7 +54,7 @@ func (a *app) farID(id, prefix string) (farRef, bool, error) {
 		return farRef{}, false, nil
 	}
 
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return farRef{}, false, err
 	}

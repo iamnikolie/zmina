@@ -179,7 +179,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 			var ruleSaid string
 
 			if ruleKind != "" {
-				cf, err := crew.Load(a.crewPath())
+				cf, err := crew.Load(a.CrewPath())
 				if err != nil {
 					return err
 				}
@@ -380,7 +380,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 			}
 
 			if ruleKind != "" {
-				cf, err := crew.Load(a.crewPath())
+				cf, err := crew.Load(a.CrewPath())
 				if err != nil {
 					return err
 				}

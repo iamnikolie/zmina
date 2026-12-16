@@ -169,7 +169,7 @@ and spread over the runs.`,
 
 			files := []string{crewFile}
 			if files[0] == "" {
-				files[0] = a.crewPath()
+				files[0] = a.CrewPath()
 			}
 
 			if vs != "" {

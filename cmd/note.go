@@ -28,7 +28,7 @@ type dispatcherLine struct {
 // again until it is acked. A role of this crew called dispatcher that is not its dispatcher keeps its name for such a
 // line; a signal and a report are only ever the dispatcher's, so they go to it, as note and report always sent them.
 func (a *app) sendDispatcher(words []string, o dispatcherLine) (to string, handled bool, err error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return "", false, err
 	}

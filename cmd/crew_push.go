@@ -175,7 +175,7 @@ func (a *app) crewPushCommand() *cobra.Command {
 // pushKey is the name the other node knows this crew by: its directory under ~/.zmina (default for the default crew). A crew
 // file anywhere else has no name there to push to.
 func (a *app) pushKey() (string, error) {
-	path := a.crewPath()
+	path := a.CrewPath()
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}
@@ -227,7 +227,7 @@ func (a *app) pushConflict(c *mesh.CrewConflict, local []byte, key, basis string
 	case c.Current == nil:
 		fmt.Fprintf(a.Out, "its file is too big to show (over %d bytes): compare the two by hand\n", mesh.CrewFileMax)
 	default:
-		fmt.Fprint(a.Out, mesh.PlainText(crew.UnifiedDiff(c.Current, local, c.Node+"/"+key+" crew.yaml", "this node's "+filepath.Base(a.crewPath()))))
+		fmt.Fprint(a.Out, mesh.PlainText(crew.UnifiedDiff(c.Current, local, c.Node+"/"+key+" crew.yaml", "this node's "+filepath.Base(a.CrewPath()))))
 	}
 
 	if c.Have == "" {

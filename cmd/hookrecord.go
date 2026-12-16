@@ -3,7 +3,6 @@ package cmd
 import (
 	"io"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -28,20 +27,6 @@ func readHookInput(in io.Reader) []byte {
 	_, _ = io.Copy(io.Discard, in)
 
 	return raw
-}
-
-// hookLayout is where the crew's files are, nothing made: false when the crew file's directory is not there.
-func (a *app) hookLayout() (crew.Layout, bool) {
-	path, err := filepath.Abs(a.crewPath())
-	if err != nil {
-		return crew.Layout{}, false
-	}
-
-	if st, err := os.Stat(filepath.Dir(path)); err != nil || !st.IsDir() {
-		return crew.Layout{}, false
-	}
-
-	return crew.Layout{Dir: filepath.Dir(path)}, true
 }
 
 // ownHook reports whether a hook that names a role runs for it: Claude Code runs a role's hooks in the role's own environment
@@ -75,11 +60,11 @@ func (a *app) permissionRequestCommand() *cobra.Command {
 		SilenceErrors:      true,
 		SilenceUsage:       true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			defer a.swallowPanic()
+			defer a.SwallowPanic()
 
 			input := readHookInput(cmd.InOrStdin())
 
-			if l, ok := a.hookLayout(); ok && len(input) > 0 {
+			if l, ok := a.HookLayout(); ok && len(input) > 0 {
 				now := time.Now()
 				_ = shift.RecordQuestion(l, role, input, now)
 				_ = shift.RecordPermission(l, role, input, now)
@@ -113,11 +98,11 @@ func (a *app) stopFailureCommand() *cobra.Command {
 		SilenceErrors:      true,
 		SilenceUsage:       true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			defer a.swallowPanic()
+			defer a.SwallowPanic()
 
 			input := readHookInput(cmd.InOrStdin())
 
-			l, ok := a.hookLayout()
+			l, ok := a.HookLayout()
 			if !ok || len(input) == 0 {
 				return nil
 			}
@@ -134,7 +119,7 @@ func (a *app) stopFailureCommand() *cobra.Command {
 
 			// The times in the event are in the crew's location, the crew file's timezone else this machine's.
 			loc := time.Local
-			if c, err := crew.Load(a.crewPath()); err == nil {
+			if c, err := crew.Load(a.CrewPath()); err == nil {
 				loc = c.Location()
 			}
 

@@ -152,7 +152,7 @@ func (a *app) seatPlaceAddCommand() *cobra.Command {
 				return a.startPlacedHere(role)
 			}
 
-			if crew.ReadSource(a.crewPath()).Repo == "" {
+			if crew.ReadSource(a.CrewPath()).Repo == "" {
 				fmt.Fprintf(a.Out, "the crew file is in no git clone, so no ask travels with it: once %s has the file, start the copy "+
 					"there by hand (zmina up %s on %s)\n", node, role, node)
 

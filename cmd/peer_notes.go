@@ -24,7 +24,7 @@ func (a *app) ownCrew(me *mesh.Node, to mesh.Address) bool {
 		return false
 	}
 
-	path := a.crewPath()
+	path := a.CrewPath()
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}
@@ -73,7 +73,7 @@ func (a *app) tellAllowed(me *mesh.Node, to mesh.Address, what string) error {
 		return nil
 	}
 
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return fmt.Errorf("%s to %s: the crew file does not load, so its dispatcher is not known: %w", what, to, err)
 	}

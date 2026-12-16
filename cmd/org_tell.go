@@ -93,7 +93,7 @@ func (a *app) taskForAnotherCrew(arg, asked string) error {
 // them: never the first.
 func (a *app) tellNode(me *mesh.Node, crewKey string) (string, error) {
 	if me != nil {
-		if cr, err := crew.Load(a.crewPath()); err == nil && cr.Org != "" {
+		if cr, err := crew.Load(a.CrewPath()); err == nil && cr.Org != "" {
 			if d, err := orgStore().Load(cr.Org, me.Owner); err == nil {
 				if c, ok := d.Crews[crewKey]; ok {
 					if len(c.Nodes) == 1 {
@@ -124,7 +124,7 @@ func (a *app) tellNode(me *mesh.Node, crewKey string) (string, error) {
 // organization (tellNode). A role of this crew wins over a crew or a node of its name, and every other address (<crew>/<role>,
 // <node>/<crew>/<role>, a name known as neither) is send's as before. A name read both ways is refused, naming both.
 func (a *app) sendCrew(arg string) (mesh.Address, bool, error) {
-	cr, err := crew.Load(a.crewPath())
+	cr, err := crew.Load(a.CrewPath())
 	if err != nil || strings.Count(arg, "/") > 1 {
 		return mesh.Address{}, false, nil
 	}

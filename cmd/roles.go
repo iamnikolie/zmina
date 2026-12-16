@@ -50,7 +50,7 @@ func (a *app) initCommand() *cobra.Command {
 		Short: "Write a starter crew file with the dispatcher and every role that has an AGENT.md",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			path := a.crewPath()
+			path := a.CrewPath()
 			if _, err := os.Stat(path); err == nil && !force {
 				return fmt.Errorf("%s exists; --force overwrites it", path)
 			}
@@ -977,7 +977,7 @@ var (
 // handOwnRestart hands a restart a role ran from its own session to a detached zmina: run here, putting the role down
 // would end this very command (a claude's /exit takes its tools along; a shared Codex bridge interrupts the turn).
 func (a *app) handOwnRestart(name string, own shift.Own, fresh, continueLast, clear bool) error {
-	args := []string{"--crew", a.crewPath(), "restart", name, "--after-turn", strconv.Itoa(own.Pane),
+	args := []string{"--crew", a.CrewPath(), "restart", name, "--after-turn", strconv.Itoa(own.Pane),
 		"--started", strconv.FormatInt(own.Started, 10)}
 	for _, f := range []struct {
 		flag string
@@ -1718,7 +1718,7 @@ func (a *app) tickCommand() *cobra.Command {
 			defer func() {
 				if err != nil {
 					cmd.SilenceErrors = true
-					for _, line := range foldTickLines(filepath.Dir(a.crewPath()), []string{"Error: " + err.Error()}) {
+					for _, line := range foldTickLines(filepath.Dir(a.CrewPath()), []string{"Error: " + err.Error()}) {
 						fmt.Fprintln(a.Err, time.Now().Format(time.DateTime), line)
 					}
 				}
@@ -1856,13 +1856,13 @@ func (a *app) tickCommand() *cobra.Command {
 // crewRuns says whether this machine runs the crew the command is for (crew.Runs): always for a crew that declares no nodes, and a
 // crew that does not read is not told off here, its beat fails as it did.
 func (a *app) crewRuns() bool {
-	c, err := crew.Load(a.crewPath())
+	c, err := crew.Load(a.CrewPath())
 
 	return err != nil || c.Runs()
 }
 
 func (a *app) printTick(lines []string) {
-	for _, line := range foldTickLines(filepath.Dir(a.crewPath()), lines) {
+	for _, line := range foldTickLines(filepath.Dir(a.CrewPath()), lines) {
 		fmt.Fprintln(a.Out, time.Now().Format(time.DateTime), line)
 	}
 }
