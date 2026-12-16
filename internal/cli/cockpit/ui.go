@@ -23,6 +23,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
+	"github.com/iamnikolie/zmina/internal/cli/ops/roleops"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/localnode"
@@ -489,9 +490,9 @@ func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts .
 func alarmAction(s *shift.Shift, action, id, when, text, role string) (string, error) {
 	switch action {
 	case "move":
-		return cli.MoveAlarm(s, id, when)
+		return roleops.MoveAlarm(s, id, when)
 	case "off":
-		return cli.AlarmOff(s, id)
+		return roleops.AlarmOff(s, id)
 	case "set":
 	default:
 		return "", errors.New("action: set, move or off")
@@ -503,7 +504,7 @@ func alarmAction(s *shift.Shift, action, id, when, text, role string) (string, e
 	}
 
 	if role != "" {
-		if err := cli.AlarmRole(s, role); err != nil {
+		if err := roleops.AlarmRole(s, role); err != nil {
 			return "", err
 		}
 	}

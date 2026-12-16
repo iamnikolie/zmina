@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
 	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -20,6 +21,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/sweep"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/worktree"
@@ -72,7 +74,7 @@ func (a *area) taskAfterMergeCommand() *cobra.Command {
 						return nil
 					}
 
-					fmt.Fprintln(a.Out, cli.AfterMergeWords(t, *t.AfterMerge, s.Crew))
+					fmt.Fprintln(a.Out, itemview.AfterMergeWords(t, *t.AfterMerge, s.Crew))
 
 					return nil
 				})
@@ -168,10 +170,10 @@ func (a *area) taskAfterMergeCommand() *cobra.Command {
 					return err
 				}
 
-				s.Log(t.Role, "after-merge-set", t.ID, donecheck.Line(am.Check.Run)+" · "+cli.AfterMergeWhen(am))
+				s.Log(t.Role, "after-merge-set", t.ID, donecheck.Line(am.Check.Run)+" · "+itemview.AfterMergeWhen(am))
 				_ = os.Remove(s.Crew.Layout().AfterMerge()) // the next beat looks
 
-				fmt.Fprintln(a.Out, cli.AfterMergeWords(t, am, s.Crew))
+				fmt.Fprintln(a.Out, itemview.AfterMergeWords(t, am, s.Crew))
 
 				return nil
 			})
@@ -393,7 +395,7 @@ func (a *area) afterMergeBeat(now time.Time) {
 			return nil
 		}
 
-		if cli.ReadSweepMarker(s.Crew.Layout().AfterMerge()).NotBefore.After(now) {
+		if sweep.Read(s.Crew.Layout().AfterMerge()).NotBefore.After(now) {
 			return nil
 		}
 
@@ -444,7 +446,7 @@ func (a *area) afterMergeBeat(now time.Time) {
 
 	sig := stop()
 
-	m := cli.ReadSweepMarker(c.Layout().AfterMerge())
+	m := sweep.Read(c.Layout().AfterMerge())
 	m.NotBefore = next
 	m.Write(c.Layout().AfterMerge())
 
@@ -661,7 +663,7 @@ func (a *area) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerg
 
 	asked := fmt.Sprintf("The check after merge of %s failed: `%s` %s, run %s (%s). Find why the change did not hold, and fix it; "+
 		"the earlier task: zmina task show %s.", t.ID, donecheck.Line(am.Check.Run), why,
-		am.Ran.At.In(s.Crew.Location()).Format("2 Jan 15:04"), cli.AfterMergeWhen(am), t.ID)
+		am.Ran.At.In(s.Crew.Location()).Format("2 Jan 15:04"), itemview.AfterMergeWhen(am), t.ID)
 	if tail := strings.TrimSpace(am.Ran.Output); tail != "" {
 		asked += "\n\nWhat it printed (the end):\n" + tail
 	}

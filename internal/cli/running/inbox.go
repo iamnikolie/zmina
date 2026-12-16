@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -34,7 +35,7 @@ func (a *area) linesShowCommand() *cobra.Command {
 						return fmt.Errorf("no line %s waits for an ack in this crew: acked or dropped (zmina lines unacked)", args[0])
 					}
 
-					a.PrintUnacked([]shift.Ack{*p}, "", true)
+					itemview.PrintUnacked(a.Out, []shift.Ack{*p}, "", true)
 
 					return nil
 				}

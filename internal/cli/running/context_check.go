@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/hookinput"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/spf13/cobra"
 )
 
 // contextAgain is the share of the limit (1/4) a conversation grows past the size last told before it is told again.
@@ -43,7 +43,7 @@ func (a *area) contextCheckCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			defer a.SwallowPanic()
 
-			raw := cli.ReadHookInput(cmd.InOrStdin())
+			raw := hookinput.ReadBounded(cmd.InOrStdin())
 
 			var in struct {
 				SessionID  string `json:"session_id"`

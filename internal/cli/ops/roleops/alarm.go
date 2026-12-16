@@ -1,15 +1,12 @@
-package cli
+package roleops
 
 import (
 	"fmt"
 
 	"github.com/iamnikolie/zmina/internal/alarm"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
-
-// WhenHelp is what every --until and <when> takes.
-const WhenHelp = "morning (the next working day's start), today, tomorrow, a weekday (thu), a date (2026-11-08), " +
-	"any of them followed by 09:00, 09:00 alone, or +90m / +3h / +2d; on the crew's timezone, a day at its day_start"
 
 // AlarmRole checks a role an alarm is for: one of the crew, not a copy (gone once down).
 func AlarmRole(s *shift.Shift, name string) error {
@@ -29,18 +26,18 @@ func MoveAlarm(s *shift.Shift, id, words string) (string, error) {
 		return "", err
 	}
 
-	al, err := AlarmStore(s.Crew).Move(id, when, words, s.Now())
+	al, err := cli.AlarmStore(s.Crew).Move(id, when, words, s.Now())
 	if err != nil {
 		return "", err
 	}
 
-	s.Log(al.Role, "alarm", al.Later, al.ID+" moved to "+AlarmTime(s, al.At))
+	s.Log(al.Role, "alarm", al.Later, al.ID+" moved to "+cli.AlarmTime(s, al.At))
 
-	return al.ID + " · " + al.For() + " · " + AlarmTime(s, al.At), nil
+	return al.ID + " · " + al.For() + " · " + cli.AlarmTime(s, al.At), nil
 }
 
 func AlarmOff(s *shift.Shift, id string) (string, error) {
-	al, err := AlarmStore(s.Crew).TakeOff(id, s.Now())
+	al, err := cli.AlarmStore(s.Crew).TakeOff(id, s.Now())
 	if err != nil {
 		return "", err
 	}

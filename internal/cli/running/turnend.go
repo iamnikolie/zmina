@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/hookinput"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
 )
@@ -44,7 +45,7 @@ func (a *area) turnEndCommand() *cobra.Command {
 			}
 
 			in := cmd.InOrStdin()
-			hook := cli.ReadHook(in)
+			hook := hookinput.Decode(in)
 			sid := hook.SessionID
 
 			// Whatever is left is read too, so Claude Code never writes into a closed pipe.
@@ -83,7 +84,7 @@ func (a *area) recordTurn(role, session, reply string) {
 
 	// Only the role's own hook records for it: a command run in another role's environment, or by hand, names a role and a session
 	// it has no say in.
-	if !cli.OwnHook(role) {
+	if !hookinput.OwnsRole(role) {
 		return
 	}
 

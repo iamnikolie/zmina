@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/hookinput"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -62,10 +63,10 @@ func (a *area) twinFeedCommand() *cobra.Command {
 				return nil
 			}
 
-			raw := cli.ReadHookInput(cmd.InOrStdin())
+			raw := hookinput.ReadBounded(cmd.InOrStdin())
 
 			var in twinHookInput
-			if role == "" || json.Unmarshal(raw, &in) != nil || in.SessionID == "" || !cli.OwnHook(role) {
+			if role == "" || json.Unmarshal(raw, &in) != nil || in.SessionID == "" || !hookinput.OwnsRole(role) {
 				return nil
 			}
 

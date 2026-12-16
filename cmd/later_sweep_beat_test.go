@@ -9,17 +9,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/asking"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/sweep"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // sweepBeat runs the ticker's sweep step at now and returns what it printed.
@@ -336,14 +336,14 @@ func TestAutomaticSweepMarkerGatesTheBeat(t *testing.T) {
 	}
 
 	path := c.Layout().LaterSweep()
-	write := func(mk cli.SweepMarker) {
+	write := func(mk sweep.Marker) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
 		raw, err := json.Marshal(mk)
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(path, raw, 0o600))
 	}
 
-	write(cli.SweepMarker{NotBefore: now.Add(10 * time.Minute)})
+	write(sweep.Marker{NotBefore: now.Add(10 * time.Minute)})
 	assert.Empty(t, sweepBeat(t, file, now), "not due before: nothing is looked at")
 	assert.Empty(t, sweepTasks(t, file))
 
@@ -355,7 +355,7 @@ func TestAutomaticSweepMarkerGatesTheBeat(t *testing.T) {
 	require.NoError(t, err)
 
 	// Past: due again after every, and the marker says so after the sweep it made.
-	write(cli.SweepMarker{NotBefore: now.Add(-time.Minute)})
+	write(sweep.Marker{NotBefore: now.Add(-time.Minute)})
 	assert.Empty(t, sweepBeat(t, file, now.Add(time.Hour)), "within every of the last sweep: not due, and the marker now says when")
 	assert.WithinDuration(t, mustTaskCreated(t, file, "T-1").Add(7*day), marker(t, file).NotBefore, time.Second)
 

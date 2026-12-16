@@ -371,7 +371,7 @@ stored format and nothing of the rules: the rules engine and what it stands on (
 `internal/crew/rules.go`, `history.go`, `rank.go`, `internal/asks/rule.go`, `internal/cli/actor.go`, `internal/cli/crewing/crew_history.go`,
 `internal/cli/crew_history.go`, `internal/cli/asking/todo_action.go`, `internal/cli/ops/crewpush/`, `internal/cli/ops/verdict/`, where it hooks into answers and the ledger: `internal/cli/asking/todo.go`, `internal/cli/ask_store.go`, `internal/cli/asking/todo_lead.go`, `internal/asks/`,
 `internal/ledger/`; what writes a batch's facts and where a crew file comes in, `internal/cli/tasking/task_land.go`, `internal/cli/tasking/review_branch.go`, `internal/taskproof/binding.go`,
-`internal/worktree/land.go`, `internal/cli/crewing/crew_pull.go`, `internal/cli/crewing/crew_push.go`, `internal/cli/crew_sync.go`, `internal/crew/put.go`, `edit.go`; the criteria store and its checker, `internal/loop/`, `internal/cli/working/loop.go`, `internal/cli/loop.go`, `internal/loophost/`, `internal/donecheck/`, the
+`internal/worktree/land.go`, `internal/cli/crewing/crew_pull.go`, `internal/cli/crewing/crew_push.go`, `internal/cli/crew_sync.go`, `internal/crew/put.go`, `edit.go`; the criteria store and its checker, `internal/loop/`, `internal/cli/working/loop.go`, `internal/cli/ops/itemview/after_merge.go`, `internal/loophost/`, `internal/donecheck/`, the
 `Makefile`, `tools/`, `.golangci.yml`), the `rules:` key, the Rules section of this reference. The accept rule says yes
 or owner, with each fact's want and got; it is kept on the ask (`rule`), event `rule` (no verdict in it).
 

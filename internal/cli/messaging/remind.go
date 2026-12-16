@@ -33,7 +33,7 @@ func (a *area) remindCommand() *cobra.Command {
 		Use: "remind <when> <text...>",
 		Short: "Set a reminder: for you (it lands on the todo and goes through the crew's notify command), for a role " +
 			"(--role: started if down, told with Enter) or for another crew's dispatcher (--to node/crew)",
-		Long: "Set a reminder. <when>: " + cli.WhenHelp + ". An alarm missed while the machine slept or the ticker was " +
+		Long: "Set a reminder. <when>: " + alarm.WhenHelp + ". An alarm missed while the machine slept or the ticker was " +
 			"down rings once on the first beat after it.",
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -56,7 +56,7 @@ func (a *area) remindCommand() *cobra.Command {
 
 			return a.WithState(func(s *shift.Shift) error {
 				if role != "" {
-					if err := cli.AlarmRole(s, role); err != nil {
+					if err := roleops.AlarmRole(s, role); err != nil {
 						return err
 					}
 				}
@@ -197,7 +197,7 @@ func (a *area) remindMoveCommand() *cobra.Command {
 			return a.WithState(func(s *shift.Shift) error {
 				words := strings.Join(args[1:], " ")
 
-				line, err := cli.MoveAlarm(s, args[0], words)
+				line, err := roleops.MoveAlarm(s, args[0], words)
 				if err != nil {
 					return err
 				}
@@ -217,7 +217,7 @@ func (a *area) remindOffCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.WithState(func(s *shift.Shift) error {
-				line, err := cli.AlarmOff(s, args[0])
+				line, err := roleops.AlarmOff(s, args[0])
 				if err != nil {
 					return err
 				}
@@ -257,7 +257,7 @@ func (a *area) sleepCommand() *cobra.Command {
 		},
 	}
 
-	c.Flags().StringVar(&until, "until", "", "when it wakes: "+cli.WhenHelp)
+	c.Flags().StringVar(&until, "until", "", "when it wakes: "+alarm.WhenHelp)
 	c.Flags().StringVar(&note, "note", "", "a markdown file with what it is told when it wakes (- reads stdin)")
 	c.Flags().BoolVar(&clear, "clear", false, "drop a draft (C-c) or close a dialog (Escape) first instead of refusing")
 	c.SetHelpFunc(func(cmd *cobra.Command, _ []string) {

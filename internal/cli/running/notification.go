@@ -5,14 +5,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/hookinput"
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/plugin"
 )
 
 // lastReply is the turn's last reply of a Stop hook's input; empty when it has none or it is not a string.
-func lastReply(h cli.HookInput) string {
+func lastReply(h hookinput.Input) string {
 	var s string
 	if json.Unmarshal(h.LastMessage, &s) != nil {
 		return ""

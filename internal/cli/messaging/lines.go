@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/spf13/cobra"
@@ -120,7 +121,7 @@ func (a *area) linesLs(s *shift.Shift, o linesLsOpts) error {
 
 		if len(unacked) > 0 {
 			fmt.Fprintln(a.Out, "unacked (zmina ack <ids> once handled):")
-			a.PrintUnacked(unacked, "  ", o.full)
+			itemview.PrintUnacked(a.Out, unacked, "  ", o.full)
 		}
 	}
 

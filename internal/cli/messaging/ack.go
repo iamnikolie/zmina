@@ -7,10 +7,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/hookinput"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupPlumbing, build((*area).ackCommand)) }
@@ -95,7 +96,7 @@ func (a *area) unackedCommand() *cobra.Command {
 					// into the context. The tag rule at each of them (the boot line in the command names no tag), only
 					// from the hook (run by hand it has no source) and only to the role itself — another seat could be
 					// asked to run this and pass the tag on.
-					hook := cli.ReadHook(cmd.InOrStdin())
+					hook := hookinput.Decode(cmd.InOrStdin())
 					self := role != "" && role == os.Getenv("ZMINA_ROLE")
 					rule := tagTold(hook.Source) && self
 
@@ -141,7 +142,7 @@ func (a *area) unackedCommand() *cobra.Command {
 					return nil
 				}
 
-				a.PrintUnacked(list, "", false)
+				itemview.PrintUnacked(a.Out, list, "", false)
 				if capped {
 					fmt.Fprintln(a.Out, "Inspect each line with zmina lines show S-n. Check its answer or task and ack only handled IDs.")
 				}

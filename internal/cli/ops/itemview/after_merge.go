@@ -1,8 +1,9 @@
-package cli
+package itemview
 
 import (
 	"fmt"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -16,7 +17,7 @@ func AfterMergeWhen(am task.AfterMerge) string {
 		after = "the deploy " + am.Deploy
 	}
 
-	return SpanText(am.Span()) + " after " + after
+	return cli.SpanText(am.Span()) + " after " + after
 }
 
 // AfterMergeWords is a check after merge in one line: `T-4: after merge, 1d after the merge: make probe · waits for the merge ·

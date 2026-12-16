@@ -9,6 +9,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/hookinput"
 	"github.com/spf13/cobra"
 )
 
@@ -61,7 +62,7 @@ func (a *area) seatScreenCommand() *cobra.Command {
 				Session string `json:"session_id"`
 			}
 
-			_ = json.Unmarshal(cli.ReadHookInput(cmd.InOrStdin()), &in)
+			_ = json.Unmarshal(hookinput.ReadBounded(cmd.InOrStdin()), &in)
 
 			dir := seatDir()
 

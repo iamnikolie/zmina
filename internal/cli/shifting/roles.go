@@ -13,6 +13,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/ops/roleops"
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -745,7 +746,7 @@ func (a *area) downCommand() *cobra.Command {
 	c.Flags().BoolVar(&force, "force", false, "also end the dispatcher")
 	c.Flags().BoolVar(&clear, "clear", false, "drop a draft (C-c) or close a dialog (Escape) first instead of refusing")
 	c.Flags().BoolVar(&wholeShift, "shift", false, "stop the shift: the ticker starts nothing, then every role goes down, the dispatcher too")
-	c.Flags().StringVar(&until, "until", "", "put the role to sleep, holding what it holds, and wake it then: "+cli.WhenHelp)
+	c.Flags().StringVar(&until, "until", "", "put the role to sleep, holding what it holds, and wake it then: "+alarm.WhenHelp)
 	c.Flags().StringVar(&note, "note", "", "with --until: a markdown file with what it is told when it wakes (- reads stdin)")
 
 	return c

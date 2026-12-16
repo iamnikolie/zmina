@@ -427,7 +427,7 @@ var protected = []struct{ path, why string }{
 	// The gate: the merge it builds and takes, and the check it runs on it.
 	{"internal/loop/", "merge loop and its gate"},
 	{"internal/cli/working/loop.go", "merge loop and its gate's check"},
-	{"internal/cli/loop.go", "after-merge check display"},
+	{"internal/cli/ops/itemview/after_merge.go", "after-merge check display"},
 	{"internal/loophost/", "merge loop's git, make and gate check on this machine"},
 	{"internal/donecheck/", "the check the gate runs"},
 	// What a check of this repository runs.

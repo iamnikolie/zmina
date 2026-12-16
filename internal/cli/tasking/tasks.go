@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
@@ -923,7 +924,7 @@ func (a *area) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLog
 	}
 
 	if am := t.AfterMerge; am != nil {
-		fmt.Fprintln(a.Out, strings.Replace(cli.AfterMergeWords(t, *am, s.Crew), t.ID+": ", "", 1))
+		fmt.Fprintln(a.Out, strings.Replace(itemview.AfterMergeWords(t, *am, s.Crew), t.ID+": ", "", 1))
 	}
 
 	if t.AfterMergeOf != "" {

@@ -3,12 +3,12 @@ package running
 import (
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/hookinput"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupSetup, build((*area).permissionRequestCommand)) }
@@ -35,7 +35,7 @@ func (a *area) permissionRequestCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			defer a.SwallowPanic()
 
-			input := cli.ReadHookInput(cmd.InOrStdin())
+			input := hookinput.ReadBounded(cmd.InOrStdin())
 
 			if l, ok := a.HookLayout(); ok && len(input) > 0 {
 				now := time.Now()
@@ -73,7 +73,7 @@ func (a *area) stopFailureCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			defer a.SwallowPanic()
 
-			input := cli.ReadHookInput(cmd.InOrStdin())
+			input := hookinput.ReadBounded(cmd.InOrStdin())
 
 			l, ok := a.HookLayout()
 			if !ok || len(input) == 0 {
@@ -81,7 +81,7 @@ func (a *area) stopFailureCommand() *cobra.Command {
 			}
 
 			// A turn took place, so the question an earlier turn ended on is not the role's any more: its record goes.
-			if cli.OwnHook(role) {
+			if hookinput.OwnsRole(role) {
 				_ = shift.DropTurn(l, role)
 			}
 

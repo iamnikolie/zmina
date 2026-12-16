@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/sweep"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -69,7 +70,7 @@ func (a *area) laterSweepBeat(now time.Time) {
 	}
 
 	if !c.hold.IsZero() {
-		m := cli.ReadSweepMarker(path)
+		m := sweep.Read(path)
 		m.NotBefore = c.hold
 		m.Write(path)
 	}
@@ -123,7 +124,7 @@ func (a *area) laterSweepBeat(now time.Time) {
 
 		a.PrintTick([]string{line})
 
-		m := cli.ReadSweepMarker(path)
+		m := sweep.Read(path)
 		m.NotBefore = made.Created.Add(c.cfg.EverySpan())
 		m.Write(path)
 	case failure != nil:
@@ -145,7 +146,7 @@ func (a *area) lookForSweep(s *shift.Shift, now time.Time) sweepCandidate {
 		return c
 	}
 
-	if cli.ReadSweepMarker(c.crew.Layout().LaterSweep()).NotBefore.After(now) {
+	if sweep.Read(c.crew.Layout().LaterSweep()).NotBefore.After(now) {
 		return c
 	}
 
@@ -188,7 +189,7 @@ func (a *area) lookForSweep(s *shift.Shift, now time.Time) sweepCandidate {
 // away, and one event for each reason a day.
 func (a *area) sweepFailed(c sweepCandidate, path string, now time.Time, err error) {
 	reason := cli.RefusalReason(err)
-	m := cli.ReadSweepMarker(path)
+	m := sweep.Read(path)
 	key := failureKey(reason)
 
 	m.NotBefore, m.Failed = now.Add(sweepRecheck), now

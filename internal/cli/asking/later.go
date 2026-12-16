@@ -88,7 +88,7 @@ func (a *area) laterAddCommand() *cobra.Command {
 	}
 
 	c.Flags().StringVar(&note, "note", "", "a note")
-	c.Flags().StringVar(&until, "until", "", "bring it back to your todo then: "+cli.WhenHelp)
+	c.Flags().StringVar(&until, "until", "", "bring it back to your todo then: "+alarm.WhenHelp)
 
 	return c
 }

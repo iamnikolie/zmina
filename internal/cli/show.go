@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -195,4 +196,13 @@ func DocSession() string {
 	}
 
 	return ""
+}
+
+// SpanText is a span as a person writes it in the crew file: 14d, 12h, 90s.
+func SpanText(d time.Duration) string {
+	if d > 0 && d%(24*time.Hour) == 0 {
+		return fmt.Sprintf("%dd", d/(24*time.Hour))
+	}
+
+	return donecheck.Span(d)
 }

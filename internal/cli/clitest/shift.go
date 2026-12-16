@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/sweep"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/stretchr/testify/require"
 )
 
 // OwnCrew is a crew whose dev is up and booted, run through zm: its file, its pane's pid and a way to publish its
@@ -137,8 +137,8 @@ func WithRole(t *testing.T, file, role string, fn func(rs *shift.RoleState)) {
 }
 
 // Marker is the later sweep's marker of the crew in file.
-func Marker(t *testing.T, file string) cli.SweepMarker {
+func Marker(t *testing.T, file string) sweep.Marker {
 	t.Helper()
 
-	return cli.ReadSweepMarker(MustCrew(t, file).Layout().LaterSweep())
+	return sweep.Read(MustCrew(t, file).Layout().LaterSweep())
 }

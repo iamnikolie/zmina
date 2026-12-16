@@ -48,7 +48,7 @@ func TestOwnerChecksStayInProtectedFiles(t *testing.T) {
 		"PriorityMode": true, "PriorityFor": true, "PriorityOthers": true,
 		"OwnerHand": true, "OwnerHandIn": true, "OwnerHandAs": true,
 		"AskStore": true, "PutAnswer": true, "RuleEnv": true, "PluginVoice": true,
-		"ActionPush": true, "MeshTransport": true, "RecordTask": true, "BranchReviewOf": true,
+		"AfterMergeWords": true, "ActionPush": true, "MeshTransport": true, "RecordTask": true, "BranchReviewOf": true,
 	}
 	for _, pattern := range []string{"cli/*.go", "cli/*/*.go", "cli/ops/*/*.go", "taskproof/*.go"} {
 		files, err := filepath.Glob(filepath.Join(root, "internal", pattern))
