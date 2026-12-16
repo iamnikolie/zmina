@@ -20,6 +20,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/iamnikolie/zmina/internal/pass"
+
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -1068,4 +1070,80 @@ func CheckTaskRequest(p *mesh.TaskRequest, criteria []string) error {
 	}
 
 	return nil
+}
+
+// Stamp is a time as a close's refusal says it.
+func Stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+// CrewFileOrg is the org: the crew file at path says, read alone so a file that does not load still tells it; empty for none or a
+// file that does not read.
+func CrewFileOrg(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+
+	says, _ := crew.OrgOf(raw)
+
+	return says
+}
+
+// DispatchStandOf is how crew c, named key, stands in its organization's dispatch on this node now: its declaration as this
+// node holds it, and what this node's own mesh says of home (its last session with it, whether home takes a batch, the
+// oldest batch for home still queued here). A crew in no organization, a machine with no node and an organization this node
+// holds no declaration of are a dispatcher of its own; anything else that cannot be read now is a stand not known
+// (pass.ModeUnknown), on which nothing changes.
+func DispatchStandOf(c *crew.Crew, key string, now time.Time) pass.Stand {
+	if c == nil || c.Org == "" || len(c.Nodes) < 2 || !c.Runs() {
+		return pass.Stand{}
+	}
+
+	if r := c.Roles[c.Dispatcher]; r == nil || !r.IsPass() {
+		return pass.Stand{}
+	}
+
+	me, err := OpenNode()
+	if errors.Is(err, mesh.ErrNoNode) {
+		return pass.Stand{}
+	} else if err != nil {
+		return pass.Unknown(err)
+	}
+
+	d, err := OrgStore().Load(c.Org, me.Owner)
+	if errors.Is(err, org.ErrNone) {
+		return pass.Stand{}
+	} else if err != nil {
+		return pass.Unknown(err)
+	}
+
+	ps, err := me.Peers()
+	if err != nil {
+		return pass.Unknown(err)
+	}
+
+	var seen pass.Seen
+
+	for _, p := range ps {
+		if p.Name == d.Home {
+			// A session with home itself, either way: a relay that took a batch for home is no proof home has it.
+			seen.Reached, seen.Takes = p.OK, p.OrgDispatch
+		}
+	}
+
+	out, err := me.Outbox()
+	if err != nil {
+		return pass.Unknown(err)
+	}
+
+	to := mesh.Address{Node: d.Home, Crew: key}.String()
+
+	for _, e := range out {
+		if e.To == to && strings.HasPrefix(e.ID, me.Name+"-dsp-") {
+			if at := e.SentAt(); !at.IsZero() && (seen.Waiting.IsZero() || at.Before(seen.Waiting)) {
+				seen.Waiting = at
+			}
+		}
+	}
+
+	return pass.StandOf(c, key, &d, seen, now)
 }

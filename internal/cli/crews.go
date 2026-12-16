@@ -496,3 +496,24 @@ func LikeLine(l word.Said, loc *time.Location) string {
 func RejectedWhy(reason string) string {
 	return strings.TrimPrefix(reason, mesh.ErrRefused.Error()+": ")
 }
+
+// UpSettle is how long up waits before it says a resumed role is up: long enough for claude to refuse a conversation.
+var UpSettle = 1500 * time.Millisecond
+
+// DeadWhy is the last screen line of a role whose process has ended, empty while it runs.
+func DeadWhy(s *shift.Shift, name string) string {
+	for _, v := range s.Views() {
+		if v.Role != name || v.State != shift.PresenceDead {
+			continue
+		}
+
+		screen, _ := s.Tmux.Capture(name, 20)
+		if l := shift.LastLine(screen); l != "" {
+			return l
+		}
+
+		return "its process exited"
+	}
+
+	return ""
+}

@@ -237,7 +237,7 @@ func lateFarClose(t task.Task, by string, sent time.Time) string {
 	for _, f := range t.FarCloses {
 		if f.By == by && f.Sent.After(sent) {
 			return fmt.Sprintf("this close was written at %s, before %s (%s, written at %s), which was taken already: nothing "+
-				"changed; look at the task again", stamp(sent), f.Request, f.State, stamp(f.Sent))
+				"changed; look at the task again", cli.Stamp(sent), f.Request, f.State, cli.Stamp(f.Sent))
 		}
 	}
 
@@ -253,11 +253,8 @@ func lateFarClose(t task.Task, by string, sent time.Time) string {
 	}
 
 	return fmt.Sprintf("this close was written at %s, and the task became %s here at %s, after it: nothing changed; look at "+
-		"the task again", stamp(sent), t.State, stamp(t.StateAt))
+		"the task again", cli.Stamp(sent), t.State, cli.Stamp(t.StateAt))
 }
-
-// stamp is a time as a close's refusal says it.
-func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 // takeAskReply takes an answer to, or a lift of, an ask here from a role on another node of the crew: refused for good unless the
 // writer is placed there and the ask is open and addressed to its role (a worker's question to its lead). Applied as the lead here

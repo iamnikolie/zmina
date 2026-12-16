@@ -91,7 +91,3 @@ func OwnHook(role string) bool {
 
 	return env == "" || env == role
 }
-
-// WhenHelp is what every --until and <when> takes.
-const WhenHelp = "morning (the next working day's start), today, tomorrow, a weekday (thu), a date (2026-11-08), " +
-	"any of them followed by 09:00, 09:00 alone, or +90m / +3h / +2d; on the crew's timezone, a day at its day_start"

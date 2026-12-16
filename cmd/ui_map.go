@@ -43,7 +43,7 @@ func uiOrgs() []board.MapOrg {
 	}
 
 	for _, c := range cli.LocalCrews("") {
-		says := crewFileOrg(c.Path)
+		says := cli.CrewFileOrg(c.Path)
 		if says == "" || !org.ValidName(says) {
 			continue
 		}

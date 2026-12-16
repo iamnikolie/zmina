@@ -196,12 +196,12 @@ func (c *app) seatUp(base string, n int) (seatDone, error) {
 	// A resumed conversation can end at once (claude finds no such conversation): said so, never «started». The wait is outside
 	// the state lock.
 	if resumed {
-		time.Sleep(upSettle)
+		time.Sleep(cli.UpSettle)
 
 		var why string
 
 		if err := c.ReadState(func(s *shift.Shift) error {
-			why = deadWhy(s, seat)
+			why = cli.DeadWhy(s, seat)
 
 			return nil
 		}); err != nil {

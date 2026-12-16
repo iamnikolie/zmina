@@ -14,7 +14,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
-	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/pass"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -24,69 +23,9 @@ import (
 // file is the pass's way to the mesh (passOrg), the stand zmina ls and the dispatcher's page show, and home's taking of
 // what a node hands it.
 
-// dispatchStandOf is how crew c, named key, stands in its organization's dispatch on this node now: its declaration as this
-// node holds it, and what this node's own mesh says of home (its last session with it, whether home takes a batch, the
-// oldest batch for home still queued here). A crew in no organization, a machine with no node and an organization this node
-// holds no declaration of are a dispatcher of its own; anything else that cannot be read now is a stand not known
-// (pass.ModeUnknown), on which nothing changes.
-func dispatchStandOf(c *crew.Crew, key string, now time.Time) pass.Stand {
-	if c == nil || c.Org == "" || len(c.Nodes) < 2 || !c.Runs() {
-		return pass.Stand{}
-	}
-
-	if r := c.Roles[c.Dispatcher]; r == nil || !r.IsPass() {
-		return pass.Stand{}
-	}
-
-	me, err := cli.OpenNode()
-	if errors.Is(err, mesh.ErrNoNode) {
-		return pass.Stand{}
-	} else if err != nil {
-		return pass.Unknown(err)
-	}
-
-	d, err := cli.OrgStore().Load(c.Org, me.Owner)
-	if errors.Is(err, org.ErrNone) {
-		return pass.Stand{}
-	} else if err != nil {
-		return pass.Unknown(err)
-	}
-
-	ps, err := me.Peers()
-	if err != nil {
-		return pass.Unknown(err)
-	}
-
-	var seen pass.Seen
-
-	for _, p := range ps {
-		if p.Name == d.Home {
-			// A session with home itself, either way: a relay that took a batch for home is no proof home has it.
-			seen.Reached, seen.Takes = p.OK, p.OrgDispatch
-		}
-	}
-
-	out, err := me.Outbox()
-	if err != nil {
-		return pass.Unknown(err)
-	}
-
-	to := mesh.Address{Node: d.Home, Crew: key}.String()
-
-	for _, e := range out {
-		if e.To == to && strings.HasPrefix(e.ID, me.Name+"-dsp-") {
-			if at := e.SentAt(); !at.IsZero() && (seen.Waiting.IsZero() || at.Before(seen.Waiting)) {
-				seen.Waiting = at
-			}
-		}
-	}
-
-	return pass.StandOf(c, key, &d, seen, now)
-}
-
 // dispatchLine is the line zmina ls shows of who dispatches the crew now, "" for a dispatcher of its own.
 func dispatchLine(c *crew.Crew, key string, now time.Time) string {
-	if line := dispatchStandOf(c, key, now).Line(c.Location()); line != "" {
+	if line := cli.DispatchStandOf(c, key, now).Line(c.Location()); line != "" {
 		return "dispatch: " + line
 	}
 
@@ -109,7 +48,7 @@ func (p passOrg) Stand() pass.Stand {
 		return p.unknown(pass.Unknown(err))
 	}
 
-	st := dispatchStandOf(c, p.a.CrewKey(), time.Now())
+	st := cli.DispatchStandOf(c, p.a.CrewKey(), time.Now())
 	if st.Mode == pass.ModeUnknown {
 		return p.unknown(st)
 	}
@@ -316,7 +255,7 @@ func (a *app) dispatchBeat(now time.Time) {
 
 	a.carryBeat(c)
 
-	st := dispatchStandOf(c, a.CrewKey(), now)
+	st := cli.DispatchStandOf(c, a.CrewKey(), now)
 	if st.Mode == pass.ModeUnknown {
 		return
 	}

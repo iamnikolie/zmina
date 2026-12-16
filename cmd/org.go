@@ -247,7 +247,7 @@ func orgHere(me *mesh.Node, name string) []orgCrewHere {
 	for _, c := range cli.LocalCrews("") {
 		// Whether the declaration lists the crew and what its file says are known before the file loads: a crew whose file is broken
 		// stays in the view, with why (its org: read alone when the rest does not load).
-		h := orgCrewHere{crew: c.Key, says: crewFileOrg(c.Path), listed: loadErr == nil && slices.Contains(d.CrewNames(), c.Key)}
+		h := orgCrewHere{crew: c.Key, says: cli.CrewFileOrg(c.Path), listed: loadErr == nil && slices.Contains(d.CrewNames(), c.Key)}
 
 		cr, err := crew.Load(c.Path)
 		if err != nil {
@@ -317,7 +317,7 @@ func (a *app) orgShowCommand() *cobra.Command {
 
 			// An organization a crew file here names counts too: its missing declaration is why nothing opens for that crew.
 			for _, c := range cli.LocalCrews("") {
-				if says := crewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
+				if says := cli.CrewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
 					names = append(names, says)
 				}
 			}
@@ -403,17 +403,4 @@ func (a *app) printOrg(s orgShown) {
 			fmt.Fprintf(a.Out, "  %s here: %s\n", h.Crew, h.Why)
 		}
 	}
-}
-
-// crewFileOrg is the org: the crew file at path says, read alone so a file that does not load still tells it; empty for none or a
-// file that does not read.
-func crewFileOrg(path string) string {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-
-	says, _ := crew.OrgOf(raw)
-
-	return says
 }

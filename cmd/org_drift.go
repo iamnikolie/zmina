@@ -17,7 +17,7 @@ func orgDriftNames() []string {
 	names, _ := cli.OrgStore().Names()
 
 	for _, c := range cli.LocalCrews("") {
-		if says := crewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
+		if says := cli.CrewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
 			names = append(names, says)
 		}
 	}

@@ -140,7 +140,7 @@ func dispatchOf(key string, c *crew.Crew, now time.Time) uiDispatch {
 		d.Applies = r.IsPass()
 	}
 
-	d.Dispatches = dispatchStandOf(c, key, now).Line(c.Location())
+	d.Dispatches = cli.DispatchStandOf(c, key, now).Line(c.Location())
 
 	if d.Runtime == "" {
 		d.Runtime = "claude"

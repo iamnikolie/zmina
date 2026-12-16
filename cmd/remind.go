@@ -78,7 +78,7 @@ func (a *app) remindCommand() *cobra.Command {
 
 			return a.WithState(func(s *shift.Shift) error {
 				if role != "" {
-					if err := alarmRole(s, role); err != nil {
+					if err := cli.AlarmRole(s, role); err != nil {
 						return err
 					}
 				}
@@ -127,17 +127,6 @@ func (a *app) remindCommand() *cobra.Command {
 	c.AddCommand(a.remindLsCommand(), a.remindMoveCommand(), a.remindOffCommand())
 
 	return c
-}
-
-// alarmRole checks a role an alarm is for: one of the crew, not a copy (gone once down).
-func alarmRole(s *shift.Shift, name string) error {
-	if _, _, ok := shift.SplitInstance(name); ok {
-		return fmt.Errorf("%s is a copy, gone once down: set the alarm for its role", name)
-	}
-
-	_, err := s.Crew.Role(name)
-
-	return err
 }
 
 // remindWords is how many characters of an alarm's words remind ls shows, unless --full.
@@ -230,7 +219,7 @@ func (a *app) remindMoveCommand() *cobra.Command {
 			return a.WithState(func(s *shift.Shift) error {
 				words := strings.Join(args[1:], " ")
 
-				line, err := moveAlarm(s, args[0], words)
+				line, err := cli.MoveAlarm(s, args[0], words)
 				if err != nil {
 					return err
 				}
@@ -241,23 +230,6 @@ func (a *app) remindMoveCommand() *cobra.Command {
 			})
 		},
 	}
-}
-
-// moveAlarm sets a pending alarm to the time words say; the caller holds the lock.
-func moveAlarm(s *shift.Shift, id, words string) (string, error) {
-	when, err := alarm.When(words, s.Now(), s.Clock())
-	if err != nil {
-		return "", err
-	}
-
-	al, err := cli.AlarmStore(s.Crew).Move(id, when, words, s.Now())
-	if err != nil {
-		return "", err
-	}
-
-	s.Log(al.Role, "alarm", al.Later, al.ID+" moved to "+cli.AlarmTime(s, al.At))
-
-	return al.ID + " · " + al.For() + " · " + cli.AlarmTime(s, al.At), nil
 }
 
 func (a *app) remindOffCommand() *cobra.Command {
@@ -267,7 +239,7 @@ func (a *app) remindOffCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.WithState(func(s *shift.Shift) error {
-				line, err := alarmOff(s, args[0])
+				line, err := cli.AlarmOff(s, args[0])
 				if err != nil {
 					return err
 				}
@@ -278,17 +250,6 @@ func (a *app) remindOffCommand() *cobra.Command {
 			})
 		},
 	}
-}
-
-func alarmOff(s *shift.Shift, id string) (string, error) {
-	al, err := cli.AlarmStore(s.Crew).TakeOff(id, s.Now())
-	if err != nil {
-		return "", err
-	}
-
-	s.Log(al.Role, "alarm", al.Later, al.ID+" off: "+al.Text)
-
-	return al.ID + " · off", nil
 }
 
 func init() { register(groupSetup, (*app).sleepCommand) }

@@ -634,7 +634,7 @@ func (a *app) upCommand() *cobra.Command {
 			// A resumed conversation can end at once (claude finds no such conversation): said so, never «up». The
 			// wait is outside the state lock, so nothing else waits on it.
 			if slices.ContainsFunc(started, func(st upStart) bool { return st.resumed }) {
-				time.Sleep(upSettle)
+				time.Sleep(cli.UpSettle)
 			}
 
 			var dead []error
@@ -642,7 +642,7 @@ func (a *app) upCommand() *cobra.Command {
 			if rerr := a.ReadState(func(s *shift.Shift) error {
 				for _, st := range started {
 					if why := ""; st.resumed {
-						if why = deadWhy(s, st.name); why != "" {
+						if why = cli.DeadWhy(s, st.name); why != "" {
 							dead = append(dead, fmt.Errorf("%s ended right after its start: %s (zmina peek %s; zmina up %s --fresh)", st.name, why, st.name, st.name))
 
 							continue
@@ -1748,9 +1748,6 @@ func shiftLine(s *shift.Shift) string {
 	return line
 }
 
-// upSettle is how long up waits before it says a resumed role is up: long enough for claude to refuse a conversation.
-var upSettle = 1500 * time.Millisecond
-
 // upStart is a role up started: what to say of it, once a resumed start is seen to live.
 type upStart struct {
 	name, lines string
@@ -1793,24 +1790,6 @@ func endLine(v shift.View) string {
 	}
 
 	return v.Role + " ended " + strings.Join(parts, ", ")
-}
-
-// deadWhy is the last screen line of a role whose process has ended, empty while it runs.
-func deadWhy(s *shift.Shift, name string) string {
-	for _, v := range s.Views() {
-		if v.Role != name || v.State != shift.PresenceDead {
-			continue
-		}
-
-		screen, _ := s.Tmux.Capture(name, 20)
-		if l := shift.LastLine(screen); l != "" {
-			return l
-		}
-
-		return "its process exited"
-	}
-
-	return ""
 }
 
 // upAgainHint names restart when up asked for a fresh or resumed start of a role that is up: up starts roles that

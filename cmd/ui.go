@@ -488,9 +488,9 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 func alarmAction(s *shift.Shift, action, id, when, text, role string) (string, error) {
 	switch action {
 	case "move":
-		return moveAlarm(s, id, when)
+		return cli.MoveAlarm(s, id, when)
 	case "off":
-		return alarmOff(s, id)
+		return cli.AlarmOff(s, id)
 	case "set":
 	default:
 		return "", errors.New("action: set, move or off")
@@ -502,7 +502,7 @@ func alarmAction(s *shift.Shift, action, id, when, text, role string) (string, e
 	}
 
 	if role != "" {
-		if err := alarmRole(s, role); err != nil {
+		if err := cli.AlarmRole(s, role); err != nil {
 			return "", err
 		}
 	}

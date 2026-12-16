@@ -275,10 +275,10 @@ func TestRefusedAndStuckBatchesComeBackToTheMember(t *testing.T) {
 	require.NoError(t, err)
 
 	w.as("beta", func(string) {
-		st := dispatchStandOf(c, "acme", later)
+		st := cli.DispatchStandOf(c, "acme", later)
 		assert.Equal(t, pass.ModeStandby, st.Mode)
 		assert.Equal(t, pass.WhyStuck, st.Why)
-		assert.Equal(t, pass.ModeMember, dispatchStandOf(c, "acme", time.Now().Add(time.Minute)).Mode)
+		assert.Equal(t, pass.ModeMember, cli.DispatchStandOf(c, "acme", time.Now().Add(time.Minute)).Mode)
 	})
 }
 
@@ -323,7 +323,7 @@ func TestACrewFileMidRewriteKeepsAnOwnDispatcherOwn(t *testing.T) {
 	c, err := a.LoadCrew()
 	require.NoError(t, err)
 
-	last := dispatchStandOf(c, "acme", time.Now())
+	last := cli.DispatchStandOf(c, "acme", time.Now())
 	require.Equal(t, pass.ModeOwn, last.Mode)
 
 	p := passOrg{a: a, dir: filepath.Join(dir, "pass"), last: &last}
@@ -389,5 +389,5 @@ func TestNoOrganizationNoDispatchLine(t *testing.T) {
 	c, err := crew.LoadFor(w.fileA, "alpha")
 	require.NoError(t, err)
 	assert.Empty(t, dispatchOf("acme", c, time.Now()).Dispatches)
-	assert.Equal(t, pass.ModeOwn, dispatchStandOf(c, "acme", time.Now()).Mode)
+	assert.Equal(t, pass.ModeOwn, cli.DispatchStandOf(c, "acme", time.Now()).Mode)
 }

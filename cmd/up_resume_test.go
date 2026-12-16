@@ -38,10 +38,10 @@ func TestUpResumeThatEndsAtOnce(t *testing.T) {
 // settleSlowly gives a resumed start longer to end than up gives a real claude: on a machine where several suites run at
 // once the fake claude may not have run in 1.5s, and the role would read as up.
 func settleSlowly(t *testing.T) {
-	old := upSettle
-	upSettle = 6 * time.Second
+	old := cli.UpSettle
+	cli.UpSettle = 6 * time.Second
 
-	t.Cleanup(func() { upSettle = old })
+	t.Cleanup(func() { cli.UpSettle = old })
 }
 
 // realHasTranscript is the check as zmina runs it, kept before any test swaps it.
