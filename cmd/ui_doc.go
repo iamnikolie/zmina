@@ -67,7 +67,7 @@ type uiDoc struct {
 func (a *app) uiDocIndex() []uiDoc {
 	out := []uiDoc{}
 
-	for _, c := range uiCrews(a.extraCrew()) {
+	for _, c := range LocalCrews(a.extraCrew()) {
 		org, say := "", c.Key
 		if cr, err := crew.Load(c.Path); err == nil {
 			org, say = cr.Org, crewSay(cr.Org, cr.Name)

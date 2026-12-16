@@ -12,7 +12,7 @@ import (
 // explainNamespace is the Claude namespace the cockpit's own model calls run under: the first crew here that names one, as its roles
 // are logged in; "" is the default one.
 func (a *app) explainNamespace() string {
-	for _, c := range uiCrews(a.extraCrew()) {
+	for _, c := range LocalCrews(a.extraCrew()) {
 		if cf, err := crew.Load(c.Path); err == nil && cf.Namespace != "" {
 			return crew.ExpandHome(cf.Namespace)
 		}

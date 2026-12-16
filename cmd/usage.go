@@ -108,7 +108,7 @@ func (a *app) usageCommand() *cobra.Command {
 
 			crews := []uiCrew{{Key: a.CrewKey(), Path: a.CrewPath()}}
 			if all {
-				crews = uiCrews(a.extraCrew())
+				crews = LocalCrews(a.extraCrew())
 			}
 
 			node := ""

@@ -434,7 +434,7 @@ func (a *app) learnExamples(in *learn.Input, first, last string) map[string]map[
 		tasks[r.Signal] = map[string]bool{}
 	}
 
-	for _, uc := range uiCrews(a.extraCrew()) {
+	for _, uc := range LocalCrews(a.extraCrew()) {
 		c, err := crew.Load(uc.Path)
 		if err != nil {
 			continue
@@ -488,7 +488,7 @@ func (a *app) learnCost(tasks map[string]map[string]bool, since time.Time) []lea
 		return nil
 	}
 
-	cells, _ := usage.Cells(uiCrews(a.extraCrew()), "", since, prices)
+	cells, _ := usage.Cells(LocalCrews(a.extraCrew()), "", since, prices)
 
 	byTask := map[string]float64{}
 	for _, cl := range cells {

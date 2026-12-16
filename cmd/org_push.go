@@ -205,7 +205,7 @@ func logOrgChanged(d org.Declaration, was int64, by string) {
 		detail = d.Describe() + " (first held here)"
 	}
 
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		if !slices.Contains(d.CrewNames(), c.Key) && crewFileOrg(c.Path) != d.Name {
 			continue
 		}

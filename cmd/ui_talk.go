@@ -122,7 +122,7 @@ func (a *app) talk(ctx context.Context, in board.TalkIn, s board.Snapshot, lang 
 	out.Reply = said.Reply
 
 	paths := map[string]string{}
-	for _, c := range uiCrews(a.extraCrew()) {
+	for _, c := range LocalCrews(a.extraCrew()) {
 		paths[c.Key] = c.Path
 	}
 

@@ -15,7 +15,7 @@ import (
 // ProcList lists the machine's processes: pid, parent and command line (ps -A, POSIX on macOS and Linux; not to a
 // terminal, ps does not cut the command line).
 func ProcList() ([]shift.Proc, error) {
-	out, err := runTool(psTimeout, false, "ps", "-A", "-o", "pid=,ppid=,args=")
+	out, err := RunTool(psTimeout, false, "ps", "-A", "-o", "pid=,ppid=,args=")
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func ProcCwds(pids []int) (map[int]string, error) {
 		list = append(list, strconv.Itoa(pid))
 	}
 
-	raw, err := runTool(psTimeout, false, "lsof", "-a", "-d", "cwd", "-p", strings.Join(list, ","), "-Fn")
+	raw, err := RunTool(psTimeout, false, "lsof", "-a", "-d", "cwd", "-p", strings.Join(list, ","), "-Fn")
 	// lsof exits 1 when one of the processes asked for had nothing to list: it ended, or is another user's.
 	if exit := (*exec.ExitError)(nil); err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
 		return nil, err

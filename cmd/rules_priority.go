@@ -38,7 +38,7 @@ func priorityMode(c *crew.Crew) crew.RuleMode {
 // waiting task, and the crews whose state could not be read. A crew file that does not load runs no beat, so it holds no start and is
 // left out; so is a retired crew.
 func priorityOthers(self string, now time.Time) (held []rule.PriorityCrew, unread []string) {
-	for _, uc := range uiCrews("") {
+	for _, uc := range LocalCrews("") {
 		if SamePath(uc.Path, self) {
 			continue
 		}

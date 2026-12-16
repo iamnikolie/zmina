@@ -108,7 +108,7 @@ func runSimJobs(jobs []simJob, parallel int) ([]*sim.Metrics, error) {
 			defer cancel()
 
 			c := exec.CommandContext(ctx, exe, "sim", "_job")
-			c.WaitDelay = toolWaitDelay
+			c.WaitDelay = ToolWaitDelay
 			c.Stdin = bytes.NewReader(in)
 
 			var stderr bytes.Buffer

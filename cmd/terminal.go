@@ -87,7 +87,7 @@ func (a *app) terminalHistory(ctx context.Context, node, key, role string, lines
 }
 func (a *app) localTerminals() ([]mesh.TerminalTarget, error) {
 	out := []mesh.TerminalTarget{}
-	for _, c := range uiCrews(a.extraCrew()) {
+	for _, c := range LocalCrews(a.extraCrew()) {
 		err := a.forCrew(c.Path).ReadState(func(s *shift.Shift) error {
 			for _, v := range s.Views() {
 				out = append(out, mesh.TerminalTarget{Crew: c.Key, Role: v.Role, State: string(v.State), Runtime: v.Runtime})

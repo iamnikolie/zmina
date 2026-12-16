@@ -171,7 +171,7 @@ func TestUIWorkLeadsWithWhatNeedsTheOwner(t *testing.T) {
 func crewPathOf(t *testing.T, key string) string {
 	t.Helper()
 
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		if c.Key == key {
 			return c.Path
 		}

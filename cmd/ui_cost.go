@@ -7,5 +7,5 @@ import (
 
 // readUICost reads every crew's week and sums it the page's way.
 func (a *app) readUICost() board.Cost {
-	return board.ReadCost(func() []usage.Crew { return uiCrews(a.extraCrew()) })
+	return board.ReadCost(func() []usage.Crew { return LocalCrews(a.extraCrew()) })
 }

@@ -32,7 +32,7 @@ func openNode() (*mesh.Node, error) {
 func crewHealth() []mesh.CrewHealth {
 	out := []mesh.CrewHealth{}
 
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		if h, ok := healthOf(c); ok {
 			out = append(out, h)
 		}
@@ -215,7 +215,7 @@ func notRunning(to mesh.Address, h mesh.CrewHealth, at time.Time) string {
 // NoCrewFile says which crews exist here when the one asked for does not: on a node whose only crews are named, the
 // plain command finds no default crew.
 func NoCrewFile(none *crew.NoFileError) error {
-	crews := uiCrews("")
+	crews := LocalCrews("")
 	if len(crews) == 0 {
 		return none
 	}

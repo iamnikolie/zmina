@@ -274,9 +274,9 @@ func runningUI(addr, token string) string {
 // uiCrew is one crew the page shows: Key names it in the page's calls (default, or its ~/.zmina/<key>/ config).
 type uiCrew = usage.Crew
 
-// uiCrews finds the crews: ~/.zmina/crew.yaml and every ~/.zmina/<name>/crew.yaml, looked up again on each call
+// LocalCrews finds the crews: ~/.zmina/crew.yaml and every ~/.zmina/<name>/crew.yaml, looked up again on each call
 // so a new crew shows without a restart; extra is a crew file given with --crew or $ZMINA_CREW.
-func uiCrews(extra string) []uiCrew {
+func LocalCrews(extra string) []uiCrew {
 	var out []uiCrew
 
 	seen := map[string]bool{}
@@ -310,7 +310,7 @@ func (a *app) forCrew(path string) *app {
 
 // crewApp resolves a page call's crew key to one of the crews found, never to a path the page names.
 func (a *app) crewApp(key string) (*app, error) {
-	for _, c := range uiCrews(a.extraCrew()) {
+	for _, c := range LocalCrews(a.extraCrew()) {
 		if c.Key == key {
 			return a.forCrew(c.Path), nil
 		}
@@ -790,7 +790,7 @@ func (a *app) uiSnapshot() board.Snapshot {
 		Later: []board.Later{}, Alarms: []board.Alarm{}, Tasks: []board.Task{}, Log: []board.Event{}, Tints: map[string]string{}}
 	pinned := map[string]string{}
 
-	for _, uc := range uiCrews(a.extraCrew()) {
+	for _, uc := range LocalCrews(a.extraCrew()) {
 		cv := board.CrewView{Key: uc.Key, Name: uc.Key, Roles: []board.Role{}}
 
 		err := a.forCrew(uc.Path).ReadState(func(s *shift.Shift) error {

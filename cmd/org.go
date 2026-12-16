@@ -247,7 +247,7 @@ func orgHere(me *mesh.Node, name string) []orgCrewHere {
 
 	var out []orgCrewHere
 
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		// Whether the declaration lists the crew and what its file says are known before the file loads: a crew whose file is broken
 		// stays in the view, with why (its org: read alone when the rest does not load).
 		h := orgCrewHere{crew: c.Key, says: crewFileOrg(c.Path), listed: loadErr == nil && slices.Contains(d.CrewNames(), c.Key)}
@@ -319,7 +319,7 @@ func (a *app) orgShowCommand() *cobra.Command {
 			}
 
 			// An organization a crew file here names counts too: its missing declaration is why nothing opens for that crew.
-			for _, c := range uiCrews("") {
+			for _, c := range LocalCrews("") {
 				if says := crewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
 					names = append(names, says)
 				}

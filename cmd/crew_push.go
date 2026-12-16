@@ -180,7 +180,7 @@ func (a *app) pushKey() (string, error) {
 		path = abs
 	}
 
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		if c.Path == path {
 			return c.Key, nil
 		}
@@ -252,7 +252,7 @@ func (a *app) localCrewPut(key string, payload []byte, base string, create bool,
 	// leaving the name out.
 	path := ""
 
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		if key != "" && c.Key == key {
 			path = c.Path
 

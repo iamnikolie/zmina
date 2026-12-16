@@ -101,7 +101,7 @@ func (a *app) uiDispatch(mux *http.ServeMux) {
 	say := &dispatchSayer{}
 
 	mux.HandleFunc("GET /api/dispatch", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, uiDispatchAll(uiCrews(a.extraCrew()), time.Now(), say))
+		writeJSON(w, uiDispatchAll(LocalCrews(a.extraCrew()), time.Now(), say))
 	})
 }
 

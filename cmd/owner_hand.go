@@ -141,7 +141,7 @@ func (a *app) OwnerHandAs(who, what string) error {
 // thread, or a seat whose record lags, cannot be told from the owner's own Codex); one that does not read is refused for what it may hold.
 // Each crew is only read (crew.Load, shift.Read), as sharedSeatsAt does.
 func (a *app) codexThreadOfNoCrew(what, thread string) error {
-	for _, uc := range uiCrews(a.CrewPath()) {
+	for _, uc := range LocalCrews(a.CrewPath()) {
 		// A crew file given by --crew outside ~/.zmina is named by its directory, as crewKeyAt names it, not by its file's name.
 		uc.Key = CrewKeyAt(uc.Path)
 

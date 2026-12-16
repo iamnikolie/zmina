@@ -15,7 +15,7 @@ import (
 // no log of its own, and each crew's dispatcher reads its own (zmina log). A crew whose file does not load is left
 // out.
 func nodeEvent(kind, detail string) {
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		cr, err := crew.Load(c.Path)
 		if err != nil {
 			continue

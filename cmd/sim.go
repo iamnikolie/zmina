@@ -400,7 +400,7 @@ func simGitRun(dir string, args ...string) error {
 
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.WaitDelay = toolWaitDelay
+	cmd.WaitDelay = ToolWaitDelay
 
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("the sim's repository: git %s: %w: %s", args[0], err, out)

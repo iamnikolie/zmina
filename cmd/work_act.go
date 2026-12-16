@@ -21,7 +21,7 @@ func (a *app) localWorkAct(call mesh.WorkCall) (mesh.WorkActResult, error) {
 	path, keys := "", []string{}
 
 	// By exact key among this node's own crews, as a push finds them: "" is no crew, and no name names the default by leaving it out.
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		keys = append(keys, c.Key)
 
 		if c.Key == call.Crew {

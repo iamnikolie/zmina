@@ -35,7 +35,7 @@ func hangingTools(t *testing.T, names ...string) {
 // A program that does not answer is killed at its deadline, and the error says so.
 func TestRunToolEndsAProgramThatDoesNotAnswer(t *testing.T) {
 	start := time.Now()
-	_, err := runTool(100*time.Millisecond, true, "sh", "-c", "exec sleep 30")
+	_, err := RunTool(100*time.Millisecond, true, "sh", "-c", "exec sleep 30")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no answer in 100ms")
@@ -44,11 +44,11 @@ func TestRunToolEndsAProgramThatDoesNotAnswer(t *testing.T) {
 
 // A program that answers keeps its output (with combined, its standard error too) and its own exit status.
 func TestRunToolReturnsWhatTheProgramPrinted(t *testing.T) {
-	out, err := runTool(5*time.Second, false, "sh", "-c", "echo out; echo err >&2")
+	out, err := RunTool(5*time.Second, false, "sh", "-c", "echo out; echo err >&2")
 	require.NoError(t, err)
 	assert.Equal(t, "out\n", string(out))
 
-	out, err = runTool(5*time.Second, true, "sh", "-c", "echo out; echo err >&2; exit 3")
+	out, err = RunTool(5*time.Second, true, "sh", "-c", "echo out; echo err >&2; exit 3")
 	require.Error(t, err)
 	assert.Contains(t, string(out), "out")
 	assert.Contains(t, string(out), "err")

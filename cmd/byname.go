@@ -329,7 +329,7 @@ func (n *names) read() map[string][]string {
 		paths[key] = append(paths[key], path)
 	}
 
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		add(c.Key, c.Path)
 	}
 

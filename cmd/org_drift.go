@@ -16,7 +16,7 @@ import (
 func orgDriftNames() []string {
 	names, _ := orgStore().Names()
 
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		if says := crewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
 			names = append(names, says)
 		}

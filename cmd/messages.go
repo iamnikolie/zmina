@@ -329,7 +329,7 @@ func (a *app) reconcileReports(s *shift.Shift) error {
 		return err
 	}
 	crewKey := ""
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		if c.Path == s.Crew.Path {
 			crewKey = c.Key
 			break

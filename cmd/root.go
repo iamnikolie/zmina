@@ -561,7 +561,7 @@ func (a *app) codexSeatElsewhere(thread string) string {
 
 	var claims []string
 
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		if SamePath(c.Path, own) {
 			continue
 		}
@@ -624,7 +624,7 @@ func SamePath(x, y string) bool {
 // CrewKeyAt is the key of the crew whose file is at path, as this node's crews are named (default, or its ~/.zmina/<name>/);
 // for a file no crew of this node has, its directory's name.
 func CrewKeyAt(path string) string {
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		if SamePath(c.Path, path) {
 			return c.Key
 		}
@@ -822,14 +822,14 @@ func (l *LazyTmux) Look() (*tmux.Look, error) {
 // self is this zmina's executable, for the hooks the roles it starts run; empty when it cannot be found.
 // ProcArgs is a process's command line, as ps shows it.
 func ProcArgs(pid int) (string, error) {
-	out, err := runTool(psTimeout, false, "ps", "-o", "args=", "-p", strconv.Itoa(pid))
+	out, err := RunTool(psTimeout, false, "ps", "-o", "args=", "-p", strconv.Itoa(pid))
 
 	return strings.TrimSpace(string(out)), err
 }
 
 // ProcParent reads a process's parent pid.
 func ProcParent(pid int) (int, error) {
-	out, err := runTool(psTimeout, false, "ps", "-o", "ppid=", "-p", strconv.Itoa(pid))
+	out, err := RunTool(psTimeout, false, "ps", "-o", "ppid=", "-p", strconv.Itoa(pid))
 	if err != nil {
 		return 0, err
 	}

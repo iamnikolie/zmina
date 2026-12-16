@@ -46,7 +46,7 @@ func (m machineDuties) Reopen(cond string) error { return duty.Reopen(zminaHome(
 // own lock, so waiting for another's could wait for a crew that waits for this one. A busy crew keeps its item until its own beat
 // closes it (a crew that keeps the duty no longer closes what it has), and so does one whose todo does not read.
 func (m machineDuties) Release(cond string) {
-	for _, other := range uiCrews("") {
+	for _, other := range LocalCrews("") {
 		c, err := crew.Load(other.Path)
 		if err != nil || c.StateDir() == m.crew.StateDir() {
 			continue

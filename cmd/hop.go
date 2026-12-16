@@ -262,7 +262,7 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 
 	var hops, twins []waiting
 
-	for _, c := range uiCrews(a.extraCrew()) {
+	for _, c := range LocalCrews(a.extraCrew()) {
 		cr, err := crew.Load(c.Path)
 		if err != nil || !cr.Spread() {
 			continue

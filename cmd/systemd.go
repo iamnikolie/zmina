@@ -132,7 +132,7 @@ func systemdUninstall(w io.Writer, c *crew.Crew, _ string) error {
 func systemdStatus(w io.Writer, c *crew.Crew, _ string) error {
 	unit := c.SystemdUnit()
 
-	out, err := runTool(serviceTimeout, true, "systemctl", "--user", "show", unit+".timer", "-p", "ActiveState",
+	out, err := RunTool(serviceTimeout, true, "systemctl", "--user", "show", unit+".timer", "-p", "ActiveState",
 		"-p", "LastTriggerUSec", "-p", "NextElapseUSecRealtime")
 	if err != nil || bytes.Contains(out, []byte("ActiveState=inactive")) && !unitExists(unit) {
 		fmt.Fprintln(w, "ticker not installed")
@@ -143,7 +143,7 @@ func systemdStatus(w io.Writer, c *crew.Crew, _ string) error {
 
 	fmt.Fprint(w, string(out))
 
-	if svc, err := runTool(serviceTimeout, true, "systemctl", "--user", "show", unit+".service", "-p", "Result",
+	if svc, err := RunTool(serviceTimeout, true, "systemctl", "--user", "show", unit+".service", "-p", "Result",
 		"-p", "ExecMainStatus"); err == nil {
 		fmt.Fprint(w, string(svc))
 	}
@@ -165,7 +165,7 @@ func systemdCourierStatus(w io.Writer, c *crew.Crew) {
 		return
 	}
 
-	out, err := runTool(serviceTimeout, true, "systemctl", "--user", "show", unit+".service", "-p", "ActiveState",
+	out, err := RunTool(serviceTimeout, true, "systemctl", "--user", "show", unit+".service", "-p", "ActiveState",
 		"-p", "SubState", "-p", "NRestarts", "-p", "Result", "-p", "ExecMainStatus")
 	if err != nil {
 		fmt.Fprintln(w, "courier: its service manager does not answer")
@@ -292,13 +292,13 @@ func lingering() bool {
 		name = u.Username
 	}
 
-	out, err := runTool(serviceTimeout, true, "loginctl", "show-user", name, "-p", "Linger")
+	out, err := RunTool(serviceTimeout, true, "loginctl", "show-user", name, "-p", "Linger")
 
 	return err == nil && strings.TrimSpace(string(out)) == "Linger=yes"
 }
 
 func systemctl(args ...string) error {
-	out, err := runTool(serviceTimeout, true, "systemctl", append([]string{"--user"}, args...)...)
+	out, err := RunTool(serviceTimeout, true, "systemctl", append([]string{"--user"}, args...)...)
 	if err != nil {
 		return fmt.Errorf("systemctl --user %s: %s: %w", args[0], bytes.TrimSpace(out), err)
 	}

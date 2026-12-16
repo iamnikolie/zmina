@@ -1199,7 +1199,7 @@ func (a *app) CrewKey() string {
 		path = abs
 	}
 
-	crews := uiCrews("")
+	crews := LocalCrews("")
 	for _, c := range crews {
 		if c.Path == path {
 			return c.Key
@@ -1217,7 +1217,7 @@ func (a *app) CrewKey() string {
 // crewKeys are this node's crews by the names other nodes use.
 func crewKeys() []string {
 	var out []string
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		out = append(out, c.Key)
 	}
 
@@ -1228,7 +1228,7 @@ func crewKeys() []string {
 // localCrew takes.
 func crewFiles() map[string]string {
 	out := map[string]string{}
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		if _, ok := out[c.Key]; !ok {
 			out[c.Key] = c.Path
 		}
@@ -1242,7 +1242,7 @@ func crewFiles() map[string]string {
 func crewDispatchers() map[string]string {
 	out := map[string]string{}
 
-	for _, c := range uiCrews("") {
+	for _, c := range LocalCrews("") {
 		cr, err := crew.Load(c.Path)
 		if err != nil {
 			continue
@@ -1258,7 +1258,7 @@ func crewDispatchers() map[string]string {
 
 // localCrew resolves a crew of this node by the name other nodes use; "" is the default crew, or the only one.
 func localCrew(key string) (uiCrew, error) {
-	crews := uiCrews("")
+	crews := LocalCrews("")
 
 	i := slices.IndexFunc(crews, func(c uiCrew) bool { return c.Key == key })
 	if key == "" {

@@ -18,18 +18,18 @@ var (
 	serviceTimeout = 30 * time.Second
 )
 
-// toolWaitDelay is how long Wait keeps waiting for a program's output once the program itself has ended or was
+// ToolWaitDelay is how long Wait keeps waiting for a program's output once the program itself has ended or was
 // killed: a process it started may hold the pipe far longer.
-const toolWaitDelay = 2 * time.Second
+const ToolWaitDelay = 2 * time.Second
 
-// runTool runs name with args and returns its output (with combined, its standard error too). It ends after
+// RunTool runs name with args and returns its output (with combined, its standard error too). It ends after
 // timeout: the program is killed and the error says so.
-func runTool(timeout time.Duration, combined bool, name string, args ...string) ([]byte, error) {
+func RunTool(timeout time.Duration, combined bool, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.WaitDelay = toolWaitDelay
+	cmd.WaitDelay = ToolWaitDelay
 
 	var out bytes.Buffer
 
