@@ -12,6 +12,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -55,6 +56,10 @@ func (a *app) copy() app {
 // wired is a's run with what cmd composes into each shift it builds: the version and Compose (composeShift).
 func (a *app) wired() *cli.App {
 	a.Version, a.Beats, a.Checks = version, areaBeats, areaChecks
+	if a.AnswerTurn == nil {
+		a.AnswerTurn = running.AnswerTurn
+	}
+
 	if a.Remote == nil {
 		a.Remote = func(run *cli.App, cmd *cobra.Command, args []string, interactive bool) (bool, []string, error) {
 			return (&app{App: run}).remote(cmd, args, interactive)

@@ -1,4 +1,4 @@
-package cmd
+package running
 
 import (
 	"fmt"
@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func (a *app) contextCommand() *cobra.Command {
+func (a *area) contextCommand() *cobra.Command {
 	c := &cobra.Command{Use: "context", Short: "Dispatcher recovery packets and explicit follow-ups"}
 	var asJSON bool
 	pack := &cobra.Command{Use: "pack [role]", Short: "Write the dispatcher's recovery packet: tasks, asks, parked work, alarms, queues, follow-ups", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {

@@ -1,4 +1,4 @@
-package cmd
+package running
 
 import (
 	"errors"
@@ -21,9 +21,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-func init() { register(groupSetup, (*app).pluginCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).pluginCommand)) }
 
-func (a *app) pluginCommand() *cobra.Command {
+func (a *area) pluginCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "plugin",
 		Short: "Plugins: programs told of what reaches the owner (a question on his todo or a role's screen), able to answer back",
@@ -34,7 +34,7 @@ func (a *app) pluginCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) pluginLsCommand() *cobra.Command {
+func (a *area) pluginLsCommand() *cobra.Command {
 	var asJSON bool
 
 	c := &cobra.Command{
@@ -122,7 +122,7 @@ func lastWords(c *crew.Crew, r cli.PluginRow) string {
 	return out
 }
 
-func (a *app) pluginTestCommand() *cobra.Command {
+func (a *area) pluginTestCommand() *cobra.Command {
 	var event string
 
 	c := &cobra.Command{
@@ -209,7 +209,7 @@ func pluginNames(c *crew.Crew) string {
 
 // pluginDeliverCommand is what the beat starts to deliver to the plugins (see pluginsBeat): hidden, run by the ticker and by
 // tests. Run by hand it does the beat's delivery once.
-func (a *app) pluginDeliverCommand() *cobra.Command {
+func (a *area) pluginDeliverCommand() *cobra.Command {
 	var beat bool
 
 	c := &cobra.Command{
@@ -241,10 +241,10 @@ func (a *app) pluginDeliverCommand() *cobra.Command {
 	return c
 }
 
-func init() { register(groupSetup, (*app).chooseCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).chooseCommand)) }
 
 // chooseCommand is zmina choose, the old name of zmina keys <role> --choice <n>: it keeps its own words, <role> <n>.
-func (a *app) chooseCommand() *cobra.Command {
+func (a *area) chooseCommand() *cobra.Command {
 	var dialog, voice string
 
 	c := &cobra.Command{
@@ -276,7 +276,7 @@ func (a *app) chooseCommand() *cobra.Command {
 
 // choose answers the question on a role's screen with its numbered choice n, as the arrows and Enter would: zmina keys --choice.
 // dialog is the question's id, refused when the screen shows another; voice a plugin answering in the owner's voice.
-func (a *app) choose(role string, n int, dialog, voice string) error {
+func (a *area) choose(role string, n int, dialog, voice string) error {
 	return a.WithState(func(s *shift.Shift) error {
 		via, err := a.PluginVoice(s, voice)
 		if err != nil {
@@ -328,7 +328,7 @@ func (a *app) choose(role string, n int, dialog, voice string) error {
 			}
 		}
 
-		d, since, err := pressChoice(s, role, n, fingerprint, dialog != "", before)
+		d, since, err := cli.PressChoice(s, role, n, fingerprint, dialog != "", before)
 		if err != nil {
 			if rearm != nil {
 				rearm(err)
@@ -339,7 +339,7 @@ func (a *app) choose(role string, n int, dialog, voice string) error {
 
 		// A press has gone into this wait, whoever made it: no other card of it, a plugin's or the same one's, follows it
 		// while the question is still on the screen.
-		spendMarks(s, role, d, since)
+		cli.SpendMarks(s, role, d, since)
 
 		label := ""
 		for _, o := range d.Options {
@@ -361,7 +361,7 @@ func (a *app) choose(role string, n int, dialog, voice string) error {
 			key = plugin.EventDialogID(role, d.ID, nonce)
 		}
 
-		noteChosen(s, role, key, todoflow.AnsweredBy(nil, s.By, via), n, label)
+		cli.NoteChosen(s, role, key, todoflow.AnsweredBy(nil, s.By, via), n, label)
 
 		fmt.Fprintf(a.Out, "%s · chose %d: %s\n", role, n, label)
 
@@ -369,43 +369,49 @@ func (a *app) choose(role string, n int, dialog, voice string) error {
 	})
 }
 
-// spendMarks spends every plugin's one-shot marks of the wait a press has just gone into.
-func spendMarks(s *shift.Shift, role string, d *shift.Dialog, since time.Time) {
-	now := s.Now()
+func init() { commands.Add(cli.GroupPlumbing, build((*area).keysCommand)) }
 
-	for _, pl := range s.Crew.Plugins {
-		armed := plugin.Armed{Path: s.Crew.Layout().PluginArmed(pl.Name), Lock: s.Crew.Layout().PluginArmedLock(pl.Name)}
-		_ = armed.Spend(plugin.DialogID(role, d.ID), since, now)
+// keysCommand presses named keys in a role, or answers the question on its screen with a numbered choice.
+func (a *area) keysCommand() *cobra.Command {
+	var (
+		choice        int
+		dialog, voice string
+	)
+
+	c := &cobra.Command{
+		Use:   "keys <role> <key...> | keys <role> --choice <n> [--dialog <id>]",
+		Short: "Press named keys in a role: Enter, Escape, Up, Down, Tab, C-c, y, n, 1-9 ...; --choice n: answer the question on its screen with choice n",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("choice") {
+				if len(args) != 1 {
+					return errors.New("keys <role> --choice <n>: the role and no keys")
+				}
+
+				return nil
+			}
+
+			if cmd.Flags().Changed("dialog") || cmd.Flags().Changed("by") {
+				return errors.New("--dialog and --by go with --choice")
+			}
+
+			return cobra.MinimumNArgs(2)(cmd, args)
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("choice") {
+				if choice < 1 || choice > 9 {
+					return errors.New("keys <role> --choice <n>: n is the number of a choice, 1 to 9")
+				}
+
+				return a.choose(args[0], choice, dialog, voice)
+			}
+
+			return a.WithState(func(s *shift.Shift) error { return s.PressKeys(args[0], args[1:]) })
+		},
 	}
-}
 
-// noteChosen keeps what was chosen of a dialog under its own id (role:fingerprint) and, for a plugin's press, under the id that plugin
-// was told as well (role:fingerprint:nonce): another plugin told of the same question looks up its own id and then the dialog's,
-// and says it was chosen, and by whom. It is for the plugins' run to say how a dialog that left the screen ended; a choice
-// made in a terminal says the owner is at the machine too.
-func noteChosen(s *shift.Shift, role, id, by string, n int, label string) {
-	noteDecision(s, id, by, n, shift.QuoteN(label, plugin.OptionMax))
-}
+	c.Flags().IntVar(&choice, "choice", 0, "answer the question on the role's screen with its numbered choice n, as the arrows and Enter would")
+	c.Flags().StringVar(&dialog, "dialog", "", "with --choice: the question's id (role:fingerprint, as a plugin was told it): refused when the screen shows another")
+	c.Flags().StringVar(&voice, "by", "", "with --choice: a plugin answering in the owner's voice: its name, with ZMINA_PLUGIN=<name> set; needs --dialog")
 
-// noteDecision is noteChosen for any decision of a dialog: n is the choice made, 0 for words (the owner's answer to the question a
-// role's turn ended on), and text what was chosen or said, already cleaned and cut.
-func noteDecision(s *shift.Shift, id, by string, n int, text string) {
-	if len(s.Crew.Plugins) == 0 {
-		return
-	}
-
-	now := s.Now()
-	_ = plugin.UpdateOwner(s.Crew.Layout().PluginOwner(), now, func(o *plugin.Owner) {
-		if o.Chosen == nil {
-			o.Chosen = map[string]plugin.Chosen{}
-		}
-
-		c := plugin.Chosen{By: by, N: n, Text: text, At: now}
-		o.Chosen[id] = c
-		o.Chosen[dialogOfEvent(id)] = c
-
-		if by == "owner" {
-			o.Active = now
-		}
-	})
+	return c
 }

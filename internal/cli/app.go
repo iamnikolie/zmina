@@ -75,6 +75,10 @@ type App struct {
 	// addresses); nil: no address is read.
 	Remote func(a *App, cmd *cobra.Command, args []string, interactive bool) (bool, []string, error)
 
+	// AnswerTurn answers the question on a role's screen in text (via: a plugin in the owner's voice, "": the owner). Set by
+	// cmd from the runtime area.
+	AnswerTurn func(a *App, s *shift.Shift, via, dialog, role, text string) error
+
 	// Checks are the areas' doctor checks by name (Registry.AddCheck), set by cmd.
 	Checks map[string]func(a *App, c *crew.Crew, st *shift.State, add Add)
 	Wire   func(run *App)

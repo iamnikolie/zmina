@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todoflow"
@@ -468,30 +469,30 @@ func TestPluginsAreNotToldOfDecided(t *testing.T) {
 	_, _, err := zm(t, file, "todo", "decided", "keep the old flag name", "--reason", "links point at it", "--from", "dev")
 	require.NoError(t, err)
 
-	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-	w, err := a.pluginWorld(mustCrew(t, file), time.Now())
+	run := &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}
+	w, err := running.Look(run, mustCrew(t, file), time.Now())
 	require.NoError(t, err)
-	assert.Empty(t, w.items)
-	assert.Empty(t, w.things)
+	assert.Empty(t, w.Items)
+	assert.Empty(t, w.Things)
 
 	_, _, err = zm(t, file, "todo", "add", "sign in and publish the board", "--from", "dev")
 	require.NoError(t, err)
 
-	w, err = a.pluginWorld(mustCrew(t, file), time.Now())
+	w, err = running.Look(run, mustCrew(t, file), time.Now())
 	require.NoError(t, err)
-	assert.Len(t, w.items, 1, "an ask is told as it was")
-	assert.Contains(t, w.items, "A-2")
+	assert.Len(t, w.Items, 1, "an ask is told as it was")
+	assert.Contains(t, w.Items, "A-2")
 
 	now := time.Now()
 	rec := &shift.TurnRecord{At: now, Prev: now.Add(-time.Hour)}
 	_, _, err = zm(t, file, "todo", "ignore", "A-2")
 	require.NoError(t, err)
-	assert.True(t, turnAsked(mustCrew(t, file), "dev", rec), "an ask the role made counts, open or closed")
+	assert.True(t, running.TurnAsked(mustCrew(t, file), "dev", rec), "an ask the role made counts, open or closed")
 
 	only := testCrew(t, "  dev: {}\n")
 	_, _, err = zm(t, only, "todo", "decided", "a call", "--reason", "why", "--from", "dev")
 	require.NoError(t, err)
-	assert.False(t, turnAsked(mustCrew(t, only), "dev", rec), "a decided item is no card, so no question was asked")
+	assert.False(t, running.TurnAsked(mustCrew(t, only), "dev", rec), "a decided item is no card, so no question was asked")
 }
 
 // zmina show says a decided item as it is: decided by its role, and the two ways to answer it.
@@ -692,13 +693,12 @@ func TestPluginsAreNotToldOfAQuietNotice(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "add", "sign in and publish the board", "--from", "dev")
 	require.NoError(t, err)
 
-	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-	w, err := a.pluginWorld(c, time.Now())
+	w, err := running.Look(&cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}, c, time.Now())
 	require.NoError(t, err)
-	assert.Len(t, w.items, 1, "only the ask is told")
-	assert.Contains(t, w.items, "A-2")
+	assert.Len(t, w.Items, 1, "only the ask is told")
+	assert.Contains(t, w.Items, "A-2")
 
-	items, _ := todolist.Todo(c, time.Now(), nil)
-	assert.True(t, slices.ContainsFunc(items, func(it todolist.Item) bool { return it.ID == "A-1" && it.Quiet }),
+	list, _ := todolist.Todo(c, time.Now(), nil)
+	assert.True(t, slices.ContainsFunc(list, func(it todolist.Item) bool { return it.ID == "A-1" && it.Quiet }),
 		"the notice is on the owner's list")
 }

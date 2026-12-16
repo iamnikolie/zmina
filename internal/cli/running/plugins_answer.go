@@ -1,4 +1,4 @@
-package cmd
+package running
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -36,7 +37,7 @@ func turnAnswerLine(via, at, question, words string) string {
 // What was given is recorded: in the event log, and as the end of the card (the plugins are told it was answered, by whom, and what). The
 // question's record is cleared, so that the card ends at the next look; if it cannot be, the answer was given all the same, the problem is
 // logged and the spent mark refuses a second one.
-func (a *app) answerTurn(s *shift.Shift, via, dialog, role, text string) error {
+func (a *area) answerTurn(s *shift.Shift, via, dialog, role, text string) error {
 	words := strings.TrimSpace(text)
 
 	switch {
@@ -96,7 +97,7 @@ func (a *app) answerTurn(s *shift.Shift, via, dialog, role, text string) error {
 
 	// Given: what the owner said is in the ledger, as the answer to a todo item is, and no other card of the question answers it again.
 	s.Log(role, "answered", f.Task, fmt.Sprintf("its turn's question: «%s» (answered through plugin %s)", todoflow.Quoted(words, 200), via))
-	noteDecision(s, plugin.EventDialogID(role, fingerprint, mark), todoflow.AnsweredBy(nil, s.By, via), 0, todoflow.Quoted(words, plugin.AnswerMax))
+	cli.NoteDecision(s, plugin.EventDialogID(role, fingerprint, mark), todoflow.AnsweredBy(nil, s.By, via), 0, todoflow.Quoted(words, plugin.AnswerMax))
 
 	for _, pl := range s.Crew.Plugins {
 		other := plugin.Armed{Path: s.Crew.Layout().PluginArmed(pl.Name), Lock: s.Crew.Layout().PluginArmedLock(pl.Name)}

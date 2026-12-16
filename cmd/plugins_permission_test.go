@@ -247,7 +247,7 @@ func TestTheCockpitsPressSpendsTheCardsOfItsWait(t *testing.T) {
 	fingerprint := strings.Split(card, ":")[1]
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
-	require.NoError(t, a.WithState(func(s *shift.Shift) error { return chooseDialog(s, "dev", "1:"+fingerprint) }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { return cli.ChooseDialog(s, "dev", "1:"+fingerprint) }))
 	require.Len(t, f.pressed(), 1)
 
 	t.Setenv("ZMINA_PLUGIN", "pager")
@@ -354,7 +354,7 @@ func forgeCard(t *testing.T, file string, seams func(s *shift.Shift), pluginName
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
 	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
-		v := viewOf(s, "dev")
+		v := cli.ViewOf(s, "dev")
 		require.NotNil(t, v)
 		require.NotNil(t, v.Dialog)
 		id, since = v.Dialog.ID, v.Since

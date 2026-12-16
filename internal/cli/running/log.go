@@ -1,4 +1,4 @@
-package cmd
+package running
 
 import (
 	"fmt"
@@ -14,9 +14,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-func init() { register(groupOwner, (*app).logCommand) }
+func init() { commands.Add(cli.GroupOwner, build((*area).logCommand)) }
 
-func (a *app) logCommand() *cobra.Command {
+func (a *area) logCommand() *cobra.Command {
 	var (
 		since, role, taskID string
 		last                int

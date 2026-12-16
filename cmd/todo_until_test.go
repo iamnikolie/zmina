@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,7 +42,7 @@ func TestTodoAddUntil(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(out), &list))
 	require.Len(t, list.Items, 1)
 	assert.True(t, ask.Until.Equal(list.Items[0].Until))
-	assert.True(t, ask.Until.Equal((&pluginWorld{crew: mustCrew(t, file)}).itemFacts(list.Items[0]).Until))
+	assert.True(t, ask.Until.Equal(running.ItemFacts(mustCrew(t, file), list.Items[0]).Until))
 
 	_, _, err = zm(t, file, "todo", "add", "Ship the site?", "--until", "soon")
 	require.ErrorContains(t, err, `--until "soon"`)

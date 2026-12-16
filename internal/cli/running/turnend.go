@@ -1,4 +1,4 @@
-package cmd
+package running
 
 import (
 	"io"
@@ -16,14 +16,14 @@ var turnEndWait = 10 * time.Second
 // turnEndPoll is how often it looks.
 const turnEndPoll = 250 * time.Millisecond
 
-func init() { register(groupSetup, (*app).turnEndCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).turnEndCommand)) }
 
 // turnEndCommand is the Stop hook of a role on its own channel (roleSettings). Run by Claude Code it reads the
 // session id, starts its own detached copy and returns at once: no output, exit 0 whatever happens, so the end of
 // a turn costs the role no tokens and no wait. The copy (--wait) waits for the session to go idle and posts what
 // waits for the role the way the beat would (Shift.TurnEnd), so a line goes when the turn is over, not up to a
 // minute later. Before it returns it also records the question the turn's last reply holds, if any (recordTurn).
-func (a *app) turnEndCommand() *cobra.Command {
+func (a *area) turnEndCommand() *cobra.Command {
 	var (
 		role, session string
 		wait          bool
@@ -78,7 +78,7 @@ func (a *app) turnEndCommand() *cobra.Command {
 
 // recordTurn keeps the question the turn's last reply holds, for the plugins to be told that the owner is awaited (shift.RecordTurn):
 // no state lock, one small file, and nothing it does can be seen or can fail the hook, a panic included.
-func (a *app) recordTurn(role, session, reply string) {
+func (a *area) recordTurn(role, session, reply string) {
 	defer a.SwallowPanic()
 
 	// Only the role's own hook records for it: a command run in another role's environment, or by hand, names a role and a session
@@ -94,7 +94,7 @@ func (a *app) recordTurn(role, session, reply string) {
 
 // turnEnd waits up to turnEndWait for the role's session to be idle, then posts under the lock what waits for it.
 // A session that stays busy (a background shell) or another session is left to the beat.
-func (a *app) turnEnd(role, session string) {
+func (a *area) turnEnd(role, session string) {
 	s, err := a.NewShift()
 	if err != nil {
 		return

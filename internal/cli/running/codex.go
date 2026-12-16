@@ -1,15 +1,17 @@
-package cmd
+package running
 
 import (
+	"os"
+
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/spf13/cobra"
-	"os"
 )
 
-func init() { register(groupSetup, (*app).codexCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).codexCommand)) }
 
 // codexCommand is the console process owned by a Codex role's tmux pane.
-func (a *app) codexCommand() *cobra.Command {
+func (a *area) codexCommand() *cobra.Command {
 	var (
 		o         codex.Options
 		bootFile  string

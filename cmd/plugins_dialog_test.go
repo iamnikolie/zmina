@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -435,11 +436,11 @@ func TestChooseRecordsWhoChose(t *testing.T) {
 	var id string
 
 	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
-		id = viewOf(s, "dev").Dialog.ID
+		id = cli.ViewOf(s, "dev").Dialog.ID
 
 		return nil
 	}))
-	require.NoError(t, a.WithState(func(s *shift.Shift) error { return chooseDialog(s, "dev", "3:"+id) }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { return cli.ChooseDialog(s, "dev", "3:"+id) }))
 
 	o = plugin.ReadOwner(owner)
 	assert.WithinDuration(t, time.Now(), o.Active, time.Minute)
@@ -876,24 +877,24 @@ func TestADialogIsReadAgainBeforeItIsTold(t *testing.T) {
 	f.permission(t, file, ns, "make deploy")
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
-	w, err := a.pluginWorld(mustCrew(t, file), time.Now())
+	w, err := running.Look(a.App, mustCrew(t, file), time.Now())
 	require.NoError(t, err)
-	require.Len(t, w.dialogs, 1)
+	require.Len(t, w.Dialogs, 1)
 
 	var facts plugin.DialogFacts
 
-	for _, d := range w.dialogs {
+	for _, d := range w.Dialogs {
 		facts = d
 	}
 
 	assert.False(t, facts.Since.IsZero())
-	assert.True(t, w.dialogStill(facts), "as it was read")
+	assert.True(t, w.DialogStill(facts), "as it was read")
 
 	f.permission(t, file, ns, "make deploy") // answered, and asked again, the very same words
-	assert.False(t, w.dialogStill(facts), "a wait of its own")
+	assert.False(t, w.DialogStill(facts), "a wait of its own")
 
 	f.show(t, ns, false)
-	assert.False(t, w.dialogStill(facts), "gone")
+	assert.False(t, w.DialogStill(facts), "gone")
 }
 
 // The beat starts nothing, and says nothing, for a crew with no plugins, and reads the crew file quietly for one that has some.
@@ -906,12 +907,12 @@ func TestBeatReadsTheCrewQuietly(t *testing.T) {
 	var spawned int
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: &errb, Spawn: func([]string) error { spawned++; return nil }}}
-	a.pluginsBeat(time.Now())
+	a.wired().Beat("plugins", time.Now())
 	assert.Zero(t, spawned)
 	assert.Empty(t, errb.String(), "the crew file's warnings are for the commands that read it, not said every beat")
 
 	require.NoError(t, os.WriteFile(file, append(mustRead(t, file), []byte("plugins:\n  - name: pager\n")...), 0o600))
-	a.pluginsBeat(time.Now())
+	a.wired().Beat("plugins", time.Now())
 	assert.Equal(t, 1, spawned)
 	assert.Empty(t, errb.String())
 }

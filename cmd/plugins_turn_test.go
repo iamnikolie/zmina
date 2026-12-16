@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/registry"
@@ -72,15 +73,15 @@ func turnWorld(t *testing.T, plugins string) (file string, f *dialogScreenTmux, 
 }
 
 // turnFacts is the one question of a turn the world holds.
-func turnFacts(t *testing.T, file string, seams func(s *shift.Shift)) (*pluginWorld, plugin.DialogFacts) {
+func turnFacts(t *testing.T, file string, seams func(s *shift.Shift)) (*running.World, plugin.DialogFacts) {
 	t.Helper()
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
-	w, err := a.pluginWorld(mustCrew(t, file), time.Now())
+	w, err := running.Look(a.App, mustCrew(t, file), time.Now())
 	require.NoError(t, err)
-	require.Len(t, w.dialogs, 1)
+	require.Len(t, w.Dialogs, 1)
 
-	for _, d := range w.dialogs {
+	for _, d := range w.Dialogs {
 		return w, d
 	}
 
@@ -582,7 +583,7 @@ func TestAnAnswerThroughAPluginIsNotTheOwnersOwnLineToTheRole(t *testing.T) {
 		return a.Owner
 	}
 
-	assert.True(t, owner(turnAnswerLine("pager", "09:30", "Fix it now?", "dev, and yes")).IsZero(), "typed or posted, it is zmina's line")
+	assert.True(t, owner(running.TurnAnswerLine("pager", "09:30", "Fix it now?", "dev, and yes")).IsZero(), "typed or posted, it is zmina's line")
 	assert.WithinDuration(t, when, owner("dev, and yes"), time.Second, "while the same words typed by hand are his")
 }
 
@@ -1092,25 +1093,25 @@ func TestATurnQuestionIsReadAgainBeforeItIsTold(t *testing.T) {
 	assert.Equal(t, plugin.PromptTurn, facts.Prompt)
 	assert.Equal(t, askedInWordsHeld, facts.Question)
 	assert.False(t, facts.Since.IsZero())
-	assert.True(t, w.dialogStill(facts), "as it was read")
+	assert.True(t, w.DialogStill(facts), "as it was read")
 
 	// The same words in the next turn are another question.
 	at := time.Now().Add(20 * time.Second)
 	f.session(t, ns, "sid-1", "idle", at)
 	require.NoError(t, shift.RecordTurn(l, "dev", "sid-1", askedInWords, at))
-	assert.False(t, w.dialogStill(facts), "a turn of its own")
+	assert.False(t, w.DialogStill(facts), "a turn of its own")
 
 	w, facts = turnFacts(t, file, seams)
-	assert.True(t, w.dialogStill(facts))
+	assert.True(t, w.DialogStill(facts))
 
 	f.session(t, ns, "sid-1", "busy", time.Now())
-	assert.False(t, w.dialogStill(facts), "gone")
+	assert.False(t, w.DialogStill(facts), "gone")
 
 	f.session(t, ns, "sid-1", "idle", at)
-	assert.True(t, w.dialogStill(facts), "and back to the stand the record is of")
+	assert.True(t, w.DialogStill(facts), "and back to the stand the record is of")
 
 	require.NoError(t, os.Remove(l.HookTurn("dev")))
-	assert.False(t, w.dialogStill(facts), "the record is gone")
+	assert.False(t, w.DialogStill(facts), "the record is gone")
 }
 
 // A record that is there and does not read says nothing of the role: its screen is as good as unread, so nothing told of it is judged
@@ -1129,10 +1130,10 @@ func TestAnUnreadableTurnRecordIsAGapAndJudgesNothing(t *testing.T) {
 	require.NoError(t, os.WriteFile(l.HookTurn("dev"), []byte("{not json"), 0o600))
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
-	w, err := a.pluginWorld(mustCrew(t, file), time.Now())
+	w, err := running.Look(a.App, mustCrew(t, file), time.Now())
 	require.NoError(t, err)
-	assert.True(t, w.gaps.Roles["dev"])
-	assert.Empty(t, w.dialogs)
+	assert.True(t, w.Gaps.Roles["dev"])
+	assert.Empty(t, w.Dialogs)
 
 	deliver(t, file, now.Add(2*time.Second), seams)
 	assert.Equal(t, []string{"dialog " + id}, toldIDs(t, log), "not judged ended while it cannot be read")
@@ -1140,9 +1141,9 @@ func TestAnUnreadableTurnRecordIsAGapAndJudgesNothing(t *testing.T) {
 	// A record that is not there is no gap: the role simply asked nothing.
 	require.NoError(t, os.Remove(l.HookTurn("dev")))
 
-	w, err = a.pluginWorld(mustCrew(t, file), time.Now())
+	w, err = running.Look(a.App, mustCrew(t, file), time.Now())
 	require.NoError(t, err)
-	assert.False(t, w.gaps.Roles["dev"])
+	assert.False(t, w.Gaps.Roles["dev"])
 
 	deliver(t, file, now.Add(3*time.Second), seams)
 	assert.Equal(t, []string{"dialog " + id, "answered " + id}, toldIDs(t, log))

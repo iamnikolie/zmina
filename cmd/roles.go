@@ -36,7 +36,6 @@ func init() {
 	register(groupDispatcher, (*app).restartCommand)
 	register(groupOwner, (*app).sendCommand)
 	register(groupOwner, (*app).peekCommand)
-	register(groupPlumbing, (*app).keysCommand)
 }
 
 func (a *app) initCommand() *cobra.Command {
@@ -1248,7 +1247,7 @@ func (a *app) sendCommand() *cobra.Command {
 						return err
 					}
 
-					return a.answerTurn(s, plug, dialog, args[0], text)
+					return a.AnswerTurn(a.App, s, plug, dialog, args[0], text)
 				}
 
 				// A role of this crew named with its crew, or with its node and crew: the role, or its copy on that node, as below.
@@ -1475,50 +1474,6 @@ func peekHead(v shift.View) string {
 	return strings.Join(parts, " · ")
 }
 
-func (a *app) keysCommand() *cobra.Command {
-	var (
-		choice        int
-		dialog, voice string
-	)
-
-	c := &cobra.Command{
-		Use:   "keys <role> <key...> | keys <role> --choice <n> [--dialog <id>]",
-		Short: "Press named keys in a role: Enter, Escape, Up, Down, Tab, C-c, y, n, 1-9 ...; --choice n: answer the question on its screen with choice n",
-		Args: func(cmd *cobra.Command, args []string) error {
-			if cmd.Flags().Changed("choice") {
-				if len(args) != 1 {
-					return errors.New("keys <role> --choice <n>: the role and no keys")
-				}
-
-				return nil
-			}
-
-			if cmd.Flags().Changed("dialog") || cmd.Flags().Changed("by") {
-				return errors.New("--dialog and --by go with --choice")
-			}
-
-			return cobra.MinimumNArgs(2)(cmd, args)
-		},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if cmd.Flags().Changed("choice") {
-				if choice < 1 || choice > 9 {
-					return errors.New("keys <role> --choice <n>: n is the number of a choice, 1 to 9")
-				}
-
-				return a.choose(args[0], choice, dialog, voice)
-			}
-
-			return a.WithState(func(s *shift.Shift) error { return s.PressKeys(args[0], args[1:]) })
-		},
-	}
-
-	c.Flags().IntVar(&choice, "choice", 0, "answer the question on the role's screen with its numbered choice n, as the arrows and Enter would")
-	c.Flags().StringVar(&dialog, "dialog", "", "with --choice: the question's id (role:fingerprint, as a plugin was told it): refused when the screen shows another")
-	c.Flags().StringVar(&voice, "by", "", "with --choice: a plugin answering in the owner's voice: its name, with ZMINA_PLUGIN=<name> set; needs --dialog")
-
-	return c
-}
-
 // lookTries is how many times a beat takes its look again outside the lock when the one it took went stale while the
 // lock was waited for; the next time it takes one under the lock, one list-panes and the screens read side by side.
 const lookTries = 3
@@ -1682,7 +1637,7 @@ func (a *app) tickCommand() *cobra.Command {
 			a.Beat("gocache", time.Now())
 
 			if runs {
-				a.pluginsBeat(time.Now())
+				a.Beat("plugins", time.Now())
 			}
 
 			return err

@@ -1,4 +1,4 @@
-package cmd
+package running
 
 import (
 	"encoding/json"
@@ -24,14 +24,14 @@ type contextTold struct {
 	Context int    `json:"context"`
 }
 
-func init() { register(groupSetup, (*app).contextCheckCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).contextCheckCommand)) }
 
 // contextCheckCommand is the PostToolUse hook of a Claude role (roleSettings): the ticker compacts or restarts a role only
 // between turns, so a long turn ran on past context_max (329k at 250k). After each tool call it reads the size the turn has
 // reached from the transcript, and past the role's bound tells the model, in the hook's additionalContext, to finish the step
 // at hand and end its turn; once a conversation, and again each time it has grown a quarter of the bound since. Silent and
 // exit 0 otherwise, whatever goes wrong: it never blocks a call.
-func (a *app) contextCheckCommand() *cobra.Command {
+func (a *area) contextCheckCommand() *cobra.Command {
 	var role string
 
 	c := &cobra.Command{
@@ -112,7 +112,7 @@ func holdsTask(store *task.Store, role, base string) bool {
 }
 
 // contextCheck is the line the in-turn check gives the role, "" when it says nothing.
-func (a *app) contextCheck(role, session, transcript string) string {
+func (a *area) contextCheck(role, session, transcript string) string {
 	l, ok := a.HookLayout()
 	if !ok {
 		return ""

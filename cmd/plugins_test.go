@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/clitest"
+	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -59,7 +60,7 @@ func deliver(t *testing.T, file string, at time.Time, seams ...func(s *shift.Shi
 		a.ShiftSeams = seams[0]
 	}
 
-	require.NoError(t, a.pluginsDeliver(at, "ticker"))
+	require.NoError(t, running.Deliver(a.App, at))
 }
 
 func askID(t *testing.T, out string) string { return strings.TrimSpace(out) }
@@ -545,9 +546,9 @@ func TestPluginsReadAnItemAgainBeforeTellingIt(t *testing.T) {
 	deliver(t, file, now.Add(time.Minute))
 	assert.Equal(t, []string{"ask A-1"}, toldIDs(t, log), "A-2 was answered while A-1 was told: not paged")
 
-	assert.True(t, itemOpen(mustCrew(t, file), "A-1"))
-	assert.False(t, itemOpen(mustCrew(t, file), "A-2"))
-	assert.True(t, itemOpen(mustCrew(t, file), "A-9"), "an item it cannot read is not held back")
+	assert.True(t, running.ItemOpen(mustCrew(t, file), "A-1"))
+	assert.False(t, running.ItemOpen(mustCrew(t, file), "A-2"))
+	assert.True(t, running.ItemOpen(mustCrew(t, file), "A-9"), "an item it cannot read is not held back")
 }
 
 // An ask told as ask that then holds a role up is told once more, as blocking.
@@ -636,10 +637,10 @@ func TestPluginsDeliveryHoldsItsLock(t *testing.T) {
 	require.NoError(t, err)
 
 	c := mustCrew(t, file)
-	release, ok := lockPlugin(c, "busy")
+	release, ok := plugin.Lock(c.Layout().PluginLock("busy"), time.Now())
 	require.True(t, ok)
 
-	_, again := lockPlugin(c, "busy")
+	_, again := plugin.Lock(c.Layout().PluginLock("busy"), time.Now())
 	assert.False(t, again, "one delivery at a time")
 
 	deliver(t, file, now.Add(time.Minute))
@@ -662,7 +663,7 @@ func TestBeatStartsTheDelivery(t *testing.T) {
 
 			return nil
 		}}}
-		a.pluginsBeat(time.Now())
+		a.wired().Beat("plugins", time.Now())
 	}
 
 	run(testCrew(t, "  dev: {}\n"))

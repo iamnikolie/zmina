@@ -1,4 +1,4 @@
-package cmd
+package running
 
 import (
 	"bytes"
@@ -29,7 +29,7 @@ func runHook(t *testing.T, crewFile, stdin string, args ...string) (string, stri
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}})
+	root := newRoot(over(&cli.App{Out: &out, Err: &errb}))
 	root.SetIn(strings.NewReader(stdin))
 	root.SetArgs(append([]string{"--crew", crewFile}, args...))
 	require.NoError(t, root.Execute(), "a hook ends with exit 0 whatever it was given")
@@ -125,7 +125,7 @@ func TestPermissionRequestHookReadsALongInput(t *testing.T) {
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}})
+	root := newRoot(over(&cli.App{Out: &out, Err: &errb}))
 	root.SetIn(in)
 	root.SetArgs([]string{"--crew", crewFile, "_permission-request", "--role", "dev"})
 	require.NoError(t, root.Execute())
@@ -200,14 +200,14 @@ func TestChooseStaysOnTheScreenWhenAHookRecordedTheQuestion(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			mux := &choiceTmux{pid: pid, screen: tc.screen}
-			a := &app{App: &cli.App{CrewFile: crewFile, Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, ShiftSeams: func(s *shift.Shift) {
+			a := over(&cli.App{CrewFile: crewFile, Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, ShiftSeams: func(s *shift.Shift) {
 				s.Tmux, s.Reg = mux, &registry.Registry{Namespace: filepath.Join(dir, "ns")}
-			}}}
+			}})
 
 			var id string
 
 			require.NoError(t, a.ReadState(func(s *shift.Shift) error {
-				v := viewOf(s, "dispatcher")
+				v := cli.ViewOf(s, "dispatcher")
 				require.NotNil(t, v)
 				require.NotNil(t, v.Dialog, "the recorded question is the view's dialog either way")
 				assert.Equal(t, tc.question, v.Dialog.Question)
@@ -218,7 +218,7 @@ func TestChooseStaysOnTheScreenWhenAHookRecordedTheQuestion(t *testing.T) {
 			}))
 
 			require.NoError(t, a.WithState(func(s *shift.Shift) error {
-				err := chooseDialog(s, "dispatcher", "2:"+id)
+				err := cli.ChooseDialog(s, "dispatcher", "2:"+id)
 				if tc.keys == nil {
 					require.ErrorContains(t, err, "no question on its screen now")
 

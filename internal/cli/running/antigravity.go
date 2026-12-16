@@ -1,18 +1,19 @@
-package cmd
+package running
 
 import (
 	"os"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/antigravity"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/spf13/cobra"
 )
 
-func init() { register(groupSetup, (*app).antigravityCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).antigravityCommand)) }
 
 // antigravityCommand is the console process owned by an Antigravity role's tmux pane: zmina's bridge over agy acp.
-func (a *app) antigravityCommand() *cobra.Command {
+func (a *area) antigravityCommand() *cobra.Command {
 	var (
 		o         antigravity.Options
 		bootFile  string
@@ -65,11 +66,11 @@ func (a *app) antigravityCommand() *cobra.Command {
 	return c
 }
 
-func init() { register(groupSetup, (*app).antigravityHookCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).antigravityHookCommand)) }
 
 // antigravityHookCommand is what agy runs for an Antigravity role's kit hook (kit.AntigravityHooks): zmina's adapter
 // between agy's hook contract and Claude Code's, which the kit's hook was written for.
-func (a *app) antigravityHookCommand() *cobra.Command {
+func (a *area) antigravityHookCommand() *cobra.Command {
 	var (
 		o       antigravity.HookOptions
 		seconds int

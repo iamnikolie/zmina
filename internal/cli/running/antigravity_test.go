@@ -1,4 +1,4 @@
-package cmd
+package running
 
 import (
 	"io"
@@ -9,10 +9,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/antigravity"
+	"github.com/iamnikolie/zmina/internal/cli"
 )
 
 func TestAgyCommandIsHiddenWithItsFlags(t *testing.T) {
-	root := NewRoot(io.Discard, io.Discard)
+	root := newRoot(over(&cli.App{Out: io.Discard, Err: io.Discard}))
 	c, _, err := root.Find([]string{"_agy"})
 	require.NoError(t, err)
 	require.Equal(t, "_agy", c.Name())

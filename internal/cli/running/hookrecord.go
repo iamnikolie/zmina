@@ -1,4 +1,4 @@
-package cmd
+package running
 
 import (
 	"time"
@@ -11,7 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-func init() { register(groupSetup, (*app).permissionRequestCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).permissionRequestCommand)) }
 
 // permissionRequestCommand is the PermissionRequest hook of a Claude role (roleSettings). Claude Code runs it when a
 // dialog is about to be shown, with the tool and its input on stdin. For AskUserQuestion it writes the questions and
@@ -21,7 +21,7 @@ func init() { register(groupSetup, (*app).permissionRequestCommand) }
 // only with it. It never decides anything: it prints no allow or deny, nothing at all, and exits 0 whatever
 // goes wrong — a hook that failed or answered would break or settle the dialog it is run for. A Go panic exits 2, which
 // a hook reads as a refusal, so it is recovered.
-func (a *app) permissionRequestCommand() *cobra.Command {
+func (a *area) permissionRequestCommand() *cobra.Command {
 	var role string
 
 	c := &cobra.Command{
@@ -52,7 +52,7 @@ func (a *app) permissionRequestCommand() *cobra.Command {
 	return c
 }
 
-func init() { register(groupSetup, (*app).stopFailureCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).stopFailureCommand)) }
 
 // stopFailureCommand is the StopFailure hook of a Claude role (roleSettings): Claude Code runs it when a turn ends on an
 // API error, which runs no Stop hook. It only records: the error for the role (shift.RecordFailure), so the role's view
@@ -60,7 +60,7 @@ func init() { register(groupSetup, (*app).stopFailureCommand) }
 // (shift.FailHold, 5 minutes; shift.AccountHold, 30 minutes; for a limit until it lifts, at least FailHold and at most
 // shift.LimitHoldMax), and one event in the log, the hold's start, with its times in the crew's location. It posts nothing,
 // retries nothing, prints nothing, and exits 0 whatever goes wrong, a record that cannot be written included.
-func (a *app) stopFailureCommand() *cobra.Command {
+func (a *area) stopFailureCommand() *cobra.Command {
 	var role string
 
 	c := &cobra.Command{

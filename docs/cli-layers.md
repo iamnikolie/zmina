@@ -1,6 +1,6 @@
 # The command line in layers
 
-Status: steps 0, 1 and 2 are in (`internal/cli` with the run core: crew, shift, state, stores, actor, process table; `clitest`; the `reading` area). Step 4 has begun: `sim` (`internal/cli/simulate`), `learn` (`internal/cli/learning`) `doctor` with zmina's upkeep (`internal/cli/checkup`) what a crew spends (`internal/cli/spending`) the owner's rules and criteria (`internal/cli/ruling`) and the work with its merge loop (`internal/cli/working`) are areas. The move lands in steps, each one a pull request with every test green and no change in behaviour.
+Status: steps 0, 1 and 2 are in (`internal/cli` with the run core: crew, shift, state, stores, actor, process table; `clitest`; the `reading` area). Step 4 has begun: `sim` (`internal/cli/simulate`), `learn` (`internal/cli/learning`) `doctor` with zmina's upkeep (`internal/cli/checkup`) what a crew spends (`internal/cli/spending`) the owner's rules and criteria (`internal/cli/ruling`) the work with its merge loop (`internal/cli/working`) and the runtimes the roles run in, with their hooks and plugins (`internal/cli/running`), are areas. The move lands in steps, each one a pull request with every test green and no change in behaviour.
 
 ## Why
 
@@ -133,7 +133,7 @@ list in the same commit: `TestProtectedPathsExist` sees a file that is gone, not
   `clitest.Runner`, so `cmd`'s tests and the areas' integration tests share them.
 - An area's tests that build on fixtures of an area still in `cmd` (the rules' and the work's tests, which run task and todo
   commands alongside) stay in `cmd` until those fixtures move to `clitest`; they reach the area through what it exports for
-  composition (`ruling.Pass`, `working.Loop`, `working.LoopPass`) and the seams on `cli.App`.
+  composition (`ruling.Pass`, `working.Loop`, `working.LoopPass`, `running.Look`, `running.Deliver`) and the seams on `cli.App`.
 - Beats `cmd` still holds that an area's tests run (todo, plugin delivery) are registered by name like the areas'
   beats until their area moves.
 - Tests that are about several areas at once, the hook lines (`hooks_contract_test.go`), by-name lines or aliases stay

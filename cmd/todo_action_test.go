@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -403,7 +404,7 @@ func TestActionWithALongDiffTakesTheTerminal(t *testing.T) {
 
 	cr := mustCrew(t, w.file)
 	tg, _ := cr.PluginNamed("telegram")
-	ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, actionFacts(plugin.Item{ID: id}, act, tg))
+	ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, running.ActionFacts(plugin.Item{ID: id}, act, tg))
 	assert.Equal(t, asks.ActionCrewPush, ev.Action)
 	assert.True(t, ev.NeedsTerminal)
 	assert.Empty(t, ev.Diff)
@@ -427,7 +428,7 @@ func TestActionEventShowsTheDiffOnlyToAPluginAllowedIt(t *testing.T) {
 	tg, _ := cr.PluginNamed("telegram")
 	pager, _ := cr.PluginNamed("pager")
 
-	ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, actionFacts(plugin.Item{ID: id, Title: "role's words"}, act, tg))
+	ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, running.ActionFacts(plugin.Item{ID: id, Title: "role's words"}, act, tg))
 	assert.Equal(t, "crew push ops to beta", ev.Title, "the title is the action's, never a role's")
 	assert.Equal(t, act.Diff, ev.Diff)
 	assert.Equal(t, act.Sum, ev.ActionSum)
@@ -438,7 +439,7 @@ func TestActionEventShowsTheDiffOnlyToAPluginAllowedIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"action":"crew-push"`)
 
-	ev = plugin.Builder{Crew: w.file, Plugin: "pager"}.Item(plugin.Ask, actionFacts(plugin.Item{ID: id}, act, pager))
+	ev = plugin.Builder{Crew: w.file, Plugin: "pager"}.Item(plugin.Ask, running.ActionFacts(plugin.Item{ID: id}, act, pager))
 	assert.Empty(t, ev.Diff)
 	assert.Empty(t, ev.Answer.Yes)
 	assert.True(t, ev.NeedsTerminal)
@@ -486,7 +487,7 @@ func TestActionDiffTooDifferentOrUnfaithfulTakesTheTerminal(t *testing.T) {
 
 			cr := mustCrew(t, w.file)
 			tg, _ := cr.PluginNamed("telegram")
-			ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, actionFacts(plugin.Item{ID: id}, act, tg))
+			ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, running.ActionFacts(plugin.Item{ID: id}, act, tg))
 			assert.Empty(t, ev.Answer.Yes)
 			assert.True(t, ev.NeedsTerminal)
 
@@ -536,10 +537,10 @@ func TestActionAnsweredEventCarriesTheResultOnlyOnceThereIsOne(t *testing.T) {
 	require.NoError(t, err, errOut)
 
 	cr := mustCrew(t, w.file)
-	cl := closureOf(cr, plugin.Entry{ID: id, Kind: plugin.Ask}, time.Now())
+	cl := running.ClosureOf(cr, plugin.Entry{ID: id, Kind: plugin.Ask}, time.Now())
 	assert.Equal(t, plugin.HowAnswered, cl.How)
 	assert.Contains(t, cl.Text, "pushed ops to beta")
-	assert.False(t, readGaps(cr, time.Now()).Items[id], "a result: told as ended")
+	assert.False(t, running.ReadGaps(cr, time.Now()).Items[id], "a result: told as ended")
 
 	// While the push runs, the ask is closed with no result yet: no plugin is told it ended.
 	store := cli.AskStore(cr)
@@ -548,8 +549,8 @@ func TestActionAnsweredEventCarriesTheResultOnlyOnceThereIsOne(t *testing.T) {
 	a.Action.Result, a.Updated = asks.ActionPushing, time.Now()
 	require.NoError(t, store.Put(a))
 
-	assert.True(t, readGaps(cr, time.Now()).Items[id])
-	assert.False(t, readGaps(cr, time.Now().Add(cli.ActionInFlight+time.Second)).Items[id], "a push that never came back is told as it stands")
+	assert.True(t, running.ReadGaps(cr, time.Now()).Items[id])
+	assert.False(t, running.ReadGaps(cr, time.Now().Add(cli.ActionInFlight+time.Second)).Items[id], "a push that never came back is told as it stands")
 
 	// A drift refusal is told as such.
 	w2 := newActionWorld(t)
@@ -558,5 +559,5 @@ func TestActionAnsweredEventCarriesTheResultOnlyOnceThereIsOne(t *testing.T) {
 
 	_, _, err = w2.yes("telegram", act2.Sum, id2)
 	require.Error(t, err)
-	assert.Contains(t, closureOf(mustCrew(t, w2.file), plugin.Entry{ID: id2, Kind: plugin.Ask}, time.Now()).Text, "refused: drift")
+	assert.Contains(t, running.ClosureOf(mustCrew(t, w2.file), plugin.Entry{ID: id2, Kind: plugin.Ask}, time.Now()).Text, "refused: drift")
 }

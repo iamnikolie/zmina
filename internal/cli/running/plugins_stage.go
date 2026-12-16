@@ -1,4 +1,4 @@
-package cmd
+package running
 
 import (
 	"cmp"
@@ -31,7 +31,7 @@ import (
 // did in the plugin's told file. Plugins are served in parallel, each by its own goroutine.
 
 // pluginsBeat starts the delivery after the beat. A crew with no plugin starts nothing.
-func (a *app) pluginsBeat(now time.Time) {
+func (a *area) pluginsBeat(now time.Time) {
 	// Read as the other beats' chores read it (diskBeat): a beat that finds no plugins says nothing and notes nothing, every minute.
 	c, err := crew.Load(a.CrewPath())
 	if err != nil || len(c.Plugins) == 0 {
@@ -63,7 +63,7 @@ type pluginWorld struct {
 // pluginWorld reads what is open: each item on the owner's todo, each question on a role's screen that its choose
 // command can answer (the one the screen shows, as chooseDialog reads it), and each question a role's last turn ended on in plain
 // words (standingTurn).
-func (a *app) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
+func (a *area) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 	w := &pluginWorld{crew: c, items: map[string]todolist.Item{}, dialogs: map[string]plugin.DialogFacts{}}
 
 	err := a.ReadState(func(s *shift.Shift) error {
@@ -474,7 +474,7 @@ func closureOf(c *crew.Crew, e plugin.Entry, at time.Time) plugin.Closure {
 		ch, ok := chosen[e.ID]
 
 		if !ok || !ch.At.After(e.Told) {
-			ch, ok = chosen[dialogOfEvent(e.ID)]
+			ch, ok = chosen[cli.DialogOfEvent(e.ID)]
 		}
 
 		if ok && ch.At.After(e.Told) {
@@ -536,17 +536,6 @@ func closureOf(c *crew.Crew, e plugin.Entry, at time.Time) plugin.Closure {
 	return cl
 }
 
-// dialogOfEvent is the dialog's own id (role:fingerprint) of the id an event carries (role:fingerprint:nonce); the one given when
-// it has no nonce.
-func dialogOfEvent(id string) string {
-	parts := strings.SplitN(id, ":", 3)
-	if len(parts) < 3 {
-		return id
-	}
-
-	return parts[0] + ":" + parts[1]
-}
-
 // fingerprintOfEvent is the dialog's fingerprint of the id an event carries (role:fingerprint:nonce).
 func fingerprintOfEvent(id string) string {
 	parts := strings.SplitN(id, ":", 3)
@@ -573,7 +562,7 @@ func lockPlugin(c *crew.Crew, name string) (release func(), ok bool) {
 
 // pluginsDeliver is the delivery itself: every plugin of the crew, in parallel, each one's events one at a time. It returns
 // the lines for the output; what could not be done is a line, never an error that stops the others.
-func (a *app) pluginsDeliver(now time.Time, caller string) error {
+func (a *area) pluginsDeliver(now time.Time, caller string) error {
 	c, err := a.LoadCrew()
 	if err != nil || len(c.Plugins) == 0 {
 		return err
@@ -635,7 +624,7 @@ func (a *app) pluginsDeliver(now time.Time, caller string) error {
 // pluginDeliverOne serves one plugin: it notes what is open, plans (plugin.Make), and runs the events one at a time until
 // one fails — a plugin that fails is not asked again this beat — keeping the plugin's told file after each. now is the
 // beat's moment, for what is due; what happened is dated by the clock.
-func (a *app) pluginDeliverOne(c *crew.Crew, pl crew.Plugin, w *pluginWorld, now time.Time, caller string) []string {
+func (a *area) pluginDeliverOne(c *crew.Crew, pl crew.Plugin, w *pluginWorld, now time.Time, caller string) []string {
 	path := c.Layout().PluginTold(pl.Name)
 
 	// What happened is dated by the beat's clock carried on by the time the delivery has taken: the beat's moment, and then the

@@ -114,9 +114,15 @@ func InheritedFromARole(name string) bool {
 // top-level name too, as cmd keeps it.
 func Root(out, errw io.Writer, commands ...[]cli.Command) (*cobra.Command, *cli.App) {
 	a := &cli.App{Out: out, Err: errw}
+
+	return RootOver(a, commands...), a
+}
+
+// RootOver is Root bound to a run the test made, with its seams.
+func RootOver(a *cli.App, commands ...[]cli.Command) *cobra.Command {
 	root := &cobra.Command{Use: "zmina", SilenceUsage: true}
-	root.SetOut(out)
-	root.SetErr(errw)
+	root.SetOut(a.Out)
+	root.SetErr(a.Err)
 	cli.Bind(root, a)
 
 	cli.AddGroups(root)
@@ -149,7 +155,7 @@ func Root(out, errw io.Writer, commands ...[]cli.Command) (*cobra.Command, *cli.
 		}
 	}
 
-	return root, a
+	return root
 }
 
 // Run runs one command line on a fresh root of the given commands, as a fresh process would: --crew crewFile first

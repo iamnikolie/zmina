@@ -1,4 +1,4 @@
-package cmd
+package running
 
 import (
 	"github.com/iamnikolie/zmina/internal/cli"
@@ -33,7 +33,7 @@ func TestTurnEndHookIsSilent(t *testing.T) {
 
 			var spawned []string
 
-			a := &app{App: &cli.App{Out: &out, Err: &errb, Spawn: func(args []string) error { spawned = args; return nil }}}
+			a := over(&cli.App{Out: &out, Err: &errb, Spawn: func(args []string) error { spawned = args; return nil }})
 			root := newRoot(a)
 			root.SetIn(strings.NewReader(tc.stdin))
 			root.SetArgs(append([]string{"--crew", crewFile, "_turn-end"}, tc.args...))
@@ -60,7 +60,7 @@ func TestTurnEndHookReadsALongInput(t *testing.T) {
 
 	var spawned []string
 
-	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, Spawn: func(args []string) error { spawned = args; return nil }}})
+	root := newRoot(over(&cli.App{Out: &out, Err: &errb, Spawn: func(args []string) error { spawned = args; return nil }}))
 	root.SetIn(in)
 	root.SetArgs([]string{"--crew", crewFile, "_turn-end", "--role", "dev"})
 	require.NoError(t, root.Execute())

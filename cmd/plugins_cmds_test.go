@@ -13,6 +13,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/plugin"
 )
 
 // plugin ls names each plugin's program, or says it is not found or refused, and how its last run ended.
@@ -356,7 +357,7 @@ func TestDoctorSaysOfAStuckDelivery(t *testing.T) {
 	recorder(t, file, "pager", "")
 	c := mustCrew(t, file)
 
-	release, ok := lockPlugin(c, "pager")
+	release, ok := plugin.Lock(c.Layout().PluginLock("pager"), time.Now())
 	require.True(t, ok)
 
 	defer release()

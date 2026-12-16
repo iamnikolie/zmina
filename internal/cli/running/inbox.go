@@ -1,4 +1,4 @@
-package cmd
+package running
 
 import (
 	"fmt"
@@ -16,7 +16,7 @@ import (
 
 // linesShowCommand is zmina lines show: a text stored in the crew's inbox (a doorbell's lines, a long line's rest) or a line
 // that waits for an ack, whole; with no id the stored texts (once zmina inbox, whose old names run it).
-func (a *app) linesShowCommand() *cobra.Command {
+func (a *area) linesShowCommand() *cobra.Command {
 	return &cobra.Command{
 		Use: "show [<id> | S-n]",
 		Short: "One line whole: a stored text (a doorbell's lines: reading them tells zmina you have them; a line from another crew " +
@@ -76,7 +76,7 @@ func fetchBy(s *shift.Shift) string {
 	return "hand"
 }
 
-func (a *app) inboxLs() error {
+func (a *area) inboxLs() error {
 	return a.ReadState(func(s *shift.Shift) error {
 		es, err := s.Inbox.List()
 		if err != nil {
