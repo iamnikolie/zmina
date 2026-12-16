@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
 )
@@ -828,7 +829,7 @@ func TestTaskDoneEnvironmentFaultSaysWhenTheDispatcherCouldNotBeTold(t *testing.
 	c := newCheckCrew(t, "done_check: \"exit 127\"\n")
 	c.task(t)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: c.file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: c.file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		for i := range shift.SignalsMax {
 			if _, err := s.Note("mrs", "acme/site!"+strconv.Itoa(i)+" approved", false); err != nil {

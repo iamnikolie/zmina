@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -181,7 +182,7 @@ func TestCheckpointFreshnessUsesTaskSnapshotAndExplicitRevalidation(t *testing.T
 	require.NoError(t, os.WriteFile(body, []byte(`{"draft":"Ready to continue"}`), 0600))
 	c, err := crew.Load(file)
 	require.NoError(t, err)
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	var first record.Ref
 	for i := 0; i < 2; i++ {
 		_, _, err = zm(t, file, "task", "checkpoint", "1", "--file", body)

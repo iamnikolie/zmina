@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -20,7 +21,7 @@ func TestTaskRecordsAndEventsUseLocalDisplayTime(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	_, _, err := zm(t, file, "task", "new", "dev", "Review")
 	require.NoError(t, err)
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		tk, err := s.Tasks.Get("1")
 		if err != nil {

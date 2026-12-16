@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
@@ -109,7 +110,7 @@ func (w *orgPushWorld) push(args ...string) (string, string, error) {
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb, pushTransport: w})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}, pushTransport: w})
 	root.SetArgs(append([]string{"--crew", w.web, "org", "push"}, args...))
 	err := root.Execute()
 
@@ -278,7 +279,7 @@ func TestLocalOrgPutLogsTheChange(t *testing.T) {
 
 	raw := ownerSigned(t, org.Declaration{V: org.Version, Name: "acme", Rev: 4, Home: "alpha", Crews: map[string]org.Crew{"web": {Nodes: []string{"alpha"}}}})
 
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 
 	res, err := a.localOrgPut("acme", raw, "mesh gamma")
 	require.NoError(t, err)

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/limits"
 )
 
@@ -73,7 +74,7 @@ func TestLimitsShowsAgyPoolsOfACrewWithAnAntigravitySeat(t *testing.T) {
 	assert.Equal(t, limits.Share(97), r.Thresholds.AntigravityGemini.HoldOf(limits.WindowFiveHour))
 
 	// The beat's snapshot takes the kept reading.
-	a := &app{out: &strings.Builder{}, err: &strings.Builder{}, crew: crewFile}
+	a := &app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}}
 
 	snap := a.limitsSnapshot(time.Now())
 	require.NotNil(t, snap)

@@ -199,7 +199,7 @@ func (a *app) moveCommand() *cobra.Command {
 
 // moveLine says a line of a move: to the terminal for the command, to the log of the beat for the ticker.
 func (a *app) moveLine(format string, args ...any) {
-	fmt.Fprintln(a.out, mesh.Plain(fmt.Sprintf(format, args...)))
+	fmt.Fprintln(a.Out, mesh.Plain(fmt.Sprintf(format, args...)))
 }
 
 func (a *app) runMove(ctx context.Context, role, target string, wait time.Duration, resume, abort string, force bool) error {

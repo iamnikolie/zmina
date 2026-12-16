@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/learn"
@@ -30,7 +31,7 @@ func learnWeekCrew(t *testing.T, now time.Time, seat func(budget float64) float6
 	c, err := crew.Load(path)
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 
 	// The rise is in the history: a log lost later still has something to pass over.
 	_, err = a.learnCount(c, learn.Yesterday(now, c.Location()), now)

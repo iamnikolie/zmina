@@ -163,7 +163,7 @@ func (a *app) waitTask(parent context.Context, path, id string, span time.Durati
 
 	var t task.Task
 
-	fmt.Fprintf(a.err, "zmina: waiting up to %s for %s to close (Ctrl-C stops the wait, the task stays as it is)\n", span, id)
+	fmt.Fprintf(a.Err, "zmina: waiting up to %s for %s to close (Ctrl-C stops the wait, the task stays as it is)\n", span, id)
 
 	timedOut, err := a.waitLoop(ctx, span, func() (bool, error) {
 		var gerr error
@@ -193,11 +193,11 @@ func (a *app) waitTask(parent context.Context, path, id string, span time.Durati
 // an answer that is empty, a result that did not read). A task closed as dropped or parked is a closed task, and exit 0.
 func (a *app) saidClosed(what, role, state, answer string, aerr error, closed *task.Closure) error {
 	if aerr != nil {
-		fmt.Fprintln(a.err, "zmina: "+aerr.Error())
+		fmt.Fprintln(a.Err, "zmina: "+aerr.Error())
 	}
 
 	if answer != "" {
-		fmt.Fprintln(a.out, answer)
+		fmt.Fprintln(a.Out, answer)
 	}
 
 	by := ""
@@ -210,9 +210,9 @@ func (a *app) saidClosed(what, role, state, answer string, aerr error, closed *t
 
 	switch {
 	case state != string(task.Done):
-		fmt.Fprintf(a.err, "zmina: %s was %s%s, not done\n", what, state, by)
+		fmt.Fprintf(a.Err, "zmina: %s was %s%s, not done\n", what, state, by)
 	case answer == "":
-		fmt.Fprintf(a.err, "zmina: %s is done, with no result and no note: %s said nothing to print\n", what, role)
+		fmt.Fprintf(a.Err, "zmina: %s is done, with no result and no note: %s said nothing to print\n", what, role)
 	}
 
 	return nil
@@ -239,7 +239,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 		quiet  = *a
 	)
 
-	quiet.out, quiet.err = io.Discard, io.Discard
+	quiet.Out, quiet.Err = io.Discard, io.Discard
 
 	// handAcross has just run a round with a node it has an address for; a node reached only through others had none.
 	if len(peerOf(x.me, x.node).Addrs) == 0 {
@@ -262,12 +262,12 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 		}
 
 		if fails++; fails == 2 {
-			fmt.Fprintf(a.err, "zmina: the rounds with %s keep failing (%v): the answer comes only with the ticker's sync, if that reaches it\n",
+			fmt.Fprintf(a.Err, "zmina: the rounds with %s keep failing (%v): the answer comes only with the ticker's sync, if that reaches it\n",
 				x.node, err)
 		}
 	}
 
-	fmt.Fprintf(a.err, "zmina: waiting up to %s for %s on %s to close the task (request %s; Ctrl-C stops the wait, the task stays as it is)\n",
+	fmt.Fprintf(a.Err, "zmina: waiting up to %s for %s on %s to close the task (request %s; Ctrl-C stops the wait, the task stays as it is)\n",
 		span, x.rec.ToRole, x.node, id)
 
 	timedOut, err := a.waitLoop(ctx, span, func() (bool, error) {

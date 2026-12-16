@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/work"
 )
@@ -66,7 +67,7 @@ func TestTalkerDoesOnlyWhatItMay(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	a := &app{out: &buf, err: &buf, crew: file}
+	a := &app{App: &cli.App{Out: &buf, Err: &buf, CrewFile: file}}
 	snap := board.Snapshot{
 		Crews: []board.CrewView{{Key: "default", Name: "default", Roles: []board.Role{{}}}},
 		Works: []board.WorkItem{{Crew: "default", Work: work.Work{ID: "W-9", Title: "An old one"}, Status: work.Status{State: work.Going, Now: "dev: x"}}},

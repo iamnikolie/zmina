@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -176,7 +177,7 @@ func TestDoctorSaysHowManyQueuedLinesNeedAttention(t *testing.T) {
 func TestChatSnapshotCallsAnUnclearLineUnconfirmedNotFailed(t *testing.T) {
 	uiHome(t)
 
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	unclear, plain := "aaaaaaaa-1234-1234-1234-123456789abc", "bbbbbbbb-1234-1234-1234-123456789abc"
 
 	_, err := a.localChatSend("default", "dev", unclear, "maybe delivered")

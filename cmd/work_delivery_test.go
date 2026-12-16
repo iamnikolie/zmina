@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -216,7 +217,7 @@ func TestWorkDeliveryBudgetBeforeParent(t *testing.T) {
 		deliveryRun(t, file, "task", "new", "dev", "--work", id, "release")
 		deliveryRun(t, file, "task", "done", []string{"T-1", "T-2"}[i])
 	}
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		b, err := a.workBook(s)
 		if err != nil {

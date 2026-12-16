@@ -63,7 +63,7 @@ func (a *app) workTarget(args []string) (ref work.Ref, far bool, err error) {
 		return work.Ref{}, false, fmt.Errorf("%s: %w", ref, err)
 	}
 
-	a.crew = c.Path
+	a.CrewFile = c.Path
 
 	return ref, false, nil
 }
@@ -133,7 +133,7 @@ func (a *app) farWorkWrite(ref work.Ref, action, note, yes string) error {
 		state += " already"
 	}
 
-	fmt.Fprintf(a.out, "%s · %s · %s (receipt from %s)\n", ref, state, res.Title, ref.Node)
+	fmt.Fprintf(a.Out, "%s · %s · %s (receipt from %s)\n", ref, state, res.Title, ref.Node)
 
 	line := fmt.Sprintf("%s %s, receipt from %s", ref, workops.FarWorkWord(action, res.Already), ref.Node)
 	if req.Yes != "" {

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -101,7 +102,7 @@ func TestExecutionStaysWithProviderLockOnMove(t *testing.T) {
 	_, _, err := zm(t, file, "task", "new", "dev", "Prepare a guide")
 	require.NoError(t, err)
 	canMove := func() error {
-		return (&app{crew: file}).readState(func(s *shift.Shift) error {
+		return (&app{App: &cli.App{CrewFile: file}}).readState(func(s *shift.Shift) error {
 			item, err := s.Tasks.Get("T-1")
 			require.NoError(t, err)
 			return s.CheckMoveExecution(item)
@@ -126,7 +127,7 @@ func TestExecutionWaiterIsReleasedOnlyAfterReview(t *testing.T) {
 	do("execution", "save", "1", "--cursor", "draft", "--next", "proof", "--watch", "T-2")
 	do("task", "set", "T-1", "waiting", "--on", "T-2")
 	do("task", "done", "T-2")
-	require.NoError(t, (&app{crew: file}).withState(func(s *shift.Shift) error {
+	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).withState(func(s *shift.Shift) error {
 		prev := len(s.State.Role("dev").Inbox)
 		s.ReleaseWaiters()
 		s.ReleaseWaiters()
@@ -138,7 +139,7 @@ func TestExecutionWaiterIsReleasedOnlyAfterReview(t *testing.T) {
 		return nil
 	}))
 	do("execution", "save", "1", "--cursor", "proof ready", "--next", "publish", "--revalidate")
-	require.NoError(t, (&app{crew: file}).withState(func(s *shift.Shift) error {
+	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).withState(func(s *shift.Shift) error {
 		s.ReleaseWaiters()
 		item, err := s.Tasks.Get("T-1")
 		require.NoError(t, err)
@@ -159,10 +160,10 @@ func TestExecutionFencesOldRolesAndRecoversInterruptedTake(t *testing.T) {
 	do("execution", "save", "1", "--cursor", "draft", "--next", "proof")
 	do("task", "park", "1", "--note", "check proof")
 	var item later.Item
-	require.NoError(t, (&app{crew: file}).readState(func(s *shift.Shift) error { var err error; item, err = s.Later.Get("1"); return err }))
+	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).readState(func(s *shift.Shift) error { var err error; item, err = s.Later.Get("1"); return err }))
 	do("later", "take", "1", "qa")
 	// Crash after the new task was persisted but just before the item was closed.
-	require.NoError(t, (&app{crew: file}).withState(func(s *shift.Shift) error { return s.Later.Put(item) }))
+	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).withState(func(s *shift.Shift) error { return s.Later.Put(item) }))
 	save := func(id string) error {
 		_, _, err := zm(t, file, "execution", "save", id, "--cursor", "resumed", "--next", "proof", "--revalidate")
 		return err
@@ -184,7 +185,7 @@ func TestExecutionFencesOldRolesAndRecoversInterruptedTake(t *testing.T) {
 
 func TestExecutionPreflightAndDurableInputs(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		store := workStore(s.Crew)
 		w, err := store.Add(work.Work{Title: "Publish guide", Why: "reader", DoneWhen: "guide is available"}, time.Now())

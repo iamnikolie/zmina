@@ -173,7 +173,7 @@ func (a *app) nodeRenew() *cobra.Command {
 				return err
 			}
 
-			fmt.Fprintf(a.out, "node %s · certificate renewed, %s\n", name, validWords(cert, time.Now()))
+			fmt.Fprintf(a.Out, "node %s · certificate renewed, %s\n", name, validWords(cert, time.Now()))
 
 			return nil
 		},
@@ -286,14 +286,14 @@ func (a *app) nodeRevoke() *cobra.Command {
 			}
 
 			if !added {
-				fmt.Fprintf(a.out, "%s is on the revocation list already (version %d, %d keys)\n", args[0], list.Version, len(list.Revoked))
+				fmt.Fprintf(a.Out, "%s is on the revocation list already (version %d, %d keys)\n", args[0], list.Version, len(list.Revoked))
 
 				return nil
 			}
 
 			key := list.Revoked[len(list.Revoked)-1].Key
 
-			fmt.Fprintf(a.out, "revoked %s (key %s…) · revocation list version %d, %d keys. It goes to every node in the "+
+			fmt.Fprintf(a.Out, "revoked %s (key %s…) · revocation list version %d, %d keys. It goes to every node in the "+
 				"hello of its next session: a node that has it refuses that key. zmina node peer rm %s stops this node calling it\n",
 				args[0], keyWord(key), list.Version, len(list.Revoked), args[0])
 

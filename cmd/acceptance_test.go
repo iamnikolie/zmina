@@ -71,7 +71,7 @@ func (r *acceptRace) setDelivery(fn func(d *task.Delivery)) {
 	var out, errb bytes.Buffer
 
 	a := r.n.app(&out, &errb)
-	a.crew = r.file
+	a.CrewFile = r.file
 
 	require.NoError(r.t, a.withState(func(s *shift.Shift) error {
 		tk, err := s.Tasks.Get("T-1")
@@ -158,7 +158,7 @@ func TestAcceptWaitLetsTheStateLockGoBetweenTries(t *testing.T) {
 		var out, errb bytes.Buffer
 
 		a := r.n.app(&out, &errb)
-		a.crew = r.file
+		a.CrewFile = r.file
 		require.NoError(t, a.withState(func(*shift.Shift) error { return nil }))
 
 		if sleeps == 2 {

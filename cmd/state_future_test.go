@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -38,7 +39,7 @@ func TestAStateFromANewerZminaIsNotWrittenByAnyCommand(t *testing.T) {
 			return err
 		},
 		"the courier's pass": func() error {
-			a := &app{crew: crewFile, out: io.Discard, err: io.Discard}
+			a := &app{App: &cli.App{CrewFile: crewFile, Out: io.Discard, Err: io.Discard}}
 
 			s, err := a.newShift()
 			require.NoError(t, err)

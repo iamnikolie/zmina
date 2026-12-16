@@ -26,6 +26,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -108,7 +109,7 @@ func (a *app) uiCommand() *cobra.Command {
 			// One cockpit per machine: plain zmina ui opens the one that runs, wherever it listens.
 			if !cmd.Flags().Changed("addr") && a.uiDev == "" {
 				if url, ok := runningCockpit(); ok {
-					fmt.Fprintln(a.out, "zmina ui already runs on", strings.SplitN(url, "?", 2)[0])
+					fmt.Fprintln(a.Out, "zmina ui already runs on", strings.SplitN(url, "?", 2)[0])
 					a.noteCockpitSkew()
 
 					if !noOpen {
@@ -123,7 +124,7 @@ func (a *app) uiCommand() *cobra.Command {
 			if err != nil {
 				// One page for every crew: a second zmina ui opens the one that runs, signed in.
 				if url, ok := runningCockpitAt(addr, token); ok {
-					fmt.Fprintln(a.out, "zmina ui already runs on", strings.SplitN(url, "?", 2)[0])
+					fmt.Fprintln(a.Out, "zmina ui already runs on", strings.SplitN(url, "?", 2)[0])
 					a.noteCockpitSkew()
 
 					if !noOpen {
@@ -134,9 +135,9 @@ func (a *app) uiCommand() *cobra.Command {
 				}
 
 				if url := runningUI(addr, token); url != "" {
-					fmt.Fprintln(a.out, "zmina ui already runs on", url)
+					fmt.Fprintln(a.Out, "zmina ui already runs on", url)
 					if token != "" {
-						fmt.Fprintln(a.err, "zmina: it is an older zmina ui with no login codes: a browser not signed in "+
+						fmt.Fprintln(a.Err, "zmina: it is an older zmina ui with no login codes: a browser not signed in "+
 							"there opens it with ?token= once")
 					}
 
@@ -161,7 +162,7 @@ func (a *app) uiCommand() *cobra.Command {
 
 			a.uiLogins = newUILogins()
 			// A device signs in with a code: from zmina connect, and from the notifier when there is one.
-			a.uiSignin = newUISignin(codeCommand, func(line string) { fmt.Fprintln(a.err, "zmina ui:", line) })
+			a.uiSignin = newUISignin(codeCommand, func(line string) { fmt.Fprintln(a.Err, "zmina ui:", line) })
 			srv := &http.Server{Handler: a.uiHandler(ln.Addr().String(), loopback, token, allowHosts...),
 				ReadHeaderTimeout: 10 * time.Second}
 
@@ -170,19 +171,19 @@ func (a *app) uiCommand() *cobra.Command {
 			// A page under work stays out of the way of the cockpit that runs: zmina ui keeps opening that one.
 			if a.uiDev == "" {
 				if err := writeUIState(url, a.uiLogins); err != nil {
-					fmt.Fprintln(a.err, "zmina: warning: a second zmina ui will not find this one:", err)
+					fmt.Fprintln(a.Err, "zmina: warning: a second zmina ui will not find this one:", err)
 				}
 				defer dropUIState()
 			}
 
-			fmt.Fprintln(a.out, "zmina ui on", url, "(Ctrl-C stops it)")
+			fmt.Fprintln(a.Out, "zmina ui on", url, "(Ctrl-C stops it)")
 			switch {
 			case a.uiDev != "":
-				fmt.Fprintln(a.out, "  the page reloads itself on every change under", a.uiDev)
+				fmt.Fprintln(a.Out, "  the page reloads itself on every change under", a.uiDev)
 			case a.uiVite != "":
-				fmt.Fprintln(a.out, "  the board page comes from Vite at", a.uiVite, "while it runs (make ui-vite), else the built one")
+				fmt.Fprintln(a.Out, "  the board page comes from Vite at", a.uiVite, "while it runs (make ui-vite), else the built one")
 			case made:
-				fmt.Fprintln(a.out, "  sign in: zmina ui again opens it signed in; another browser takes a code from zmina ui connect")
+				fmt.Fprintln(a.Out, "  sign in: zmina ui again opens it signed in; another browser takes a code from zmina ui connect")
 			}
 
 			if !noOpen {
@@ -304,7 +305,7 @@ func uiCrews(extra string) []uiCrew {
 
 // forCrew is this run of the command line aimed at one crew file.
 func (a *app) forCrew(path string) *app {
-	return &app{out: a.out, err: io.Discard, crew: path, verb: a.verb, shiftSeams: a.shiftSeams}
+	return &app{App: &cli.App{Out: a.Out, Err: io.Discard, CrewFile: path, Verb: a.Verb, ShiftSeams: a.ShiftSeams}}
 }
 
 // crewApp resolves a page call's crew key to one of the crews found, never to a path the page names.
@@ -320,12 +321,12 @@ func (a *app) crewApp(key string) (*app, error) {
 
 // extraCrew is a crew file named on the command line or in $ZMINA_CREW, besides the ones under ~/.zmina.
 func (a *app) extraCrew() string {
-	if a.crew != "" {
-		return crew.ExpandHome(a.crew)
+	if a.CrewFile != "" {
+		return crew.ExpandHome(a.CrewFile)
 	}
 
-	if a.config != "" {
-		return crew.ConfigPath(a.config)
+	if a.Config != "" {
+		return crew.ConfigPath(a.Config)
 	}
 
 	return os.Getenv("ZMINA_CREW")

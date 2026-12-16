@@ -53,7 +53,7 @@ func (a *app) doctorCommand() *cobra.Command {
 				}
 			} else {
 				for _, c := range checks {
-					fmt.Fprintf(a.out, "%-4s  %-9s %s\n", c.Level, c.Name, c.Detail)
+					fmt.Fprintf(a.Out, "%-4s  %-9s %s\n", c.Level, c.Name, c.Detail)
 				}
 			}
 

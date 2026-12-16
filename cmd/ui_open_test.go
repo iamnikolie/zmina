@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"encoding/json"
 	"io"
 	"net/http"
@@ -40,7 +42,7 @@ func TestLoginCodesWorkOnceAndExpire(t *testing.T) {
 func tokenCockpit(t *testing.T) (*httptest.Server, *app) {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, uiLogins: newUILogins(), uiSessions: testSessions(t)}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}, uiLogins: newUILogins(), uiSessions: testSessions(t)}
 	srv := httptest.NewUnstartedServer(nil)
 	srv.Config.Handler = a.uiHandler(srv.Listener.Addr().String(), true, "example-token-1234")
 	srv.Start()

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -149,7 +150,7 @@ func (w *pushWorld) push(args ...string) (string, string, error) {
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb, pushTransport: w})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}, pushTransport: w})
 	root.SetArgs(append([]string{"--crew", w.file, "crew", "push"}, args...))
 	err := root.Execute()
 
@@ -388,7 +389,7 @@ func TestCrewPushRefusals(t *testing.T) {
 	plain := crewPathOf(t, "default")
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb, pushTransport: w})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}, pushTransport: w})
 	root.SetArgs([]string{"--crew", plain, "crew", "push", "beta"})
 	require.ErrorContains(t, root.Execute(), "declares no nodes:")
 
@@ -396,7 +397,7 @@ func TestCrewPushRefusals(t *testing.T) {
 	elsewhere := filepath.Join(t.TempDir(), "crew.yaml")
 	require.NoError(t, os.WriteFile(elsewhere, []byte("roles:\n  dispatcher: {}\n"+pushCrewBody), 0o600))
 
-	root = newRoot(&app{out: &out, err: &errb, pushTransport: w})
+	root = newRoot(&app{App: &cli.App{Out: &out, Err: &errb}, pushTransport: w})
 	root.SetArgs([]string{"--crew", elsewhere, "crew", "push", "beta"})
 	require.ErrorContains(t, root.Execute(), "is not one of this node's crews")
 
@@ -460,7 +461,7 @@ func TestLocalCrewPutOnTheTargetNode(t *testing.T) {
 	_, _, err := zm(t, crewPathOf(t, "default"), "node", "init", "--name", "beta", "--owner")
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	ops := crewPathOf(t, "ops")
 
 	body := func(extra string) []byte {
@@ -627,7 +628,7 @@ func TestLocalCrewPutThatFailsAfterMakingTheCrewLeavesNothing(t *testing.T) {
 	_, _, err := zm(t, crewPathOf(t, "default"), "node", "init", "--name", "beta", "--owner")
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	body := []byte("name: acme\nnamespace: /ns\nhome: alpha\nnodes:\n  alpha: {}\n  beta: {}\nroles:\n  dispatcher: {}\n")
 
 	// A file that loads on beta and not on gamma: refused after the directory was made, so that is taken away again.
@@ -649,7 +650,7 @@ func TestLocalCrewPutRefusesALinkOutOfTheHome(t *testing.T) {
 	_, _, err := zm(t, crewPathOf(t, "default"), "node", "init", "--name", "beta", "--owner")
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	body := []byte("name: acme\nnamespace: /ns\nhome: alpha\nnodes:\n  alpha: {}\n  beta: {}\nroles:\n  dispatcher: {}\n")
 	there := []byte("name: acme\nnamespace: /ns\nroles:\n  dispatcher: {}\n")
 
@@ -717,7 +718,7 @@ func TestSeatEditOfACrewOverNodesWarnsAndTheWarningIsTrue(t *testing.T) {
 func TestSeatEditThatLostARaceToAPushFailsInsteadOfWinning(t *testing.T) {
 	w := newPushWorld(t)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: w.file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: w.file}}
 
 	before, err := os.ReadFile(w.file)
 	require.NoError(t, err)
@@ -745,7 +746,7 @@ func (w *pushWorld) pull(args ...string) (string, string, error) {
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb, pushTransport: w})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}, pushTransport: w})
 	root.SetArgs(append([]string{"--crew", w.file, "crew", "pull"}, args...))
 	err := root.Execute()
 

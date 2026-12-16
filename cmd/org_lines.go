@@ -199,7 +199,7 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 // otherwise), and says where it is.
 func (a *app) handOrg(x *acrossLine) {
 	to := mustAddr(x.rec.To)
-	fmt.Fprintf(a.out, "queued %s: a line for %s/%s on %s\n", x.rec.RequestID, to.Crew, x.rec.ToRole, x.node)
+	fmt.Fprintf(a.Out, "queued %s: a line for %s/%s on %s\n", x.rec.RequestID, to.Crew, x.rec.ToRole, x.node)
 
 	a.sayNames(x)
 
@@ -207,16 +207,16 @@ func (a *app) handOrg(x *acrossLine) {
 
 	switch problem, _ := x.me.PendingError(x.env.ID); {
 	case !queued(x.me, x.env.ID):
-		fmt.Fprintf(a.out, "handed over: %s\n", a.crewLineWhere(x.rec))
+		fmt.Fprintf(a.Out, "handed over: %s\n", a.crewLineWhere(x.rec))
 	case problem != "":
-		fmt.Fprintf(a.out, "it waits here: %s\n", problem)
+		fmt.Fprintf(a.Out, "it waits here: %s\n", problem)
 	case err != nil:
-		fmt.Fprintf(a.out, "it goes with the next sync (the ticker, every minute): %v\n", err)
+		fmt.Fprintf(a.Out, "it goes with the next sync (the ticker, every minute): %v\n", err)
 	default:
-		fmt.Fprintf(a.out, "it goes with the next sync (the ticker, every minute)\n")
+		fmt.Fprintf(a.Out, "it goes with the next sync (the ticker, every minute)\n")
 	}
 
-	fmt.Fprintf(a.out, "receipts: zmina lines receipts show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
+	fmt.Fprintf(a.Out, "receipts: zmina lines receipts show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
 }
 
 // orgReceiver is the receiving crew's check as the writer can make it on this node: the crew is here, its file reads and
@@ -524,7 +524,7 @@ func crewLineDest(t message.CrewLineOut) string {
 // sayNames says, for each file of the space a line names, that it waits on its node for the revision named.
 func (a *app) sayNames(x *acrossLine) {
 	for _, r := range x.space {
-		fmt.Fprintf(a.out, "it names %s: on %s it goes to %s once that node's copy of the space has revision %s\n", r, x.node,
+		fmt.Fprintf(a.Out, "it names %s: on %s it goes to %s once that node's copy of the space has revision %s\n", r, x.node,
 			x.rec.ToRole, shortID(r.Rev))
 	}
 }

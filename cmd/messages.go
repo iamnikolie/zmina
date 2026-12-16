@@ -213,9 +213,9 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 	// A report is durable by design: it is kept for that crew, and the sender hears who is not there to read it. Asked
 	// last, so it reads what this report's own sessions learned.
 	if h, at, ok := crewStanding(me, to); ok && !h.Running() {
-		fmt.Fprintln(a.err, "zmina: warning:", notRunning(to, h, at))
+		fmt.Fprintln(a.Err, "zmina: warning:", notRunning(to, h, at))
 	}
-	fmt.Fprintf(a.out, "report %s queued; zmina lines receipts show %s reports observed stages, not assumed delivery\n", id, id)
+	fmt.Fprintf(a.Out, "report %s queued; zmina lines receipts show %s reports observed stages, not assumed delivery\n", id, id)
 	return nil
 }
 
@@ -542,21 +542,21 @@ func (a *app) receiptsCommand() *cobra.Command {
 			if v == nil {
 				return fmt.Errorf("unknown report revision")
 			}
-			fmt.Fprintf(a.out, "%s · revision %s · %s · %d observations\n%s → %s\n%s\n", m.ID, rev, v.Stage, v.Count, v.Report.From, v.Report.To, v.Report.Body)
-			fmt.Fprintf(a.out, "source time: %s\n", v.Report.At.Format(time.RFC3339))
+			fmt.Fprintf(a.Out, "%s · revision %s · %s · %d observations\n%s → %s\n%s\n", m.ID, rev, v.Stage, v.Count, v.Report.From, v.Report.To, v.Report.Body)
+			fmt.Fprintf(a.Out, "source time: %s\n", v.Report.At.Format(time.RFC3339))
 			for _, stage := range []string{"queued_origin", "received", "queued_dispatcher", "submitted", "read", "relayed"} {
 				if at, ok := v.Observed[stage]; ok {
-					fmt.Fprintf(a.out, "%s observed locally: %s\n", stage, at.Format(time.RFC3339))
+					fmt.Fprintf(a.Out, "%s observed locally: %s\n", stage, at.Format(time.RFC3339))
 				}
 				if at, ok := v.RemoteObserved[stage]; ok {
-					fmt.Fprintf(a.out, "%s reported by destination: %s\n", stage, at.Format(time.RFC3339))
+					fmt.Fprintf(a.Out, "%s reported by destination: %s\n", stage, at.Format(time.RFC3339))
 				}
 			}
 			if v.LastError != "" {
-				fmt.Fprintln(a.out, "pending:", v.LastError)
+				fmt.Fprintln(a.Out, "pending:", v.LastError)
 			}
 			if message.StageRank(v.Stage) < message.StageRank("received") && v.LastSyncError != "" {
-				fmt.Fprintln(a.out, "last failed sync (historical):", v.LastSyncError)
+				fmt.Fprintln(a.Out, "last failed sync (historical):", v.LastSyncError)
 			}
 			return nil
 		})
@@ -570,11 +570,11 @@ func (a *app) receiptsCommand() *cobra.Command {
 				return err
 			}
 			for _, p := range bad {
-				fmt.Fprintln(a.err, "zmina: warning: message file does not read:", p)
+				fmt.Fprintln(a.Err, "zmina: warning: message file does not read:", p)
 			}
 			for _, m := range all {
 				v := m.Revisions[m.Latest]
-				fmt.Fprintf(a.out, "%s · %s · %s → %s\n", m.ID, v.Stage, v.Report.From, v.Report.To)
+				fmt.Fprintf(a.Out, "%s · %s · %s → %s\n", m.ID, v.Stage, v.Report.From, v.Report.To)
 			}
 			if err := a.listTells(s); err != nil {
 				return err

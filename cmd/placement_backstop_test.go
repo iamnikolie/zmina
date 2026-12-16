@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -65,14 +66,14 @@ func TestPeersHeldReadsTheBook(t *testing.T) {
 // The ticker's shift of a crew over nodes reads that book; one of a crew that is not spread never does.
 func TestShiftOfASpreadCrewAsksTheBook(t *testing.T) {
 	spread := spreadCrew(t, "alpha")
-	a := &app{out: io.Discard, err: io.Discard, crew: spread}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: spread}}
 
 	s, err := a.newShift()
 	require.NoError(t, err)
 	assert.NotNil(t, s.PeerHeld)
 
 	plain := testCrew(t, "  dev: {}\n")
-	b := &app{out: io.Discard, err: io.Discard, crew: plain}
+	b := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: plain}}
 
 	s, err = b.newShift()
 	require.NoError(t, err)

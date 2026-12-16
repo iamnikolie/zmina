@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -56,7 +57,7 @@ func seatRulePass(t *testing.T, file string, m host.Memory) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file, ruleHost: &rulework.RuleHost{
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, ruleHost: &rulework.RuleHost{
 		Figures: func() host.Memory { return m },
 		RSS:     func(int) (int64, bool) { return 0, false },
 	}}

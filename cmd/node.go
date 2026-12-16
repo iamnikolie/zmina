@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -95,24 +96,24 @@ func (a *app) nodeInit() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintf(a.out, "node %s · holds the owner key (%s): keep it on this machine only\n", name,
+				fmt.Fprintf(a.Out, "node %s · holds the owner key (%s): keep it on this machine only\n", name,
 					filepath.Join(meshDir(), "owner.key"))
 
 				return nil
 			}
 
 			if asJS {
-				return json.NewEncoder(a.out).Encode(r)
+				return json.NewEncoder(a.Out).Encode(r)
 			}
 
 			if _, err := openNode(); err == nil {
-				fmt.Fprintf(a.out, "node %s · certified\n", name)
+				fmt.Fprintf(a.Out, "node %s · certified\n", name)
 
 				return nil
 			}
 
 			raw, _ := json.Marshal(r)
-			fmt.Fprintf(a.out, "node %s · waits for the owner's certificate. On the owner's node:\n"+
+			fmt.Fprintf(a.Out, "node %s · waits for the owner's certificate. On the owner's node:\n"+
 				"  echo '%s' | zmina node sign | <reach this machine> zmina node accept\n"+
 				"or there: zmina node enroll %s --cmd '<command that reaches this machine's zmina>'\n", name, raw, name)
 
@@ -159,7 +160,7 @@ func (a *app) nodeSign() *cobra.Command {
 				return err
 			}
 
-			return json.NewEncoder(a.out).Encode(g)
+			return json.NewEncoder(a.Out).Encode(g)
 		},
 	}
 
@@ -183,7 +184,7 @@ func (a *app) nodeAccept() *cobra.Command {
 				return err
 			}
 
-			fmt.Fprintf(a.out, "node %s · certified\n", g.Cert.Name)
+			fmt.Fprintf(a.Out, "node %s · certified\n", g.Cert.Name)
 
 			return nil
 		},
@@ -262,7 +263,7 @@ func (a *app) nodeEnroll() *cobra.Command {
 				return err
 			}
 
-			fmt.Fprintf(a.out, "node %s · certified, a peer at %s\n", name, addr)
+			fmt.Fprintf(a.Out, "node %s · certified, a peer at %s\n", name, addr)
 
 			a.firstSession(cmd.Context(), me, name)
 
@@ -291,13 +292,13 @@ func (a *app) firstSession(ctx context.Context, me *mesh.Node, name string) {
 	}
 
 	if err != nil {
-		fmt.Fprintf(a.err, "zmina: warning: no first session with %s yet (%s): run zmina node sync before zmina crew push\n",
+		fmt.Fprintf(a.Err, "zmina: warning: no first session with %s yet (%s): run zmina node sync before zmina crew push\n",
 			name, mesh.Plain(err.Error()))
 
 		return
 	}
 
-	fmt.Fprintln(a.out, sessionLine(ss[0]))
+	fmt.Fprintln(a.Out, sessionLine(ss[0]))
 }
 
 // runPeer runs the peer's zmina with args and stdin, and returns what it printed.
@@ -403,7 +404,7 @@ func (a *app) nodePeer() *cobra.Command {
 				line += map[bool]string{true: " · relay", false: " · no relay"}[relay]
 			}
 
-			fmt.Fprintln(a.out, line)
+			fmt.Fprintln(a.Out, line)
 
 			return nil
 		},
@@ -438,7 +439,7 @@ func (a *app) nodePeer() *cobra.Command {
 				return fmt.Errorf("no peer %s", args[0])
 			}
 
-			fmt.Fprintf(a.out, "forgot %s\n", args[0])
+			fmt.Fprintf(a.Out, "forgot %s\n", args[0])
 
 			return nil
 		},
@@ -529,7 +530,7 @@ func (a *app) nodeLs() *cobra.Command {
 			}
 
 			if asJS {
-				return json.NewEncoder(a.out).Encode(v)
+				return json.NewEncoder(a.Out).Encode(v)
 			}
 
 			owner := ""
@@ -555,10 +556,10 @@ func (a *app) nodeLs() *cobra.Command {
 				owner += " · strict requests"
 			}
 
-			fmt.Fprintf(a.out, "node %s%s · crews: %s\n", v.Name, owner, strings.Join(crews, ", "))
+			fmt.Fprintf(a.Out, "node %s%s · crews: %s\n", v.Name, owner, strings.Join(crews, ", "))
 
 			level, text := certLine(me.Cert, now)
-			fmt.Fprintf(a.out, "  certificate%s: %s\n", map[string]string{"ok": "", "warn": " [warn]", "fail": " [fail]"}[level], text)
+			fmt.Fprintf(a.Out, "  certificate%s: %s\n", map[string]string{"ok": "", "warn": " [warn]", "fail": " [fail]"}[level], text)
 
 			if v.Revoked != nil {
 				var names []string
@@ -566,19 +567,19 @@ func (a *app) nodeLs() *cobra.Command {
 					names = append(names, fmt.Sprintf("%s (key %s…)", r.Name, keyWord(r.Key)))
 				}
 
-				fmt.Fprintf(a.out, "  revoked (list version %d): %s\n", v.Revoked.Version, strings.Join(names, ", "))
+				fmt.Fprintf(a.Out, "  revoked (list version %d): %s\n", v.Revoked.Version, strings.Join(names, ", "))
 			}
 
 			for _, p := range v.Peers {
-				fmt.Fprintf(a.out, "  %s%s\n", peerLine(p, now), peerCertNote(p, now, list))
+				fmt.Fprintf(a.Out, "  %s%s\n", peerLine(p, now), peerCertNote(p, now, list))
 			}
 
 			for _, line := range nodeLsPlacement(v.CrewFiles, v.Health, v.Peers) {
-				fmt.Fprintln(a.out, line)
+				fmt.Fprintln(a.Out, line)
 			}
 
 			for _, line := range nodeLsOrgs(me.Name, me.Owner, v.Peers) {
-				fmt.Fprintln(a.out, line)
+				fmt.Fprintln(a.Out, line)
 			}
 
 			for _, e := range v.Outbox {
@@ -587,7 +588,7 @@ func (a *app) nodeLs() *cobra.Command {
 					stuck = fmt.Sprintf(" [stuck: %s; to drop it: zmina node drop %s]", why, e.ID)
 				}
 
-				fmt.Fprintf(a.out, "  waits: %s → %s, since %s: %s%s\n", e.From, e.To, ago(e.At, now), txt.Clip(e.Body, 60), stuck)
+				fmt.Fprintf(a.Out, "  waits: %s → %s, since %s: %s%s\n", e.From, e.To, ago(e.At, now), txt.Clip(e.Body, 60), stuck)
 			}
 
 			return nil
@@ -721,13 +722,13 @@ func (a *app) nodeSync() *cobra.Command {
 			}
 
 			if len(ss) == 0 {
-				fmt.Fprintln(a.out, "no peer with an address")
+				fmt.Fprintln(a.Out, "no peer with an address")
 			}
 
 			var failed int
 
 			for _, s := range ss {
-				fmt.Fprintln(a.out, sessionLine(s))
+				fmt.Fprintln(a.Out, sessionLine(s))
 
 				if s.Err != nil {
 					failed++
@@ -801,7 +802,7 @@ func (a *app) nodeServe() *cobra.Command {
 			}
 
 			// stdout is the session: nothing else may write there.
-			quiet := &app{out: io.Discard, err: a.err}
+			quiet := &app{App: &cli.App{Out: io.Discard, Err: a.Err}}
 			me.Notice = nodeEvent
 			me.CrewLines = quiet.crewLinesFrom()
 			me.OrgLines = true
@@ -970,16 +971,16 @@ func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPu
 			return err
 		}
 
-		fmt.Fprintf(a.out, "queued for %s's dispatcher%s\n", to, storedAs(stored, ""))
+		fmt.Fprintf(a.Out, "queued for %s's dispatcher%s\n", to, storedAs(stored, ""))
 		a.sayWaits(me, to)
 
 		if receipts {
 			// The receipt for the queued stage is in the outbox: take it in now.
 			if err := a.pumpLocalReports(); err != nil {
-				fmt.Fprintln(a.err, "zmina: warning:", err)
+				fmt.Fprintln(a.Err, "zmina: warning:", err)
 			}
 
-			fmt.Fprint(a.out, a.tellHint(from, id))
+			fmt.Fprint(a.Out, a.tellHint(from, id))
 		}
 
 		return nil
@@ -1038,14 +1039,14 @@ func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPu
 
 	for _, s := range ss {
 		if s.Err == nil && !queued(me, e.ID) {
-			fmt.Fprintf(a.out, "handed over to %s: it waits for that dispatcher%s\n%s", to, tail, hint)
+			fmt.Fprintf(a.Out, "handed over to %s: it waits for that dispatcher%s\n%s", to, tail, hint)
 			a.sayWaits(me, to)
 
 			return nil
 		}
 	}
 
-	fmt.Fprintf(a.out, "queued for %s: it goes with the next sync (the ticker, every minute) — zmina node ls%s\n%s",
+	fmt.Fprintf(a.Out, "queued for %s: it goes with the next sync (the ticker, every minute) — zmina node ls%s\n%s",
 		to, tail, hint)
 	a.sayWaits(me, to)
 
@@ -1162,10 +1163,10 @@ func (a *app) nodeDrop() *cobra.Command {
 				}
 
 				nodeEvent("outbox-dropped", fmt.Sprintf("%s: %s → %s, written %s, by %s", e.ID, e.From, e.To, e.At, by))
-				fmt.Fprintf(a.out, "dropped %s: %s → %s, since %s: %s\n", e.ID, e.From, e.To, ago(e.At, time.Now()), txt.Clip(e.Body, 60))
+				fmt.Fprintf(a.Out, "dropped %s: %s → %s, since %s: %s\n", e.ID, e.From, e.To, ago(e.At, time.Now()), txt.Clip(e.Body, 60))
 			}
 
-			fmt.Fprintf(a.out, "kept under %s; a line dropped by mistake goes back by moving its file to outbox/. "+
+			fmt.Fprintf(a.Out, "kept under %s; a line dropped by mistake goes back by moving its file to outbox/. "+
 				"A round that was running may still have handed one over\n", filepath.Join(meshDir(), "dropped"))
 
 			return nil
@@ -1181,7 +1182,7 @@ func (a *app) nodeDrop() *cobra.Command {
 // has it yet.
 func (a *app) sayWaits(me *mesh.Node, to mesh.Address) {
 	if h, _, ok := crewStanding(me, to); ok && !h.Running() {
-		fmt.Fprintf(a.out, "%s is not running (%s): the line waits until someone starts it\n", to, h.Why())
+		fmt.Fprintf(a.Out, "%s is not running (%s): the line waits until someone starts it\n", to, h.Why())
 	}
 }
 
@@ -1206,7 +1207,7 @@ func (a *app) crewKey() string {
 	}
 
 	// No crew named and no default crew here: the node's only crew.
-	if a.crew == "" && a.config == "" && os.Getenv("ZMINA_CREW") == "" && len(crews) == 1 {
+	if a.CrewFile == "" && a.Config == "" && os.Getenv("ZMINA_CREW") == "" && len(crews) == 1 {
 		return crews[0].Key
 	}
 

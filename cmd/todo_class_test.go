@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todolist"
@@ -104,7 +105,7 @@ func TestALookLapsesAfterTheShelf(t *testing.T) {
 	reminder := add(asks.Ask{Kind: asks.Check, Text: "renew the domain", By: "alarm", Class: asks.Look}, old)
 	young := add(asks.Ask{Kind: asks.Check, Text: "publish", Class: asks.Look}, now.Add(-time.Hour))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	a.todoBeat(now)
 
 	got, err := store.Get(decision)
@@ -170,7 +171,7 @@ func TestAnUnclassedAskFromAnOlderZminaNeverLapses(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got.Class, "it reads as unclassed")
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	a.todoBeat(now)
 	a.todoBeat(now.Add(24 * time.Hour))
 
@@ -231,7 +232,7 @@ func TestALapsedCheckAboutAWaitingTaskSettlesIt(t *testing.T) {
 	items, _ := todolist.Todo(c, now, nil)
 	require.Len(t, items, 1, "the ask carries the task")
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	a.todoBeat(now)
 
 	items, _ = todolist.Todo(c, now, nil)

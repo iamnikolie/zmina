@@ -113,14 +113,14 @@ func (a *app) runWrappedWithin(wrapped []string, input []byte, timeout time.Dura
 		c = exec.CommandContext(ctx, wrapped[0], wrapped[1:]...)
 	}
 
-	c.Stdin, c.Stdout, c.Stderr = bytes.NewReader(input), a.out, a.err
+	c.Stdin, c.Stdout, c.Stderr = bytes.NewReader(input), a.Out, a.Err
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
 	c.WaitDelay = wrappedWaitDelay
 
 	if err := c.Start(); err != nil {
 		// The wrapped command could not be started at all (a program that is not there): say so as a shell does.
-		fmt.Fprintf(a.err, "zmina: _limits-tap: %v\n", err)
+		fmt.Fprintf(a.Err, "zmina: _limits-tap: %v\n", err)
 
 		return &exitError{code: 127}
 	}

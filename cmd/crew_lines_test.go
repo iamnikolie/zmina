@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -162,7 +163,7 @@ func (w *linesWorld) reconcile(node string) {
 	w.t.Helper()
 
 	w.as(node, func(file string) {
-		b := &app{crew: file, out: io.Discard, err: io.Discard}
+		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		for range 2 {
 			require.NoError(w.t, b.withState(b.reconcileMessages))
 		}
@@ -218,7 +219,7 @@ func TestCrewLineAcrossNodesAndItsAnswer(t *testing.T) {
 
 	// On beta: the line is in analyst's conversation, then analyst acks it; each stage goes back once.
 	w.as("beta", func(file string) {
-		b := &app{crew: file, out: io.Discard, err: io.Discard}
+		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		require.NoError(t, b.withState(func(s *shift.Shift) error {
 			for marker := range s.State.MessageStages {
 				if strings.HasPrefix(marker, shift.CrewPrefix) && s.State.MessageIDs[marker] == ack {
@@ -457,7 +458,7 @@ func TestCrewLineRefusalIsToldOnceTheWritersQueueHasRoom(t *testing.T) {
 	w := newLinesWorld(t, linesCrew("%s", linesNodes, linesRoles),
 		linesCrew("%s", linesNodes, "  dev: {place: alpha}\n  analyst: {place: alpha}\n"))
 
-	a := &app{crew: w.fileA, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: w.fileA, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		for i := range 20 {
 			require.NoError(t, s.QueueFrom("dev", fmt.Sprintf("existing %d", i), shift.Facts{}))

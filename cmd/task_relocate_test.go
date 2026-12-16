@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
 
@@ -75,7 +76,7 @@ func TestGCGroupsTheTasksOfARepositoryThatMoved(t *testing.T) {
 	assert.Contains(t, out, "worktree sweep: "+line)
 	assert.NotContains(t, out, "cannot change to")
 	// A later daily sweep still sees the missing repository, but does not repeat its diagnostic.
-	a := &app{crew: sc.file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: sc.file, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.WorktreeGCAt = time.Time{}; return nil }))
 	out, _, err = zm(t, sc.file, "tick")
 	require.NoError(t, err)

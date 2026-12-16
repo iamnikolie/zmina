@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/alarm"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -30,7 +31,7 @@ const (
 func inboxOf(t *testing.T, file, role string) []string {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	var got []string
 
@@ -47,7 +48,7 @@ func inboxOf(t *testing.T, file, role string) []string {
 func withRole(t *testing.T, file, role string, fn func(rs *shift.RoleState)) {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error { fn(s.State.Role(role)); return nil }))
 }
 
@@ -139,7 +140,7 @@ func TestTaskNewNotStartedKeepsTheHintAndSaysWhy(t *testing.T) {
 			require.NoError(t, err)
 		}, "it is asleep"},
 		"the shift is stopped": {func(t *testing.T, file string) {
-			a := &app{out: io.Discard, err: io.Discard, crew: file}
+			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 			require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Stopped = time.Now(); return nil }))
 		}, "the shift is stopped"},
 		"its plan is held": {func(t *testing.T, file string) {
@@ -457,7 +458,7 @@ func TestSendWhenIdleDoesNotWakeASleepingSeat(t *testing.T) {
 	require.NotEmpty(t, func() []alarm.Alarm {
 		var pending []alarm.Alarm
 
-		a := &app{out: io.Discard, err: io.Discard, crew: file}
+		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 		require.NoError(t, a.readState(func(s *shift.Shift) error { pending = s.Alarms.Pending(); return nil }))
 
 		return pending
@@ -566,7 +567,7 @@ func TestADownByTheDispatcherIsRoutineOnlyWithAssign(t *testing.T) {
 
 			putDownBy(t, file, c.role, c.who, c.task)
 
-			a := &app{out: io.Discard, err: io.Discard, crew: file}
+			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 			require.NoError(t, a.readState(func(s *shift.Shift) error {
 				assert.Equal(t, c.held, s.State.Role(c.role).Held)
 
@@ -599,7 +600,7 @@ func TestAStopByTheDispatcherLeavesSeatsHeld(t *testing.T) {
 	_, _, err = zm(t, file, "stop", "--clear")
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		assert.True(t, s.State.Role("dev").Held)
 

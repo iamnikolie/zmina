@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -73,9 +74,9 @@ func (n *nowRoles) pass(t *testing.T, file string) (out, errs string, calls *pas
 	var o, e bytes.Buffer
 
 	calls = &passCalls{}
-	a := &app{out: &o, err: &e, shiftSeams: func(s *shift.Shift) {
+	a := &app{App: &cli.App{Out: &o, Err: &e, ShiftSeams: func(s *shift.Shift) {
 		s.Tmux, s.Reg, s.Peer = countedTmux{c: calls}, countedReg{nowReg{n}, calls}, nowPeer{n}
-	}}
+	}}}
 
 	root := newRoot(a)
 	root.SetArgs([]string{"--crew", file, "tick", "--deliver"})

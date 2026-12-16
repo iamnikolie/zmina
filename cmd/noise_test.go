@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"bytes"
 	"io"
 	"os"
@@ -21,7 +23,7 @@ func TestUnknownCrewKeyWarnsOncePerVersion(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, first, 0600))
 	load := func() string {
 		var errb bytes.Buffer
-		a := &app{crew: file, err: &errb, out: io.Discard}
+		a := &app{App: &cli.App{CrewFile: file, Err: &errb, Out: io.Discard}}
 		_, e := a.loadCrew()
 		require.NoError(t, e)
 		return errb.String()
@@ -35,7 +37,7 @@ func TestUnknownCrewKeyWarnsOncePerVersion(t *testing.T) {
 	assert.Empty(t, load())
 	require.NoError(t, os.WriteFile(file, first, 0600))
 	assert.Empty(t, load(), "same version already warned of")
-	c, e := (&app{crew: file, err: io.Discard}).loadCrew()
+	c, e := (&app{App: &cli.App{CrewFile: file, Err: io.Discard}}).loadCrew()
 	require.NoError(t, e)
 	assert.NotEmpty(t, c.Warnings, "doctor and validation still have the warnings")
 }
@@ -61,18 +63,18 @@ func TestTickLinesFoldAcrossCommands(t *testing.T) {
 	file := filepath.Join(dir, "crew.yaml")
 	var out bytes.Buffer
 	for range 34 {
-		a := &app{crew: file, out: &out}
+		a := &app{App: &cli.App{CrewFile: file, Out: &out}}
 		a.printTick([]string{"same failure"})
 	}
 	// Original plus powers 1,2,4,8,16,32, rather than 34 full lines.
 	assert.Equal(t, 7, strings.Count(out.String(), "\n"))
 	assert.Contains(t, out.String(), "previous line repeated 32 times: same failure")
 	out.Reset()
-	(&app{crew: file, out: &out}).printTick([]string{"recovered"})
+	(&app{App: &cli.App{CrewFile: file, Out: &out}}).printTick([]string{"recovered"})
 	assert.Contains(t, out.String(), "previous line repeated 33 times: same failure")
 	assert.Contains(t, out.String(), "recovered")
 	out.Reset()
-	(&app{crew: file, out: &out}).printTick([]string{"same failure"})
+	(&app{App: &cli.App{CrewFile: file, Out: &out}}).printTick([]string{"same failure"})
 	assert.Contains(t, out.String(), "same failure")
 	assert.NotContains(t, out.String(), "repeated")
 }

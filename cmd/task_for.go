@@ -39,7 +39,7 @@ func (a *app) taskForCommand() *cobra.Command {
 				}
 
 				for _, p := range problems {
-					fmt.Fprintln(a.err, "zmina: warning:", p)
+					fmt.Fprintln(a.Err, "zmina: warning:", p)
 				}
 
 				if activeOnly {
@@ -62,7 +62,7 @@ func (a *app) taskForCommand() *cobra.Command {
 					return a.printJSON(t)
 				}
 
-				fmt.Fprintf(a.out, "%s · %s · %s · %s\n", t.ID, t.Role, t.Status(), txt.Clip(t.Headline(), 70))
+				fmt.Fprintf(a.Out, "%s · %s · %s · %s\n", t.ID, t.Role, t.Status(), txt.Clip(t.Headline(), 70))
 
 				return nil
 			})

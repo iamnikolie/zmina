@@ -107,7 +107,7 @@ Exit 0 with an answer, 2 when no rule matched (pick by hand) or the crew file ha
 
 // printRouteJSON prints the answer's JSON as it reads: a < in a reason (claude 7d 41% < codex week 50%) stays one.
 func (a *app) printRouteJSON(v any) error {
-	enc := json.NewEncoder(a.out)
+	enc := json.NewEncoder(a.Out)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 
@@ -131,11 +131,11 @@ func (a *app) decideRoute(s *shift.Shift, ask routeAsk) (route.Decision, error) 
 
 	rep, err := limits.Collect(s.Crew.Layout().Limits(), s.Crew.CodexHomes(), s.Crew.LimitsPolicy(), now)
 	if err != nil {
-		fmt.Fprintln(a.err, "zmina: warning:", err)
+		fmt.Fprintln(a.Err, "zmina: warning:", err)
 	}
 
 	if err := rep.AddAntigravity(s.Crew.Layout().Limits(), s.Crew.AgyBin(), false, now); err != nil {
-		fmt.Fprintln(a.err, "zmina: warning:", err)
+		fmt.Fprintln(a.Err, "zmina: warning:", err)
 	}
 
 	return route.Decide(table, in, route.Env{
@@ -338,19 +338,19 @@ func seatFromView(v shift.View, budget int, now time.Time) route.Seat {
 // carry it out.
 func (a *app) writeRoute(d route.Decision, ask routeAsk, asked string, explain bool) error {
 	if explain {
-		if err := d.WriteExplain(a.out); err != nil {
+		if err := d.WriteExplain(a.Out); err != nil {
 			return err
 		}
 
 		if len(d.Trace) > 0 {
-			fmt.Fprintln(a.out)
+			fmt.Fprintln(a.Out)
 		}
 	}
 
-	fmt.Fprintln(a.out, d.Headline())
+	fmt.Fprintln(a.Out, d.Headline())
 
 	for _, line := range a.routeCommands(d, ask, asked) {
-		fmt.Fprintln(a.out, "  "+line)
+		fmt.Fprintln(a.Out, "  "+line)
 	}
 
 	return nil
@@ -370,10 +370,10 @@ func shellWord(w string) string {
 // crewArgs are the flags that aim a printed command at the crew this one was aimed at; none for the default crew.
 func (a *app) crewArgs() string {
 	switch {
-	case a.crew != "":
-		return " --crew " + shellWord(a.crew)
-	case a.config != "":
-		return " --config " + shellWord(a.config)
+	case a.CrewFile != "":
+		return " --crew " + shellWord(a.CrewFile)
+	case a.Config != "":
+		return " --config " + shellWord(a.Config)
 	}
 
 	return ""

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -139,7 +140,7 @@ func TestUpAndRestartFreshHandTheHeldTaskAndRetryHandsNothingTwice(t *testing.T)
 	assert.Contains(t, out, "up ")
 
 	// On its conversation: a record that closed resumed, and nothing handed.
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("dev").LastSession = "previous-session"; return nil }))
 
 	_, _, err = zm(t, file, "restart", "dev", "--continue")

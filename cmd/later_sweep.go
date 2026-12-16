@@ -61,7 +61,7 @@ func (a *app) laterKeepCommand() *cobra.Command {
 				}
 
 				s.Log("", "later", it.ID, "kept: "+note)
-				fmt.Fprintf(a.out, "%s · kept\n", it.ID)
+				fmt.Fprintf(a.Out, "%s · kept\n", it.ID)
 
 				return nil
 			})
@@ -193,7 +193,7 @@ func (a *app) sweepByHand(role string, older time.Duration, most int, dryRun boo
 
 		// A task file that does not read may be a sweep: said, and the sweep goes on, since it was asked for by hand.
 		if names := view.unreadableNames(); len(names) > 0 {
-			fmt.Fprintf(a.err, "zmina: warning: %s does not read, so a sweep in it is not seen (zmina task ls names it)\n",
+			fmt.Fprintf(a.Err, "zmina: warning: %s does not read, so a sweep in it is not seen (zmina task ls names it)\n",
 				strings.Join(names, ", "))
 		}
 
@@ -203,7 +203,7 @@ func (a *app) sweepByHand(role string, older time.Duration, most int, dryRun boo
 
 		var unread []string
 		if stale, unread = laterStale(s.Crew, view.tasks, s.Now(), older); len(unread) > 0 {
-			fmt.Fprintf(a.err, "zmina: warning: a parked file does not read (%s): no sweep covers it, and a sweep's close as done "+
+			fmt.Fprintf(a.Err, "zmina: warning: a parked file does not read (%s): no sweep covers it, and a sweep's close as done "+
 				"waits until it is mended or removed\n", strings.Join(unread, "; "))
 		}
 
@@ -214,7 +214,7 @@ func (a *app) sweepByHand(role string, older time.Duration, most int, dryRun boo
 	}
 
 	if len(stale) == 0 {
-		fmt.Fprintf(a.out, "nothing to sweep: no parked item is older than %s, not kept within %s and not waiting on a day to "+
+		fmt.Fprintf(a.Out, "nothing to sweep: no parked item is older than %s, not kept within %s and not waiting on a day to "+
 			"come back\n", spanText(older), spanText(older))
 
 		return nil
@@ -236,11 +236,11 @@ func (a *app) sweepByHand(role string, older time.Duration, most int, dryRun boo
 			return err
 		}
 
-		fmt.Fprintf(a.out, "%s · %s · sweep of %d parked %s (%s)\n", t.ID, t.Role, len(t.Sweep),
+		fmt.Fprintf(a.Out, "%s · %s · sweep of %d parked %s (%s)\n", t.ID, t.Role, len(t.Sweep),
 			txt.Plural(len(t.Sweep), "item", "items"), sweepRange(t.Sweep))
 
 		if pane.State != tmux.Up {
-			fmt.Fprintf(a.err, "zmina: %s is down: %s starts it on the task\n", t.Role, a.upTaskLine(s, t))
+			fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task\n", t.Role, a.upTaskLine(s, t))
 		}
 
 		return nil
@@ -266,10 +266,10 @@ func openSweepError(c *crew.Crew, open task.Task) error {
 func (a *app) printWouldSweep(role string, picked []later.Item, stale int, older time.Duration) error {
 	now := time.Now()
 
-	fmt.Fprintf(a.out, "would sweep %d of %d stale items for %s (older than %s, not kept within %s):\n", len(picked), stale, role,
+	fmt.Fprintf(a.Out, "would sweep %d of %d stale items for %s (older than %s, not kept within %s):\n", len(picked), stale, role,
 		spanText(older), spanText(older))
 
-	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 
 	for _, it := range picked {
 		text := it.Text
@@ -493,7 +493,7 @@ func (a *app) laterSweptCommand() *cobra.Command {
 						t.ID, len(left), len(t.Sweep), strings.Join(left, ", "))
 				}
 
-				fmt.Fprintf(a.out, "%s · all %d parked items have a verdict\n", t.ID, len(t.Sweep))
+				fmt.Fprintf(a.Out, "%s · all %d parked items have a verdict\n", t.ID, len(t.Sweep))
 
 				return nil
 			})

@@ -49,7 +49,7 @@ func (a *app) orgTasks(name string) error {
 			g.err = p.Err
 		case p.File != "":
 			sub := *a
-			sub.crew, sub.config = p.File, ""
+			sub.CrewFile, sub.Config = p.File, ""
 			g.err = sub.readState(func(s *shift.Shift) error {
 				all, problems, err := taskStore(s.Crew).Scan()
 				tasks, g.partial = all, problems
@@ -140,7 +140,7 @@ func (a *app) printOrgRows(head, none string, rows [][]string, notes []string) e
 		notes = append([]string{none}, notes...)
 	}
 
-	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 	for i, r := range rows {
 		if i == 0 {
 			fmt.Fprintln(w, head)
@@ -158,7 +158,7 @@ func (a *app) printOrgRows(head, none string, rows [][]string, notes []string) e
 	}
 
 	for _, n := range notes {
-		fmt.Fprintln(a.out, n)
+		fmt.Fprintln(a.Out, n)
 	}
 
 	return nil

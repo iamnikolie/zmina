@@ -178,11 +178,11 @@ func (a *app) learnShareCommand() *cobra.Command {
 			if asJSON {
 				return a.printJSON(result)
 			}
-			fmt.Fprintf(a.out, "%s %s at %s · %s\n%s\n", x.Place, x.ID, x.Commit, x.Applies, x.Rule)
+			fmt.Fprintf(a.Out, "%s %s at %s · %s\n%s\n", x.Place, x.ID, x.Commit, x.Applies, x.Rule)
 			if result.LocalID == "" {
-				fmt.Fprintf(a.out, "Preview for %s/%s · repeat with --approve %s to file for local lesson triage\n", result.To, result.Role, result.Receipt)
+				fmt.Fprintf(a.Out, "Preview for %s/%s · repeat with --approve %s to file for local lesson triage\n", result.To, result.Role, result.Receipt)
 			} else {
-				fmt.Fprintf(a.out, "%s/%s · %s (%s)\n", result.To, result.Role, result.LocalID, result.State)
+				fmt.Fprintf(a.Out, "%s/%s · %s (%s)\n", result.To, result.Role, result.LocalID, result.State)
 			}
 			return nil
 		}}

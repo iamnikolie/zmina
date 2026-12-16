@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -67,7 +68,7 @@ func rulesPassCheck(t *testing.T, file, answer string, runs *[]criteria.Run) {
 		return criteria.Reply{Answer: []byte(answer)}, nil
 	}
 
-	a := &app{out: &out, err: &out, crew: file, checker: fake}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, checker: fake}
 
 	_, err := a.rulesPass(context.Background())
 	require.NoError(t, err, out.String())
@@ -358,7 +359,7 @@ func TestCriteriaRuleOffGathersNothing(t *testing.T) {
 	// A pass that listed the ask before the kind was set off reads the crew file again before it gathers.
 	var out bytes.Buffer
 
-	pass := &app{out: &out, err: &out, crew: file, checker: func(_ context.Context, r criteria.Run) (criteria.Reply, error) {
+	pass := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, checker: func(_ context.Context, r criteria.Run) (criteria.Reply, error) {
 		runs = append(runs, r)
 
 		return criteria.Reply{Answer: []byte(cardsPass)}, nil
@@ -425,7 +426,7 @@ func TestCriteriaRuleOffDuringTheCheckKeepsNoVerdict(t *testing.T) {
 
 	var out bytes.Buffer
 
-	pass := &app{out: &out, err: &out, crew: file, checker: func(context.Context, criteria.Run) (criteria.Reply, error) {
+	pass := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, checker: func(context.Context, criteria.Run) (criteria.Reply, error) {
 		_, _, err := zm(t, file, "rules", "set", "criteria:card", "off")
 		require.NoError(t, err)
 

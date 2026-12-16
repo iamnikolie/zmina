@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -54,7 +55,7 @@ func takeHere(t *testing.T, office string, e mesh.Envelope) error {
 	me, err := mesh.Open(meshDir())
 	require.NoError(t, err)
 
-	a := &app{crew: office, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: office, Out: io.Discard, Err: io.Discard}}
 	me.CrewLines, me.OrgLines = a.crewLinesFrom(), true
 
 	_, err = me.DeliverLocal(e, a.deliverFrom(), time.Now())
@@ -71,7 +72,7 @@ func handHere(t *testing.T, web string, e mesh.Envelope) string {
 	require.NoError(t, err)
 	require.NoError(t, me.Queue(e))
 
-	a := &app{crew: web, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: web, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.pumpLocalReports())
 
 	if !queued(me, e.ID) {
@@ -201,7 +202,7 @@ func TestOrgRuleTakeUnknown(t *testing.T) {
 	me, err := mesh.Open(meshDir())
 	require.NoError(t, err)
 
-	a := &app{crew: web, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: web, Out: io.Discard, Err: io.Discard}}
 	me.CrewLines, me.OrgLines = a.crewLinesFrom(), true
 	_, err = me.DeliverLocal(e, a.deliverFrom(), time.Now())
 	require.Error(t, err)

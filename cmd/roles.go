@@ -71,13 +71,13 @@ func (a *app) initCommand() *cobra.Command {
 				return err
 			}
 
-			fmt.Fprintln(a.out, "wrote", path)
-			fmt.Fprintln(a.out, "to set: notify: [<a command that pushes its last word to your phone>] (or plugins:), so what "+
+			fmt.Fprintln(a.Out, "wrote", path)
+			fmt.Fprintln(a.Out, "to set: notify: [<a command that pushes its last word to your phone>] (or plugins:), so what "+
 				"waits on you reaches you, or notify: off; later_sweep: {role: dispatcher}, so parked items get a verdict "+
 				"instead of piling up")
 
 			if _, err := os.Stat(filepath.Join(crew.ExpandHome(agents), "dispatcher", "AGENT.md")); err != nil {
-				fmt.Fprintln(a.out, "no", filepath.Join(agents, "dispatcher", "AGENT.md"), "yet: the dispatcher boots "+
+				fmt.Fprintln(a.Out, "no", filepath.Join(agents, "dispatcher", "AGENT.md"), "yet: the dispatcher boots "+
 					"without a routing procedure — the repository's examples/ has one to start from")
 			}
 
@@ -174,17 +174,17 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 	}
 
 	head := shiftLine(s) + fmt.Sprintf(" · %d up, %d down", len(views)-countDown(views), countDown(views))
-	fmt.Fprintln(a.out, head)
+	fmt.Fprintln(a.Out, head)
 
 	if n := s.Standing(); n != "" {
-		fmt.Fprintln(a.out, n)
+		fmt.Fprintln(a.Out, n)
 	}
 
 	if line := dispatchLine(s.Crew, a.crewKey(), s.Now()); line != "" {
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 
-	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 	under := leadCells(rows)
 
 	for i, v := range rows {
@@ -223,27 +223,27 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 			names = append(names, v.Role+downMarks(v))
 		}
 
-		fmt.Fprintln(a.out, "down: "+strings.Join(names, ", "))
+		fmt.Fprintln(a.Out, "down: "+strings.Join(names, ", "))
 	}
 
 	if n := len(laterStore(s.Crew).Parked()); n > 0 {
-		fmt.Fprintf(a.out, "later: %d parked (zmina later ls)\n", n)
+		fmt.Fprintf(a.Out, "later: %d parked (zmina later ls)\n", n)
 	}
 
 	if line := lesson.Line(s.Crew); line != "" {
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 
 	if line := flowLine(s.Crew, s.Now()); line != "" {
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 
 	for _, line := range sourceFooter(s) {
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 
 	for _, line := range holdFooter(s) {
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 
 	return nil
@@ -394,17 +394,17 @@ func shortSince(v shift.View) string {
 
 // lsWide is the whole table: session, keep and about too; with named roles also what each says it does.
 func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
-	fmt.Fprintln(a.out, shiftLine(s))
+	fmt.Fprintln(a.Out, shiftLine(s))
 
 	if n := s.Standing(); n != "" {
-		fmt.Fprintln(a.out, n)
+		fmt.Fprintln(a.Out, n)
 	}
 
 	if line := dispatchLine(s.Crew, a.crewKey(), s.Now()); line != "" {
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 
-	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "ROLE\tSESSION\tSTATE\tSTATUS\tFOR\tCONTEXT\tTASKS\tKEEP\tABOUT")
 
 	under := leadCells(views)
@@ -429,24 +429,24 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 
 	for _, v := range views {
 		if line := endLine(v); line != "" {
-			fmt.Fprintln(a.out, line)
+			fmt.Fprintln(a.Out, line)
 		}
 	}
 
 	for _, v := range views {
 		if last := rotationLast(v, time.Now()); last != "" {
-			fmt.Fprintf(a.out, "%s last rotation: %s\n", v.Role, last)
+			fmt.Fprintf(a.Out, "%s last rotation: %s\n", v.Role, last)
 		}
 	}
 
 	for _, line := range holdFooter(s) {
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 
 	if now {
 		for _, v := range views {
 			if v.Now != "" {
-				fmt.Fprintf(a.out, "%s now: %s\n", v.Role, v.Now)
+				fmt.Fprintf(a.Out, "%s now: %s\n", v.Role, v.Now)
 			}
 		}
 
@@ -454,19 +454,19 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 	}
 
 	if n := len(laterStore(s.Crew).Parked()); n > 0 {
-		fmt.Fprintf(a.out, "later: %d parked (zmina later ls)\n", n)
+		fmt.Fprintf(a.Out, "later: %d parked (zmina later ls)\n", n)
 	}
 
 	if line := lesson.Line(s.Crew); line != "" {
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 
 	if line := flowLine(s.Crew, s.Now()); line != "" {
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 
 	for _, line := range sourceFooter(s) {
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 
 	return nil
@@ -595,7 +595,7 @@ func (a *app) upCommand() *cobra.Command {
 
 					// A start is the owner's own act and goes on; the role's plan is held, and zmina says that nothing it is sent is delivered.
 					if what, until, held := s.PlanHeldWhy(n, s.Now()); held {
-						fmt.Fprintf(a.err, "zmina: warning: %s: its plan is held (%s until %s): nothing is delivered to it but your own line, "+
+						fmt.Fprintf(a.Err, "zmina: warning: %s: its plan is held (%s until %s): nothing is delivered to it but your own line, "+
 							"and its boot is a model call you chose (zmina limits)\n", n, what, until.In(s.Crew.Location()).Format("15:04"))
 					}
 
@@ -650,7 +650,7 @@ func (a *app) upCommand() *cobra.Command {
 						}
 					}
 
-					fmt.Fprint(a.out, st.lines)
+					fmt.Fprint(a.Out, st.lines)
 				}
 
 				return nil
@@ -691,7 +691,7 @@ func (a *app) handTask(s *shift.Shift, name string, t task.Task) error {
 		return err
 	}
 
-	fmt.Fprintf(a.out, "%s handed to %s; it gets the task once booted\n", t.ID, name)
+	fmt.Fprintf(a.Out, "%s handed to %s; it gets the task once booted\n", t.ID, name)
 
 	return nil
 }
@@ -812,7 +812,7 @@ func (a *app) downRoles(names func(s *shift.Shift) ([]string, error), o shift.Do
 					continue
 				}
 
-				fmt.Fprintln(a.out, n, "down")
+				fmt.Fprintln(a.Out, n, "down")
 			}
 
 			return nil
@@ -954,13 +954,13 @@ func (a *app) restart(name string, opts shift.UpOptions, clear bool) error {
 				return err
 			}
 
-			fmt.Fprintln(a.out, name, "down")
+			fmt.Fprintln(a.Out, name, "down")
 		}
 
 		err := s.StartRotation(name, id, opts, shift.KindManual)
 		if err == nil || errors.Is(err, shift.ErrPartial) {
 			// Up: a hand-out that failed is the error, and what was done is kept.
-			fmt.Fprintln(a.out, name, "restarted")
+			fmt.Fprintln(a.Out, name, "restarted")
 		}
 
 		return err
@@ -988,7 +988,7 @@ func (a *app) handOwnRestart(name string, own shift.Own, fresh, continueLast, cl
 		}
 	}
 
-	spawn := a.spawn
+	spawn := a.Spawn
 	if spawn == nil {
 		spawn = spawnDetached
 	}
@@ -1002,7 +1002,7 @@ func (a *app) handOwnRestart(name string, own shift.Own, fresh, continueLast, cl
 		how = "on a fresh conversation"
 	}
 
-	fmt.Fprintf(a.out, "%s restarts once this turn ends, %s (run from its own session: a process of its own does it; zmina log --role %s)\n",
+	fmt.Fprintf(a.Out, "%s restarts once this turn ends, %s (run from its own session: a process of its own does it; zmina log --role %s)\n",
 		name, how, name)
 
 	return nil
@@ -1087,7 +1087,7 @@ func (a *app) runOwnRestart(name string, own shift.Own, fresh, continueLast, cle
 			return err
 		}
 
-		fmt.Fprintln(a.out, name, "restarted")
+		fmt.Fprintln(a.Out, name, "restarted")
 
 		return nil
 	})
@@ -1154,7 +1154,7 @@ func (a *app) queueSend(s *shift.Shift, role, text string, facts shift.Facts) er
 		said = fmt.Sprintf("queued for %s: typed the first time it is up and idle", role)
 	}
 
-	fmt.Fprintln(a.out, said+a.startForLine(s, role, text, went))
+	fmt.Fprintln(a.Out, said+a.startForLine(s, role, text, went))
 
 	return nil
 }
@@ -1361,7 +1361,7 @@ func (a *app) sendCommand() *cobra.Command {
 
 				// A line a held plan would not have: queued instead of typed, and said so.
 				if queued := (*shift.SendQueued)(nil); errors.As(err, &queued) {
-					fmt.Fprintln(a.out, queued.Say(s.Crew.Location()))
+					fmt.Fprintln(a.Out, queued.Say(s.Crew.Location()))
 
 					return nil
 				}
@@ -1440,7 +1440,7 @@ func (a *app) peekCommand() *cobra.Command {
 						return err
 					}
 
-					fmt.Fprintln(a.out, text)
+					fmt.Fprintln(a.Out, text)
 
 					return nil
 				}
@@ -1456,11 +1456,11 @@ func (a *app) peekCommand() *cobra.Command {
 
 				for _, v := range s.Views() {
 					if v.Role == args[0] {
-						fmt.Fprintln(a.out, peekHead(v))
+						fmt.Fprintln(a.Out, peekHead(v))
 					}
 				}
 
-				fmt.Fprintln(a.out, screenReader{s.ScreenRules()}.compactScreen(text, lines))
+				fmt.Fprintln(a.Out, screenReader{s.ScreenRules()}.compactScreen(text, lines))
 
 				return nil
 			})
@@ -1719,7 +1719,7 @@ func (a *app) tickCommand() *cobra.Command {
 				if err != nil {
 					cmd.SilenceErrors = true
 					for _, line := range foldTickLines(filepath.Dir(a.crewPath()), []string{"Error: " + err.Error()}) {
-						fmt.Fprintln(a.err, time.Now().Format(time.DateTime), line)
+						fmt.Fprintln(a.Err, time.Now().Format(time.DateTime), line)
 					}
 				}
 			}()
@@ -1734,7 +1734,7 @@ func (a *app) tickCommand() *cobra.Command {
 			// So are the crew's tmux server and the sessions it runs: the beat reads the roles' panes, screens and conversation
 			// sizes from this look rather than ask under the lock (lookedLock). The lock taken again for what ran outside the
 			// beat asks itself. The crew is kept for the looks taken again: the first shift built uses up a.crewOnce.
-			lookCrew := a.crewOnce
+			lookCrew := a.CrewOnce
 			look, tries := takeLook(lookCrew), 0
 			locked := func(fn func(s *shift.Shift) error) error {
 				return a.withState(func(s *shift.Shift) error {
@@ -1863,7 +1863,7 @@ func (a *app) crewRuns() bool {
 
 func (a *app) printTick(lines []string) {
 	for _, line := range foldTickLines(filepath.Dir(a.crewPath()), lines) {
-		fmt.Fprintln(a.out, time.Now().Format(time.DateTime), line)
+		fmt.Fprintln(a.Out, time.Now().Format(time.DateTime), line)
 	}
 }
 

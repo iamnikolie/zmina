@@ -263,9 +263,9 @@ func (a *app) connectFar(cmd *cobra.Command, node string, showQR bool) (bool, er
 
 	var errb bytes.Buffer
 
-	c.Stdout, c.Stderr = a.out, &errb
+	c.Stdout, c.Stderr = a.Out, &errb
 	err = c.Run()
-	fmt.Fprint(a.err, dropOldNameNotices(errb.String()))
+	fmt.Fprint(a.Err, dropOldNameNotices(errb.String()))
 
 	if err != nil {
 		var ee *exec.ExitError
@@ -391,10 +391,10 @@ func (a *app) connectHere(showQR bool) error {
 func (a *app) printConnect(got connectAnswer, showQR bool) {
 	reachable := []cockpitAddr{}
 
-	fmt.Fprintln(a.out, "Open on the phone:")
+	fmt.Fprintln(a.Out, "Open on the phone:")
 
 	for _, ad := range got.Addrs {
-		fmt.Fprintf(a.out, "  %-40s %s\n", ad.URL, ad.Kind)
+		fmt.Fprintf(a.Out, "  %-40s %s\n", ad.URL, ad.Kind)
 
 		if ad.Kind != addrLocal {
 			reachable = append(reachable, ad)
@@ -402,19 +402,19 @@ func (a *app) printConnect(got connectAnswer, showQR bool) {
 	}
 
 	if len(reachable) == 0 {
-		fmt.Fprintln(a.err, "zmina: the cockpit answers on this machine only: a phone cannot reach it; "+startUIHint())
+		fmt.Fprintln(a.Err, "zmina: the cockpit answers on this machine only: a phone cannot reach it; "+startUIHint())
 	}
 
 	if showQR && len(reachable) > 0 {
 		if q, err := qrBlock(reachable[0].URL); err == nil {
-			fmt.Fprint(a.out, q)
+			fmt.Fprint(a.Out, q)
 		}
 	}
 
 	// The code goes last, on a line of its own, under what to do with it.
-	fmt.Fprintf(a.out, "\nType the code on the sign-in page. It works once, for %d minutes; %d wrong tries end it.\n",
+	fmt.Fprintf(a.Out, "\nType the code on the sign-in page. It works once, for %d minutes; %d wrong tries end it.\n",
 		got.TTL/60, got.Tries)
-	fmt.Fprintf(a.out, "Code: %s\n", got.Code)
+	fmt.Fprintf(a.Out, "Code: %s\n", got.Code)
 }
 
 // qrBlock draws text as a QR code for a terminal: two rows of modules per line in upper half blocks, black and

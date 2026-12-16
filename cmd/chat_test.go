@@ -12,19 +12,20 @@ import (
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/chat"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/require"
 )
 
 func TestChatSendIsDurableIdempotentAndRoleScoped(t *testing.T) {
 	uiHome(t)
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	id := "12345678-1234-1234-1234-123456789abc"
 	first, err := a.localChatSend("default", "dev", id, "hello")
 	require.NoError(t, err)
 	require.Len(t, first.Pending, 1)
 	require.Equal(t, "queued", first.Pending[0].State)
-	again, err := (&app{out: io.Discard, err: io.Discard}).localChatSend("default", "dev", id, "hello")
+	again, err := (&app{App: &cli.App{Out: io.Discard, Err: io.Discard}}).localChatSend("default", "dev", id, "hello")
 	require.NoError(t, err)
 	require.Len(t, again.Pending, 1)
 	_, err = a.localChatSend("default", "dev", id, "different")
@@ -49,7 +50,7 @@ func TestChatSendIsDurableIdempotentAndRoleScoped(t *testing.T) {
 // at its prompt (his own turn); nothing goes through the crew's inbox.
 func TestChatQueuesTheWholeMessageForAClaudeRole(t *testing.T) {
 	uiHome(t)
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	text := "Please inspect:\n\n```go\nfmt.Println(\"hello\")\n```\n"
 	snapshot, err := a.localChatSend("default", "dev", "abcdefab-1234-1234-1234-123456789abc", text)
 	require.NoError(t, err)
@@ -74,7 +75,7 @@ func TestChatPreservesMultilineMessageInInboxForCodex(t *testing.T) {
 	raw, err := os.ReadFile(crewFile)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(crewFile, []byte(strings.Replace(string(raw), "  dev:\n", "  dev:\n    runtime: codex\n", 1)), 0o600))
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	text := "Please inspect:\n```go\nfmt.Println(\"hello\")\n```"
 	_, err = a.localChatSend("default", "dev", "abcdefab-1234-1234-1234-123456789abc", text)
 	require.NoError(t, err)
@@ -123,7 +124,7 @@ func TestChatEndpointUsesExistingWriteGuard(t *testing.T) {
 
 func TestChatRetryIdentitySurvivesMoreThan128AcceptedMessages(t *testing.T) {
 	uiHome(t)
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
 	oldest := "abcdefab-1234-1234-1234-123456789abc"
@@ -152,7 +153,7 @@ func TestChatRetryIdentitySurvivesMoreThan128AcceptedMessages(t *testing.T) {
 
 func TestChatAcceptanceRequiresMatchingUserTranscript(t *testing.T) {
 	home := uiHome(t)
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	id := "abcdefab-1234-1234-1234-123456789abc"
 	_, err := a.localChatSend("default", "dev", id, "hello")
 	require.NoError(t, err)
@@ -185,7 +186,7 @@ func TestChatAcceptanceRequiresMatchingUserTranscript(t *testing.T) {
 // zmina's tag: it is the owner's once its ID is one of his receipts, and never the owner's without one.
 func TestChatAcceptsAMessagePostedToTheInboxSocket(t *testing.T) {
 	home := uiHome(t)
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	id, forged := "abcdefab-1234-1234-1234-123456789abc", "cccccccc-1234-1234-1234-123456789abc"
 	_, err := a.localChatSend("default", "dev", id, "line one\nline two")
 	require.NoError(t, err)
@@ -223,7 +224,7 @@ func TestChatAcceptsAMessagePostedToTheInboxSocket(t *testing.T) {
 
 func TestChatSnapshotSeparatesSessionInputFromBrowserOwner(t *testing.T) {
 	home := uiHome(t)
-	app := &app{out: io.Discard, err: io.Discard}
+	app := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	crew, err := app.crewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, crew.withState(func(s *shift.Shift) error {
@@ -252,7 +253,7 @@ func TestChatSnapshotSeparatesSessionInputFromBrowserOwner(t *testing.T) {
 // zmina's lines open with and one the role quotes.
 func TestChatSnapshotMasksSessionTags(t *testing.T) {
 	home := uiHome(t)
-	app := &app{out: io.Discard, err: io.Discard}
+	app := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	crew, err := app.crewApp("default")
 	require.NoError(t, err)
 	require.NoError(t, crew.withState(func(s *shift.Shift) error {
@@ -279,7 +280,7 @@ func TestChatSnapshotMasksSessionTags(t *testing.T) {
 // A message whose conversation changed before it showed there can be set aside; one still in play cannot.
 func TestChatDismissesOnlyAnUnconfirmedMessage(t *testing.T) {
 	uiHome(t)
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	old, live := "aaaaaaaa-1234-1234-1234-123456789abc", "bbbbbbbb-1234-1234-1234-123456789abc"
 	_, err := a.localChatSend("default", "dev", old, "from an earlier conversation")
 	require.NoError(t, err)

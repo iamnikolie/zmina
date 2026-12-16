@@ -24,7 +24,7 @@ func (a *app) limitsSnapshot(now time.Time) *limits.Report {
 	}
 
 	// The beat's first shift is built over this crew, not over a second parse of the file.
-	a.crewOnce = c
+	a.CrewOnce = c
 
 	if !c.LimitsThresholds().Any() && !pacesSchedules(c) {
 		return &limits.Report{Policy: c.LimitsPolicy()}
@@ -42,12 +42,12 @@ func (a *app) limitsSnapshot(now time.Time) *limits.Report {
 
 	r, err := limits.CollectCached(c.Layout().Limits(), homes, c.LimitsPolicy(), now)
 	if err != nil {
-		fmt.Fprintln(a.err, "zmina: warning:", err)
+		fmt.Fprintln(a.Err, "zmina: warning:", err)
 	}
 
 	// agy is asked only by a crew with an antigravity seat, and at most once every five minutes.
 	if err := r.AddAntigravity(c.Layout().Limits(), c.AgyBin(), false, now); err != nil {
-		fmt.Fprintln(a.err, "zmina: warning:", err)
+		fmt.Fprintln(a.Err, "zmina: warning:", err)
 	}
 
 	return &r

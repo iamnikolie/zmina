@@ -70,7 +70,7 @@ func (a *app) saidCommand() *cobra.Command {
 				}
 
 				s.Log(added.Role, "said", added.Task, added.ID+" about "+added.About+": "+added.Quote)
-				fmt.Fprintln(a.out, added.ID)
+				fmt.Fprintln(a.Out, added.ID)
 
 				return nil
 			})
@@ -146,10 +146,10 @@ func (a *app) saidLsCommand() *cobra.Command {
 // then what was not read.
 func (a *app) printSaid(all []word.Said, problems []string) error {
 	if len(all) == 0 {
-		fmt.Fprintln(a.out, "no word of the owner's recorded")
+		fmt.Fprintln(a.Out, "no word of the owner's recorded")
 	}
 
-	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 
 	for i, s := range all {
 		if i == 0 {
@@ -174,7 +174,7 @@ func (a *app) printSaid(all []word.Said, problems []string) error {
 	}
 
 	for _, p := range problems {
-		fmt.Fprintln(a.out, txt.Clip(printableLine(p), 300))
+		fmt.Fprintln(a.Out, txt.Clip(printableLine(p), 300))
 	}
 
 	return nil
@@ -186,7 +186,7 @@ func (a *app) saidHere(file string) (out []word.Said, problems []string, err err
 	var said bytes.Buffer
 
 	sub := *a
-	sub.crew, sub.config, sub.err = file, "", &said
+	sub.CrewFile, sub.Config, sub.Err = file, "", &said
 
 	defer func() {
 		for _, l := range strings.Split(said.String(), "\n") {

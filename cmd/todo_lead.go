@@ -35,7 +35,7 @@ func (a *app) todoLiftCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintln(a.out, out)
+				fmt.Fprintln(a.Out, out)
 
 				return nil
 			})

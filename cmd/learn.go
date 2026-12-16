@@ -348,7 +348,7 @@ model, no network (--all asks the mesh's nodes for their numbers).`,
 			rows, problems := a.learnRows(first, last)
 
 			if cells {
-				return json.NewEncoder(a.out).Encode(learn.Cells{Rows: rows, Problems: problems})
+				return json.NewEncoder(a.Out).Encode(learn.Cells{Rows: rows, Problems: problems})
 			}
 
 			if all {
@@ -365,13 +365,13 @@ model, no network (--all asks the mesh's nodes for their numbers).`,
 			rises := learn.Judge(rows, last, weeks, snoozed)
 
 			if asJSON {
-				return json.NewEncoder(a.out).Encode(map[string]any{"day": last, "signals": rises, "problems": problems})
+				return json.NewEncoder(a.Out).Encode(map[string]any{"day": last, "signals": rises, "problems": problems})
 			}
 
-			printLearn(a.out, rows, rises, last, weeks)
+			printLearn(a.Out, rows, rises, last, weeks)
 
 			for _, p := range problems {
-				fmt.Fprintln(a.out, "missing: "+p)
+				fmt.Fprintln(a.Out, "missing: "+p)
 			}
 
 			return nil

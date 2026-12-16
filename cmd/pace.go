@@ -33,7 +33,7 @@ func (a *app) classWaits(s *shift.Shift, role string, class task.Class) (limits.
 
 	rep, err := limits.Collect(s.Crew.Layout().Limits(), s.Crew.CodexHomes(), s.Crew.LimitsPolicy(), s.Now())
 	if err != nil {
-		fmt.Fprintln(a.err, "zmina: warning:", err)
+		fmt.Fprintln(a.Err, "zmina: warning:", err)
 	}
 
 	return shift.ClassWaits(r, &rep, class)
@@ -92,7 +92,7 @@ func (a *app) paceBeat() {
 	}
 
 	if err := a.withState(a.unpace); err != nil {
-		fmt.Fprintln(a.err, "zmina: pace:", err)
+		fmt.Fprintln(a.Err, "zmina: pace:", err)
 	}
 }
 
@@ -118,7 +118,7 @@ func (a *app) unpace(s *shift.Shift) error {
 
 	rep, err := limits.Collect(s.Crew.Layout().Limits(), s.Crew.CodexHomes(), s.Crew.LimitsPolicy(), s.Now())
 	if err != nil {
-		fmt.Fprintln(a.err, "zmina: warning:", err)
+		fmt.Fprintln(a.Err, "zmina: warning:", err)
 	}
 
 	s.By = "ticker"
@@ -139,7 +139,7 @@ func (a *app) unpace(s *shift.Shift) error {
 
 		// A task whose role is gone from the crew file goes too: it is open again, for the dispatcher to hand on as any other.
 		if err := a.letGo(s, t); err != nil {
-			fmt.Fprintln(a.err, "zmina: pace:", t.ID+":", err)
+			fmt.Fprintln(a.Err, "zmina: pace:", t.ID+":", err)
 		}
 	}
 

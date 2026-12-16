@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -100,7 +101,7 @@ func (w *moveWorld) holder(node, role string) (h crew.Holder) {
 	w.t.Helper()
 
 	w.as(node, func() {
-		a := &app{out: io.Discard, err: io.Discard, crew: w.file(node)}
+		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: w.file(node)}}
 		require.NoError(w.t, a.readState(func(s *shift.Shift) error {
 			var err error
 
@@ -117,7 +118,7 @@ func (w *moveWorld) screen(node, role string) (out string) {
 	w.t.Helper()
 
 	w.as(node, func() {
-		a := &app{out: io.Discard, err: io.Discard, crew: w.file(node)}
+		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: w.file(node)}}
 		require.NoError(w.t, a.readState(func(s *shift.Shift) error {
 			deadline := time.Now().Add(5 * time.Second)
 
@@ -300,7 +301,7 @@ func TestRoamRuleInTheBoot(t *testing.T) {
 	var boot string
 
 	w.as("alpha", func() {
-		a := &app{out: io.Discard, err: io.Discard, crew: w.file("alpha")}
+		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: w.file("alpha")}}
 		require.NoError(t, a.readState(func(s *shift.Shift) error {
 			boot = s.BootText(s.Crew.Roles["roam"])
 			dev := s.BootText(s.Crew.Roles["dev"])
@@ -483,7 +484,7 @@ func TestHopRefusedForALaterRecordLeavesTheTargetsRoleUp(t *testing.T) {
 	w := hopWorld(t)
 
 	w.as("beta", func() {
-		a := &app{out: io.Discard, err: io.Discard, crew: w.file("beta")}
+		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: w.file("beta")}}
 		require.NoError(t, a.withState(func(s *shift.Shift) error {
 			return s.TakeHolder("roam", crew.Holder{Node: "beta", Epoch: 1, Hop: "mv-0123456789ab"})
 		}))

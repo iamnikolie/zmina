@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -229,7 +230,7 @@ func TestCrewHealthTellsSumAndHeldOnlyForASpreadCrew(t *testing.T) {
 	require.NoError(t, os.WriteFile(ops, append(body, []byte("home: alpha\nnodes:\n  alpha: {}\n  beta: {}\n")...), 0o600))
 
 	for _, key := range []string{"default", "ops"} {
-		a := &app{out: io.Discard, err: io.Discard, crew: crewPathOf(t, key)}
+		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewPathOf(t, key)}}
 		require.NoError(t, a.withState(func(s *shift.Shift) error {
 			s.State.Role("dev").Up = true
 			s.State.Role("dispatcher").Up = true
@@ -431,7 +432,7 @@ func worktreeSweptAt(t *testing.T, file string) time.Time {
 
 	var at time.Time
 
-	require.NoError(t, (&app{out: io.Discard, err: io.Discard, crew: file}).readState(func(s *shift.Shift) error {
+	require.NoError(t, (&app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}).readState(func(s *shift.Shift) error {
 		at = s.State.WorktreeGCAt
 
 		return nil

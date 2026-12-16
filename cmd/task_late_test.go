@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
@@ -667,7 +668,7 @@ func newCodexSeatCrew(t *testing.T, file string, threads map[string]string) *cod
 		require.NoError(t, reg.Save(codex.Record{Session: registry.Session{PID: pid, SessionID: thread, Name: seat}}))
 	}
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		for seat := range threads {
 			s.State.Role(seat).Up = true
@@ -704,7 +705,7 @@ func (c *codexSeatCrew) zm(t *testing.T, role, thread string, args ...string) (s
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb, shiftSeams: func(s *shift.Shift) { s.Tmux = seatTmux{Tmux: s.Tmux, pids: c.pids} }})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: func(s *shift.Shift) { s.Tmux = seatTmux{Tmux: s.Tmux, pids: c.pids} }}})
 	root.SetArgs(append([]string{"--crew", c.file}, args...))
 	err := root.Execute()
 

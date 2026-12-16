@@ -56,7 +56,7 @@ A cut says how to go on (next: zmina read path:N-). Lock, minified and generated
 			}
 
 			text := lean.Read(targets, dir, o)
-			fmt.Fprint(a.out, text)
+			fmt.Fprint(a.Out, text)
 
 			a.meter(func(r *lean.Record) {
 				r.Kind, r.Out = "read", len(text)
@@ -127,7 +127,7 @@ how to see them. -c counts instead: a line a file, and under it a line a section
 				return err
 			}
 
-			fmt.Fprint(a.out, text)
+			fmt.Fprint(a.Out, text)
 			a.meter(func(r *lean.Record) { r.Kind, r.Out = "grep", len(text) })
 
 			return nil
@@ -181,7 +181,7 @@ func (a *app) readGuardCommand() *cobra.Command {
 				return nil
 			}
 
-			fmt.Fprintln(a.out, string(out))
+			fmt.Fprintln(a.Out, string(out))
 
 			a.meterAs(role, in.SessionID, in.AgentID, lean.Record{Kind: "guard-" + d.Kind, What: d.What, Path: d.Path,
 				Size: d.Size, Out: len(d.Reason)})

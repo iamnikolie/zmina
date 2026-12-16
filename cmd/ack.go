@@ -40,16 +40,16 @@ func (a *app) ackCommand() *cobra.Command {
 
 				acked, warn := s.AckLines(args, all, who, caller)
 				for _, w := range warn {
-					fmt.Fprintln(a.err, "zmina ack: "+w)
+					fmt.Fprintln(a.Err, "zmina ack: "+w)
 				}
 
 				if len(acked) == 0 {
-					fmt.Fprintln(a.out, "nothing acked")
+					fmt.Fprintln(a.Out, "nothing acked")
 
 					return nil
 				}
 
-				fmt.Fprintln(a.out, "acked "+strings.Join(acked, " "))
+				fmt.Fprintln(a.Out, "acked "+strings.Join(acked, " "))
 
 				return nil
 			})
@@ -95,7 +95,7 @@ func (a *app) printUnacked(list []shift.Ack, indent string, full bool) {
 			text = txt.Clip(oneLine(text), 120)
 		}
 
-		fmt.Fprintf(a.out, "%s%s  %s  %s  %s\n", indent, p.ID, p.Role, when, text)
+		fmt.Fprintf(a.Out, "%s%s  %s  %s  %s\n", indent, p.ID, p.Role, when, text)
 	}
 }
 
@@ -128,7 +128,7 @@ func (a *app) unackedCommand() *cobra.Command {
 					if text := s.PendingBrief(role, rule); text != "" {
 						// Only a rule printed whole is recorded as told: until then no line of zmina's goes to the
 						// session (tagKnown). A record that cannot be written holds them too, and the dispatcher is told.
-						if _, err := fmt.Fprintln(a.out, text); err == nil && rule && hook.SessionID != "" {
+						if _, err := fmt.Fprintln(a.Out, text); err == nil && rule && hook.SessionID != "" {
 							_ = s.RecordTagTold(role, hook.SessionID, hook.Source)
 						}
 					}
@@ -159,9 +159,9 @@ func (a *app) unackedCommand() *cobra.Command {
 
 				if len(list) == 0 {
 					if capped {
-						fmt.Fprintln(a.out, "no unacked line has reached the repeat limit")
+						fmt.Fprintln(a.Out, "no unacked line has reached the repeat limit")
 					} else {
-						fmt.Fprintln(a.out, "nothing waits for an ack")
+						fmt.Fprintln(a.Out, "nothing waits for an ack")
 					}
 
 					return nil
@@ -169,7 +169,7 @@ func (a *app) unackedCommand() *cobra.Command {
 
 				a.printUnacked(list, "", false)
 				if capped {
-					fmt.Fprintln(a.out, "Inspect each line with zmina lines show S-n. Check its answer or task and ack only handled IDs.")
+					fmt.Fprintln(a.Out, "Inspect each line with zmina lines show S-n. Check its answer or task and ack only handled IDs.")
 				}
 
 				return nil

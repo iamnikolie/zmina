@@ -18,6 +18,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
@@ -40,18 +41,10 @@ import (
 // version is stamped at link time (-X github.com/iamnikolie/zmina/cmd.version=…).
 var version = "dev"
 
-// app is one run of the command line: where it writes and which crew file it reads. Every command is built on one,
-// so tests run commands side by side without shared flags.
+// app is one run of the command line as cmd's commands see it: the run (cli.App) and the seams of the areas that
+// have not moved out of cmd yet (docs/cli-layers.md).
 type app struct {
-	out, err io.Writer
-	config   string
-	crew     string
-	// verb is the command that runs, without its arguments (tick, task set): the state lock's holder record and
-	// events name it.
-	verb string
-	// hook is that the command running is one a role's hooks or its bridge run (isHookRun): it says nothing of a crew's files on the
-	// error stream.
-	hook bool
+	*cli.App
 	// cockpitPeers reads the mesh's other nodes for zmina ui (nil: the mesh's own; tests set a fake).
 	cockpitPeers *board.PeerCache
 	// uiLogins hands out one-time login codes for zmina ui (nil: none).
@@ -64,8 +57,6 @@ type app struct {
 	uiDev string
 	// uiVite is the Vite dev server zmina ui --vite takes the board page from ("": the page built in).
 	uiVite string
-	// spawn starts a detached zmina with these arguments (nil: spawnDetached; tests set a fake).
-	spawn func(args []string) error
 	// loopSpawn starts a pass of the merge loop, loopNew builds one (nil: zmina _loop in a session of its own, the loop of this
 	// machine; tests set fakes).
 	loopSpawn func(c *crew.Crew) error
@@ -74,13 +65,6 @@ type app struct {
 	ruleEnvFor func(c *crew.Crew) loop.Env
 	// ruleHost is the host the seat rule reads memory of (nil: this machine; tests set a fake).
 	ruleHost *rulework.RuleHost
-	// parent reads a process's parent pid (nil: procParent; tests set a fake).
-	parent func(pid int) (int, error)
-	// crewOnce is a crew the beat loaded to read the limits by: the next shift is built over it instead of parsing the crew file again (takeCrew).
-	crewOnce *crew.Crew
-	// shiftSeams replaces what a new shift talks to (its tmux, session registry, inbox socket) once it is built
-	// (nil: the real ones; tests set fakes).
-	shiftSeams func(s *shift.Shift)
 	// pushTransport reaches the node a crew file is pushed to, or a move is made to (nil: mesh.Exec, the address book's ssh or command;
 	// tests set pipes).
 	pushTransport mesh.Transport
@@ -97,11 +81,13 @@ type app struct {
 }
 
 // NewRoot builds the whole command tree writing to out and errw.
-func NewRoot(out, errw io.Writer) *cobra.Command { return newRoot(&app{out: out, err: errw}) }
+func NewRoot(out, errw io.Writer) *cobra.Command {
+	return newRoot(&app{App: &cli.App{Out: out, Err: errw}})
+}
 
 // newRoot builds the command tree over an app (tests set its fakes).
 func newRoot(a *app) *cobra.Command {
-	out, errw := a.out, a.err
+	out, errw := a.Out, a.Err
 
 	root := &cobra.Command{
 		Use:   "zmina",
@@ -130,11 +116,11 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 	root.SetOut(out)
 	root.SetErr(errw)
 	root.PersistentPreRun = func(cmd *cobra.Command, args []string) {
-		a.verb = strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
-		a.hook = isHookRun(cmd)
+		a.Verb = strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
+		a.Hook = isHookRun(cmd)
 	}
-	root.PersistentFlags().StringVar(&a.config, "config", "", "crew config to use (subdirectory of ~/.zmina/)")
-	root.PersistentFlags().StringVar(&a.crew, "crew", "", "crew file (default $ZMINA_CREW or ~/.zmina/crew.yaml)")
+	root.PersistentFlags().StringVar(&a.Config, "config", "", "crew config to use (subdirectory of ~/.zmina/)")
+	root.PersistentFlags().StringVar(&a.CrewFile, "crew", "", "crew file (default $ZMINA_CREW or ~/.zmina/crew.yaml)")
 	root.MarkFlagsMutuallyExclusive("config", "crew")
 	// --config still picks a crew; the way in by an organization's or a crew's name takes its place in the help.
 	_ = root.PersistentFlags().MarkHidden("config")
@@ -179,7 +165,7 @@ func (a *app) versionCommand() *cobra.Command {
 		Short: "Print the zmina version",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fmt.Fprintf(a.out, "zmina version %s\n", version)
+			fmt.Fprintf(a.Out, "zmina version %s\n", version)
 
 			return nil
 		},
@@ -196,7 +182,7 @@ func (e *exitError) Error() string { return e.msg }
 
 // Execute runs the command line.
 func Execute() {
-	a := &app{out: os.Stdout, err: os.Stderr}
+	a := &app{App: &cli.App{Out: os.Stdout, Err: os.Stderr}}
 
 	// A panic is recorded in the crew's log (panicked), then goes on as it would: its stack on stderr, exit 2.
 	defer func() {
@@ -235,12 +221,12 @@ func runLine(root *cobra.Command, args []string) error {
 }
 
 func (a *app) crewPath() string {
-	if a.crew != "" {
-		return crew.ExpandHome(a.crew)
+	if a.CrewFile != "" {
+		return crew.ExpandHome(a.CrewFile)
 	}
 
-	if a.config != "" {
-		return crew.ConfigPath(a.config)
+	if a.Config != "" {
+		return crew.ConfigPath(a.Config)
 	}
 
 	return crew.DefaultPath()
@@ -267,7 +253,7 @@ func (a *app) loadCrew() (*crew.Crew, error) {
 		if strings.HasPrefix(w, crew.TempWarning) && !firstNoiseNotice(c.StateDir(), "temp-warnings", tempStoreText(c)+"\x00"+w) {
 			continue
 		}
-		fmt.Fprintln(a.err, "zmina: warning:", w)
+		fmt.Fprintln(a.Err, "zmina: warning:", w)
 	}
 
 	// An edit made outside zmina is kept in the crew file's history on the first command that sees it.
@@ -292,8 +278,8 @@ var sourceOf = crew.ReadCrewSource
 // takeCrew is loadCrew, except that a crew the beat loaded to read the limits by (limitsSnapshot) is used once: the crew file is parsed once a
 // beat for that, not twice.
 func (a *app) takeCrew() (*crew.Crew, error) {
-	if c := a.crewOnce; c != nil {
-		a.crewOnce = nil
+	if c := a.CrewOnce; c != nil {
+		a.CrewOnce = nil
 
 		return c, nil
 	}
@@ -346,7 +332,7 @@ func (a *app) newShift() (*shift.Shift, error) {
 		Path:              os.Getenv("PATH"),
 		By:                c.Canonical(by()),
 		Entered:           a.entered(),
-		Warn:              func(err error) { fmt.Fprintln(a.err, "zmina: warning:", err) },
+		Warn:              func(err error) { fmt.Fprintln(a.Err, "zmina: warning:", err) },
 		OtherCrews:        func() []string { return otherCrews(a.crewKey(), mesh.Address{}) },
 		HasTranscript:     hasTranscript,
 	}
@@ -368,8 +354,8 @@ func (a *app) newShift() (*shift.Shift, error) {
 	// A line another crew's role wrote goes only while the two crews still stand in one organization.
 	s.Admitted = orgLineAdmitted
 
-	if a.shiftSeams != nil {
-		a.shiftSeams(s)
+	if a.ShiftSeams != nil {
+		a.ShiftSeams(s)
 	}
 
 	return s, nil
@@ -391,7 +377,7 @@ func (a *app) readState(fn func(s *shift.Shift) error) error {
 
 	if err != nil {
 		// A look still works on an empty state; the writing commands refuse until it is recovered.
-		fmt.Fprintln(a.err, "zmina: warning:", err)
+		fmt.Fprintln(a.Err, "zmina: warning:", err)
 	}
 
 	s.State = st
@@ -409,7 +395,7 @@ func (a *app) withState(fn func(s *shift.Shift) error) error {
 		return err
 	}
 
-	l, err := shift.LockAs(s.Crew.StateDir(), shift.LockOpts{Verb: a.verb, Log: s.LogEvent})
+	l, err := shift.LockAs(s.Crew.StateDir(), shift.LockOpts{Verb: a.Verb, Log: s.LogEvent})
 	if err != nil {
 		return err
 	}
@@ -471,7 +457,7 @@ var holdYield = 150 * time.Millisecond
 // readState) and takes it only for a moment at a time, for what must not cross another command (ledger.Ledger.Hold).
 func (a *app) holdState(s *shift.Shift) func(fn func() error) error {
 	return func(fn func() error) error {
-		l, err := shift.LockAs(s.Crew.StateDir(), shift.LockOpts{Verb: a.verb, Log: s.LogEvent})
+		l, err := shift.LockAs(s.Crew.StateDir(), shift.LockOpts{Verb: a.Verb, Log: s.LogEvent})
 		if err != nil {
 			return err
 		}
@@ -531,8 +517,8 @@ func eventLog(c *crew.Crew) *events.Log {
 // actorOver is actor for a command still being set up over the crew c it has loaded (a shift is being built, so the state is not
 // read yet): the shift actor's state read builds is built over c, so the crew file is not parsed again and its warnings are not said twice.
 func (a *app) actorOver(c *crew.Crew) string {
-	a.crewOnce = c
-	defer func() { a.crewOnce = nil }()
+	a.CrewOnce = c
+	defer func() { a.CrewOnce = nil }()
 
 	return a.actor()
 }
@@ -631,8 +617,8 @@ func (a *app) sharedSeatsAt(path, thread string) []string {
 		Now:   time.Now,
 	}
 
-	if a.shiftSeams != nil {
-		a.shiftSeams(s)
+	if a.ShiftSeams != nil {
+		a.ShiftSeams(s)
 	}
 
 	return s.SharedSeatsOfSession(thread)
@@ -864,8 +850,8 @@ func procParent(pid int) (int, error) {
 
 // parentOf is how this run reads a process's parent: the app's fake in tests, else ps.
 func (a *app) parentOf() func(pid int) (int, error) {
-	if a.parent != nil {
-		return a.parent
+	if a.Parent != nil {
+		return a.Parent
 	}
 
 	return procParent

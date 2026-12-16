@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/limits"
@@ -131,7 +132,7 @@ left out), HOME is that dir: no real crew is read or written.`,
 
 			roles := simCrew
 			if crewFile != "" {
-				if roles, err = simRoles(crewFile, a.err); err != nil {
+				if roles, err = simRoles(crewFile, a.Err); err != nil {
 					return err
 				}
 			}
@@ -155,7 +156,7 @@ left out), HOME is that dir: no real crew is read or written.`,
 					}
 
 					if at := simDiverged(res, again); at != "" {
-						fmt.Fprintf(a.out, "seed %d: the replay diverged at %s\n", s, at)
+						fmt.Fprintf(a.Out, "seed %d: the replay diverged at %s\n", s, at)
 						failed++
 
 						continue
@@ -173,19 +174,19 @@ left out), HOME is that dir: no real crew is read or written.`,
 						if len(res.Steps) == 0 || res.Steps[len(res.Steps)-1].At.Sub(res.Steps[0].At) < duration {
 							return fmt.Errorf("seed %d: step limit before %s of simulated time", s, duration)
 						}
-						fmt.Fprintf(a.out, "simulated span %s · ", res.Steps[len(res.Steps)-1].At.Sub(res.Steps[0].At))
+						fmt.Fprintf(a.Out, "simulated span %s · ", res.Steps[len(res.Steps)-1].At.Sub(res.Steps[0].At))
 					}
-					fmt.Fprintf(a.out, "seed %d: %d steps, every invariant held%s\n", s, len(res.Steps), simKept(dir))
+					fmt.Fprintf(a.Out, "seed %d: %d steps, every invariant held%s\n", s, len(res.Steps), simKept(dir))
 
 					continue
 				}
 
 				failed++
 
-				simReport(a.out, res, faults, crewFile, lastShown)
+				simReport(a.Out, res, faults, crewFile, lastShown)
 
 				if dir != "" {
-					fmt.Fprintf(a.out, "the crew's files: %s\n", dir)
+					fmt.Fprintf(a.Out, "the crew's files: %s\n", dir)
 				}
 			}
 
@@ -309,7 +310,7 @@ func runSimWith(r simRun) (sim.Result, string, error) {
 		return sim.Result{}, "", err
 	}
 
-	c, err := (&app{crew: file}).loadCrew()
+	c, err := (&app{App: &cli.App{CrewFile: file}}).loadCrew()
 	if err != nil {
 		return sim.Result{}, "", fmt.Errorf("the sim's crew: %w", err)
 	}
@@ -542,14 +543,14 @@ func (d *simDriver) random(n int) string {
 }
 
 func (d *simDriver) app(out, errb io.Writer) *app {
-	return &app{out: out, err: errb, crew: d.file, shiftSeams: func(s *shift.Shift) {
+	return &app{App: &cli.App{Out: out, Err: errb, CrewFile: d.file, ShiftSeams: func(s *shift.Shift) {
 		s.Tmux, s.Reg, s.Peer, s.CodexInbox, s.AntigravityInbox = d.w, d.w, d.peer, nil, nil
 		s.Now, s.Pause, s.Random = d.w.Now, func(time.Duration) {}, d.random
 		s.ProcArgs, s.Parent, s.HasTranscript, s.OtherCrews, s.PeerHeld, s.ReconcileMessages, s.Admitted = nil, nil, nil, nil, nil, nil, nil
 		s.Woke, s.Path, s.Self, s.Node = d.w.Woke(), "/usr/bin:/bin", d.self, ""
 		// The sim's crew file lies in a temp dir, in no clone: its seats start as a committed file's would.
 		s.SourceOf = nil
-	}}
+	}}}
 }
 
 // Hook runs a role's session-start hook (zmina pending --brief) with what Claude Code gives it on its stdin.
@@ -601,7 +602,7 @@ func (d *simDriver) Beat(mark func(phase, detail string)) (died bool, out []stri
 	_ = os.Unsetenv("ZMINA_ROLE")
 
 	a := d.app(io.Discard, io.Discard)
-	a.verb = "tick"
+	a.Verb = "tick"
 
 	// How full the plan is, as the ticker reads it: a seat's status line taps it into the crew's limits file, the beat reads that.
 	now := d.w.Now()

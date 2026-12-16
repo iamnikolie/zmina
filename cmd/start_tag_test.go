@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -21,7 +22,7 @@ import (
 func TestPendingBriefTellsTheTagAtEveryStart(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 
-	a := &app{out: os.Stderr, err: os.Stderr, crew: file}
+	a := &app{App: &cli.App{Out: os.Stderr, Err: os.Stderr, CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
 		rs.Up, rs.Inbound, rs.Tag = true, true, "abcdefghijkl"

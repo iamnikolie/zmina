@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -281,7 +283,7 @@ func TestEndedSessionIsRefusedAndItsStreamsAreClosed(t *testing.T) {
 func TestSignOutEndsTheSessionAndDropsTheCookie(t *testing.T) {
 	uiHome(t)
 
-	a := &app{out: io.Discard, err: io.Discard, uiSessions: testSessions(t)}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}, uiSessions: testSessions(t)}
 	srv := httptest.NewUnstartedServer(nil)
 	srv.Config.Handler = a.uiHandler(srv.Listener.Addr().String(), true, authToken)
 	srv.Start()

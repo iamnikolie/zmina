@@ -243,7 +243,7 @@ func (a *app) seatRemoteCommand() *cobra.Command {
 				return err
 			}
 
-			fmt.Fprintln(a.out, live)
+			fmt.Fprintln(a.Out, live)
 
 			return nil
 		},
@@ -367,7 +367,7 @@ func (a *app) editSeatIn(role, detail string, temp bool, fn func(s *shift.Shift,
 			}
 
 			s.Log(role, "seat", "", strings.TrimSpace(did+" "+detail+" (temporary)"))
-			fmt.Fprintf(a.out, "%s %s in %s (a temporary role: this node's only, never in the crew file or git)\n", role, did,
+			fmt.Fprintf(a.Out, "%s %s in %s (a temporary role: this node's only, never in the crew file or git)\n", role, did,
 				s.Crew.Layout().TempRoles())
 
 			return nil
@@ -399,7 +399,7 @@ func (a *app) savedSeat(s *shift.Shift, e *crew.Edit, role, did, detail string) 
 	a.warnCrewHistory(e.Saved)
 
 	s.Log(role, "seat", "", strings.TrimSpace(did+" "+detail))
-	fmt.Fprintf(a.out, "%s %s in %s (the version it replaced is kept: zmina crew history)\n", role, did, s.Crew.Path)
+	fmt.Fprintf(a.Out, "%s %s in %s (the version it replaced is kept: zmina crew history)\n", role, did, s.Crew.Path)
 
 	// A crew over nodes is one file on every node: an edit made here is made on this node only. A file in git goes to the other
 	// nodes by git: the edit is a commit here, which the caller pushes once the state lock is let go (shareCrewEdit), and the other
@@ -409,7 +409,7 @@ func (a *app) savedSeat(s *shift.Shift, e *crew.Edit, role, did, detail string) 
 	}
 
 	if s.Crew.Spread() && crew.ReadSource(s.Crew.Path).Repo == "" {
-		fmt.Fprintln(a.err, "zmina: warning: this crew declares nodes:, so its file is one for every node, and this edit changed it "+
+		fmt.Fprintln(a.Err, "zmina: warning: this crew declares nodes:, so its file is one for every node, and this edit changed it "+
 			"here only: zmina node ls says «differs from …» until zmina crew push <node> sends it. A push replaces the file this "+
 			"node last sent or confirmed there, so a node whose file was edited there since is refused, with the difference shown")
 	}
@@ -463,7 +463,7 @@ func (a *app) seatPromoteCommand() *cobra.Command {
 					}
 
 					s.Log(name, "seat", "", "promoted (its temporary entry dropped)")
-					fmt.Fprintf(a.out, "%s is in the crew file already; its temporary entry is dropped\n", name)
+					fmt.Fprintf(a.Out, "%s is in the crew file already; its temporary entry is dropped\n", name)
 
 					return nil
 				}

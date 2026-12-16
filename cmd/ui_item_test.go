@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -117,7 +118,7 @@ func TestItemsQueuedThenInWork(t *testing.T) {
 	_, _, err := zm(t, crew, "task", "new", "dev", "--title", "Fix", "fix it")
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	data, err := a.localItems("default", "T-1")
 	require.NoError(t, err)
 
@@ -160,7 +161,7 @@ func TestItemsResolvePlainFamilies(t *testing.T) {
 	require.NoError(t, err)
 	t.Setenv("ZMINA_ROLE", "")
 
-	require.NoError(t, (&app{out: io.Discard, err: io.Discard, crew: crew}).withState(func(s *shift.Shift) error {
+	require.NoError(t, (&app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crew}}).withState(func(s *shift.Shift) error {
 		s.State.AckSeq = 7
 		s.State.Acks = map[string]*shift.Ack{}
 		s.State.Acks["S-7"] = &shift.Ack{ID: "S-7", Role: "dev", Text: "merge the login page"}

@@ -64,7 +64,7 @@ func (a *app) printSkill(doc skillRef, args []string, page int, paged bool) erro
 			return fmt.Errorf("--page needs a topic: zmina skill <topic> --page %d", page)
 		}
 
-		fmt.Fprint(a.out, doc.front())
+		fmt.Fprint(a.Out, doc.front())
 
 		return nil
 	}
@@ -74,7 +74,7 @@ func (a *app) printSkill(doc skillRef, args []string, page int, paged bool) erro
 			return fmt.Errorf("zmina skill all has no pages: pipe it, zmina skill all | grep -n <word>")
 		}
 
-		fmt.Fprint(a.out, skillDoc)
+		fmt.Fprint(a.Out, skillDoc)
 
 		return nil
 	}
@@ -85,7 +85,7 @@ func (a *app) printSkill(doc skillRef, args []string, page int, paged bool) erro
 				return fmt.Errorf("zmina skill %s prints whole and has no pages: drop --page", strings.ToLower(args[0]))
 			}
 
-			fmt.Fprint(a.out, *text)
+			fmt.Fprint(a.Out, *text)
 
 			return nil
 		}
@@ -112,10 +112,10 @@ func (a *app) printSkill(doc skillRef, args []string, page int, paged bool) erro
 	}
 
 	if n := utf8.RuneCountInString(out.String()); n > skillCap {
-		fmt.Fprintf(a.err, "zmina: %dk characters; a tool result is cut near 30k: ask for fewer topics at once\n", n/1000)
+		fmt.Fprintf(a.Err, "zmina: %dk characters; a tool result is cut near 30k: ask for fewer topics at once\n", n/1000)
 	}
 
-	_, err := io.WriteString(a.out, out.String())
+	_, err := io.WriteString(a.Out, out.String())
 
 	return err
 }

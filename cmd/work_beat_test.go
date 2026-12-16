@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/work"
 )
@@ -21,7 +22,7 @@ func workBeatRun(t *testing.T, file string, now time.Time) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
 	a.workBeat(now)
 }
 

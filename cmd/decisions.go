@@ -107,7 +107,7 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 				}
 			}
 			if undated+unreadable > 0 {
-				fmt.Fprintf(a.err, "%d undated follow-ups and %d unreadable handoffs omitted, inspect with --all\n", undated, unreadable)
+				fmt.Fprintf(a.Err, "%d undated follow-ups and %d unreadable handoffs omitted, inspect with --all\n", undated, unreadable)
 			}
 			rows = dated
 		}

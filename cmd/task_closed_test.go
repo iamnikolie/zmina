@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,7 +28,7 @@ func TestTaskDoneNoteNotifiesDispatcher(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "T-1 done: review completed")
 
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		s.NotifyRecords()
 		s.NotifyClosed()
@@ -78,7 +79,7 @@ func TestTaskDoneByHandIsQuiet(t *testing.T) {
 	_, _, err = zm(t, file, "task", "set", "1", "open")
 	require.NoError(t, err)
 
-	c, err := (&app{crew: file}).loadCrew()
+	c, err := (&app{App: &cli.App{CrewFile: file}}).loadCrew()
 	require.NoError(t, err)
 	t1, err := taskStore(c).Get("T-1")
 	require.NoError(t, err)

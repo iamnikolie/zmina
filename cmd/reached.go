@@ -74,7 +74,7 @@ func (a *app) taskReachedCommand() *cobra.Command {
 				}
 
 				s.Log(t.Role, "reached", t.ID, reached.Words(*r))
-				fmt.Fprintf(a.out, "%s reached: %s\n", t.ID, reached.Words(*r))
+				fmt.Fprintf(a.Out, "%s reached: %s\n", t.ID, reached.Words(*r))
 
 				return nil
 			})

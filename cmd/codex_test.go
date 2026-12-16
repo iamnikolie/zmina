@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -42,7 +43,7 @@ func TestCodexUsageAndBudgets(t *testing.T) {
 	out, _, err = zm(t, crewFile, "task", "show", "1")
 	require.NoError(t, err)
 	assert.Contains(t, out, "cost: $0.172")
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	a.budgetTick(at.Add(time.Second))
 	st, err := shift.Read(filepath.Dir(crewFile))
 	require.NoError(t, err)

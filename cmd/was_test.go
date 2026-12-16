@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -25,7 +26,7 @@ func TestOldNameIsTheRole(t *testing.T) {
 	made, err := plain.Add(task.Task{Role: "analyst-beta", Asked: "look into it", State: task.Open}, time.Now())
 	require.NoError(t, err)
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		s.State.Role("analyst-beta").LastSession, s.State.Role("analyst-beta").LastRuntime = "conv-old", "claude"
 

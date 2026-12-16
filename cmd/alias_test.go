@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"bytes"
 	"errors"
 	"os"
@@ -23,7 +25,7 @@ func zmAliased(t *testing.T, args ...string) (string, string, error) {
 
 	var out, errb bytes.Buffer
 
-	a := &app{out: &out, err: &errb}
+	a := &app{App: &cli.App{Out: &out, Err: &errb}}
 	root := newRoot(a)
 	root.AddCommand(a.aliasCommand("asks", "todo", "ls"), a.aliasCommand("remark", "note"), a.aliasCommand("brief", "lines", "unacked", "--brief"))
 
@@ -143,7 +145,7 @@ func TestAliasNoticeOnceAcrossRuns(t *testing.T) {
 	file := filepath.Join(dir, "crew.yaml")
 	require.NoError(t, os.WriteFile(file, []byte("name: acme\n"), 0o600))
 
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	now := time.Now()
 
 	var (
@@ -174,7 +176,7 @@ func TestAliasNoticeOnceAcrossClocks(t *testing.T) {
 	file := filepath.Join(dir, "crew.yaml")
 	require.NoError(t, os.WriteFile(file, []byte("name: acme\n"), 0o600))
 
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	base := time.Now()
 
 	// A later clock first, an earlier one after it: the earlier is not told again.
@@ -239,7 +241,7 @@ func TestHelpCompletesTopics(t *testing.T) {
 // No crew file: the notice is said each time and nothing is made where the crew would be.
 func TestAliasNoticeWithoutACrew(t *testing.T) {
 	dir := t.TempDir()
-	a := &app{crew: filepath.Join(dir, "acme", "crew.yaml")}
+	a := &app{App: &cli.App{CrewFile: filepath.Join(dir, "acme", "crew.yaml")}}
 	now := time.Now()
 
 	assert.True(t, a.aliasNoticeDue("asks", now))
@@ -256,7 +258,7 @@ func TestAliasNoticeKeepsOneFilePerName(t *testing.T) {
 	file := filepath.Join(dir, "crew.yaml")
 	require.NoError(t, os.WriteFile(file, []byte("name: acme\n"), 0o600))
 
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	now := time.Now()
 
 	require.True(t, a.aliasNoticeDue("asks", now))

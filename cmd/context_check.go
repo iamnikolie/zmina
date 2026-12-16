@@ -59,7 +59,7 @@ func (a *app) contextCheckCommand() *cobra.Command {
 				out, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
 					"hookEventName": "PostToolUse", "additionalContext": line}})
 				if err == nil {
-					fmt.Fprintln(a.out, string(out))
+					fmt.Fprintln(a.Out, string(out))
 				}
 			}
 

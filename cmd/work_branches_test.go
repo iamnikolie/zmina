@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -214,7 +215,7 @@ func TestWorkPageListsItsBranches(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
 
 	p, err := a.workPage("here", "W-1", nil)
 	require.NoError(t, err)

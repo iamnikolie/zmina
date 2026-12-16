@@ -149,14 +149,14 @@ func (a *app) orgOverview(name string) error {
 	}
 
 	if decl := o.decl; decl != nil {
-		fmt.Fprintf(a.out, "organization %s · rev %d · home %s\n", name, decl.Rev, decl.Home)
+		fmt.Fprintf(a.Out, "organization %s · rev %d · home %s\n", name, decl.Rev, decl.Home)
 	} else {
-		fmt.Fprintf(a.out, "crew %s, in no organization\n", name)
+		fmt.Fprintf(a.Out, "crew %s, in no organization\n", name)
 	}
 
 	glances, labels := a.glances(o), o.labels()
 
-	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "CREW\tNODE\tUP\tASKS")
 
 	var unread []string
@@ -191,7 +191,7 @@ func (a *app) orgOverview(name string) error {
 	}
 
 	for _, u := range unread {
-		fmt.Fprintln(a.out, u)
+		fmt.Fprintln(a.Out, u)
 	}
 
 	if o.decl != nil {
@@ -219,7 +219,7 @@ func (a *app) glances(o orgAt) []glance {
 // glanceHere reads the crew of file on this node.
 func (a *app) glanceHere(file string) glance {
 	sub := *a
-	sub.crew, sub.config = file, ""
+	sub.CrewFile, sub.Config = file, ""
 
 	var g glance
 
@@ -329,7 +329,7 @@ func openAsks(items []todolist.Item) []todolist.Item {
 func (a *app) printRecentShared(o orgAt) {
 	revs, notes, err := o.spaceLog()
 	if err != nil {
-		fmt.Fprintf(a.out, "shared files not read: %s\n", txt.Clip(printableLine(err.Error()), 300))
+		fmt.Fprintf(a.Out, "shared files not read: %s\n", txt.Clip(printableLine(err.Error()), 300))
 
 		return
 	}
@@ -343,7 +343,7 @@ func (a *app) printRecentShared(o orgAt) {
 		}
 	}
 
-	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 	seen, exports := map[string]bool{}, map[string]bool{}
 	lines := 0
 
@@ -368,7 +368,7 @@ func (a *app) printRecentShared(o orgAt) {
 			}
 
 			if lines == 0 {
-				fmt.Fprintln(a.out, "shared files, newest first:")
+				fmt.Fprintln(a.Out, "shared files, newest first:")
 			}
 
 			lines++
@@ -378,12 +378,12 @@ func (a *app) printRecentShared(o orgAt) {
 	}
 
 	if lines == 0 {
-		fmt.Fprintln(a.out, "no shared files yet")
+		fmt.Fprintln(a.Out, "no shared files yet")
 	}
 
 	_ = w.Flush()
 
 	for _, n := range notes {
-		fmt.Fprintln(a.out, n)
+		fmt.Fprintln(a.Out, n)
 	}
 }

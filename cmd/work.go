@@ -36,7 +36,7 @@ func (a *app) workBook(s *shift.Shift) (*work.Book, error) {
 	}
 
 	for _, p := range problems {
-		fmt.Fprintln(a.err, "zmina: warning:", p)
+		fmt.Fprintln(a.Err, "zmina: warning:", p)
 	}
 
 	tasks, taskProblems, err := taskStore(s.Crew).Scan()
@@ -133,10 +133,10 @@ func (a *app) workNewCommand() *cobra.Command {
 					return a.printJSON(made)
 				}
 
-				fmt.Fprintf(a.out, "%s · %s\n", made.ID, made.Title)
+				fmt.Fprintf(a.Out, "%s · %s\n", made.ID, made.Title)
 
 				if first != "" {
-					fmt.Fprintln(a.out, first)
+					fmt.Fprintln(a.Out, first)
 				}
 
 				return nil
@@ -252,12 +252,12 @@ func (a *app) workLsCommand() *cobra.Command {
 				}
 
 				if len(rows) == 0 {
-					fmt.Fprintln(a.out, "no works")
+					fmt.Fprintln(a.Out, "no works")
 
 					return nil
 				}
 
-				tw := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+				tw := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 				fmt.Fprintln(tw, "ID\tSTATE\tSTEPS\tPARTS\tAGE\tWORK\tNOW")
 
 				for _, r := range rows {
@@ -344,42 +344,42 @@ func (a *app) workShowCommand() *cobra.Command {
 func (a *app) printWork(s *shift.Shift, v workView) {
 	w, st := v.Work, v.Status
 
-	fmt.Fprintf(a.out, "%s · %s · %s\n", w.ID, st.State, w.Title)
-	fmt.Fprintf(a.out, "why:       %s\n", w.Why)
-	fmt.Fprintf(a.out, "done when: %s\n", w.DoneWhen)
+	fmt.Fprintf(a.Out, "%s · %s · %s\n", w.ID, st.State, w.Title)
+	fmt.Fprintf(a.Out, "why:       %s\n", w.Why)
+	fmt.Fprintf(a.Out, "done when: %s\n", w.DoneWhen)
 	if w.Delivery != "" {
-		fmt.Fprintf(a.out, "delivery:  %s\n", w.Delivery)
+		fmt.Fprintf(a.Out, "delivery:  %s\n", w.Delivery)
 	}
-	fmt.Fprintf(a.out, "now:       %s\n", st.Now)
+	fmt.Fprintf(a.Out, "now:       %s\n", st.Now)
 
 	if st.State == work.Waiting {
-		fmt.Fprintf(a.out, "waits on:  %s %s\n", st.WaitsOn, st.WaitsWhat)
+		fmt.Fprintf(a.Out, "waits on:  %s %s\n", st.WaitsOn, st.WaitsWhat)
 	}
 
 	if len(w.Parents) > 0 {
-		fmt.Fprintf(a.out, "part of:   %s\n", strings.Join(w.Parents, ", "))
+		fmt.Fprintf(a.Out, "part of:   %s\n", strings.Join(w.Parents, ", "))
 	}
 
 	if w.Budget > 0 {
-		fmt.Fprintf(a.out, "budget:    $%.2f\n", w.Budget)
+		fmt.Fprintf(a.Out, "budget:    $%.2f\n", w.Budget)
 	}
 
-	fmt.Fprintf(a.out, "since:     %s (%s)\n", at(s, st.Started), txt.Age(s.Now().Sub(st.Started)))
+	fmt.Fprintf(a.Out, "since:     %s (%s)\n", at(s, st.Started), txt.Age(s.Now().Sub(st.Started)))
 
 	if w.Closed != nil {
-		fmt.Fprintf(a.out, "closed:    %s by %s at %s\n", w.Closed.State, w.Closed.By, at(s, w.Closed.At))
+		fmt.Fprintf(a.Out, "closed:    %s by %s at %s\n", w.Closed.State, w.Closed.By, at(s, w.Closed.At))
 	}
 
 	if len(w.Out) > 0 {
-		fmt.Fprintln(a.out, "\nwent out")
+		fmt.Fprintln(a.Out, "\nwent out")
 
 		for _, o := range w.Out {
-			fmt.Fprintf(a.out, "  %s  %s to %s (yes: %s)\n", at(s, o.At), o.What, o.To, o.Yes)
+			fmt.Fprintf(a.Out, "  %s  %s to %s (yes: %s)\n", at(s, o.At), o.What, o.To, o.Yes)
 		}
 	}
 
 	if len(w.Trees) > 0 {
-		fmt.Fprintln(a.out, "\nbranches (on its close)")
+		fmt.Fprintln(a.Out, "\nbranches (on its close)")
 
 		for _, t := range w.Trees {
 			why := ""
@@ -387,12 +387,12 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 				why = ": " + t.Why
 			}
 
-			fmt.Fprintf(a.out, "  %s  %s %s%s\n", t.Task, t.Branch, t.State, why)
+			fmt.Fprintf(a.Out, "  %s  %s %s%s\n", t.Task, t.Branch, t.State, why)
 		}
 	}
 
 	if len(w.Adopted) > 0 {
-		fmt.Fprintln(a.out, "\nowns")
+		fmt.Fprintln(a.Out, "\nowns")
 
 		for _, o := range w.Adopted {
 			what := workops.LooseItem{Branch: o.Branch, Worktree: o.Worktree}.Name()
@@ -401,33 +401,33 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 				from += ": " + o.From
 			}
 
-			fmt.Fprintf(a.out, "  %s in %s (%s)\n", what, o.Repo, from)
+			fmt.Fprintf(a.Out, "  %s in %s (%s)\n", what, o.Repo, from)
 		}
 	}
 
 	if len(v.Parts) > 0 {
-		fmt.Fprintf(a.out, "\nparts (%d/%d done)\n", st.PartsDone, st.Parts)
+		fmt.Fprintf(a.Out, "\nparts (%d/%d done)\n", st.PartsDone, st.Parts)
 
 		for _, p := range v.Parts {
-			fmt.Fprintf(a.out, "  %s  %-8s %s — %s\n", p.ID, p.Status.State, txt.Clip(p.Title, 60), txt.Clip(p.Status.Now, 60))
+			fmt.Fprintf(a.Out, "  %s  %-8s %s — %s\n", p.ID, p.Status.State, txt.Clip(p.Title, 60), txt.Clip(p.Status.Now, 60))
 		}
 	}
 
-	fmt.Fprintf(a.out, "\nsteps (%d/%d done)\n", st.StepsDone, st.Steps)
+	fmt.Fprintf(a.Out, "\nsteps (%d/%d done)\n", st.StepsDone, st.Steps)
 
 	if len(v.Steps) == 0 {
-		fmt.Fprintln(a.out, "  none yet: zmina task new <role> --work "+w.ID+" <asked>")
+		fmt.Fprintln(a.Out, "  none yet: zmina task new <role> --work "+w.ID+" <asked>")
 	}
 
 	for _, t := range v.Steps {
-		fmt.Fprintf(a.out, "  %s  %-10s %-8s %s\n", t.ID, t.Role, t.Status(), txt.Clip(t.Headline(), 70))
+		fmt.Fprintf(a.Out, "  %s  %-10s %-8s %s\n", t.ID, t.Role, t.Status(), txt.Clip(t.Headline(), 70))
 	}
 
 	if len(v.Branches) > 0 {
-		fmt.Fprintln(a.out, "\nbranches")
+		fmt.Fprintln(a.Out, "\nbranches")
 
 		for _, b := range v.Branches {
-			fmt.Fprintf(a.out, "  %s  %-8s %s\n", b.Task, b.State, workops.BranchLine(b))
+			fmt.Fprintf(a.Out, "  %s  %-8s %s\n", b.Task, b.State, workops.BranchLine(b))
 		}
 	}
 }
@@ -495,7 +495,7 @@ func (a *app) workAddCommand() *cobra.Command {
 					}
 
 					s.Log(t.Role, "work", t.ID, verb+name)
-					fmt.Fprintf(a.out, "%s · %s%s\n", t.ID, verb, name)
+					fmt.Fprintf(a.Out, "%s · %s%s\n", t.ID, verb, name)
 				}
 
 				return nil
@@ -542,7 +542,7 @@ func (a *app) workPartCommand() *cobra.Command {
 					w.Parents = keep
 				} else {
 					if w.Has(parent) {
-						fmt.Fprintf(a.out, "%s is a part of %s already\n", w.ID, parent)
+						fmt.Fprintf(a.Out, "%s is a part of %s already\n", w.ID, parent)
 
 						return nil
 					}
@@ -565,7 +565,7 @@ func (a *app) workPartCommand() *cobra.Command {
 				}
 
 				s.Log("", "work", w.ID, verb+parent)
-				fmt.Fprintf(a.out, "%s · %s%s\n", w.ID, verb, parent)
+				fmt.Fprintf(a.Out, "%s · %s%s\n", w.ID, verb, parent)
 
 				return nil
 			})
@@ -666,7 +666,7 @@ func (a *app) workSetCommand() *cobra.Command {
 				}
 
 				s.Log("", "work", w.ID, detail)
-				fmt.Fprintf(a.out, "%s · %s\n", w.ID, detail)
+				fmt.Fprintf(a.Out, "%s · %s\n", w.ID, detail)
 
 				return nil
 			})
@@ -743,7 +743,7 @@ func (a *app) workWaitCommand() *cobra.Command {
 
 					w.Updated = s.Now()
 					s.Log("", "work", w.ID, "waits on nothing")
-					fmt.Fprintf(a.out, "%s · waits on nothing\n", w.ID)
+					fmt.Fprintf(a.Out, "%s · waits on nothing\n", w.ID)
 
 					return store.Put(w)
 				}
@@ -788,7 +788,7 @@ func (a *app) workWaitCommand() *cobra.Command {
 				}
 
 				s.Log("", "work", w.ID, detail)
-				fmt.Fprintf(a.out, "%s · %s\n", w.ID, detail)
+				fmt.Fprintf(a.Out, "%s · %s\n", w.ID, detail)
 
 				return nil
 			})
@@ -837,7 +837,7 @@ func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
 				}
 
 				if w.State == st {
-					fmt.Fprintf(a.out, "%s %s already\n", w.ID, st)
+					fmt.Fprintf(a.Out, "%s %s already\n", w.ID, st)
 
 					return nil
 				}
@@ -852,7 +852,7 @@ func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
 				}
 
 				s.Log("", "work", w.ID, string(st)+work.NoteSuffix(note))
-				fmt.Fprintf(a.out, "%s · %s · %s\n", w.ID, st, w.Title)
+				fmt.Fprintf(a.Out, "%s · %s · %s\n", w.ID, st, w.Title)
 
 				if st == work.Done {
 					closed = w.ID
@@ -866,7 +866,7 @@ func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
 
 			// Its branches go now, outside the lock; a pass already running, or what this one could not judge, is the beat's.
 			for _, l := range a.workTrees(time.Now(), closed) {
-				fmt.Fprintln(a.out, l)
+				fmt.Fprintln(a.Out, l)
 			}
 
 			return nil
@@ -905,7 +905,7 @@ func (a *app) workReopenCommand() *cobra.Command {
 				}
 
 				if w.State.Open() {
-					fmt.Fprintf(a.out, "%s is %s already\n", w.ID, w.State)
+					fmt.Fprintf(a.Out, "%s is %s already\n", w.ID, w.State)
 
 					return nil
 				}
@@ -915,7 +915,7 @@ func (a *app) workReopenCommand() *cobra.Command {
 				}
 
 				s.Log("", "work", w.ID, "reopened")
-				fmt.Fprintf(a.out, "%s · going · %s\n", w.ID, w.Title)
+				fmt.Fprintf(a.Out, "%s · going · %s\n", w.ID, w.Title)
 
 				return nil
 			})
@@ -1082,7 +1082,7 @@ func (a *app) workOutCommand() *cobra.Command {
 				}
 
 				s.Log("", "work-out", w.ID, fmt.Sprintf("%s to %s, on the owner's yes (%s)", out.What, out.To, ask.ID))
-				fmt.Fprintf(a.out, "%s · out: %s to %s (yes: %s)\n", w.ID, out.What, out.To, ask.ID)
+				fmt.Fprintf(a.Out, "%s · out: %s to %s (yes: %s)\n", w.ID, out.What, out.To, ask.ID)
 
 				return nil
 			})

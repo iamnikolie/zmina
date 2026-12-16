@@ -47,9 +47,9 @@ func (c *pollClock) Sleep(d time.Duration) {
 // stream that the first did not (crew file warnings), and the last refusal carries how long it waited.
 func (a *app) acceptWaiting(try func() error) error {
 	start := a.clock.Now()
-	quiet := a.err
+	quiet := a.Err
 
-	defer func() { a.err = quiet }()
+	defer func() { a.Err = quiet }()
 
 	for {
 		err := try()
@@ -63,7 +63,7 @@ func (a *app) acceptWaiting(try func() error) error {
 		}
 
 		a.clock.Sleep(acceptStep)
-		a.err = io.Discard
+		a.Err = io.Discard
 	}
 }
 
@@ -84,7 +84,7 @@ func (a *app) taskAcceptCommand() *cobra.Command {
 				if err := s.AcceptTask(args[0], handoff); err != nil {
 					return err
 				}
-				fmt.Fprintf(a.out, "%s accepted\n", args[0])
+				fmt.Fprintf(a.Out, "%s accepted\n", args[0])
 				return nil
 			})
 		})

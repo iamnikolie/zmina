@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -35,7 +36,7 @@ func TestCockpitAnswersAPeersItem(t *testing.T) {
 	_, _, ok = peerCrew("ops")
 	assert.False(t, ok)
 
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	_, err = a.peerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "ops", Action: "yes", ID: id, Text: "outdated"})
 	require.ErrorContains(t, err, "recommendation changed")
 	line, err := a.peerAct(context.Background(), "box", "todo/act", mesh.TerminalRequest{Crew: "ops", Action: "yes", ID: id, Text: "yes"})

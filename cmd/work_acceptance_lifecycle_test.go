@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/acceptance"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
@@ -66,7 +67,7 @@ func TestAcceptanceOriginalAuthorCannotJudgeAfterReassignment(t *testing.T) {
 			require.ErrorContains(t, err, "their own work")
 			t.Setenv("ZMINA_ROLE", "")
 			// Simulate an approval persisted by a build without this check.
-			a := &app{crew: file, out: io.Discard, err: io.Discard}
+			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 			require.NoError(t, a.withState(func(s *shift.Shift) error {
 				v, err := a.acceptanceView(s, "W-1")
 				if err != nil {
@@ -88,7 +89,7 @@ func TestAcceptanceFinalStageAndInterruptedRerun(t *testing.T) {
 	deliveryRun(t, file, "acceptance", "review", "W-1", "--file", review)
 	t.Setenv("ZMINA_ROLE", "")
 	c := mustCrew(t, file)
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	now := time.Now()
 	tasks, err := taskStore(c).All()
 	require.NoError(t, err)

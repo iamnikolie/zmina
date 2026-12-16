@@ -30,7 +30,7 @@ func (a *app) farCloseBeat() {
 	)
 
 	quiet := *a
-	quiet.err = io.Discard
+	quiet.Err = io.Discard
 
 	if quiet.readState(func(s *shift.Shift) error {
 		if !s.State.Stopped.IsZero() || s.Crew.IsRetired() {
@@ -105,7 +105,7 @@ func farPending(c *crew.Crew) ([]task.Task, error) {
 // the signal that stopped the check, nil when none did: the close then still waits, for the next beat.
 func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 	quiet := *a
-	quiet.err = io.Discard
+	quiet.Err = io.Discard
 
 	var (
 		l          *ledger.Ledger

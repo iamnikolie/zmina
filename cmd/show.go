@@ -56,7 +56,7 @@ func (a *app) showCommand() *cobra.Command {
 
 				for i, id := range ids {
 					if i > 0 {
-						fmt.Fprintln(a.out)
+						fmt.Fprintln(a.Out)
 					}
 
 					fam, _, _ := strings.Cut(id, "-")
@@ -66,13 +66,13 @@ func (a *app) showCommand() *cobra.Command {
 							x = board.ReadItemIndex(s)
 						}
 
-						fmt.Fprint(a.out, itemText(x.Card(id), x.Now))
+						fmt.Fprint(a.Out, itemText(x.Card(id), x.Now))
 					case "S":
-						fmt.Fprint(a.out, a.lineText(s, id))
+						fmt.Fprint(a.Out, a.lineText(s, id))
 					case "R":
-						fmt.Fprint(a.out, alarmText(s, id))
+						fmt.Fprint(a.Out, alarmText(s, id))
 					case "LS":
-						fmt.Fprint(a.out, lessonText(s, id))
+						fmt.Fprint(a.Out, lessonText(s, id))
 					}
 				}
 

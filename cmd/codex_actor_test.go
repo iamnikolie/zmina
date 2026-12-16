@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -94,7 +95,7 @@ func TestCodexThreadHoldsNoAuthorityOfTheOwnersAndSaysHowTheOwnerActs(t *testing
 	assert.NotContains(t, err.Error(), "run from a plain terminal", "a seat is a role: no word of the owner's shell")
 
 	// The ack of a line is its reader's own: codex-thread acks none of a seat's, the seat's own thread acks its own.
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		s.State.Acks = map[string]*shift.Ack{"S-1": {ID: "S-1", Role: "dev", Text: "look"}, "S-2": {ID: "S-2", Role: "dev", Text: "and this"}}
 

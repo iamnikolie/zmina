@@ -60,7 +60,7 @@ func (a *app) attachCommand() *cobra.Command {
 			// zmina attach <node>/<crew> <role> does: --config <crew> attach <role> finds it wherever it runs.
 			if !dispatcher && !asJSON && len(args) == 1 && node == "" && crewKey == "" && !strings.Contains(args[0], "@") {
 				if at := placedAwayAt(a.crewPath(), args[0]); at != "" {
-					fmt.Fprintf(a.err, "zmina: %s runs on %s: attaching there\n", args[0], at)
+					fmt.Fprintf(a.Err, "zmina: %s runs on %s: attaching there\n", args[0], at)
 					args = []string{at + "/" + a.crewKey(), args[0]}
 				}
 			}

@@ -43,7 +43,7 @@ func (a *app) linesShowCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprint(a.out, showEntry(e))
+				fmt.Fprint(a.Out, showEntry(e))
 
 				// The text of a doorbell read is its role's fetch: noted in the role's own file, without the state lock, and
 				// never a failure of the show (the delivery reads it at its next pass and sees the lines as read).
@@ -91,13 +91,13 @@ func (a *app) inboxLs() error {
 		}
 
 		if len(es) == 0 {
-			fmt.Fprintln(a.out, "nothing stored")
+			fmt.Fprintln(a.Out, "nothing stored")
 
 			return nil
 		}
 
 		for _, e := range es {
-			fmt.Fprintf(a.out, "%s  %s  %s  %d chars  %s\n", e.ID, e.At.Local().Format(time.DateTime), e.From,
+			fmt.Fprintf(a.Out, "%s  %s  %s  %d chars  %s\n", e.ID, e.At.Local().Format(time.DateTime), e.From,
 				len([]rune(e.Body)), txt.Clip(shown(e, strings.Join(strings.Fields(e.Body), " ")), 60))
 		}
 

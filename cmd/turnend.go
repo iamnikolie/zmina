@@ -57,7 +57,7 @@ func (a *app) turnEndCommand() *cobra.Command {
 				return nil
 			}
 
-			spawn := a.spawn
+			spawn := a.Spawn
 			if spawn == nil {
 				spawn = spawnDetached
 			}

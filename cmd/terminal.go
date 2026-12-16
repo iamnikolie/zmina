@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -31,7 +32,7 @@ func (a *app) terminalServices() *mesh.TerminalServices {
 // answerServices are what this node answers on the live calls a peer keeps for it, while it calls in for its sync (mesh.Node.Answer):
 // what zmina node serve answers, for a node that no peer can dial (no address).
 func (a *app) answerServices() *mesh.TerminalServices {
-	return (&app{out: io.Discard, err: io.Discard}).terminalServices()
+	return (&app{App: &cli.App{Out: io.Discard, Err: io.Discard}}).terminalServices()
 }
 
 func (a *app) localTerminalHistory(key, role string, lines int) (string, error) {
@@ -168,10 +169,10 @@ func (a *app) printTerminals(ctx context.Context, node string, asJSON bool) erro
 		return err
 	}
 	if asJSON {
-		return json.NewEncoder(a.out).Encode(targets)
+		return json.NewEncoder(a.Out).Encode(targets)
 	}
 	for _, t := range targets {
-		fmt.Fprintf(a.out, "%s/%s · %s\n", t.Crew, t.Role, t.State)
+		fmt.Fprintf(a.Out, "%s/%s · %s\n", t.Crew, t.Role, t.State)
 	}
 	return nil
 }
@@ -215,7 +216,7 @@ func (a *app) meshAttach(ctx context.Context, node, crew, role string) error {
 		}
 	}()
 	go func() { _, _ = io.Copy(tty, os.Stdin) }()
-	_, err = io.Copy(a.out, tty)
+	_, err = io.Copy(a.Out, tty)
 	return err
 }
 

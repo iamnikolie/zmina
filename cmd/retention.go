@@ -50,7 +50,7 @@ func (a *app) retentionCommand() *cobra.Command {
 
 			lines, err := retention.Run(c, time.Now(), a.actor(), true, dry)
 			for _, l := range lines {
-				fmt.Fprintln(a.out, l)
+				fmt.Fprintln(a.Out, l)
 			}
 
 			return err

@@ -38,14 +38,14 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 		}
 		if !asJSON {
 			for _, src := range g.Sources {
-				fmt.Fprintf(a.out, "%s · read %s\n", src.Place, src.Read.Format(time.RFC3339))
+				fmt.Fprintf(a.Out, "%s · read %s\n", src.Place, src.Read.Format(time.RFC3339))
 			}
 			problems := scope.Problems
 			if view == "waits" || view == "impact" {
 				problems = g.Problems
 			}
 			for _, p := range problems {
-				fmt.Fprintln(a.out, "unknown ·", p)
+				fmt.Fprintln(a.Out, "unknown ·", p)
 			}
 		}
 		switch view {
@@ -54,12 +54,12 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 				return a.printJSON(g)
 			}
 			for _, e := range g.Edges {
-				fmt.Fprintf(a.out, "%s -> %s · %s · %s\n", e.From, e.To, e.Kind, e.Status)
+				fmt.Fprintf(a.Out, "%s -> %s · %s · %s\n", e.From, e.To, e.Kind, e.Status)
 			}
 			for _, path := range g.Cycles {
-				fmt.Fprintln(a.out, "circular wait ·", strings.Join(path, " -> "))
+				fmt.Fprintln(a.Out, "circular wait ·", strings.Join(path, " -> "))
 			}
-			fmt.Fprintf(a.out, "%d dependencies · %d confirmed cycles in scope\n", len(g.Edges), len(g.Cycles))
+			fmt.Fprintf(a.Out, "%d dependencies · %d confirmed cycles in scope\n", len(g.Edges), len(g.Cycles))
 		case "coverage":
 			rows := scope.Coverage(now)
 			if asJSON {
@@ -70,7 +70,7 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 				}{g.Sources, scope.Problems, rows})
 			}
 			for _, row := range rows {
-				fmt.Fprintf(a.out, "%s · %s · %s · %s\n", row.Status, row.Place, row.Name, strings.Join(row.Evidence, ", "))
+				fmt.Fprintf(a.Out, "%s · %s · %s · %s\n", row.Status, row.Place, row.Name, strings.Join(row.Evidence, ", "))
 			}
 		case "impact":
 			r, err := scope.Impact(a.coordHere(), role, node, now)
@@ -81,18 +81,18 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 				return a.printJSON(r)
 			}
 			for _, seat := range r.Seats {
-				fmt.Fprintf(a.out, "%s · %s · queued %d · in flight %d · unacked %d · failed %d\n", seat.Ref, seat.State, seat.Queued, seat.InFlight, seat.Unacked, seat.Failed)
+				fmt.Fprintf(a.Out, "%s · %s · queued %d · in flight %d · unacked %d · failed %d\n", seat.Ref, seat.State, seat.Queued, seat.InFlight, seat.Unacked, seat.Failed)
 			}
 			for _, ref := range r.Held {
-				fmt.Fprintln(a.out, "held ·", ref)
+				fmt.Fprintln(a.Out, "held ·", ref)
 			}
 			for _, e := range r.Dependents {
-				fmt.Fprintf(a.out, "dependent · %s -> %s · %s\n", e.From, e.To, e.Kind)
+				fmt.Fprintf(a.Out, "dependent · %s -> %s · %s\n", e.From, e.To, e.Kind)
 			}
 			for _, gap := range r.Gaps {
-				fmt.Fprintf(a.out, "coverage lost · %s · %s · %s\n", gap.Place, gap.Name, gap.Status)
+				fmt.Fprintf(a.Out, "coverage lost · %s · %s · %s\n", gap.Place, gap.Name, gap.Status)
 			}
-			fmt.Fprintf(a.out, "preview only · %d seats · %d held · %d dependents in scope\n", len(r.Seats), len(r.Held), len(r.Dependents))
+			fmt.Fprintf(a.Out, "preview only · %d seats · %d held · %d dependents in scope\n", len(r.Seats), len(r.Held), len(r.Dependents))
 		case "agreements":
 			rows := scope.Agreements(now)
 			if asJSON {
@@ -110,15 +110,15 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 				if r.Overdue {
 					late = " · overdue"
 				}
-				fmt.Fprintf(a.out, "%s · %s%s · %s -> %s · by %s\n  deliver %q · accept when %q\n  --terms %s\n", r.Key, r.Status, late, r.Consumer, r.Provider, r.By.Format(time.RFC3339), r.Deliver, r.Criterion, r.Digest)
+				fmt.Fprintf(a.Out, "%s · %s%s · %s -> %s · by %s\n  deliver %q · accept when %q\n  --terms %s\n", r.Key, r.Status, late, r.Consumer, r.Provider, r.By.Format(time.RFC3339), r.Deliver, r.Criterion, r.Digest)
 				if r.Status == "ready" {
-					fmt.Fprintln(a.out, "  --revision", r.Revision)
+					fmt.Fprintln(a.Out, "  --revision", r.Revision)
 				}
 				if r.Proof != "" {
-					fmt.Fprintf(a.out, "  receipt %s · %s · %q\n", r.Accepted.Format(time.RFC3339), r.ReceiptRevision, r.Proof)
+					fmt.Fprintf(a.Out, "  receipt %s · %s · %q\n", r.Accepted.Format(time.RFC3339), r.ReceiptRevision, r.Proof)
 				}
 			}
-			fmt.Fprintf(a.out, "%d agreements in scope\n", len(rows))
+			fmt.Fprintf(a.Out, "%d agreements in scope\n", len(rows))
 		}
 		return nil
 	}}
@@ -184,7 +184,7 @@ func (a *app) coordWrite(kind string) *cobra.Command {
 		if !fresh {
 			status = "already recorded"
 		}
-		fmt.Fprintf(a.out, "%s · %s %s · %s -> %s · --terms %s\n", entry.Key, kind, status, entry.Consumer, entry.Provider, entry.Digest)
+		fmt.Fprintf(a.Out, "%s · %s %s · %s -> %s · --terms %s\n", entry.Key, kind, status, entry.Consumer, entry.Provider, entry.Digest)
 		return nil
 	}}
 	c.Flags().StringVar(&other, "with", "", "other [node/]crew to read")

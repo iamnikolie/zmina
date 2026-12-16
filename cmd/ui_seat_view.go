@@ -84,7 +84,7 @@ func (a *app) seatScreenCommand() *cobra.Command {
 				return nil
 			}
 
-			fmt.Fprint(a.out, text)
+			fmt.Fprint(a.Out, text)
 
 			if b, err := json.Marshal(sent); err == nil {
 				_ = os.WriteFile(board.ScreenSentFile(dir), b, 0o600)

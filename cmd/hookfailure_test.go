@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/registry"
@@ -55,7 +56,7 @@ func TestStopFailureHookOnlyRecords(t *testing.T) {
 
 	spawned := false
 
-	a := &app{out: &out, err: &errb, spawn: func([]string) error { spawned = true; return nil }}
+	a := &app{App: &cli.App{Out: &out, Err: &errb, Spawn: func([]string) error { spawned = true; return nil }}}
 	root := newRoot(a)
 	root.SetIn(strings.NewReader(stopFailure))
 	root.SetArgs([]string{"--crew", crewFile, "_stop-failure", "--role", "dev"})
@@ -79,7 +80,7 @@ func TestStopFailureHookOnlyRecords(t *testing.T) {
 	assert.Contains(t, lines[0], "an account problem that needs the owner: the lines queued for it wait 30m, or less when its next turn ends or it is restarted")
 
 	// A second failure is a second hold, and its own event.
-	root = newRoot(&app{out: &out, err: &errb})
+	root = newRoot(&app{App: &cli.App{Out: &out, Err: &errb}})
 	root.SetIn(strings.NewReader(stopFailure))
 	root.SetArgs([]string{"--crew", crewFile, "_stop-failure", "--role", "dev"})
 	require.NoError(t, root.Execute())
@@ -106,7 +107,7 @@ func TestStopFailureHookEventSaysHowLongTheQueueWaits(t *testing.T) {
 
 			var out, errb bytes.Buffer
 
-			root := newRoot(&app{out: &out, err: &errb})
+			root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}})
 			root.SetIn(strings.NewReader(tc.input))
 			root.SetArgs([]string{"--crew", crewFile, "_stop-failure", "--role", "dev"})
 			require.NoError(t, root.Execute())
@@ -140,7 +141,7 @@ func TestStopFailureHookIsSilentWhateverItIsGiven(t *testing.T) {
 
 			var out, errb bytes.Buffer
 
-			root := newRoot(&app{out: &out, err: &errb})
+			root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}})
 			root.SetIn(strings.NewReader(tc.stdin))
 			root.SetArgs(append([]string{"--crew", crewFile, "_stop-failure"}, tc.args...))
 			require.NoError(t, root.Execute())
@@ -162,7 +163,7 @@ func TestStopFailureHookIsSilentWhateverItIsGiven(t *testing.T) {
 
 		var out, errb bytes.Buffer
 
-		root := newRoot(&app{out: &out, err: &errb})
+		root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}})
 		root.SetIn(strings.NewReader(stopFailure))
 		root.SetArgs([]string{"--crew", gone, "_stop-failure", "--role", "dev"})
 		require.NoError(t, root.Execute())
@@ -192,9 +193,9 @@ func TestLsSaysTheLastTurnEndedInAnAPIError(t *testing.T) {
 
 		var out, errb bytes.Buffer
 
-		a := &app{out: &out, err: &errb, shiftSeams: func(s *shift.Shift) {
+		a := &app{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: func(s *shift.Shift) {
 			s.Tmux, s.Reg = pidTmux{pid: pid}, &registry.Registry{Namespace: ns}
-		}}
+		}}}
 		root := newRoot(a)
 		root.SetArgs(append([]string{"--crew", crewFile, "ls"}, args...))
 		require.NoError(t, root.Execute())
@@ -258,7 +259,7 @@ func courierHold(t *testing.T) (s *shift.Shift, now *time.Time, layout crew.Layo
 
 	failedAt = time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	s, err := a.newShift()
 	require.NoError(t, err)
 

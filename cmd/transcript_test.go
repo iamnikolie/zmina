@@ -62,7 +62,7 @@ func (w *moveWorld) sendAs(name, node string) (res mesh.TranscriptResult, err er
 
 	w.as("alpha", func() {
 		a := w.ownerApp(io.Discard, io.Discard)
-		a.crew = w.file("alpha")
+		a.CrewFile = w.file("alpha")
 
 		var cr *crew.Crew
 

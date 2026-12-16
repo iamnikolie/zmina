@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/todolist"
@@ -43,7 +44,7 @@ func TestACardsContextIsMadeOnceAndCountedInTheDaysSpend(t *testing.T) {
 		Todo: []todolist.Item{{Crew: "office", ID: "A-1", Kind: "decision", Title: "BCR notes: whose?", Text: "who owns BCR notes"}}})
 
 	mux := http.NewServeMux()
-	(&app{}).uiContextRoute(mux, func() []byte { return snap })
+	(&app{App: &cli.App{}}).uiContextRoute(mux, func() []byte { return snap })
 
 	get := func(id string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 )
 
@@ -235,7 +236,7 @@ func TestTapCutsAWrappedCommandThatNeverEnds(t *testing.T) {
 
 	var out, errOut bytes.Buffer
 
-	a := &app{out: &out, err: &errOut}
+	a := &app{App: &cli.App{Out: &out, Err: &errOut}}
 	start := time.Now()
 
 	err := a.runWrappedWithin([]string{"echo partial; sleep 30 & echo $! > " + pids + "; wait"}, []byte(tapStatusline), 700*time.Millisecond)
@@ -256,7 +257,7 @@ func TestTapDoesNotWaitForPipesAChildOfTheCommandHolds(t *testing.T) {
 
 	var out, errOut bytes.Buffer
 
-	a := &app{out: &out, err: &errOut}
+	a := &app{App: &cli.App{Out: &out, Err: &errOut}}
 	start := time.Now()
 
 	err := a.runWrappedWithin([]string{"echo hi; sleep 8 & echo $! > " + pids}, []byte(tapStatusline), time.Minute)
@@ -271,7 +272,7 @@ func TestTapDoesNotWaitForPipesAChildOfTheCommandHolds(t *testing.T) {
 func TestTapKeepsTheWrappedExitCodeUnderTheTimeout(t *testing.T) {
 	var out, errOut bytes.Buffer
 
-	a := &app{out: &out, err: &errOut}
+	a := &app{App: &cli.App{Out: &out, Err: &errOut}}
 
 	var ee *exitError
 

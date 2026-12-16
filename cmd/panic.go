@@ -29,11 +29,11 @@ func (a *app) panicked(v any) {
 	}
 
 	who := by()
-	if a.verb == "tick" {
+	if a.Verb == "tick" {
 		who = "ticker"
 	}
 
-	where := a.verb
+	where := a.Verb
 	if where == "" {
 		where = "zmina"
 	}

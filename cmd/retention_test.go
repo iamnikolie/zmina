@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/events"
@@ -332,7 +333,7 @@ func TestRetentionSpanComesFromTheCrewFile(t *testing.T) {
 // The ticker runs the pass once a day, from its own stamp; off keeps it from running; a pass takes no state lock.
 func TestTickerRunsTheRetentionPassOnceADay(t *testing.T) {
 	rc := newRetentionCrew(t, "")
-	a := &app{crew: rc.file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: rc.file, Out: io.Discard, Err: io.Discard}}
 
 	// A beat in the middle of a locked command: the pass needs no state lock.
 	lock, err := shift.Lock(rc.c.StateDir())
@@ -340,7 +341,7 @@ func TestTickerRunsTheRetentionPassOnceADay(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a.out = &out
+	a.Out = &out
 	done := make(chan struct{})
 
 	go func() {
@@ -374,7 +375,7 @@ func TestTickerRunsTheRetentionPassOnceADay(t *testing.T) {
 
 func TestTickerDoesNotRunTheRetentionPassWhenOff(t *testing.T) {
 	rc := newRetentionCrew(t, "retention: off\n")
-	a := &app{crew: rc.file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: rc.file, Out: io.Discard, Err: io.Discard}}
 
 	a.retentionBeat(rc.now)
 
@@ -450,7 +451,7 @@ func TestRetentionPassesDoNotOverlap(t *testing.T) {
 	_, _, err = zm(t, rc.file, "retention")
 	require.ErrorIs(t, err, retention.ErrBusy)
 
-	a := &app{crew: rc.file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: rc.file, Out: io.Discard, Err: io.Discard}}
 	a.retentionBeat(rc.now)
 	assert.True(t, rc.exists("handoffs/T-1/"+strings.Repeat("a", 64)+".json"))
 	assert.Empty(t, rc.events(t, "retention"))

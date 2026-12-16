@@ -206,35 +206,35 @@ func (a *app) weeklyRetro(c *crew.Crew, now time.Time) error {
 }
 
 func (a *app) printRetro(r retro.Report) {
-	fmt.Fprintf(a.out, "Completed weeks UTC · %d crew locations · current backlog at %s\n", len(r.Crews), r.At.UTC().Format(time.RFC3339))
+	fmt.Fprintf(a.Out, "Completed weeks UTC · %d crew locations · current backlog at %s\n", len(r.Crews), r.At.UTC().Format(time.RFC3339))
 	for _, p := range r.Problems {
-		fmt.Fprintln(a.out, "partial ·", p)
+		fmt.Fprintln(a.Out, "partial ·", p)
 	}
 	for _, week := range r.Totals {
-		fmt.Fprintf(a.out, "%s · %d tasks done · %d works finished · %d accepted · %d open decisions (%d aging) · %d deferred lists · %d new findings · %d/%d event days\n", week.Monday, week.Done, week.Delivered, week.Accepted, week.Decisions, week.Overdue, week.Technical, week.Findings, week.EventDays, 7*len(r.Crews))
+		fmt.Fprintf(a.Out, "%s · %d tasks done · %d works finished · %d accepted · %d open decisions (%d aging) · %d deferred lists · %d new findings · %d/%d event days\n", week.Monday, week.Done, week.Delivered, week.Accepted, week.Decisions, week.Overdue, week.Technical, week.Findings, week.EventDays, 7*len(r.Crews))
 		if len(week.Signals) > 0 {
-			fmt.Fprintln(a.out, "  signals ·", countsLine(week.Signals))
+			fmt.Fprintln(a.Out, "  signals ·", countsLine(week.Signals))
 		}
 	}
 	for _, c := range r.Crews {
-		fmt.Fprintf(a.out, "%s · finished in window [%s] · open works [%s] · owner decisions [%s]\n", c.Place, strings.Join(c.Finished, ", "), strings.Join(c.Commitments, ", "), strings.Join(c.OpenDecisions, ", "))
+		fmt.Fprintf(a.Out, "%s · finished in window [%s] · open works [%s] · owner decisions [%s]\n", c.Place, strings.Join(c.Finished, ", "), strings.Join(c.Commitments, ", "), strings.Join(c.OpenDecisions, ", "))
 		for _, group := range []struct {
 			name string
 			rows []retro.Evidence
 		}{{"brief", c.Briefs}, {"policy", c.Policies}, {"automation candidate", c.Procedures}} {
 			for _, e := range group.rows {
-				fmt.Fprintf(a.out, "  %s · %s · %d over %d days [%s]", group.name, strings.TrimSpace(e.Kind+" "+e.Role), e.Count, e.Days, strings.Join(e.Examples, ", "))
+				fmt.Fprintf(a.Out, "  %s · %s · %d over %d days [%s]", group.name, strings.TrimSpace(e.Kind+" "+e.Role), e.Count, e.Days, strings.Join(e.Examples, ", "))
 				if group.name == "brief" && e.Kind != "work has no concrete done condition" {
-					fmt.Fprintf(a.out, " · rework %d/%d", e.Reworked, e.Count)
+					fmt.Fprintf(a.Out, " · rework %d/%d", e.Reworked, e.Count)
 					if e.Other > 0 {
-						fmt.Fprintf(a.out, " vs %d/%d", e.OtherReworked, e.Other)
+						fmt.Fprintf(a.Out, " vs %d/%d", e.OtherReworked, e.Other)
 					}
 				}
-				fmt.Fprintln(a.out, " ·", e.Suggestion)
+				fmt.Fprintln(a.Out, " ·", e.Suggestion)
 			}
 		}
 		for _, d := range c.Debt {
-			fmt.Fprintf(a.out, "  debt · %s · %s since %s · %d · rework [%s] · linked decisions [%s]\n", d.ID, d.Kind, d.Since.UTC().Format(time.DateOnly), d.Count, strings.Join(d.Rework, ", "), strings.Join(d.Decisions, ", "))
+			fmt.Fprintf(a.Out, "  debt · %s · %s since %s · %d · rework [%s] · linked decisions [%s]\n", d.ID, d.Kind, d.Since.UTC().Format(time.DateOnly), d.Count, strings.Join(d.Rework, ", "), strings.Join(d.Decisions, ", "))
 		}
 	}
 }

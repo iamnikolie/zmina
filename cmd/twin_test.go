@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -49,7 +50,7 @@ func (w *moveWorld) twinHook(node, input string) (out string, spawned [][]string
 	w.as(node, func() {
 		var b bytes.Buffer
 
-		a := &app{out: &b, err: io.Discard, spawn: func(args []string) error { spawned = append(spawned, args); return nil }}
+		a := &app{App: &cli.App{Out: &b, Err: io.Discard, Spawn: func(args []string) error { spawned = append(spawned, args); return nil }}}
 		root := newRoot(a)
 		root.SetIn(strings.NewReader(input))
 		root.SetArgs([]string{"--crew", w.file(node), "_twin-feed", "--role", "analyst"})
@@ -69,7 +70,7 @@ func (w *moveWorld) twinPushFrom(node string) error {
 
 	w.as(node, func() {
 		a := w.ownerApp(io.Discard, io.Discard)
-		a.crew = w.file(node)
+		a.CrewFile = w.file(node)
 
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -273,9 +274,9 @@ func TestTwinStreamGoesToTheOtherNodeAndIsToldOnce(t *testing.T) {
 
 	w.as("alpha", func() {
 		a := w.ownerApp(io.Discard, io.Discard)
-		a.crew = w.file("alpha")
+		a.CrewFile = w.file("alpha")
 		// The beat starts a detached push for a role with entries waiting: run here, in turn.
-		a.spawn = func(args []string) error {
+		a.Spawn = func(args []string) error {
 			require.Equal(t, []string{"--crew", w.file("alpha"), "_twin-feed", "--role", "analyst", "--push"}, args)
 
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -400,7 +401,7 @@ func TestTwinStartsWithItsHooksMemoryAndRule(t *testing.T) {
 	w := twinWorld(t)
 
 	w.as("alpha", func() {
-		a := &app{out: io.Discard, err: io.Discard, crew: w.file("alpha")}
+		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: w.file("alpha")}}
 		require.NoError(t, a.readState(func(s *shift.Shift) error {
 			s.Self = "/opt/zmina/zmina"
 

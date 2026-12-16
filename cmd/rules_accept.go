@@ -56,7 +56,7 @@ func (a *app) ruleBeat() {
 
 	unlock()
 
-	spawn := a.spawn
+	spawn := a.Spawn
 	if spawn == nil {
 		spawn = spawnDetached
 	}

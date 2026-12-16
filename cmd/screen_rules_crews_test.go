@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -27,7 +28,7 @@ func (r *explainRig) withLimitWording(id, wording string) {
 func (r *explainRig) shiftOf() *shift.Shift {
 	r.t.Helper()
 
-	a := &app{out: os.Stderr, err: os.Stderr, crew: r.crewFile, shiftSeams: r.seams()}
+	a := &app{App: &cli.App{Out: os.Stderr, Err: os.Stderr, CrewFile: r.crewFile, ShiftSeams: r.seams()}}
 
 	s, err := a.newShift()
 	require.NoError(r.t, err)

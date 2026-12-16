@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"context"
 	"encoding/json"
 	"io"
@@ -40,7 +42,7 @@ func connectCockpit(t *testing.T, token string) (*httptest.Server, *app, *locked
 	t.Helper()
 
 	logs := &lockedLog{}
-	a := &app{out: io.Discard, err: io.Discard, uiLogins: newUILogins(), uiSessions: testSessions(t)}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}, uiLogins: newUILogins(), uiSessions: testSessions(t)}
 	if token != "" {
 		a.uiSignin = newUISignin("", logs.add)
 	}

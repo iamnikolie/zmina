@@ -42,7 +42,7 @@ func (a *app) codexCommand() *cobra.Command {
 				return err
 			}
 			o.Env = codex.SeatEnv(os.Getenv)
-			return codex.Run(o, os.Stdin, a.out, a.err)
+			return codex.Run(o, os.Stdin, a.Out, a.Err)
 		},
 	}
 	c.Flags().StringVar(&o.Bin, "bin", "codex", "Codex executable")

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/doctor"
 )
 
@@ -33,7 +34,7 @@ func zminaItems(t *testing.T, file string) []asks.Ask {
 // every few hours, never repeated while it lasts, and closed once the login holds. Never a line to the dispatcher.
 func TestLoginBeatPutsAnExpiringLoginOnTheOwnersTodo(t *testing.T) {
 	file := testCrew(t, "")
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	c := mustCrew(t, file)
 
 	now := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
@@ -121,9 +122,9 @@ func TestLoginBeatOfCrewsUnderOneLoginMakesOneItem(t *testing.T) {
 		"\nclaude: "+c.Claude+"\nremote_control: false\nroles:\n  dispatcher:\n    boot: hello\n"), 0o600))
 
 	crews := []*app{
-		{crew: file, out: io.Discard, err: io.Discard},
-		{crew: second, out: io.Discard, err: io.Discard},
-		{crew: other, out: io.Discard, err: io.Discard},
+		{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}},
+		{App: &cli.App{CrewFile: second, Out: io.Discard, Err: io.Discard}},
+		{App: &cli.App{CrewFile: other, Out: io.Discard, Err: io.Discard}},
 	}
 	files := []string{file, second, other}
 
@@ -155,7 +156,7 @@ func TestLoginBeatOfCrewsUnderOneLoginMakesOneItem(t *testing.T) {
 // No login at all is the same item, in its own words.
 func TestLoginBeatSaysWhenThereIsNoLogin(t *testing.T) {
 	file := testCrew(t, "")
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 
 	loginRead = func(string, string) (doctor.Login, error) { return doctor.Login{}, nil }
 
@@ -171,7 +172,7 @@ func TestLoginBeatSaysWhenThereIsNoLogin(t *testing.T) {
 // A login with time left, or with no expiry, makes nothing.
 func TestLoginBeatSaysNothingOfALoginThatHolds(t *testing.T) {
 	file := testCrew(t, "")
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	now := time.Now()
 
 	loginRead = func(string, string) (doctor.Login, error) {
@@ -206,7 +207,7 @@ func TestLoginBeatRaisesAtOnceWhenTheDutyComesToACrewInItsSkippedBeat(t *testing
 	c := mustCrew(t, probe)
 	first := crewUnderHome(t, "first", c.Namespace, c.Claude)
 	second := crewUnderHome(t, "second", c.Namespace, c.Claude)
-	one, two := &app{crew: first, out: io.Discard, err: io.Discard}, &app{crew: second, out: io.Discard, err: io.Discard}
+	one, two := &app{App: &cli.App{CrewFile: first, Out: io.Discard, Err: io.Discard}}, &app{App: &cli.App{CrewFile: second, Out: io.Discard, Err: io.Discard}}
 
 	now := time.Now()
 	asked := 0

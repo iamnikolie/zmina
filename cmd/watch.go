@@ -43,12 +43,12 @@ func (a *app) watchLsCommand() *cobra.Command {
 				}
 
 				if len(views) == 0 {
-					fmt.Fprintln(a.out, "no watches; add them under watch: in", s.Crew.Path)
+					fmt.Fprintln(a.Out, "no watches; add them under watch: in", s.Crew.Path)
 
 					return nil
 				}
 
-				w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+				w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 				fmt.Fprintln(w, "WATCH\tKIND\tEVERY\tLAST RUN\tNEXT\tKEYS\tHELD\tPENDING")
 
 				for _, v := range views {
@@ -62,23 +62,23 @@ func (a *app) watchLsCommand() *cobra.Command {
 
 				for _, v := range views {
 					if v.Scout != nil {
-						fmt.Fprintf(a.out, "\n%s\n", scoutLine(v.Name, v.Scout))
+						fmt.Fprintf(a.Out, "\n%s\n", scoutLine(v.Name, v.Scout))
 					}
 
 					if v.LastError != "" {
-						fmt.Fprintf(a.out, "\n%s failed (%d in a row): %s\n", v.Name, v.Failures, v.LastError)
+						fmt.Fprintf(a.Out, "\n%s failed (%d in a row): %s\n", v.Name, v.Failures, v.LastError)
 					}
 
 					if len(v.Waiting) > 0 {
-						fmt.Fprintf(a.out, "\n%s, waiting on an ack:\n", v.Name)
+						fmt.Fprintf(a.Out, "\n%s, waiting on an ack:\n", v.Name)
 
 						for _, k := range v.Waiting {
-							fmt.Fprintf(a.out, "  %s  since %s  %s\n", k.Key, k.Since.In(s.Crew.Location()).Format("Mon 15:04"), k.Line())
+							fmt.Fprintf(a.Out, "  %s  since %s  %s\n", k.Key, k.Since.In(s.Crew.Location()).Format("Mon 15:04"), k.Line())
 						}
 					}
 
 					if len(v.Recent) > 0 {
-						fmt.Fprintf(a.out, "\n%s, last notes and drops:\n  %s\n", v.Name, strings.Join(v.Recent, "\n  "))
+						fmt.Fprintf(a.Out, "\n%s, last notes and drops:\n  %s\n", v.Name, strings.Join(v.Recent, "\n  "))
 					}
 				}
 
@@ -132,12 +132,12 @@ func (a *app) watchAckCommand() *cobra.Command {
 				}
 
 				if len(acked) == 0 {
-					fmt.Fprintf(a.out, "%s: nothing waits on an ack\n", args[0])
+					fmt.Fprintf(a.Out, "%s: nothing waits on an ack\n", args[0])
 
 					return nil
 				}
 
-				fmt.Fprintf(a.out, "%s: acked %s\n", args[0], strings.Join(acked, ", "))
+				fmt.Fprintf(a.Out, "%s: acked %s\n", args[0], strings.Join(acked, ", "))
 
 				return nil
 			})
@@ -175,7 +175,7 @@ func (a *app) watchForgetCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintf(a.out, "%s: forgot %d keys\n", args[0], n)
+				fmt.Fprintf(a.Out, "%s: forgot %d keys\n", args[0], n)
 
 				return nil
 			})
@@ -201,7 +201,7 @@ func (a *app) runOne(name string, baseline bool) error {
 
 	return a.withState(func(s *shift.Shift) error {
 		for _, line := range s.FinishWatch(run, res, baseline) {
-			fmt.Fprintln(a.out, line)
+			fmt.Fprintln(a.Out, line)
 		}
 
 		return shift.Partial(res.Err) // the failure itself is recorded: failures, last error, the reservation let go
@@ -218,7 +218,7 @@ func (a *app) dryRun(name string) error {
 
 		res := runWatches([]shift.WatchRun{run})[0]
 		for _, l := range res.Stderr {
-			fmt.Fprintln(a.err, name+":", l)
+			fmt.Fprintln(a.Err, name+":", l)
 		}
 
 		if res.Err != nil {
@@ -228,11 +228,11 @@ func (a *app) dryRun(name string) error {
 		outs := s.DryApply(name, res.Events)
 
 		if len(outs) == 0 {
-			fmt.Fprintln(a.out, "no events")
+			fmt.Fprintln(a.Out, "no events")
 		}
 
 		for _, o := range outs {
-			fmt.Fprintf(a.out, "%-12s %s  %s: %s\n", o.String(), o.Event.Key, name, o.Event.Line())
+			fmt.Fprintf(a.Out, "%-12s %s  %s: %s\n", o.String(), o.Event.Key, name, o.Event.Line())
 		}
 
 		return nil

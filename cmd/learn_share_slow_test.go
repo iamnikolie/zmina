@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/retro"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -162,7 +163,7 @@ func TestLearnRetroAndShareCertifiedPeer(t *testing.T) {
 	require.NotContains(t, out, "private")
 	require.Contains(t, out, "box/ops")
 	require.Contains(t, out, "laptop/default")
-	a := &app{crew: file}
+	a := &app{App: &cli.App{}, crew: file}
 	local, err := a.retroReport(t.Context(), "acme", report.Window, time.Now(), false)
 	require.NoError(t, err)
 	require.Len(t, local.Crews, 1)

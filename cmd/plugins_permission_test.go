@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/registry"
@@ -245,7 +246,7 @@ func TestTheCockpitsPressSpendsTheCardsOfItsWait(t *testing.T) {
 	card := told(t, log)[0].Line["id"].(string)
 	fingerprint := strings.Split(card, ":")[1]
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error { return chooseDialog(s, "dev", "1:"+fingerprint) }))
 	require.Len(t, f.pressed(), 1)
 
@@ -351,7 +352,7 @@ func forgeCard(t *testing.T, file string, seams func(s *shift.Shift), pluginName
 		since time.Time
 	)
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		v := viewOf(s, "dev")
 		require.NotNil(t, v)

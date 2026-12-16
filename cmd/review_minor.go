@@ -138,6 +138,6 @@ func (a *app) minorsNamed(s *shift.Shift, rev task.Task, said []string) {
 
 	s.MarkNoted(key)
 	s.Log(rev.Role, "review-minors", rev.ID, "minors named but not in F-line form, nothing parked")
-	fmt.Fprintf(a.err, "zmina: review %s: the accept names minor findings, but none is a line in the form %s, so nothing was parked; "+
+	fmt.Fprintf(a.Err, "zmina: review %s: the accept names minor findings, but none is a line in the form %s, so nothing was parked; "+
 		"write each as such a line, one per line, in the note or the result\n", rev.ID, findings.MinorForm)
 }

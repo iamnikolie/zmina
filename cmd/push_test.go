@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todolist"
@@ -188,7 +189,7 @@ func TestPushFailedSendStaysDue(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "push: A-1: notify: exit status 1: down")
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		assert.NotContains(t, s.State.Pushed, "A-1", "not sent: not marked")
 		assert.False(t, s.State.PushFailed.IsZero())

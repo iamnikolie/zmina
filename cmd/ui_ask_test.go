@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/lesson"
 )
 
@@ -27,7 +28,7 @@ func TestUIAskZmina(t *testing.T) {
 	raw, err := json.Marshal(s)
 	require.NoError(t, err)
 	mux := http.NewServeMux()
-	(&app{}).uiAskRoute(mux, func() []byte { return raw })
+	(&app{App: &cli.App{}}).uiAskRoute(mux, func() []byte { return raw })
 	post := func(body string, status int) board.AskOut {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/ask", strings.NewReader(body)))

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -216,7 +217,7 @@ func runWith(t *testing.T, file string, seams func(s *shift.Shift), args ...stri
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &bytes.Buffer{}, shiftSeams: seams}
+	a := &app{App: &cli.App{Out: &out, Err: &bytes.Buffer{}, ShiftSeams: seams}}
 	root := newRoot(a)
 	root.SetArgs(append([]string{"--crew", file}, args...))
 	err := root.Execute()
@@ -429,7 +430,7 @@ func TestChooseRecordsWhoChose(t *testing.T) {
 	t.Setenv("ZMINA_ROLE", "")
 
 	// The cockpit.
-	a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
 
 	var id string
 
@@ -874,7 +875,7 @@ func TestADialogIsReadAgainBeforeItIsTold(t *testing.T) {
 	recorder(t, file, "pager", "")
 	f.permission(t, file, ns, "make deploy")
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
 	w, err := a.pluginWorld(mustCrew(t, file), time.Now())
 	require.NoError(t, err)
 	require.Len(t, w.dialogs, 1)
@@ -904,7 +905,7 @@ func TestBeatReadsTheCrewQuietly(t *testing.T) {
 
 	var spawned int
 
-	a := &app{crew: file, out: io.Discard, err: &errb, spawn: func([]string) error { spawned++; return nil }}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: &errb, Spawn: func([]string) error { spawned++; return nil }}}
 	a.pluginsBeat(time.Now())
 	assert.Zero(t, spawned)
 	assert.Empty(t, errb.String(), "the crew file's warnings are for the commands that read it, not said every beat")

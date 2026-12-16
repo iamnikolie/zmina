@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -31,9 +32,9 @@ func TestLsSaysWhatAWaitingRoleWaitsOn(t *testing.T) {
 
 		var out, errb bytes.Buffer
 
-		a := &app{out: &out, err: &errb, shiftSeams: func(s *shift.Shift) {
+		a := &app{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: func(s *shift.Shift) {
 			s.Tmux, s.Reg = pidTmux{pid: pid}, &registry.Registry{Namespace: ns}
-		}}
+		}}}
 		root := newRoot(a)
 		root.SetArgs(append([]string{"--crew", crewFile, "ls"}, args...))
 		require.NoError(t, root.Execute())

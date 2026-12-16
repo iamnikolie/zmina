@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -62,7 +63,7 @@ func TestPlainUpThatResumesAndEndsAtOnce(t *testing.T) {
 	file := testCrew(t, "  dev:\n    resume: always\n")
 	dir := filepath.Dir(file)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\necho 'No conversation found with session ID: abc-1'\nexit 1\n"), 0o700))
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		s.State.Role("dev").LastSession, s.State.Role("dev").LastRuntime = "abc-1", "claude"
 		return nil

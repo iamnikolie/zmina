@@ -90,13 +90,13 @@ func (a *app) printRuleReport(tallies []rulework.RuleTally, asJSON bool) error {
 	}
 
 	if len(tallies) == 0 {
-		fmt.Fprintln(a.out, "rules: no shadow data (the crew file sets no kind and no typed ask ran in shadow)")
+		fmt.Fprintln(a.Out, "rules: no shadow data (the crew file sets no kind and no typed ask ran in shadow)")
 
 		return nil
 	}
 
 	for _, t := range tallies {
-		fmt.Fprint(a.out, t.Line())
+		fmt.Fprint(a.Out, t.Line())
 	}
 
 	return nil

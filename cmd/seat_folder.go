@@ -269,13 +269,13 @@ func (a *app) seatFolderStatusCommand() *cobra.Command {
 			}
 
 			if len(out) == 0 {
-				fmt.Fprintln(a.out, "no role of this crew has a seat folder (folder: on a role placed on two or more nodes)")
+				fmt.Fprintln(a.Out, "no role of this crew has a seat folder (folder: on a role placed on two or more nodes)")
 
 				return nil
 			}
 
 			if h.open != nil {
-				fmt.Fprintf(a.out, "the space is not open here, so no folder is synced: %v\n", h.open)
+				fmt.Fprintf(a.Out, "the space is not open here, so no folder is synced: %v\n", h.open)
 			}
 
 			for _, st := range out {
@@ -341,35 +341,35 @@ func seatFolderStatusOf(h spaceHere, name string) seatFolderStatus {
 
 func (a *app) printSeatFolderStatus(st seatFolderStatus) {
 	if st.Why != "" {
-		fmt.Fprintf(a.out, "%s: %s\n", st.Role, st.Why)
+		fmt.Fprintf(a.Out, "%s: %s\n", st.Role, st.Why)
 
 		return
 	}
 
-	fmt.Fprintf(a.out, "%s: folder %s, shelf %s in the space (at most %s)\n", st.Role, st.Folder, st.Shelf, space.FormatSize(st.Max))
+	fmt.Fprintf(a.Out, "%s: folder %s, shelf %s in the space (at most %s)\n", st.Role, st.Folder, st.Shelf, space.FormatSize(st.Max))
 
 	if st.Problem != "" {
-		fmt.Fprintf(a.out, "  problem: %s\n", st.Problem)
+		fmt.Fprintf(a.Out, "  problem: %s\n", st.Problem)
 
 		return
 	}
 
 	if st.SeedFirst {
-		fmt.Fprintf(a.out, "  waits for its first seed here: %s\n", seedFirstHow(st.Role))
+		fmt.Fprintf(a.Out, "  waits for its first seed here: %s\n", seedFirstHow(st.Role))
 
 		return
 	}
 
 	if st.Synced.IsZero() {
-		fmt.Fprintln(a.out, "  agreed: nothing yet (the beat syncs it after each refresh of the space; zmina seat folder seed publishes it whole now)")
+		fmt.Fprintln(a.Out, "  agreed: nothing yet (the beat syncs it after each refresh of the space; zmina seat folder seed publishes it whole now)")
 	} else {
-		fmt.Fprintf(a.out, "  agreed: %d files at rev %s, synced %s\n", st.Agreed, txt.OrNone(shortID(st.Rev)), st.Synced.Local().Format("2006-01-02 15:04:05"))
+		fmt.Fprintf(a.Out, "  agreed: %d files at rev %s, synced %s\n", st.Agreed, txt.OrNone(shortID(st.Rev)), st.Synced.Local().Format("2006-01-02 15:04:05"))
 	}
 
 	if len(st.Waiting) == 0 {
-		fmt.Fprintln(a.out, "  waiting to publish: none")
+		fmt.Fprintln(a.Out, "  waiting to publish: none")
 	} else {
-		fmt.Fprintf(a.out, "  waiting to publish: %d, the oldest since %s\n", len(st.Waiting), st.Waiting[0].Since.Local().Format("2006-01-02 15:04"))
+		fmt.Fprintf(a.Out, "  waiting to publish: %d, the oldest since %s\n", len(st.Waiting), st.Waiting[0].Since.Local().Format("2006-01-02 15:04"))
 
 		for _, w := range st.Waiting {
 			what := w.Path
@@ -377,16 +377,16 @@ func (a *app) printSeatFolderStatus(st seatFolderStatus) {
 				what = "rm " + w.Path
 			}
 
-			fmt.Fprintf(a.out, "    %s  (since %s)\n", what, w.Since.Local().Format("15:04"))
+			fmt.Fprintf(a.Out, "    %s  (since %s)\n", what, w.Since.Local().Format("15:04"))
 		}
 	}
 
 	for _, hf := range st.Held {
-		fmt.Fprintf(a.out, "  %s: %s: %s\n", heldLabel(hf.Kind), hf.Path, hf.Why)
+		fmt.Fprintf(a.Out, "  %s: %s: %s\n", heldLabel(hf.Kind), hf.Path, hf.Why)
 	}
 
 	if len(st.Conflicts) > 0 {
-		fmt.Fprintf(a.out, "  conflict copies written here: %d\n", len(st.Conflicts))
+		fmt.Fprintf(a.Out, "  conflict copies written here: %d\n", len(st.Conflicts))
 
 		for _, c := range st.Conflicts {
 			line := fmt.Sprintf("    %s: %s's version of %s", c.Copy, c.From, c.Path)
@@ -394,21 +394,21 @@ func (a *app) printSeatFolderStatus(st seatFolderStatus) {
 				line += fmt.Sprintf(" (%s's landed first and took the path)", c.Over)
 			}
 
-			fmt.Fprintf(a.out, "%s, %s\n", line, c.At.Local().Format("2006-01-02 15:04"))
+			fmt.Fprintf(a.Out, "%s, %s\n", line, c.At.Local().Format("2006-01-02 15:04"))
 		}
 	}
 
 	if st.Deferred > 0 {
-		fmt.Fprintf(a.out, "  %d files wait for the next beat (one beat does at most %d files and %s)\n", st.Deferred, seatfolder.Beat.Files,
+		fmt.Fprintf(a.Out, "  %d files wait for the next beat (one beat does at most %d files and %s)\n", st.Deferred, seatfolder.Beat.Files,
 			space.FormatSize(seatfolder.Beat.Bytes))
 	}
 
 	if st.Guard != "" {
-		fmt.Fprintf(a.out, "  held: %s\n", st.Guard)
+		fmt.Fprintf(a.Out, "  held: %s\n", st.Guard)
 	}
 
 	if st.Err != "" {
-		fmt.Fprintf(a.out, "  last sync: %s\n", st.Err)
+		fmt.Fprintf(a.Out, "  last sync: %s\n", st.Err)
 	}
 }
 
@@ -448,35 +448,35 @@ func (a *app) seatFolderSeedCommand() *cobra.Command {
 
 			lines := seatFolderLines(rep, dry)
 			for _, line := range lines {
-				fmt.Fprintln(a.out, line)
+				fmt.Fprintln(a.Out, line)
 			}
 
 			if rep.Err != "" {
-				fmt.Fprintln(a.out, "waits:", rep.Err)
+				fmt.Fprintln(a.Out, "waits:", rep.Err)
 			}
 
 			switch {
 			case dry && len(lines) == 0:
-				fmt.Fprintln(a.out, "nothing to do: the folder and the space agree")
+				fmt.Fprintln(a.Out, "nothing to do: the folder and the space agree")
 			case dry:
-				fmt.Fprintln(a.out, "dry run: nothing was published or written")
+				fmt.Fprintln(a.Out, "dry run: nothing was published or written")
 			case len(rep.Queued) > 0:
-				fmt.Fprintf(a.out, "waits for %s (the beat hands it over within a minute; zmina org space refresh does now)\n", h.decl.Home)
+				fmt.Fprintf(a.Out, "waits for %s (the beat hands it over within a minute; zmina org space refresh does now)\n", h.decl.Home)
 
 				if u, err := h.sp.Usage(); err == nil {
 					a.spaceNotice(h, u)
 				}
 			case len(lines) == 0:
-				fmt.Fprintln(a.out, "nothing to do: the folder and the space agree")
+				fmt.Fprintln(a.Out, "nothing to do: the folder and the space agree")
 			}
 
 			switch {
 			case seeded:
 			case dry:
-				fmt.Fprintf(a.out, "the folder waits for its first seed here: nothing of it syncs on this node until zmina seat folder seed %s is run\n",
+				fmt.Fprintf(a.Out, "the folder waits for its first seed here: nothing of it syncs on this node until zmina seat folder seed %s is run\n",
 					args[0])
 			default:
-				fmt.Fprintln(a.out, "first seed here: the beat keeps the folder in sync from now on")
+				fmt.Fprintln(a.Out, "first seed here: the beat keeps the folder in sync from now on")
 			}
 
 			return nil

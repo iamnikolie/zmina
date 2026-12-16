@@ -74,19 +74,19 @@ func (a *app) noteLine(s *shift.Shift, from, text string, ifUp bool) error {
 	}
 
 	if !queued {
-		fmt.Fprintln(a.out, "already queued for the dispatcher")
+		fmt.Fprintln(a.Out, "already queued for the dispatcher")
 
 		return nil
 	}
 
 	// It goes now when the dispatcher can take it (between turns, or into its turn), not at the next beat.
 	if line := s.Deliver(); line != "" {
-		fmt.Fprintln(a.out, "delivered to the dispatcher")
+		fmt.Fprintln(a.Out, "delivered to the dispatcher")
 
 		return nil
 	}
 
-	fmt.Fprintln(a.out, "queued for the dispatcher: it goes once it can take it")
+	fmt.Fprintln(a.Out, "queued for the dispatcher: it goes once it can take it")
 
 	return nil
 }

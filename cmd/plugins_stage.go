@@ -37,7 +37,7 @@ func (a *app) pluginsBeat(now time.Time) {
 		return
 	}
 
-	spawn := a.spawn
+	spawn := a.Spawn
 	if spawn == nil {
 		spawn = spawnDetached
 	}

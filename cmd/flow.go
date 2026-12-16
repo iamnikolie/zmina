@@ -116,13 +116,13 @@ func (a *app) flowCommand() *cobra.Command {
 			}
 
 			if len(days) == 0 {
-				fmt.Fprintf(a.out, "no task landed since %s\n", dayStart(now.Add(-d), c.Location()).Format(time.DateOnly))
+				fmt.Fprintf(a.Out, "no task landed since %s\n", dayStart(now.Add(-d), c.Location()).Format(time.DateOnly))
 
 				return nil
 			}
 
 			for _, d := range days {
-				fmt.Fprintf(a.out, "%s  %s\n", d.Date, d.Words())
+				fmt.Fprintf(a.Out, "%s  %s\n", d.Date, d.Words())
 			}
 
 			return nil

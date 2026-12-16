@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/chat"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -239,7 +240,7 @@ func TestChatRoleFilesOverHTTP(t *testing.T) {
 	}
 
 	// The owner's own upload: inline only as an image.
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	for name, data := range map[string][]byte{"pic.png": pngBytes, "page.html": []byte("<script>x()</script>")} {
 		meta, err := a.localChatUpload("default", "dev", chat.Upload{ID: "abcdefab-1234-1234-1234-12345678900" + map[string]string{"pic.png": "1", "page.html": "2"}[name], Name: name, Data: data})
 		require.NoError(t, err)

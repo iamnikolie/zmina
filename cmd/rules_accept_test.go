@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
@@ -76,7 +77,7 @@ func rulesPassWith(t *testing.T, file string, env *testLoopEnv) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file, ruleEnvFor: func(c *crew.Crew) loop.Env {
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, ruleEnvFor: func(c *crew.Crew) loop.Env {
 		env.loopEnv = &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}
 
 		return env
@@ -325,7 +326,7 @@ func itemCardOf(t *testing.T, file, id string) board.ItemCard {
 
 	var card board.ItemCard
 
-	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
+	a := &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: file}}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		card = board.ReadItemIndex(s).Card(id)
 
@@ -348,7 +349,7 @@ func TestRuleGateDoneCheckReadsNoReplaceObjects(t *testing.T) {
 		`done_check: 'test "$GIT_NO_REPLACE_OBJECTS" = 1'`, 1)), 0o600))
 
 	c := mustCrew(t, file)
-	check := rulework.AcceptCheck(c, (&app{}).ruleEnv(c))
+	check := rulework.AcceptCheck(c, (&app{App: &cli.App{}}).ruleEnv(c))
 	require.NotNil(t, check.Run)
 
 	out, err := check.Run(context.Background(), t.TempDir())

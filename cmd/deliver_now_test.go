@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -68,9 +69,9 @@ func (p nowPeer) Delivered(string, string, string) (bool, error) { return p.n.sh
 
 // app is the command tree over those fakes.
 func (n *nowRoles) app(out, errb *bytes.Buffer) *app {
-	return &app{out: out, err: errb, shiftSeams: func(s *shift.Shift) {
+	return &app{App: &cli.App{Out: out, Err: errb, ShiftSeams: func(s *shift.Shift) {
 		s.Tmux, s.Reg, s.Peer = nowTmux{}, nowReg{n}, nowPeer{n}
-	}}
+	}}}
 }
 
 // zm runs a command of the crew in file.
@@ -120,7 +121,7 @@ func (n *nowRoles) up(t *testing.T, file string, beat time.Time) {
 	var out, errb bytes.Buffer
 
 	a := n.app(&out, &errb)
-	a.crew = file
+	a.CrewFile = file
 
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		for _, name := range []string{"dev", "dispatcher"} {
@@ -246,7 +247,7 @@ func TestTaskSetRoleHandoffGoesOutWithTheCommand(t *testing.T) {
 	var out, errb bytes.Buffer
 
 	a := n.app(&out, &errb)
-	a.crew = file
+	a.CrewFile = file
 
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		rs := s.State.Role("qa")

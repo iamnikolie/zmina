@@ -65,7 +65,7 @@ func (a *app) laterAddCommand() *cobra.Command {
 				s.Log("", "later", it.ID, "parked: "+it.Text)
 
 				if until == "" {
-					fmt.Fprintln(a.out, it.ID)
+					fmt.Fprintln(a.Out, it.ID)
 
 					return nil
 				}
@@ -77,7 +77,7 @@ func (a *app) laterAddCommand() *cobra.Command {
 				}
 
 				s.Log("", "alarm", it.ID, al.ID+" set: "+it.ID+" back at "+at(s, al.At))
-				fmt.Fprintf(a.out, "%s · back %s · %s\n", it.ID, at(s, al.At), al.ID)
+				fmt.Fprintf(a.Out, "%s · back %s · %s\n", it.ID, at(s, al.At), al.ID)
 
 				return nil
 			})
@@ -105,7 +105,7 @@ func (a *app) laterLsCommand() *cobra.Command {
 				}
 
 				for _, p := range problems {
-					fmt.Fprintln(a.err, "zmina: warning:", p)
+					fmt.Fprintln(a.Err, "zmina: warning:", p)
 				}
 
 				out := []later.Item{}
@@ -121,12 +121,12 @@ func (a *app) laterLsCommand() *cobra.Command {
 				}
 
 				if len(out) == 0 {
-					fmt.Fprintln(a.out, "nothing parked")
+					fmt.Fprintln(a.Out, "nothing parked")
 
 					return nil
 				}
 
-				w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+				w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 				back := laterBack(s.Crew)
 
 				for _, it := range out {
@@ -157,11 +157,11 @@ func (a *app) laterLsCommand() *cobra.Command {
 				}
 
 				if line := laterSummary(out, back, s.Now()); line != "" && !all {
-					fmt.Fprintln(a.out, line)
+					fmt.Fprintln(a.Out, line)
 				}
 
 				if line := sweepFooter(s, items); line != "" {
-					fmt.Fprintln(a.out, line)
+					fmt.Fprintln(a.Out, line)
 				}
 
 				return nil
@@ -200,7 +200,7 @@ func (a *app) laterCloseCommand(use string, st later.State) *cobra.Command {
 				}
 
 				s.Log("", "later", it.ID, string(st)+": "+it.Text)
-				fmt.Fprintf(a.out, "%s · %s\n", it.ID, it.State)
+				fmt.Fprintf(a.Out, "%s · %s\n", it.ID, it.State)
 
 				return nil
 			})
@@ -347,24 +347,24 @@ func (a *app) laterTakeCommand() *cobra.Command {
 				}
 
 				s.Log(t.Role, "later", it.ID, "taken as "+t.ID)
-				fmt.Fprintf(a.out, "%s · %s", t.ID, t.Role)
+				fmt.Fprintf(a.Out, "%s · %s", t.ID, t.Role)
 
 				if t.Worktree != "" {
-					fmt.Fprintf(a.out, " · worktree %s (branch %s from %s)", t.Worktree, t.Branch, t.Base)
+					fmt.Fprintf(a.Out, " · worktree %s (branch %s from %s)", t.Worktree, t.Branch, t.Base)
 				} else if t.Repo != "" {
-					fmt.Fprintf(a.out, " · repo %s", t.Repo)
+					fmt.Fprintf(a.Out, " · repo %s", t.Repo)
 				}
 
-				fmt.Fprintf(a.out, " · %s taken", it.ID)
+				fmt.Fprintf(a.Out, " · %s taken", it.ID)
 
 				if resume {
 					if err := s.UpWith(role, shift.UpOptions{Resume: it.Session}); err != nil {
-						fmt.Fprintln(a.out)
+						fmt.Fprintln(a.Out)
 
 						return fmt.Errorf("%s recorded, but %s did not start on its conversation: %w", t.ID, role, err)
 					}
 
-					fmt.Fprintf(a.out, " · %s up on %s", role, it.Session)
+					fmt.Fprintf(a.Out, " · %s up on %s", role, it.Session)
 				}
 				// Without --resume a seat that is down is started on the task when the crew file says reconcile: assign: on the
 				// conversation the item was parked from when the task is compatible (up --task), and the start hands it out.
@@ -386,10 +386,10 @@ func (a *app) laterTakeCommand() *cobra.Command {
 						session = r.Session
 					}
 
-					fmt.Fprintf(a.out, " · %s up as %s", role, session)
+					fmt.Fprintf(a.Out, " · %s up as %s", role, session)
 
 					if notWhy != "" {
-						fmt.Fprintf(a.out, " · its packet was not handed: %s", notWhy)
+						fmt.Fprintf(a.Out, " · its packet was not handed: %s", notWhy)
 					}
 				} else if !a.queuesBehind(s, t) {
 					if _, err := s.HandTask(role, t); err != nil {
@@ -400,11 +400,11 @@ func (a *app) laterTakeCommand() *cobra.Command {
 					s.DeliverTo(role)
 
 					if notWhy != "" {
-						fmt.Fprintf(a.out, " · %s not started: %s", role, notWhy)
+						fmt.Fprintf(a.Out, " · %s not started: %s", role, notWhy)
 					}
 				}
 
-				fmt.Fprintln(a.out)
+				fmt.Fprintln(a.Out)
 
 				return nil
 			})

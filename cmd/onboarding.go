@@ -25,14 +25,14 @@ func (a *app) demoCommand() *cobra.Command {
 			if asJSON {
 				return a.printJSON(d)
 			}
-			fmt.Fprintf(a.out, "Offline demo with scripted roles\n%s  %s\n", d.Work, d.Request)
-			fmt.Fprintf(a.out, "%s  developer changed index.html at %s\n%s  reviewer checked the date, heading and changed files\n", d.Author, d.Head, d.Review)
-			fmt.Fprintf(a.out, "Before merge  %s\nMerged into local main  %s\n", d.Waiting, d.Merge)
-			fmt.Fprintf(a.out, "Verified  %s  SHA-256 %s\n%s  done, local receipt %s\n", d.Artifact, d.SHA256, d.Work, d.Receipt)
+			fmt.Fprintf(a.Out, "Offline demo with scripted roles\n%s  %s\n", d.Work, d.Request)
+			fmt.Fprintf(a.Out, "%s  developer changed index.html at %s\n%s  reviewer checked the date, heading and changed files\n", d.Author, d.Head, d.Review)
+			fmt.Fprintf(a.Out, "Before merge  %s\nMerged into local main  %s\n", d.Waiting, d.Merge)
+			fmt.Fprintf(a.Out, "Verified  %s  SHA-256 %s\n%s  done, local receipt %s\n", d.Artifact, d.SHA256, d.Work, d.Receipt)
 			if keep {
-				fmt.Fprintf(a.out, "Kept at %q\nFrom its crew directory run\n  zmina --crew ./crew.yaml work show %s\n  git -C work show main:index.html\n", d.Directory, d.Work)
+				fmt.Fprintf(a.Out, "Kept at %q\nFrom its crew directory run\n  zmina --crew ./crew.yaml work show %s\n  git -C work show main:index.html\n", d.Directory, d.Work)
 			} else {
-				fmt.Fprintln(a.out, "Temporary crew removed. Run zmina demo --keep to inspect a new delivery.")
+				fmt.Fprintln(a.Out, "Temporary crew removed. Run zmina demo --keep to inspect a new delivery.")
 			}
 			return nil
 		},
@@ -52,7 +52,7 @@ func (a *app) templateCommand() *cobra.Command {
 			return a.printJSON(scenarios)
 		}
 		for _, s := range scenarios {
-			fmt.Fprintf(a.out, "%-12s  %s (%s, %s)\n", s.Name, s.Request, s.Roles[0].Name, s.Roles[1].Name)
+			fmt.Fprintf(a.Out, "%-12s  %s (%s, %s)\n", s.Name, s.Request, s.Roles[0].Name, s.Roles[1].Name)
 		}
 		return nil
 	}}
@@ -62,7 +62,7 @@ func (a *app) templateCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(a.out, "Created %s at %q\nEdit crew.yaml and agents/*/AGENT.md. See README.md for the example request.\nFrom that directory run zmina --crew ./crew.yaml work ls --all\n", c.Name, c.StateDir())
+		fmt.Fprintf(a.Out, "Created %s at %q\nEdit crew.yaml and agents/*/AGENT.md. See README.md for the example request.\nFrom that directory run zmina --crew ./crew.yaml work ls --all\n", c.Name, c.StateDir())
 		return nil
 	}}
 	create.Flags().StringVar(&name, "name", "", "unique crew name and session prefix (default generated)")

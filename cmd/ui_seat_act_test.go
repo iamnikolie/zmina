@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -59,7 +60,7 @@ func seatCall(t *testing.T, call func(string) (int, string), role, action string
 func seatIsUp(t *testing.T, file, seat string) (up bool) {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		up = s.IsUp(seat)
 
@@ -72,7 +73,7 @@ func seatIsUp(t *testing.T, file, seat string) (up bool) {
 func seatPID(t *testing.T, file, seat string) (pid int) {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		for _, v := range s.Views() {
 			if v.Role == seat {
@@ -269,7 +270,7 @@ func TestStateOffersTheNextSession(t *testing.T) {
 	file, call := seatActCrew(t)
 
 	offer := func() map[string]board.Role {
-		a := &app{out: io.Discard, err: io.Discard, crew: file}
+		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 		snap := a.uiSnapshot()
 		require.Len(t, snap.Crews, 1)
 
@@ -311,7 +312,7 @@ func TestStateOffersTheNextSession(t *testing.T) {
 	assert.Empty(t, roles["dev"].NextCopy)
 	assert.Equal(t, "all 3 copies of dev are up", roles["dev"].CanUp)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	seats := map[string]board.Seat{}
 
 	for _, s := range board.BoardOf(a.uiSnapshot(), nil).Seats {

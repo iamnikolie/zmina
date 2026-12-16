@@ -80,13 +80,13 @@ func (a *app) criteriaSetCommand() *cobra.Command {
 				}
 
 				if !changed {
-					fmt.Fprintf(a.out, "criteria %s v%d %s: unchanged (the text is the latest version's)\n", v.Kind, v.N, v.Short())
+					fmt.Fprintf(a.Out, "criteria %s v%d %s: unchanged (the text is the latest version's)\n", v.Kind, v.N, v.Short())
 
 					return nil
 				}
 
 				s.Log("", "criteria-set", "", fmt.Sprintf("%s v%d %s", v.Kind, v.N, v.Short()))
-				fmt.Fprintf(a.out, "criteria %s v%d %s · %d bytes\n", v.Kind, v.N, v.Short(), len(v.Text))
+				fmt.Fprintf(a.Out, "criteria %s v%d %s · %d bytes\n", v.Kind, v.N, v.Short(), len(v.Text))
 
 				return nil
 			})
@@ -113,7 +113,7 @@ func (a *app) criteriaLsCommand() *cobra.Command {
 				}
 
 				if len(kinds) == 0 {
-					fmt.Fprintln(a.out, "no criteria (the owner writes a kind's with zmina criteria set <kind> --file <md>)")
+					fmt.Fprintln(a.Out, "no criteria (the owner writes a kind's with zmina criteria set <kind> --file <md>)")
 
 					return nil
 				}
@@ -125,7 +125,7 @@ func (a *app) criteriaLsCommand() *cobra.Command {
 					}
 
 					v := vs[len(vs)-1]
-					fmt.Fprintf(a.out, "%s  v%d  %s  %s  %s\n", k, v.N, v.Short(), txt.Age(max(s.Now().Sub(v.At), 0)), versionsWord(len(vs)))
+					fmt.Fprintf(a.Out, "%s  v%d  %s  %s  %s\n", k, v.N, v.Short(), txt.Age(max(s.Now().Sub(v.At), 0)), versionsWord(len(vs)))
 				}
 
 				return nil
@@ -172,11 +172,11 @@ func (a *app) criteriaShowCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintf(a.out, "criteria %s v%d %s · written %s ago\n\n", v.Kind, v.N, v.Sum, txt.Age(max(s.Now().Sub(v.At), 0)))
-				fmt.Fprint(a.out, string(v.Text))
+				fmt.Fprintf(a.Out, "criteria %s v%d %s · written %s ago\n\n", v.Kind, v.N, v.Sum, txt.Age(max(s.Now().Sub(v.At), 0)))
+				fmt.Fprint(a.Out, string(v.Text))
 
 				if !strings.HasSuffix(string(v.Text), "\n") {
-					fmt.Fprintln(a.out)
+					fmt.Fprintln(a.Out)
 				}
 
 				return nil
@@ -237,7 +237,7 @@ func (a *app) criteriaCheckCommand() *cobra.Command {
 						return err
 					}
 
-					fmt.Fprintln(a.out, string(data))
+					fmt.Fprintln(a.Out, string(data))
 				} else {
 					printCriteriaCheck(a, ch)
 				}
@@ -335,7 +335,7 @@ func printCriteriaCheck(a *app, c criteria.Check) {
 		cost = fmt.Sprintf(" · $%.2f", c.Cost)
 	}
 
-	fmt.Fprintf(a.out, "criteria check %s %d: %s · criteria v%d %s · checker %s for %s (%s)%s\n", c.Kind, c.N, c.Outcome, c.Version,
+	fmt.Fprintf(a.Out, "criteria check %s %d: %s · criteria v%d %s · checker %s for %s (%s)%s\n", c.Kind, c.N, c.Outcome, c.Version,
 		txt.Short12(c.Sum), checker, c.Author, c.AuthorFamily, cost)
 
 	for _, r := range c.Results {
@@ -353,6 +353,6 @@ func printCriteriaCheck(a *app, c criteria.Check) {
 			line += "  (" + r.Why + ")"
 		}
 
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 }

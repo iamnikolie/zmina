@@ -27,7 +27,7 @@ func (a *app) taskHandoffCommand() *cobra.Command {
 				}
 
 				s.DeliverTo(t.Role)
-				fmt.Fprintln(a.out, path)
+				fmt.Fprintln(a.Out, path)
 				return nil
 			}
 			p, err := s.TaskPacket(t.Role, t)
@@ -41,7 +41,7 @@ func (a *app) taskHandoffCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintln(a.out, path)
+			fmt.Fprintln(a.Out, path)
 			return nil
 		})
 	}}

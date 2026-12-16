@@ -67,7 +67,7 @@ func (a *app) crewHistoryCommand() *cobra.Command {
 
 			// The file as it is now is the newest version: an edit by hand since the last command is recorded first.
 			if err := noticeCrewFile(path, raw); err != nil {
-				fmt.Fprintln(a.err, "zmina: warning:", err)
+				fmt.Fprintln(a.Err, "zmina: warning:", err)
 			}
 
 			h := crew.HistoryOf(path)
@@ -107,12 +107,12 @@ func (a *app) crewHistoryCommand() *cobra.Command {
 				text := crew.UnifiedDiff(old, raw, fmt.Sprintf("version %d (%s)", diff, whenLocal(v)),
 					"now ("+filepath.Base(path)+")")
 				if text == "" {
-					fmt.Fprintf(a.out, "version %d is the file as it is now\n", diff)
+					fmt.Fprintf(a.Out, "version %d is the file as it is now\n", diff)
 
 					return nil
 				}
 
-				fmt.Fprint(a.out, text)
+				fmt.Fprint(a.Out, text)
 
 				return nil
 
@@ -147,12 +147,12 @@ func (a *app) listCrewVersions(vs []crew.Version, first int, asJSON bool) error 
 	}
 
 	if len(vs) == 0 {
-		fmt.Fprintln(a.out, "no versions kept yet")
+		fmt.Fprintln(a.Out, "no versions kept yet")
 
 		return nil
 	}
 
-	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "N\tWHEN\tBY\tWHAT CHANGED")
 
 	for i, v := range vs {
@@ -191,7 +191,7 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 	}
 
 	if string(raw) == string(now) {
-		fmt.Fprintf(a.out, "version %d is the file as it is now; nothing to restore\n", n)
+		fmt.Fprintf(a.Out, "version %d is the file as it is now; nothing to restore\n", n)
 
 		return nil
 	}
@@ -253,10 +253,10 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 
 	a.warnCrewHistory(saved)
 
-	fmt.Fprintf(a.out, "restored version %d (%s) as %s; the file it replaced is version 1\n", n, whenLocal(v), path)
+	fmt.Fprintf(a.Out, "restored version %d (%s) as %s; the file it replaced is version 1\n", n, whenLocal(v), path)
 
 	if rulesChange != "" {
-		fmt.Fprintf(a.out, "%s; a kind it sets on reads as shadow until zmina rules set <kind> on\n", rulesChange)
+		fmt.Fprintf(a.Out, "%s; a kind it sets on reads as shadow until zmina rules set <kind> on\n", rulesChange)
 	}
 
 	return nil
@@ -279,11 +279,11 @@ func noticeCrewFile(path string, raw []byte) error {
 // warnCrewHistory says on stderr that a change was made but its version could not be kept.
 func (a *app) warnCrewHistory(s crew.Saved) {
 	if s.HistoryErr != nil {
-		fmt.Fprintln(a.err, "zmina: warning:", s.HistoryErr)
+		fmt.Fprintln(a.Err, "zmina: warning:", s.HistoryErr)
 	}
 
 	if s.SourceErr != nil {
-		fmt.Fprintln(a.err, "zmina: warning:", s.SourceErr)
+		fmt.Fprintln(a.Err, "zmina: warning:", s.SourceErr)
 	}
 }
 

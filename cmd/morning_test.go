@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -76,7 +77,7 @@ func TestMorningTick(t *testing.T) {
 		reply(time.Date(2026, 11, 1, 0, 30, 0, 0, ny), "m2") // today there
 	require.NoError(t, os.WriteFile(filepath.Join(proj, "s1.jsonl"), []byte(body), 0o600))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	state := func() *shift.State {
 		st, err := shift.Read(dir)
 		require.NoError(t, err)
@@ -101,7 +102,7 @@ func TestMorningTickBrokenCrew(t *testing.T) {
 	crewFile := testCrew(t, "  dev:\n")
 	require.NoError(t, os.WriteFile(crewFile, []byte("roles: [oops\n"), 0o600))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	assert.NotPanics(t, func() { a.morningTick(time.Now()) }, "a crew file left broken mid-edit stops no beat")
 }
 
@@ -137,7 +138,7 @@ func TestMorningIgnoresNoticeReplies(t *testing.T) {
 			}
 			all, _, _, _ := usage.Read(crews, "", at.Add(-12*time.Hour), cost.Builtin(), nil, time.UTC)
 			assert.Equal(t, want+1, cost.Total(all).Turns, "ordinary accounting keeps the notices")
-			a := &app{crew: file, out: io.Discard, err: io.Discard}
+			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 			a.morningTick(until.Add(8 * time.Hour))
 			st, e := shift.Read(filepath.Dir(file))
 			require.NoError(t, e)
@@ -150,7 +151,7 @@ func TestMorningRunsOnlyAtHome(t *testing.T) {
 	file, projects, name := usageCrew(t, "timezone: UTC\n"+spreadDecl)
 	at := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
 	usageWrite(t, filepath.Join(projects, "-work", "s1.jsonl"), `{"type":"agent-name","agentName":"`+name+`"}`+"\n"+usageTurn("work", at))
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	for _, node := range []string{"beta", "unknown"} {
 		asNode(t, node)
 		a.morningTick(at.Add(20 * time.Hour))

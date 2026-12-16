@@ -194,10 +194,10 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 		s.Log(added.Role, "asked", added.Task, added.ID+" "+string(added.Kind)+": "+added.Text)
 		s.Log(added.Role, "crew-push", added.Task, fmt.Sprintf("%s asked: %s to %s, source %s, target %s, action %s", added.ID, act.Crew,
 			target, txt.Short12(act.Source), txt.Short12(act.Target), txt.Short12(act.Sum)))
-		fmt.Fprintln(a.out, added.ID)
+		fmt.Fprintln(a.Out, added.ID)
 
 		if ruleSaid != "" {
-			fmt.Fprintln(a.err, "zmina:", ruleSaid)
+			fmt.Fprintln(a.Err, "zmina:", ruleSaid)
 		}
 
 		return nil
@@ -312,7 +312,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 
 		if set.raw != nil && crew.SumOf(set.raw) != act.Source {
 			diff, _ := todoflow.ActionDiff(act.Node, act.Crew, act.TargetFile, set.raw)
-			fmt.Fprint(a.out, diff)
+			fmt.Fprint(a.Out, diff)
 		}
 
 		if err := todoflow.ActionDone(s, ask.ID, act, via, ask.Task, state); err != nil {
@@ -328,7 +328,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 	// The one try, outside the lock: the file checked above, based on the file there the owner saw replaced.
 	result, diff := a.actionPush(ctx, run)
 	if diff != "" {
-		fmt.Fprint(a.out, diff)
+		fmt.Fprint(a.Out, diff)
 	}
 
 	err = a.withState(func(s *shift.Shift) error {
@@ -358,7 +358,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 		return fmt.Errorf("%s: %s", run.id, result)
 	}
 
-	fmt.Fprintln(a.out, run.id+" · yes · "+result)
+	fmt.Fprintln(a.Out, run.id+" · yes · "+result)
 
 	return nil
 }
@@ -420,11 +420,11 @@ func (a *app) actionPush(ctx context.Context, run *actionRun) (result, diff stri
 	}
 
 	for _, w := range res.Warnings {
-		fmt.Fprintf(a.err, "zmina: warning: %s: %s\n", act.Node, mesh.Plain(w))
+		fmt.Fprintf(a.Err, "zmina: warning: %s: %s\n", act.Node, mesh.Plain(w))
 	}
 
 	if err := set.me.MarkPushed(act.Node, act.Crew, res.Sum); err != nil {
-		fmt.Fprintf(a.err, "zmina: warning: the sum of the file now on %s could not be kept (%v): the next push to it asks for --base\n", act.Node, err)
+		fmt.Fprintf(a.Err, "zmina: warning: the sum of the file now on %s could not be kept (%v): the next push to it asks for --base\n", act.Node, err)
 	}
 
 	return pushedLine(act.Node, act.Crew, res), ""

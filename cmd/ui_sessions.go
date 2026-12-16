@@ -394,7 +394,7 @@ func (a *app) uiSessionsCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintln(a.out, "ended", strings.ToLower(strings.TrimSpace(revoke)))
+				fmt.Fprintln(a.Out, "ended", strings.ToLower(strings.TrimSpace(revoke)))
 
 				return nil
 			case all:
@@ -403,7 +403,7 @@ func (a *app) uiSessionsCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintf(a.out, "ended %d sessions\n", n)
+				fmt.Fprintf(a.Out, "ended %d sessions\n", n)
 
 				return nil
 			}
@@ -414,17 +414,17 @@ func (a *app) uiSessionsCommand() *cobra.Command {
 			}
 
 			if len(list) == 0 {
-				fmt.Fprintln(a.out, "no browser is signed in")
+				fmt.Fprintln(a.Out, "no browser is signed in")
 
 				return nil
 			}
 
-			fmt.Fprintf(a.out, "%-8s  %-16s  %-16s  %s\n", "ID", "SIGNED IN", "LAST SEEN", "ENDS")
+			fmt.Fprintf(a.Out, "%-8s  %-16s  %-16s  %s\n", "ID", "SIGNED IN", "LAST SEEN", "ENDS")
 
 			const layout = "2006-01-02 15:04"
 
 			for _, e := range list {
-				fmt.Fprintf(a.out, "%-8s  %-16s  %-16s  %s\n", e.short(), e.Created.Local().Format(layout),
+				fmt.Fprintf(a.Out, "%-8s  %-16s  %-16s  %s\n", e.short(), e.Created.Local().Format(layout),
 					e.LastSeen.Local().Format(layout), e.Expires.Local().Format(layout))
 			}
 

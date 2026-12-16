@@ -119,7 +119,7 @@ func (a *app) pluginLsCommand() *cobra.Command {
 
 			rows, warns := pluginRows(c)
 			for _, w := range warns {
-				fmt.Fprintln(a.err, "zmina: warning:", w)
+				fmt.Fprintln(a.Err, "zmina: warning:", w)
 			}
 
 			if asJSON {
@@ -131,12 +131,12 @@ func (a *app) pluginLsCommand() *cobra.Command {
 			}
 
 			if len(rows) == 0 {
-				fmt.Fprintln(a.out, "no plugins in the crew file")
+				fmt.Fprintln(a.Out, "no plugins in the crew file")
 
 				return nil
 			}
 
-			w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+			w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 
 			for _, r := range rows {
 				program := r.Program
@@ -155,7 +155,7 @@ func (a *app) pluginLsCommand() *cobra.Command {
 
 			for _, r := range rows {
 				if !r.Found {
-					fmt.Fprintf(a.out, "%s: %s\n", r.Name, r.Problem)
+					fmt.Fprintf(a.Out, "%s: %s\n", r.Name, r.Problem)
 				}
 			}
 
@@ -230,12 +230,12 @@ func (a *app) pluginTestCommand() *cobra.Command {
 			res := plugin.Exec(plugin.Spec{Program: prog, Dir: c.Dir, Stdin: ev.Line(), Timeout: pl.TimeoutD(),
 				Env: plugin.Env(os.Environ(), pl.Name, ev.Event, c.Path)})
 
-			fmt.Fprintf(a.out, "%s: %s (test) → %s, %s\n", pl.Name, ev.Event, outcome(res, pl.TimeoutD()), res.Took.Round(time.Millisecond))
-			fmt.Fprintf(a.out, "program: %s\nexit code: %d\n", prog.Path, res.Code)
+			fmt.Fprintf(a.Out, "%s: %s (test) → %s, %s\n", pl.Name, ev.Event, outcome(res, pl.TimeoutD()), res.Took.Round(time.Millisecond))
+			fmt.Fprintf(a.Out, "program: %s\nexit code: %d\n", prog.Path, res.Code)
 
 			for _, o := range []struct{ label, text string }{{"stdout", res.Stdout}, {"stderr", res.Stderr}} {
 				if text := printable(o.text); strings.TrimSpace(text) != "" {
-					fmt.Fprintf(a.out, "%s:\n%s\n", o.label, indent(strings.TrimRight(text, "\n")))
+					fmt.Fprintf(a.Out, "%s:\n%s\n", o.label, indent(strings.TrimRight(text, "\n")))
 				}
 			}
 
@@ -443,7 +443,7 @@ func (a *app) choose(role string, n int, dialog, voice string) error {
 
 		noteChosen(s, role, key, todoflow.AnsweredBy(nil, s.By, via), n, label)
 
-		fmt.Fprintf(a.out, "%s · chose %d: %s\n", role, n, label)
+		fmt.Fprintf(a.Out, "%s · chose %d: %s\n", role, n, label)
 
 		return nil
 	})

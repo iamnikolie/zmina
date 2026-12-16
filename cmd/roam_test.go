@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
@@ -116,7 +117,7 @@ func TestTheHelloCarriesTheHolderRecordAndTheBeatTakesIt(t *testing.T) {
 	_, err := w.on("alpha", "", "node", "sync")
 	require.NoError(t, err)
 
-	a := &app{crew: w.fileA, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: w.fileA, Out: io.Discard, Err: io.Discard}}
 	a.roamBeat()
 	assert.Equal(t, hop, w.roamHolderSeen("alpha"))
 
@@ -253,7 +254,7 @@ func TestACrewWithoutRoamIsAsItWas(t *testing.T) {
 
 	_, err = w.on("alpha", "", "node", "sync")
 	require.NoError(t, err)
-	(&app{crew: w.fileA, out: io.Discard, err: io.Discard}).roamBeat()
+	(&app{App: &cli.App{CrewFile: w.fileA, Out: io.Discard, Err: io.Discard}}).roamBeat()
 
 	out, err = w.on("alpha", "", "ls")
 	require.NoError(t, err)
@@ -283,7 +284,7 @@ func TestOneHolderWinsOverAPlaceList(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, crew.WriteHolder(cr.Layout(), "analyst", crew.Holder{Node: "beta", Epoch: 1, Hop: "hop-1"}))
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	line := a.startAsked(crew.UpRequest{Commit: "0123456789abcdef", Role: "analyst", Node: "alpha"})
 	assert.Equal(t, "crew file: commit 01234567 asks to start analyst here, and the file does not place it here (it is on beta "+
 		"(it roams over alpha, beta))", line)

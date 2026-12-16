@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -25,7 +26,7 @@ func farWorks(t *testing.T, n int) (ops string, a *app) {
 		require.NoError(t, err)
 	}
 
-	return ops, &app{out: io.Discard, err: io.Discard}
+	return ops, &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 }
 
 func farCall(id, action string) mesh.WorkCall {

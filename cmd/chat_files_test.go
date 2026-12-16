@@ -9,13 +9,14 @@ import (
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/chat"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAttachmentOnlySendBindsFilesToRoleAndRetryPayload(t *testing.T) {
 	uiHome(t)
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	upload := chat.Upload{ID: "abcdefab-1234-1234-1234-123456789abc", Name: "example.txt", Data: []byte("Original file\nПривет")}
 	meta, err := a.localChatUpload("default", "dev", upload)
 	require.NoError(t, err)

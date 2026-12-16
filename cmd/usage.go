@@ -129,7 +129,7 @@ func (a *app) usageCommand() *cobra.Command {
 			plants := usagePlants(crews, node, from)
 
 			if cells {
-				return json.NewEncoder(a.out).Encode(peerCells{Cells: got, Problems: problems, Restarts: restarts,
+				return json.NewEncoder(a.Out).Encode(peerCells{Cells: got, Problems: problems, Restarts: restarts,
 					Lessons: lessons, Fills: fills, Stretches: stretches, ReviewFindings: reviews, Asks: askSpend, Plants: plants})
 			}
 
@@ -164,7 +164,7 @@ func (a *app) usageCommand() *cobra.Command {
 						Prices: prices.Date + " (" + prices.From + ")", Missing: problems, Fills: rows})
 				}
 
-				return printFills(a.out, rows, problems)
+				return printFills(a.Out, rows, problems)
 			}
 
 			rows := cost.Group(got, by)
@@ -181,18 +181,18 @@ func (a *app) usageCommand() *cobra.Command {
 					ReviewFindings: reviews, Asks: askSpend, Plants: plants})
 			}
 
-			if err := printUsage(a.out, by, rows, total, len(crewsOf(got)) > 1); err != nil {
+			if err := printUsage(a.Out, by, rows, total, len(crewsOf(got)) > 1); err != nil {
 				return err
 			}
 
-			printRestarts(a.out, restarts, len(crewsOf(got)) > 1)
-			printHours(a.out, got, total, usage.WallHours(stretches), len(crewsOf(got)) > 1)
-			printLessons(a.out, lessons)
-			printFindings(a.out, reviews, len(crewsOf(got)) > 1)
-			printAsks(a.out, askSpend, len(crewsOf(got)) > 1)
-			printPlants(a.out, plants, len(crewsOf(got)) > 1)
+			printRestarts(a.Out, restarts, len(crewsOf(got)) > 1)
+			printHours(a.Out, got, total, usage.WallHours(stretches), len(crewsOf(got)) > 1)
+			printLessons(a.Out, lessons)
+			printFindings(a.Out, reviews, len(crewsOf(got)) > 1)
+			printAsks(a.Out, askSpend, len(crewsOf(got)) > 1)
+			printPlants(a.Out, plants, len(crewsOf(got)) > 1)
 
-			printUsageNotes(a.out, prices, total, problems)
+			printUsageNotes(a.Out, prices, total, problems)
 
 			return nil
 		},
@@ -540,7 +540,7 @@ func printUsageNotes(out io.Writer, prices cost.Table, total cost.Row, problems 
 func (a *app) closedCost(t task.Task) {
 	_ = a.readState(func(s *shift.Shift) error {
 		if line := a.taskCost(t, s); !strings.HasSuffix(line, noTurns) {
-			fmt.Fprintln(a.out, line)
+			fmt.Fprintln(a.Out, line)
 		}
 
 		return nil

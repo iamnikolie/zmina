@@ -60,7 +60,7 @@ func (w *linesWorld) deliverWith(n *nowRoles, role string) {
 		var out, errb bytes.Buffer
 
 		b := n.app(&out, &errb)
-		b.crew = file
+		b.CrewFile = file
 		require.NoError(w.t, b.withState(func(s *shift.Shift) error {
 			s.DeliverTo(role)
 

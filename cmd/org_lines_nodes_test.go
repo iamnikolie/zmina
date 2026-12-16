@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -333,7 +334,7 @@ func TestOrgLineAcrossNodesRevokedBeforeDelivery(t *testing.T) {
 	w.orgSet("acme", "--drop", "web", "--home", "beta")
 
 	w.as("beta", func(file string) {
-		b := &app{crew: file, out: io.Discard, err: io.Discard}
+		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		require.NoError(t, b.withState(func(s *shift.Shift) error {
 			s.DeliverTo("analyst")
 
@@ -362,7 +363,7 @@ func (w *linesWorld) deliverOnBeta(role string) {
 	w.t.Helper()
 
 	w.as("beta", func(file string) {
-		b := &app{crew: file, out: io.Discard, err: io.Discard}
+		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		require.NoError(w.t, b.withState(func(s *shift.Shift) error {
 			s.DeliverTo(role)
 

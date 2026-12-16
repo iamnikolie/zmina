@@ -40,7 +40,7 @@ func (w *moveWorld) readyBundle() (id string, bundle []byte) {
 
 	w.as("alpha", func() {
 		a := w.ownerApp(io.Discard, io.Discard)
-		a.crew = w.file("alpha")
+		a.CrewFile = w.file("alpha")
 
 		raw, err := a.localRoleMove(mesh.MoveCall{Crew: "ops", Role: "dev", Action: "poll", Move: id, By: "hand"})
 		require.NoError(w.t, err)
@@ -76,7 +76,7 @@ func (w *moveWorld) stepOn(node, action, id string) (ans move.PollAnswer, err er
 
 	w.as(node, func() {
 		a := w.peerApp()
-		a.crew = w.file(node)
+		a.CrewFile = w.file(node)
 
 		raw, serr := a.localRoleMove(mesh.MoveCall{Crew: "ops", Role: "dev", Action: action, Move: id, By: "hand"})
 		if serr != nil {
@@ -523,7 +523,7 @@ func TestTakeRefusesAPlaceEditThatMakesAnotherFileThanTheMoveSays(t *testing.T) 
 	// Directly: placeRole refuses the same, and the sum it returns is the sum of the file it wrote.
 	w.as("beta", func() {
 		a := w.peerApp()
-		a.crew = w.file("beta")
+		a.CrewFile = w.file("beta")
 
 		cr := mustCrew(t, w.file("beta"))
 
@@ -738,7 +738,7 @@ func TestPollsOfOneMoveDoNotOverlapAndACommitWaitsForTheStepThatRuns(t *testing.
 
 	w.as("alpha", func() {
 		a := w.ownerApp(io.Discard, io.Discard)
-		a.crew = w.file("alpha")
+		a.CrewFile = w.file("alpha")
 
 		raw, err := a.localRoleMove(mesh.MoveCall{Crew: "ops", Role: "dev", Action: "commit", Move: id, Payload: body, By: "hand"})
 		require.NoError(t, err)
@@ -946,7 +946,7 @@ func TestADriveStepStoppedOnTimeLeftOverIsNotCounted(t *testing.T) {
 			defer cancel()
 
 			a := w.ownerApp(&lines, io.Discard)
-			a.crew = w.file("alpha")
+			a.CrewFile = w.file("alpha")
 			a.moveFault = func(phase string) error {
 				if phase == "owner-before-take" && out {
 					cancel()
@@ -1123,7 +1123,7 @@ func TestMoveAbortIsRefusedWhileATakeRunsAndTakesAwayACutShortOne(t *testing.T) 
 
 	w.as("beta", func() {
 		a := w.peerApp()
-		a.crew = w.file("beta")
+		a.CrewFile = w.file("beta")
 
 		raw, err := a.localRoleMove(mesh.MoveCall{Crew: "ops", Role: "dev", Action: "check", By: "hand"})
 		require.NoError(t, err)

@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"bytes"
 	"fmt"
 	"regexp"
@@ -324,7 +326,7 @@ func TestSkillCommandPrintsPages(t *testing.T) {
 	run := func(args []string, page int, paged bool) (string, string, error) {
 		var out, errb bytes.Buffer
 
-		err := (&app{out: &out, err: &errb}).printSkill(ref, args, page, paged)
+		err := (&app{App: &cli.App{Out: &out, Err: &errb}}).printSkill(ref, args, page, paged)
 
 		return out.String(), errb.String(), err
 	}

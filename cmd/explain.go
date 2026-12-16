@@ -57,7 +57,7 @@ func (a *app) explain(role string, asJSON bool) error {
 			return a.printJSON(out)
 		}
 
-		writeExplain(a.out, s, v, out)
+		writeExplain(a.Out, s, v, out)
 
 		return nil
 	})

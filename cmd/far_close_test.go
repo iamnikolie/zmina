@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -54,7 +55,7 @@ func (w *linesWorld) takeOnBeta(r farReq) error {
 	var err error
 
 	w.as("beta", func(file string) {
-		a := &app{crew: file, out: io.Discard, err: io.Discard}
+		a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		err = a.takeTaskClose("acme", mesh.Address{Node: "alpha", Crew: "acme"}, r.id, r.b, r.sent)
 	})
 
@@ -66,7 +67,7 @@ func (w *linesWorld) farBeat(node string) {
 	w.t.Helper()
 
 	w.as(node, func(file string) {
-		(&app{crew: file, out: io.Discard, err: io.Discard}).farCloseBeat()
+		(&app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}).farCloseBeat()
 	})
 }
 
@@ -210,7 +211,7 @@ func TestFarCloseRunsTheTasksCheckOnItsNode(t *testing.T) {
 	var checked *ledger.Checked
 
 	w.as("beta", func(file string) {
-		a := &app{crew: file, out: io.Discard, err: io.Discard}
+		a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		require.NoError(t, a.readState(func(s *shift.Shift) error {
 			l := a.ledger(s)
 
@@ -228,7 +229,7 @@ func TestFarCloseRunsTheTasksCheckOnItsNode(t *testing.T) {
 	require.NoError(t, err)
 
 	w.as("beta", func(file string) {
-		a := &app{crew: file, out: io.Discard, err: io.Discard}
+		a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		require.NoError(t, a.withState(func(s *shift.Shift) error {
 			a.farCloseRecord(s, id, f, checked, nil)
 
@@ -293,7 +294,7 @@ func TestLeadsAnswerFromAnotherNodeReachesADownWorker(t *testing.T) {
 
 	full := func(lines []string) {
 		w.as("beta", func(file string) {
-			a := &app{crew: file, out: io.Discard, err: io.Discard}
+			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 			require.NoError(t, a.withState(func(s *shift.Shift) error {
 				r := s.State.Role("researcher")
 				r.Inbox = lines
@@ -328,7 +329,7 @@ func TestLeadsAnswerFromAnotherNodeReachesADownWorker(t *testing.T) {
 
 	for range 2 {
 		w.as("beta", func(file string) {
-			(&app{crew: file, out: io.Discard, err: io.Discard}).todoBeat(time.Now())
+			(&app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}).todoBeat(time.Now())
 		})
 	}
 
@@ -504,7 +505,7 @@ func TestSupersededFarCloseIsRefusedBeforeItIsApplied(t *testing.T) {
 	var checked *ledger.Checked
 
 	w.as("beta", func(file string) {
-		a := &app{crew: file, out: io.Discard, err: io.Discard}
+		a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		require.NoError(t, a.readState(func(s *shift.Shift) error {
 			l := a.ledger(s)
 
@@ -524,7 +525,7 @@ func TestSupersededFarCloseIsRefusedBeforeItIsApplied(t *testing.T) {
 	require.NoError(t, err)
 
 	w.as("beta", func(file string) {
-		a := &app{crew: file, out: io.Discard, err: io.Discard}
+		a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		require.NoError(t, a.withState(func(s *shift.Shift) error {
 			a.farCloseRecord(s, id, f, checked, nil)
 

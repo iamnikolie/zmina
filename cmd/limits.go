@@ -36,12 +36,12 @@ func (a *app) limitsCommand() *cobra.Command {
 
 			r, err := limits.Collect(c.Layout().Limits(), c.CodexHomes(), c.LimitsPolicy(), now)
 			if err != nil {
-				fmt.Fprintln(a.err, "zmina: warning:", err)
+				fmt.Fprintln(a.Err, "zmina: warning:", err)
 			}
 
 			// agy is asked now, by a crew with an antigravity role only.
 			if err := r.AddAntigravity(c.Layout().Limits(), c.AgyBin(), true, now); err != nil {
-				fmt.Fprintln(a.err, "zmina: warning:", err)
+				fmt.Fprintln(a.Err, "zmina: warning:", err)
 			}
 
 			// What the crew does as a window fills, and the holds that are on: from the crew file, the holds file and the state's queues.
@@ -57,7 +57,7 @@ func (a *app) limitsCommand() *cobra.Command {
 				return a.printJSON(r)
 			}
 
-			return writeLimits(a.out, r, now.In(c.Location()))
+			return writeLimits(a.Out, r, now.In(c.Location()))
 		},
 	}
 
@@ -91,7 +91,7 @@ func (a *app) limitsReleaseCommand() *cobra.Command {
 				}
 
 				if len(lifted.Holds) == 0 && lifted.Waits == 0 {
-					fmt.Fprintf(a.out, "nothing is held for %s\n", plan)
+					fmt.Fprintf(a.Out, "nothing is held for %s\n", plan)
 
 					return nil
 				}
@@ -99,16 +99,16 @@ func (a *app) limitsReleaseCommand() *cobra.Command {
 				loc := s.Crew.Location()
 
 				for _, h := range lifted.Holds {
-					fmt.Fprintf(a.out, "lifted: %s, held at %.0f%% since %s, to end %s\n", h.Label(), h.Used, h.Since.In(loc).Format("15:04"),
+					fmt.Fprintf(a.Out, "lifted: %s, held at %.0f%% since %s, to end %s\n", h.Label(), h.Used, h.Since.In(loc).Format("15:04"),
 						h.Reset.In(loc).Format("Mon 15:04"))
 				}
 
 				if lifted.Waits > 0 {
-					fmt.Fprintf(a.out, "%d %s waiting their turn after an earlier release let go\n", lifted.Waits, txt.Plural(lifted.Waits, "role", "roles"))
+					fmt.Fprintf(a.Out, "%d %s waiting their turn after an earlier release let go\n", lifted.Waits, txt.Plural(lifted.Waits, "role", "roles"))
 				}
 
 				if lifted.Turns > 0 {
-					fmt.Fprintf(a.out, "the dispatcher goes now, the other %d %s in turn (%d at a time, a minute apart)\n", lifted.Turns,
+					fmt.Fprintf(a.Out, "the dispatcher goes now, the other %d %s in turn (%d at a time, a minute apart)\n", lifted.Turns,
 						txt.Plural(lifted.Turns, "role", "roles"), limits.StaggerGroup)
 				}
 

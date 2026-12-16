@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/assert"
@@ -26,7 +27,7 @@ func TestSeatRemoteConcurrentOnQueuesOne(t *testing.T) {
 	for err := range failures {
 		require.NoError(t, err)
 	}
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		assert.Len(t, s.State.Role("dev").Inbox, 1, "concurrent commands must coalesce into one activation")
 		return nil

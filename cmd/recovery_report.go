@@ -68,24 +68,24 @@ func (a *app) recoveryReportCommand() *cobra.Command {
 			if jsonOutput {
 				return a.printJSON(report)
 			}
-			printReplay(a.out, report)
+			printReplay(a.Out, report)
 			return nil
 		}
 		report := recovery.Analyze(evs, from, now, window)
 		if jsonOutput {
 			return a.printJSON(report)
 		}
-		fmt.Fprintf(a.out, "Local task progress within %s of each action (%s to %s)\n", window, from.Format(time.RFC3339), now.Format(time.RFC3339))
+		fmt.Fprintf(a.Out, "Local task progress within %s of each action (%s to %s)\n", window, from.Format(time.RFC3339), now.Format(time.RFC3339))
 		if len(report.Totals) == 0 {
-			fmt.Fprintln(a.out, "No recorded interventions.")
+			fmt.Fprintln(a.Out, "No recorded interventions.")
 		}
 		for _, n := range report.Totals {
-			fmt.Fprintf(a.out, "%-9s %d progressed, %d without recorded progress, %d pending, %d superseded, %d unbound\n",
+			fmt.Fprintf(a.Out, "%-9s %d progressed, %d without recorded progress, %d pending, %d superseded, %d unbound\n",
 				n.Kind, n.Progress, n.NoProgress, n.Pending, n.Superseded, n.Unbound)
 		}
-		fmt.Fprintln(a.out, "Progress requires a new checkpoint, result or close for the same task and role. Timing alone cannot establish cause.")
+		fmt.Fprintln(a.Out, "Progress requires a new checkpoint, result or close for the same task and role. Timing alone cannot establish cause.")
 		for _, c := range report.Causes {
-			fmt.Fprintf(a.out, "%-28s %d cases, %d events, %d linked symptoms, %d without a case key\n", c.Cause, c.Cases, c.Events, c.Linked, c.Unbound)
+			fmt.Fprintf(a.Out, "%-28s %d cases, %d events, %d linked symptoms, %d without a case key\n", c.Cause, c.Cases, c.Events, c.Linked, c.Unbound)
 		}
 		return nil
 	}

@@ -97,7 +97,7 @@ func (a *app) remote(cmd *cobra.Command, args []string, interactive bool) (bool,
 			return false, nil, fmt.Errorf("%s: %w", ad, err)
 		}
 
-		a.crew = c.Path
+		a.CrewFile = c.Path
 
 		return false, rest, nil
 	}
@@ -149,7 +149,7 @@ func (a *app) remote(cmd *cobra.Command, args []string, interactive bool) (bool,
 		return false, nil, fmt.Errorf("%s: %w", ad.Node, err)
 	}
 
-	c.Stdout, c.Stderr = a.out, a.err
+	c.Stdout, c.Stderr = a.Out, a.Err
 
 	if err := c.Run(); err != nil {
 		var ee *exec.ExitError

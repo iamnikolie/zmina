@@ -135,11 +135,11 @@ func (a *app) printLate(t task.Task, full bool) {
 			line += " · its role is not the task's"
 		}
 
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 
 	if revs {
-		fmt.Fprintf(a.out, "late: read one with zmina task result|checkpoint %s --revision <revision>\n", t.ID)
+		fmt.Fprintf(a.Out, "late: read one with zmina task result|checkpoint %s --revision <revision>\n", t.ID)
 	}
 }
 
@@ -165,5 +165,5 @@ func (a *app) printClosedGen(t task.Task) {
 		line += " · unbound: the closing showed no session or packet to tie it to that hand-out"
 	}
 
-	fmt.Fprintln(a.out, line)
+	fmt.Fprintln(a.Out, line)
 }

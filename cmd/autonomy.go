@@ -31,12 +31,12 @@ func (a *app) autonomyCommand() *cobra.Command {
 				}{day, c.AutonomyBudget, len(day.Charges)})
 			}
 			if c.AutonomyBudget == 0 {
-				fmt.Fprintln(a.out, "autonomy_budget off")
+				fmt.Fprintln(a.Out, "autonomy_budget off")
 				return nil
 			}
-			fmt.Fprintf(a.out, "%s · %d/%d reserved · %d left\n", day.Date, len(day.Charges), c.AutonomyBudget, max(0, c.AutonomyBudget-len(day.Charges)))
+			fmt.Fprintf(a.Out, "%s · %d/%d reserved · %d left\n", day.Date, len(day.Charges), c.AutonomyBudget, max(0, c.AutonomyBudget-len(day.Charges)))
 			for _, ch := range day.Charges {
-				fmt.Fprintf(a.out, "%s  %s  %s\n", ch.At.Format(time.TimeOnly), ch.By, ch.Unit)
+				fmt.Fprintf(a.Out, "%s  %s  %s\n", ch.At.Format(time.TimeOnly), ch.By, ch.Unit)
 			}
 			return nil
 		})

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/review"
@@ -386,7 +387,7 @@ func TestVerifyOffLeavesTheLoopAsItWas(t *testing.T) {
 
 		var beat bytes.Buffer
 
-		a := &app{out: &beat, err: &beat, crew: file}
+		a := &app{App: &cli.App{Out: &beat, Err: &beat, CrewFile: file}}
 		a.reviewBeat()
 		outs = append(outs, beat.String())
 

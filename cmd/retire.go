@@ -37,7 +37,7 @@ func (a *app) retireCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintln(a.out, "retired mark off; the shift stays stopped until zmina up --shift")
+				fmt.Fprintln(a.Out, "retired mark off; the shift stays stopped until zmina up --shift")
 
 				return nil
 			}
@@ -51,9 +51,9 @@ func (a *app) retireCommand() *cobra.Command {
 			}
 
 			if movedTo != "" {
-				fmt.Fprintln(a.out, "retired: its live crew is", movedTo)
+				fmt.Fprintln(a.Out, "retired: its live crew is", movedTo)
 			} else {
-				fmt.Fprintln(a.out, "retired, no live crew named")
+				fmt.Fprintln(a.Out, "retired, no live crew named")
 			}
 
 			return a.downEveryRole(clear)
@@ -149,7 +149,7 @@ func (a *app) checkMovedTo(movedTo string) error {
 
 	book, _ := me.Peers()
 	if !slices.ContainsFunc(book, func(p mesh.Peer) bool { return p.Name == ad.Node }) {
-		fmt.Fprintf(a.err, "zmina: warning: no node %q known here (zmina node ls)\n", ad.Node)
+		fmt.Fprintf(a.Err, "zmina: warning: no node %q known here (zmina node ls)\n", ad.Node)
 	}
 
 	return nil

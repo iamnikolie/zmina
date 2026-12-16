@@ -138,7 +138,7 @@ func (a *app) remindCommand() *cobra.Command {
 				}
 
 				s.Log(role, "alarm", "", al.ID+" set for "+al.For()+" at "+at(s, al.At)+": "+text)
-				fmt.Fprintf(a.out, "%s · %s · %s\n", al.ID, al.For(), at(s, al.At))
+				fmt.Fprintf(a.Out, "%s · %s · %s\n", al.ID, al.For(), at(s, al.At))
 
 				return nil
 			})
@@ -189,7 +189,7 @@ func (a *app) remindLsCommand() *cobra.Command {
 					}
 
 					for _, p := range problems {
-						fmt.Fprintln(a.err, "zmina: warning:", p)
+						fmt.Fprintln(a.Err, "zmina: warning:", p)
 					}
 				}
 
@@ -202,14 +202,14 @@ func (a *app) remindLsCommand() *cobra.Command {
 				}
 
 				if len(list) == 0 {
-					fmt.Fprintln(a.out, "no alarms set")
+					fmt.Fprintln(a.Out, "no alarms set")
 
 					return nil
 				}
 
 				// The alarm's words first, clipped, then its id: what rings reads before the number it can be moved or
 				// taken off by.
-				w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+				w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 
 				for _, al := range list {
 					words := al.Text
@@ -260,7 +260,7 @@ func (a *app) remindMoveCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintln(a.out, line)
+				fmt.Fprintln(a.Out, line)
 
 				return nil
 			})
@@ -297,7 +297,7 @@ func (a *app) remindOffCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintln(a.out, line)
+				fmt.Fprintln(a.Out, line)
 
 				return nil
 			})
@@ -404,7 +404,7 @@ func (a *app) sleepRole(cmd *cobra.Command, name, until, note string, clear bool
 		}
 	}
 
-	fmt.Fprintln(a.out, line)
+	fmt.Fprintln(a.Out, line)
 
 	return nil
 }

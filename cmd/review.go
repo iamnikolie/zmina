@@ -130,11 +130,11 @@ func (a *app) reviewLoop(s *shift.Shift, id string) {
 	said, err := a.reviewStep(s, id)
 
 	for _, line := range said {
-		fmt.Fprintln(a.out, "review:", line)
+		fmt.Fprintln(a.Out, "review:", line)
 	}
 
 	if err != nil {
-		fmt.Fprintf(a.err, "zmina: warning: review of %s: %s (zmina task show says where the review stands)\n", id, refusalReason(err))
+		fmt.Fprintf(a.Err, "zmina: warning: review of %s: %s (zmina task show says where the review stands)\n", id, refusalReason(err))
 	}
 }
 

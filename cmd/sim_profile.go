@@ -49,13 +49,13 @@ func (a *app) simProfileCommand() *cobra.Command {
 			}
 
 			if asJSON {
-				enc := json.NewEncoder(a.out)
+				enc := json.NewEncoder(a.Out)
 				enc.SetIndent("", "  ")
 
 				return enc.Encode(p)
 			}
 
-			printSimProfile(a.out, p)
+			printSimProfile(a.Out, p)
 
 			return nil
 		},

@@ -103,13 +103,13 @@ func (a *app) docSaveCommand() *cobra.Command {
 				}
 
 				if !changed {
-					fmt.Fprintf(a.out, "%s r%d %s: unchanged (the text is the latest revision's)\n", r.Doc, r.N, r.Short())
+					fmt.Fprintf(a.Out, "%s r%d %s: unchanged (the text is the latest revision's)\n", r.Doc, r.N, r.Short())
 
 					return nil
 				}
 
-				fmt.Fprintf(a.out, "%s r%d %s · %s\n", r.Doc, r.N, r.Short(), r.Title)
-				fmt.Fprintf(a.out, "read: zmina ui → %s · pdf: zmina doc pdf %s\n", a.docURL(r.Doc), r.Doc)
+				fmt.Fprintf(a.Out, "%s r%d %s · %s\n", r.Doc, r.N, r.Short(), r.Title)
+				fmt.Fprintf(a.Out, "read: zmina ui → %s · pdf: zmina doc pdf %s\n", a.docURL(r.Doc), r.Doc)
 
 				return nil
 			})
@@ -186,7 +186,7 @@ func (a *app) docLsCommand() *cobra.Command {
 					read = "read"
 				}
 
-				fmt.Fprintf(a.out, "%-24s r%-3d %s  %-12s %-6s %-9s %s\n", d.Doc, d.N, d.At.Local().Format("01-02 15:04"),
+				fmt.Fprintf(a.Out, "%-24s r%-3d %s  %-12s %-6s %-9s %s\n", d.Doc, d.N, d.At.Local().Format("01-02 15:04"),
 					d.By, d.Task, read, d.Title)
 			}
 
@@ -240,11 +240,11 @@ func (a *app) docShowCommand() *cobra.Command {
 					line += " · " + r.Note
 				}
 
-				fmt.Fprintf(a.out, "%s\nsave the next one with: zmina doc save %s --base %s --file <md>\n---8<---\n", line,
+				fmt.Fprintf(a.Out, "%s\nsave the next one with: zmina doc save %s --base %s --file <md>\n---8<---\n", line,
 					r.Doc, r.Short())
 			}
 
-			fmt.Fprint(a.out, r.Body)
+			fmt.Fprint(a.Out, r.Body)
 
 			return nil
 		},
@@ -279,7 +279,7 @@ func (a *app) docLogCommand() *cobra.Command {
 					mark = "  ← read"
 				}
 
-				fmt.Fprintf(a.out, "r%-3d %s  %s  %-12s %-6s %s%s\n", r.N, r.Short(), r.At.Local().Format("2006-01-02 15:04"),
+				fmt.Fprintf(a.Out, "r%-3d %s  %s  %-12s %-6s %s%s\n", r.N, r.Short(), r.At.Local().Format("2006-01-02 15:04"),
 					r.By, r.Task, r.Note, mark)
 			}
 
@@ -325,12 +325,12 @@ func (a *app) docDiffCommand() *cobra.Command {
 
 			d := crew.UnifiedDiff([]byte(from.Body), []byte(to.Body), nameA, fmt.Sprintf("r%d %s", to.N, to.Short()))
 			if d == "" {
-				fmt.Fprintln(a.out, "no difference")
+				fmt.Fprintln(a.Out, "no difference")
 
 				return nil
 			}
 
-			fmt.Fprint(a.out, d)
+			fmt.Fprint(a.Out, d)
 
 			return nil
 		},
@@ -401,7 +401,7 @@ func (a *app) docPDFCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintln(a.out, out)
+				fmt.Fprintln(a.Out, out)
 
 				return nil
 			}
@@ -420,7 +420,7 @@ func (a *app) docPDFCommand() *cobra.Command {
 				return err
 			}
 
-			fmt.Fprintln(a.out, out)
+			fmt.Fprintln(a.Out, out)
 
 			if !preview {
 				return nil
@@ -436,7 +436,7 @@ func (a *app) docPDFCommand() *cobra.Command {
 				return err
 			}
 
-			fmt.Fprintf(a.out, "%d pages (%s): %s\nsheet: %s\nlook at the sheet and at every page before you send it\n",
+			fmt.Fprintf(a.Out, "%d pages (%s): %s\nsheet: %s\nlook at the sheet and at every page before you send it\n",
 				len(pv.Pages), pv.Tool, filepath.Join(dir, "p-*.png"), pv.Sheet)
 
 			return nil
@@ -472,7 +472,7 @@ func (a *app) docSeenCommand() *cobra.Command {
 				return err
 			}
 
-			fmt.Fprintf(a.out, "%s: read up to r%d\n", r.Doc, r.N)
+			fmt.Fprintf(a.Out, "%s: read up to r%d\n", r.Doc, r.N)
 
 			return nil
 		},

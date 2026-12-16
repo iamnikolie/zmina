@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 )
@@ -214,7 +215,7 @@ func TestCrewHistoryRestoreRefusesAFileThatChangedMeanwhile(t *testing.T) {
 
 	changes := len(crewChanged(t, crewFile))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	err = a.restoreCrewVersion(crewFile, read, h, func(n int) (crew.Version, error) { return vs[n], nil }, 1)
 	require.ErrorIs(t, err, crew.ErrChangedMeanwhile)
 

@@ -128,9 +128,9 @@ func TestAReopenedTaskWaitsForTheInstanceIdleInAnotherConversation(t *testing.T)
 		var out, errb bytes.Buffer
 
 		a := n.app(&out, &errb)
-		a.crew = file
-		seams := a.shiftSeams
-		a.shiftSeams = func(s *shift.Shift) { seams(s); s.Tmux = idleTmux{} }
+		a.CrewFile = file
+		seams := a.ShiftSeams
+		a.ShiftSeams = func(s *shift.Shift) { seams(s); s.Tmux = idleTmux{} }
 
 		require.NoError(t, a.withState(func(s *shift.Shift) error {
 			r, err := s.Role("dev")

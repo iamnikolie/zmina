@@ -19,7 +19,7 @@ func (a *app) stopShift(clear bool) error {
 		return err
 	}
 
-	fmt.Fprintln(a.out, "shift stopped: the ticker starts nothing until 'zmina up --shift'")
+	fmt.Fprintln(a.Out, "shift stopped: the ticker starts nothing until 'zmina up --shift'")
 
 	return a.downEveryRole(clear)
 }
@@ -46,7 +46,7 @@ func (a *app) startShift() error {
 			return err
 		}
 
-		fmt.Fprintln(a.out, "shift started:", s.Crew.Roles[s.Crew.Dispatcher].Session, "is up")
+		fmt.Fprintln(a.Out, "shift started:", s.Crew.Roles[s.Crew.Dispatcher].Session, "is up")
 
 		return nil
 	})
@@ -182,7 +182,7 @@ func (a *app) linesLs(s *shift.Shift, o linesLsOpts) error {
 		}
 
 		if len(unacked) > 0 {
-			fmt.Fprintln(a.out, "unacked (zmina ack <ids> once handled):")
+			fmt.Fprintln(a.Out, "unacked (zmina ack <ids> once handled):")
 			a.printUnacked(unacked, "  ", o.full)
 		}
 	}
@@ -197,7 +197,7 @@ func (a *app) linesLs(s *shift.Shift, o linesLsOpts) error {
 
 	if len(qs) == 0 {
 		if len(unacked) == 0 {
-			fmt.Fprintln(a.out, "nothing waits")
+			fmt.Fprintln(a.Out, "nothing waits")
 		}
 
 		return nil
@@ -216,10 +216,10 @@ func (a *app) linesLs(s *shift.Shift, o linesLsOpts) error {
 func (a *app) linesRetry(s *shift.Shift, role string, unclear bool) error {
 	n, skipped, err := s.Retry(role, unclear)
 	if err == nil {
-		fmt.Fprintf(a.out, "%s: %d lines back in the inbox\n", role, n)
+		fmt.Fprintf(a.Out, "%s: %d lines back in the inbox\n", role, n)
 
 		if skipped > 0 {
-			fmt.Fprintf(a.out, "%s: %d lines left failed: they may have reached the role, and a retry would say them twice; "+
+			fmt.Fprintf(a.Out, "%s: %d lines left failed: they may have reached the role, and a retry would say them twice; "+
 				"look at them (zmina lines ls), then zmina --crew %s lines retry %s --unclear sends them again, or lines drop clears them\n",
 				role, skipped, txt.QuoteArg(s.Crew.Path), txt.QuoteArg(role))
 		}
@@ -232,9 +232,9 @@ func (a *app) linesRetry(s *shift.Shift, role string, unclear bool) error {
 func (a *app) linesDrop(s *shift.Shift, role string, all bool) error {
 	n, err := s.Drop(role, all)
 	if err == nil {
-		fmt.Fprintf(a.out, "%s: %d lines dropped\n", role, n)
+		fmt.Fprintf(a.Out, "%s: %d lines dropped\n", role, n)
 		if waiting := len(s.State.Role(role).Inbox); !all && waiting > 0 {
-			fmt.Fprintf(a.out, "%d inbox lines remain; use zmina --crew %s lines drop %s --all to drop them\n", waiting, txt.QuoteArg(s.Crew.Path), txt.QuoteArg(role))
+			fmt.Fprintf(a.Out, "%d inbox lines remain; use zmina --crew %s lines drop %s --all to drop them\n", waiting, txt.QuoteArg(s.Crew.Path), txt.QuoteArg(role))
 		}
 	}
 
@@ -251,14 +251,14 @@ type linesPrinter struct {
 // line writes one line of a queue. The words of a line come first and its ids after them; rest is what zmina adds to a posted
 // or failed line, never clipped away.
 func (p linesPrinter) line(kind, text, rest string) {
-	fmt.Fprintln(p.a.out, "  "+kind+queueLine(text, p.full)+rest)
+	fmt.Fprintln(p.a.Out, "  "+kind+queueLine(text, p.full)+rest)
 }
 
 // facts writes what zmina saw of a line (its card, the one that is its own: QueueView.resolveCards), in one indented
 // line under it; nothing when it has none.
 func (p linesPrinter) facts(c *shift.Card) {
 	if words := queueFacts(c); words != "" {
-		fmt.Fprintln(p.a.out, queueFactsIndent+words)
+		fmt.Fprintln(p.a.Out, queueFactsIndent+words)
 	}
 }
 
@@ -278,15 +278,15 @@ func (p linesPrinter) queue(q shift.QueueView) {
 func (p linesPrinter) held(q shift.QueueView) {
 	a := p.a
 
-	fmt.Fprintln(a.out, q.Role+":")
+	fmt.Fprintln(a.Out, q.Role+":")
 
 	if q.PlanHeld != "" {
-		fmt.Fprintf(a.out, "  held: the %s is at its hold share, nothing is delivered until %s (the owner's own line goes through)\n",
+		fmt.Fprintf(a.Out, "  held: the %s is at its hold share, nothing is delivered until %s (the owner's own line goes through)\n",
 			q.PlanHeld, q.PlanHeldUntil.Format("Mon 15:04 MST"))
 	}
 
 	if !q.BatchUntil.IsZero() {
-		fmt.Fprintf(a.out, "  batched: routine lines only, they go together at %s (its batch window; a line of the owner's goes at once)\n",
+		fmt.Fprintf(a.Out, "  batched: routine lines only, they go together at %s (its batch window; a line of the owner's goes at once)\n",
 			q.BatchUntil.Format("15:04 MST"))
 	}
 }
@@ -384,7 +384,7 @@ func (p linesPrinter) failed(q shift.QueueView, unclear bool, heading string) {
 		}
 
 		if first {
-			fmt.Fprintln(a.out, "  "+heading)
+			fmt.Fprintln(a.Out, "  "+heading)
 
 			first = false
 		}
@@ -439,7 +439,7 @@ func (a *app) stateCommand() *cobra.Command {
 				return err
 			}
 
-			fmt.Fprintf(a.out, "moved to %s; zmina starts from an empty state — holds, queues and resume ids in it "+
+			fmt.Fprintf(a.Out, "moved to %s; zmina starts from an empty state — holds, queues and resume ids in it "+
 				"are not applied (read them there)\n", aside)
 
 			return nil

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -237,7 +238,7 @@ func TestDiskBeatTellsTheDispatcherOncePerSpan(t *testing.T) {
 
 	var printed []string
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	state := func() *shift.State {
 		st, err := shift.Read(dir)
 		require.NoError(t, err)
@@ -248,7 +249,7 @@ func TestDiskBeatTellsTheDispatcherOncePerSpan(t *testing.T) {
 		require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Notes, s.State.NoticeMeta = nil, nil; return nil }))
 
 		printed = nil
-		a.out = writerFunc(func(p []byte) { printed = append(printed, string(p)) })
+		a.Out = writerFunc(func(p []byte) { printed = append(printed, string(p)) })
 		a.diskBeat(now)
 
 		return state().Notes
@@ -316,7 +317,7 @@ func TestDiskBeatOneFilesystemOneNote(t *testing.T) {
 		ns:   {Free: 10 * mib, Total: 100 * gib, ID: "a"},
 	})
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	a.diskBeat(time.Now())
 
 	st, err := shift.Read(filepath.Dir(crewFile))
@@ -339,7 +340,7 @@ func TestDiskBeatWithoutARecord(t *testing.T) {
 	// The record cannot be written: a directory stands where the file goes.
 	require.NoError(t, os.Mkdir(diskToldPath(dir), 0o700))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	now := time.Now()
 
 	a.diskBeat(now)
@@ -382,7 +383,7 @@ func TestDiskBeatThatCannotQueueTriesAgain(t *testing.T) {
 		c.Namespace:  {Free: 10 * mib, Total: 100 * gib, ID: "a"},
 	})
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error { return nil }))
 
 	state := filepath.Join(dir, "state.json")

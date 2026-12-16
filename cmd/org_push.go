@@ -83,13 +83,13 @@ func (a *app) orgPushCommand() *cobra.Command {
 			for _, target := range targets {
 				line, err := a.orgPushTo(cmd.Context(), me, store, book, d, raw, target)
 				if err != nil {
-					fmt.Fprintf(a.err, "zmina: %s: %v\n", target, err)
+					fmt.Fprintf(a.Err, "zmina: %s: %v\n", target, err)
 					failed = append(failed, target)
 
 					continue
 				}
 
-				fmt.Fprintln(a.out, line)
+				fmt.Fprintln(a.Out, line)
 			}
 
 			if len(failed) > 0 {
@@ -147,7 +147,7 @@ func (a *app) orgPushTo(ctx context.Context, me *mesh.Node, store org.Store, boo
 
 	// Its signed answer says which rev it holds now, newer than the hello of this session told.
 	if err := store.NoteAnswer(d.Name, target, res.Rev, time.Now()); err != nil {
-		fmt.Fprintf(a.err, "zmina: %s: its answer is not kept: %v\n", target, err)
+		fmt.Fprintf(a.Err, "zmina: %s: its answer is not kept: %v\n", target, err)
 	}
 
 	// A node that says it holds a rev holds the one sent, or it is not believed to.

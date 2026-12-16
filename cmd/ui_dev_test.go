@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"bufio"
 	"io"
 	"net/http"
@@ -22,7 +24,7 @@ func TestUIDevServesThePageFromDiskWithTheReloadScript(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "index.html"), []byte("<html><body><p>map</p></body></html>"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "map.css"), []byte("p{}"), 0o600))
 
-	a := &app{out: io.Discard, err: io.Discard, uiSessions: testSessions(t), uiDev: dir}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}, uiSessions: testSessions(t), uiDev: dir}
 	srv := httptest.NewUnstartedServer(nil)
 	srv.Config.Handler = a.uiHandler(srv.Listener.Addr().String(), true, "")
 	srv.Start()

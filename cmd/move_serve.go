@@ -71,8 +71,8 @@ func (a *app) moveApp(key string) (*app, error) {
 		return nil, err
 	}
 
-	c.out, c.err, c.verb = io.Discard, io.Discard, "move"
-	c.shiftSeams, c.moveFault, c.pushTransport = a.shiftSeams, a.moveFault, a.pushTransport
+	c.Out, c.Err, c.Verb = io.Discard, io.Discard, "move"
+	c.ShiftSeams, c.moveFault, c.pushTransport = a.ShiftSeams, a.moveFault, a.pushTransport
 
 	return c, nil
 }

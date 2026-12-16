@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/pass"
@@ -41,7 +42,7 @@ func (w *linesWorld) passOn(node string, fn func(p passOrg)) {
 		c, err := crew.LoadFor(file, node)
 		require.NoError(w.t, err)
 
-		fn(passOrg{a: &app{crew: file, out: io.Discard, err: io.Discard}, dir: filepath.Join(c.StateDir(), "pass")})
+		fn(passOrg{a: &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}, dir: filepath.Join(c.StateDir(), "pass")})
 	})
 }
 
@@ -91,7 +92,7 @@ func TestDispatchGoesHomeOverTheMesh(t *testing.T) {
 	assert.Empty(t, w.signals("beta"), "beta notes nothing of it")
 
 	w.as("alpha", func(file string) {
-		b := &app{crew: file, out: io.Discard, err: io.Discard}
+		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		require.NoError(t, b.readState(func(s *shift.Shift) error {
 			for _, v := range s.State.Signals {
 				if strings.Contains(v, "zmina@beta: T-2 result ready") {
@@ -208,7 +209,9 @@ func TestOlderHomeKeepsTheMembersOwnDispatcher(t *testing.T) {
 	})
 
 	beat := func() {
-		w.as("beta", func(file string) { (&app{crew: file, out: io.Discard, err: io.Discard}).dispatchBeat(time.Now()) })
+		w.as("beta", func(file string) {
+			(&app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}).dispatchBeat(time.Now())
+		})
 	}
 
 	beat()
@@ -316,7 +319,7 @@ func TestACrewFileMidRewriteKeepsAnOwnDispatcherOwn(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, []byte("org: corp\nnamespace: ~/ns\ndir: ~\nroles:\n  dispatcher: {runtime: pass}\n"+
 		"  dev: {}\n"), 0o600))
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	c, err := a.loadCrew()
 	require.NoError(t, err)
 
@@ -346,7 +349,9 @@ func TestUnreadableCarryIsOnTheOwnersTodo(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte("{not json"), 0o600))
 
 	beat := func() {
-		w.as("beta", func(file string) { (&app{crew: file, out: io.Discard, err: io.Discard}).dispatchBeat(time.Now()) })
+		w.as("beta", func(file string) {
+			(&app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}).dispatchBeat(time.Now())
+		})
 	}
 
 	titles := func() []string {

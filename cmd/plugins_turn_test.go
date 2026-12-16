@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/registry"
@@ -74,7 +75,7 @@ func turnWorld(t *testing.T, plugins string) (file string, f *dialogScreenTmux, 
 func turnFacts(t *testing.T, file string, seams func(s *shift.Shift)) (*pluginWorld, plugin.DialogFacts) {
 	t.Helper()
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
 	w, err := a.pluginWorld(mustCrew(t, file), time.Now())
 	require.NoError(t, err)
 	require.Len(t, w.dialogs, 1)
@@ -186,7 +187,7 @@ func ownerNoted(file string) time.Time {
 func deliverable(t *testing.T, file string, seams func(s *shift.Shift)) {
 	t.Helper()
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
 		rs.Up, rs.Started = true, time.Now().Add(-time.Hour)
@@ -333,10 +334,10 @@ func TestAnAnswerThatCannotBeGivenAtOnceIsRefusedAndLeavesTheCardOpen(t *testing
 		want           string
 	}{
 		{"a line waits ahead of it", func(t *testing.T, _ *dialogScreenTmux, file string, seams func(s *shift.Shift)) {
-			a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
+			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
 			require.NoError(t, a.withState(func(s *shift.Shift) error { return s.QueueFrom("dev", "an earlier line", shift.Facts{}) }))
 		}, func(t *testing.T, _ *dialogScreenTmux, file string, seams func(s *shift.Shift)) {
-			a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
+			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
 			require.NoError(t, a.withState(func(s *shift.Shift) error {
 				s.State.Role("dev").Inbox = nil
 
@@ -1127,7 +1128,7 @@ func TestAnUnreadableTurnRecordIsAGapAndJudgesNothing(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(l.HookTurn("dev"), []byte("{not json"), 0o600))
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
 	w, err := a.pluginWorld(mustCrew(t, file), time.Now())
 	require.NoError(t, err)
 	assert.True(t, w.gaps.Roles["dev"])
@@ -1266,7 +1267,7 @@ func TestTurnEndHookRecordsTheQuestionOfTheLastReply(t *testing.T) {
 
 		var out, errb bytes.Buffer
 
-		a := &app{out: &out, err: &errb, spawn: func([]string) error { return nil }}
+		a := &app{App: &cli.App{Out: &out, Err: &errb, Spawn: func([]string) error { return nil }}}
 		root := newRoot(a)
 		root.SetIn(strings.NewReader(stdin))
 		root.SetArgs(append([]string{"--crew", crewFile, "_turn-end"}, args...))
@@ -1449,7 +1450,7 @@ func TestTurnEndHookMakesNoCrewDirectory(t *testing.T) {
 
 	var out, errb bytes.Buffer
 
-	a := &app{out: &out, err: &errb, spawn: func([]string) error { return nil }}
+	a := &app{App: &cli.App{Out: &out, Err: &errb, Spawn: func([]string) error { return nil }}}
 	root := newRoot(a)
 	root.SetIn(strings.NewReader(`{"session_id":"sid-1","last_assistant_message":"Ship it?"}`))
 	root.SetArgs([]string{"--crew", gone, "_turn-end", "--role", "dev"})

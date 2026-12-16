@@ -38,7 +38,7 @@ func (a *app) nodeStrict() *cobra.Command {
 			}
 
 			if len(args) == 0 {
-				fmt.Fprintf(a.out, "strict requests: %s\n", map[bool]string{true: "on", false: "off"}[me.StrictRequests])
+				fmt.Fprintf(a.Out, "strict requests: %s\n", map[bool]string{true: "on", false: "off"}[me.StrictRequests])
 
 				return nil
 			}
@@ -55,12 +55,12 @@ func (a *app) nodeStrict() *cobra.Command {
 			}
 
 			if !on {
-				fmt.Fprintln(a.out, "strict requests: off · this node takes owner requests in the old form again")
+				fmt.Fprintln(a.Out, "strict requests: off · this node takes owner requests in the old form again")
 
 				return nil
 			}
 
-			fmt.Fprintln(a.out, "strict requests: on · this node refuses owner requests that name no node (the next session sees it)")
+			fmt.Fprintln(a.Out, "strict requests: on · this node refuses owner requests that name no node (the next session sees it)")
 
 			if peers, err := me.Peers(); err == nil {
 				var behind []string
@@ -72,7 +72,7 @@ func (a *app) nodeStrict() *cobra.Command {
 				}
 
 				if len(behind) > 0 {
-					fmt.Fprintf(a.out, "warning: no terminal_v2 from %s in its last session: if one is the owner's node, its "+
+					fmt.Fprintf(a.Out, "warning: no terminal_v2 from %s in its last session: if one is the owner's node, its "+
 						"requests are refused here until it runs a zmina that binds them\n", strings.Join(behind, ", "))
 				}
 			}

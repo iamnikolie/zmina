@@ -48,7 +48,7 @@ defaults to the current one.`,
 				return err
 			}
 
-			fmt.Fprint(a.out, text)
+			fmt.Fprint(a.Out, text)
 
 			a.meter(func(r *lean.Record) {
 				r.Kind, r.Out, r.Path = "map", len(text), dir

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -48,7 +49,7 @@ func runWaiting(t *testing.T, ctx context.Context, file string, clk *waitClock, 
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb, clock: clk.clock()})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}, clock: clk.clock()})
 	root.SetArgs(append([]string{"--crew", file}, args...))
 	err := root.ExecuteContext(ctx)
 

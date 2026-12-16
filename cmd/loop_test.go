@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
@@ -102,7 +103,7 @@ func testLoop(t *testing.T, file string) (*app, *testLoopEnv, *bytes.Buffer) {
 
 	c := mustCrew(t, file)
 	env := &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}}
-	a := &app{out: &out, err: &out, crew: file}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
 	a.loopNew = func(c *crew.Crew) *loop.Loop {
 		return &loop.Loop{Config: loop.Config{Repo: c.LoopRepo(), Record: c.Layout().Loop(), Same: sameRepo(c)}, Env: env,
 			Crew: &loopCrew{a: a, c: c}}
@@ -120,7 +121,7 @@ func testLoop(t *testing.T, file string) (*app, *testLoopEnv, *bytes.Buffer) {
 func loopPass(t *testing.T, a *app) []string {
 	t.Helper()
 
-	lines, err := a.newLoop(mustCrew(t, a.crew)).Pass(context.Background())
+	lines, err := a.newLoop(mustCrew(t, a.CrewFile)).Pass(context.Background())
 	require.NoError(t, err)
 
 	return lines
@@ -301,7 +302,7 @@ func TestLoopBeatSpawnsOnlyWhenDue(t *testing.T) {
 
 	var spawned int
 
-	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file, loopSpawn: func(*crew.Crew) error { spawned++; return nil }}
+	a := &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: file}, loopSpawn: func(*crew.Crew) error { spawned++; return nil }}
 
 	a.loopBeat(time.Now())
 	assert.Equal(t, 1, spawned, "the first pass, to note when the loop began")
@@ -324,7 +325,7 @@ func TestLoopBeatSpawnsOnlyWhenDue(t *testing.T) {
 
 	// No loop in the crew file: nothing.
 	off, _ := afterMergeCrew(t)
-	a = &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: off, loopSpawn: func(*crew.Crew) error { spawned++; return nil }}
+	a = &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: off}, loopSpawn: func(*crew.Crew) error { spawned++; return nil }}
 	a.loopBeat(time.Now())
 	assert.Equal(t, 2, spawned)
 }

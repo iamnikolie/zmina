@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -39,7 +40,7 @@ func (w *linesWorld) beat(node string) {
 	w.t.Helper()
 
 	w.as(node, func(file string) {
-		b := &app{crew: file, out: io.Discard, err: io.Discard}
+		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		b.taskRequestBeat(time.Now())
 	})
 }
@@ -333,7 +334,7 @@ func (w *linesWorld) under(node string, fn func(b *app, s *shift.Shift, store *r
 	w.t.Helper()
 
 	w.as(node, func(file string) {
-		b := &app{crew: file, out: io.Discard, err: io.Discard}
+		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		require.NoError(w.t, b.withState(func(s *shift.Shift) error {
 			fn(b, s, remoteRequests(s.Crew))
 
@@ -624,7 +625,7 @@ func TestTaskAcrossHandsADeliveryWhoseStateWasNotSaved(t *testing.T) {
 
 	// The hand-out, its state never saved: only the task's delivery is on disk.
 	w.as("beta", func(file string) {
-		b := &app{crew: file, out: io.Discard, err: io.Discard}
+		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 		s, err := b.newShift()
 		require.NoError(t, err)
 

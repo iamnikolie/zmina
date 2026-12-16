@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -81,7 +82,7 @@ func crewInbox(t *testing.T, crewFile, role string) []string {
 func reconcileCrew(t *testing.T, crewFile string) {
 	t.Helper()
 
-	b := &app{crew: crewFile, out: io.Discard, err: io.Discard}
+	b := &app{App: &cli.App{CrewFile: crewFile, Out: io.Discard, Err: io.Discard}}
 	for range 2 {
 		require.NoError(t, b.withState(b.reconcileMessages))
 	}
@@ -209,7 +210,7 @@ func TestOrgLineRevokedBeforeDelivery(t *testing.T) {
 	_, _, err = zm(t, web, "org", "set", "acme", "--drop", "web")
 	require.NoError(t, err)
 
-	b := &app{crew: office, out: io.Discard, err: io.Discard}
+	b := &app{App: &cli.App{CrewFile: office, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, b.withState(func(s *shift.Shift) error {
 		s.DeliverTo("analyst")
 
@@ -267,7 +268,7 @@ func forgeOrg(t *testing.T, fromFile, from, kind, fromRole, toRole string, paylo
 		Head: "forged", Sent: now}))
 	require.NoError(t, me.Queue(e))
 
-	a := &app{crew: fromFile, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: fromFile, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.pumpLocalReports())
 
 	return rid
@@ -304,7 +305,7 @@ func TestOrgLineReceiverChecks(t *testing.T) {
 	e, err := me.NewCrewEnvelope("web", mesh.Address{Node: "alpha", Crew: "office"}, b, time.Now())
 	require.NoError(t, err)
 
-	a := &app{crew: web, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: web, Out: io.Discard, Err: io.Discard}}
 	me.CrewLines = a.crewLinesFrom()
 
 	_, err = me.DeliverLocal(e, a.deliverFrom(), time.Now())
@@ -334,7 +335,7 @@ func queueOrgLine(t *testing.T, web, office string) message.CrewLineIn {
 func deliverTo(t *testing.T, crewFile, role string) {
 	t.Helper()
 
-	b := &app{crew: crewFile, out: io.Discard, err: io.Discard}
+	b := &app{App: &cli.App{CrewFile: crewFile, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, b.withState(func(s *shift.Shift) error {
 		s.DeliverTo(role)
 
@@ -348,7 +349,7 @@ func TestOrgLineRecordOutlivesItsKeepWhileTheLineWaits(t *testing.T) {
 	web, office := orgLinesWorld(t, false)
 	rec := queueOrgLine(t, web, office)
 
-	b := &app{crew: office, out: io.Discard, err: io.Discard}
+	b := &app{App: &cli.App{CrewFile: office, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, b.withState(func(s *shift.Shift) error {
 		later := s.Now().Add(message.CrewLineKeep + time.Hour)
 		s.Now = func() time.Time { return later }
@@ -400,7 +401,7 @@ func TestOrgLineRefusalSurvivesACrash(t *testing.T) {
 	require.NoError(t, err)
 
 	// The refusal is recorded; the state it was read with is never saved.
-	b := &app{crew: office, out: io.Discard, err: io.Discard}
+	b := &app{App: &cli.App{CrewFile: office, Out: io.Discard, Err: io.Discard}}
 	s, err := b.newShift()
 	require.NoError(t, err)
 	s.State, err = shift.Read(filepath.Dir(office))
@@ -494,7 +495,7 @@ func TestOrgLineRefusalPastItsKeepSurvivesACrash(t *testing.T) {
 	_, _, err := zm(t, web, "org", "set", "acme", "--drop", "web")
 	require.NoError(t, err)
 
-	b := &app{crew: office, out: io.Discard, err: io.Discard}
+	b := &app{App: &cli.App{CrewFile: office, Out: io.Discard, Err: io.Discard}}
 	s, err := b.newShift()
 	require.NoError(t, err)
 	s.State, err = shift.Read(filepath.Dir(office))

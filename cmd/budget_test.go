@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -51,7 +52,7 @@ func TestBudgetTick(t *testing.T) {
 		`"output_tokens":2000}}}` + "\n"
 	require.NoError(t, os.WriteFile(filepath.Join(proj, "s1.jsonl"), []byte(body), 0o600))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	now := time.Now()
 	notes := func() []string {
 		st, err := shift.Read(dir)
@@ -94,7 +95,7 @@ func TestNoBudgetReadsNothing(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	crewFile := testCrew(t, "  dev:\n")
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	a.budgetTick(time.Now())
 
 	st, err := shift.Read(filepath.Dir(crewFile))

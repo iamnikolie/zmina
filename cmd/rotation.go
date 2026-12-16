@@ -57,7 +57,7 @@ func (a *app) rotationCommand() *cobra.Command {
 			}
 
 			if len(rots) == 0 {
-				fmt.Fprintln(a.out, "no rotations")
+				fmt.Fprintln(a.Out, "no rotations")
 
 				return nil
 			}
@@ -86,7 +86,7 @@ func (a *app) rotationCommand() *cobra.Command {
 					return a.printJSON(nil)
 				}
 
-				fmt.Fprintf(a.out, "no rotations for %s\n", args[0])
+				fmt.Fprintf(a.Out, "no rotations for %s\n", args[0])
 
 				return nil
 			}
@@ -170,10 +170,10 @@ func (a *app) rotationAbort(name string, clear, force bool) error {
 			return err
 		}
 
-		fmt.Fprintf(a.out, "%s is back on its conversation %s (rotation %s aborted)\n", name, plan.Session, plan.ID)
+		fmt.Fprintf(a.Out, "%s is back on its conversation %s (rotation %s aborted)\n", name, plan.Session, plan.ID)
 
 		if plan.Left != "" {
-			fmt.Fprintf(a.out, "it left conversation %s, which stays on disk; to go back to it: %s\n", plan.Left, plan.Return)
+			fmt.Fprintf(a.Out, "it left conversation %s, which stays on disk; to go back to it: %s\n", plan.Left, plan.Return)
 		}
 
 		return nil
@@ -186,7 +186,7 @@ func (a *app) rotationRetry(name string) error {
 		report, err := s.RetryRotation(name)
 
 		for _, line := range report {
-			fmt.Fprintln(a.out, name+":", line)
+			fmt.Fprintln(a.Out, name+":", line)
 		}
 
 		if err != nil {
@@ -194,7 +194,7 @@ func (a *app) rotationRetry(name string) error {
 		}
 
 		if len(report) == 0 {
-			fmt.Fprintf(a.out, "%s: nothing to hand again\n", name)
+			fmt.Fprintf(a.Out, "%s: nothing to hand again\n", name)
 		}
 
 		return nil
@@ -312,9 +312,9 @@ func (a *app) printRotationList(rots []shift.Rotation, now time.Time) {
 	}
 
 	for _, r := range rots {
-		fmt.Fprintf(a.out, "%-*s  %-*s  %-*s  %s  %s\n", width[0], r.ID, width[1], r.Role, width[2], r.Kind,
+		fmt.Fprintf(a.Out, "%-*s  %-*s  %-*s  %s  %s\n", width[0], r.ID, width[1], r.Role, width[2], r.Kind,
 			r.Prepared.Local().Format("01-02 15:04"), rotationState(r, now))
-		fmt.Fprintf(a.out, "      %s; %s\n", txt.Clip(oneLine(r.Why), rotationWhy), txt.Clip(oneLine(rotationHow(r)), 160))
+		fmt.Fprintf(a.Out, "      %s; %s\n", txt.Clip(oneLine(r.Why), rotationWhy), txt.Clip(oneLine(rotationHow(r)), 160))
 	}
 }
 
@@ -322,8 +322,8 @@ func (a *app) printRotationList(rots []shift.Rotation, now time.Time) {
 func (a *app) printRotation(r shift.Rotation, now time.Time) {
 	at := func(t time.Time) string { return t.Local().Format("01-02 15:04:05") }
 
-	fmt.Fprintf(a.out, "%s · %s · %s · %s\n", r.ID, r.Role, r.Kind, rotationState(r, now))
-	fmt.Fprintln(a.out, "why:", r.Why)
+	fmt.Fprintf(a.Out, "%s · %s · %s · %s\n", r.ID, r.Role, r.Kind, rotationState(r, now))
+	fmt.Fprintln(a.Out, "why:", r.Why)
 
 	from := "none known"
 	if r.From.Session != "" {
@@ -337,25 +337,25 @@ func (a *app) printRotation(r shift.Rotation, now time.Time) {
 		}
 	}
 
-	fmt.Fprintln(a.out, "from:", from)
+	fmt.Fprintln(a.Out, "from:", from)
 
 	if r.To.Session != "" {
-		fmt.Fprintln(a.out, "to:", r.To.Session)
+		fmt.Fprintln(a.Out, "to:", r.To.Session)
 	}
 
 	for _, art := range r.Artifacts {
 		switch {
 		case art.Checkpoint != "":
-			fmt.Fprintf(a.out, "handed: %s, note %s\n", art.Task, art.Checkpoint)
+			fmt.Fprintf(a.Out, "handed: %s, note %s\n", art.Task, art.Checkpoint)
 		case art.Result != "":
-			fmt.Fprintf(a.out, "followed: %s, result %s\n", art.Task, art.Result)
+			fmt.Fprintf(a.Out, "followed: %s, result %s\n", art.Task, art.Result)
 		default:
-			fmt.Fprintf(a.out, "followed: %s\n", art.Task)
+			fmt.Fprintf(a.Out, "followed: %s\n", art.Task)
 		}
 	}
 
 	step := func(label string, t time.Time, what string) {
-		fmt.Fprintf(a.out, "%-10s %s  %s\n", label, at(t), what)
+		fmt.Fprintf(a.Out, "%-10s %s  %s\n", label, at(t), what)
 	}
 
 	if !r.AskedAt.IsZero() {
@@ -373,7 +373,7 @@ func (a *app) printRotation(r shift.Rotation, now time.Time) {
 	}
 
 	for _, line := range r.Lines {
-		fmt.Fprintln(a.out, "  line:", txt.Clip(oneLine(line), 160))
+		fmt.Fprintln(a.Out, "  line:", txt.Clip(oneLine(line), 160))
 	}
 
 	for _, e := range r.Evidence {
@@ -384,15 +384,15 @@ func (a *app) printRotation(r shift.Rotation, now time.Time) {
 		step("closed", k.At, k.Outcome)
 
 		if len(k.Confirmed) > 0 {
-			fmt.Fprintln(a.out, "confirmed:", strings.Join(k.Confirmed, ", "))
+			fmt.Fprintln(a.Out, "confirmed:", strings.Join(k.Confirmed, ", "))
 		}
 
 		if k.Detail != "" {
-			fmt.Fprintln(a.out, "detail:", k.Detail)
+			fmt.Fprintln(a.Out, "detail:", k.Detail)
 		}
 
 		if k.Back != "" {
-			fmt.Fprintln(a.out, "back to its old conversation:", k.Back)
+			fmt.Fprintln(a.Out, "back to its old conversation:", k.Back)
 		}
 	}
 

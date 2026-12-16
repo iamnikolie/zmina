@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/screenrules"
 )
@@ -144,12 +145,12 @@ func TestEveryHookLineIsAHookRun(t *testing.T) {
 		_, words, _ := strings.Cut(line, " ")
 		args := strings.Fields(words)
 
-		c, rest, err := newRoot(&app{}).Find(args)
+		c, rest, err := newRoot(&app{App: &cli.App{}}).Find(args)
 		require.NoError(t, err, line)
 
 		// An old name is the command it runs: that run is the one told it is a hook's.
 		if to, ok := c.Annotations[aliasTo]; ok {
-			c, rest, err = newRoot(&app{}).Find(append(strings.Fields(to), rest...))
+			c, rest, err = newRoot(&app{App: &cli.App{}}).Find(append(strings.Fields(to), rest...))
 			require.NoError(t, err, line)
 		}
 
@@ -163,7 +164,7 @@ func TestEveryHookLineIsAHookRun(t *testing.T) {
 
 	// And a command the owner types is not.
 	for _, args := range [][]string{{"ls"}, {"pending"}, {"doctor"}, {"explain", "dispatcher"}, {"tick"}} {
-		c, rest, err := newRoot(&app{}).Find(args)
+		c, rest, err := newRoot(&app{App: &cli.App{}}).Find(args)
 		require.NoError(t, err)
 		require.NoError(t, c.ParseFlags(rest))
 		assert.False(t, isHookRun(c), "%v", args)
@@ -220,7 +221,7 @@ func TestRefusalLinesAreCleanedOfControls(t *testing.T) {
 
 	var out bytes.Buffer
 
-	(&app{err: &out}).tellRefusedScreenRules(mustCrew(t, testCrew(t, "")), o)
+	(&app{App: &cli.App{Err: &out}}).tellRefusedScreenRules(mustCrew(t, testCrew(t, "")), o)
 
 	for _, bad := range []string{"\x1b", "\x7f", "\u009b", "\a", "\u202e"} {
 		assert.NotContains(t, out.String(), bad)

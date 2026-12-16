@@ -92,7 +92,7 @@ func (a *app) publish(build func(h spaceHere) (space.Operation, map[string][]byt
 		return err
 	}
 
-	fmt.Fprintf(a.out, "queued %s: %s; waits for %s (the beat hands it over within a minute; zmina org space refresh does now)\n",
+	fmt.Fprintf(a.Out, "queued %s: %s; waits for %s (the beat hands it over within a minute; zmina org space refresh does now)\n",
 		pub.Entry.Op.OpID, pub.Entry.Op.Describe(), h.decl.Home)
 
 	a.spaceNotice(h, pub.After)
@@ -132,12 +132,12 @@ func (a *app) spaceNotice(h spaceHere, u space.Usage) {
 	if err != nil {
 		_ = h.sp.Unnotice()
 
-		fmt.Fprintf(a.err, "zmina: warning: the dispatcher was not told the space is %d%% full: %v\n", pct, err)
+		fmt.Fprintf(a.Err, "zmina: warning: the dispatcher was not told the space is %d%% full: %v\n", pct, err)
 
 		return
 	}
 
-	fmt.Fprintf(a.out, "the space is %d%% full: the dispatcher is told\n", pct)
+	fmt.Fprintf(a.Out, "the space is %d%% full: the dispatcher is told\n", pct)
 }
 
 func (a *app) spacePutCommand() *cobra.Command {
@@ -378,12 +378,12 @@ func (a *app) printSpaceStatus(st spaceStatus) {
 		open = "not open: " + st.Why
 	}
 
-	fmt.Fprintf(a.out, "space %s · %s · this node %s · crew %s: %s\n", st.Org, where, st.Node, st.Crew, open)
+	fmt.Fprintf(a.Out, "space %s · %s · this node %s · crew %s: %s\n", st.Org, where, st.Node, st.Crew, open)
 
 	if st.Rev == "" {
-		fmt.Fprintln(a.out, "copy: none yet (a refresh from home writes it: zmina org space refresh)")
+		fmt.Fprintln(a.Out, "copy: none yet (a refresh from home writes it: zmina org space refresh)")
 	} else {
-		fmt.Fprintf(a.out, "copy: rev %s, refreshed %s\n", shortID(st.Rev), st.Refreshed.Local().Format("2006-01-02 15:04"))
+		fmt.Fprintf(a.Out, "copy: rev %s, refreshed %s\n", shortID(st.Rev), st.Refreshed.Local().Format("2006-01-02 15:04"))
 	}
 
 	if !st.Tried.IsZero() {
@@ -392,24 +392,24 @@ func (a *app) printSpaceStatus(st spaceStatus) {
 			line += ", stopped: " + mesh.Plain(st.TryErr)
 		}
 
-		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.Out, line)
 	}
 
 	if len(st.Pending) == 0 {
-		fmt.Fprintln(a.out, "pending: none")
+		fmt.Fprintln(a.Out, "pending: none")
 	} else {
-		fmt.Fprintf(a.out, "pending: %d, %s\n", len(st.Pending), st.Waiting)
+		fmt.Fprintf(a.Out, "pending: %d, %s\n", len(st.Pending), st.Waiting)
 	}
 
 	for _, e := range st.Pending {
-		fmt.Fprintf(a.out, "  %s  %s · %s of %s · %s\n", shortID(e.OpID), e.What, e.Role, e.Crew, e.Created.Local().Format("2006-01-02 15:04"))
+		fmt.Fprintf(a.Out, "  %s  %s · %s of %s · %s\n", shortID(e.OpID), e.What, e.Role, e.Crew, e.Created.Local().Format("2006-01-02 15:04"))
 	}
 
 	if len(st.Rejected) > 0 {
-		fmt.Fprintf(a.out, "rejected: %d (the author's own files are untouched)\n", len(st.Rejected))
+		fmt.Fprintf(a.Out, "rejected: %d (the author's own files are untouched)\n", len(st.Rejected))
 
 		for _, e := range st.Rejected {
-			fmt.Fprintf(a.out, "  %s  %s · %s of %s: %s\n", shortID(e.OpID), e.What, e.Role, e.Crew, e.Reason)
+			fmt.Fprintf(a.Out, "  %s  %s · %s of %s: %s\n", shortID(e.OpID), e.What, e.Role, e.Crew, e.Reason)
 		}
 	}
 
@@ -420,17 +420,17 @@ func (a *app) printSpaceStatus(st spaceStatus) {
 		shared = fmt.Sprintf(" (%s of it the same files as the copy's, counted in live too)", space.FormatSize(u.Shared))
 	}
 
-	fmt.Fprintf(a.out, "use: %s of %s usable, %d%% (budget %s, %d%% kept for metadata) · live %s, history %s, journal %s, staging %s, pinned %s%s\n",
+	fmt.Fprintf(a.Out, "use: %s of %s usable, %d%% (budget %s, %d%% kept for metadata) · live %s, history %s, journal %s, staging %s, pinned %s%s\n",
 		space.FormatSize(u.Total()), space.FormatSize(st.Usable), st.Percent, space.FormatSize(st.Budget), space.ReservePercent,
 		space.FormatSize(u.Live), space.FormatSize(u.History), space.FormatSize(u.Journal), space.FormatSize(u.Staging), space.FormatSize(u.Pinned),
 		shared)
 
 	if st.Over != "" {
-		fmt.Fprintln(a.out, "over:", st.Over)
+		fmt.Fprintln(a.Out, "over:", st.Over)
 	}
 
 	if len(st.Wanted) > 0 {
-		fmt.Fprintf(a.out, "files lines name, not kept here yet: %d\n", len(st.Wanted))
+		fmt.Fprintf(a.Out, "files lines name, not kept here yet: %d\n", len(st.Wanted))
 
 		for _, w := range st.Wanted {
 			line := "  " + w.Ref
@@ -438,16 +438,16 @@ func (a *app) printSpaceStatus(st spaceStatus) {
 				line += ": " + w.Why
 			}
 
-			fmt.Fprintln(a.out, line)
+			fmt.Fprintln(a.Out, line)
 		}
 	}
 
 	if st.Noticed {
-		fmt.Fprintf(a.out, "the dispatcher was told the space passed %d%%\n", space.NoticePercent)
+		fmt.Fprintf(a.Out, "the dispatcher was told the space passed %d%%\n", space.NoticePercent)
 	}
 
 	for _, p := range st.Problems {
-		fmt.Fprintln(a.out, "problem:", p)
+		fmt.Fprintln(a.Out, "problem:", p)
 	}
 }
 

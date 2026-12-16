@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -120,7 +121,7 @@ func (r *explainRig) run(args ...string) (string, string, error) {
 
 	var out, errb bytes.Buffer
 
-	a := &app{out: &out, err: &errb, shiftSeams: r.seams()}
+	a := &app{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: r.seams()}}
 	root := newRoot(a)
 	root.SetArgs(append([]string{"--crew", r.crewFile}, args...))
 	err := root.Execute()

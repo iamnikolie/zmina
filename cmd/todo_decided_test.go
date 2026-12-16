@@ -16,6 +16,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todoflow"
@@ -467,7 +468,7 @@ func TestPluginsAreNotToldOfDecided(t *testing.T) {
 	_, _, err := zm(t, file, "todo", "decided", "keep the old flag name", "--reason", "links point at it", "--from", "dev")
 	require.NoError(t, err)
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	w, err := a.pluginWorld(mustCrew(t, file), time.Now())
 	require.NoError(t, err)
 	assert.Empty(t, w.items)
@@ -604,7 +605,7 @@ func TestDecidedBeatExpiresPastAWeek(t *testing.T) {
 	fresh, err := store.Add(asks.Ask{Kind: asks.Decided, Text: "recent call", Reason: "why", Role: "dev"}, now.Add(-6*24*time.Hour))
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	a.todoBeat(now)
 
 	got, err := store.Get(stale.ID)
@@ -645,7 +646,7 @@ func TestTodoBeatClosesACheckWithItsParkedTwin(t *testing.T) {
 	decision, err := store.Add(asks.Ask{Kind: asks.Decision, Title: "drop " + one.ID + "?", Rec: "yes"}, now)
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	a.todoBeat(now)
 	assert.Len(t, store.Pending(), 4, "every parked item still parked")
 
@@ -691,7 +692,7 @@ func TestPluginsAreNotToldOfAQuietNotice(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "add", "sign in and publish the board", "--from", "dev")
 	require.NoError(t, err)
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	w, err := a.pluginWorld(c, time.Now())
 	require.NoError(t, err)
 	assert.Len(t, w.items, 1, "only the ask is told")

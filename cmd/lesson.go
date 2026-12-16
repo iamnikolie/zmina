@@ -97,13 +97,13 @@ func (a *app) lessonAddCommand() *cobra.Command {
 
 				added, again, err := lesson.AddLessons(s, items, role, taskID)
 				for _, l := range added {
-					fmt.Fprintln(a.out, l.ID)
+					fmt.Fprintln(a.Out, l.ID)
 
 					switch {
 					case again[l.ID] && l.State == lesson.Reverted:
-						fmt.Fprintf(a.err, "zmina: %s: the owner reverted this rule; nothing new is filed\n", l.ID)
+						fmt.Fprintf(a.Err, "zmina: %s: the owner reverted this rule; nothing new is filed\n", l.ID)
 					case again[l.ID]:
-						fmt.Fprintf(a.err, "zmina: %s: you filed this rule already (%s); nothing new is filed\n", l.ID, l.State)
+						fmt.Fprintf(a.Err, "zmina: %s: you filed this rule already (%s); nothing new is filed\n", l.ID, l.State)
 					}
 				}
 
@@ -168,12 +168,12 @@ func (a *app) lessonLsCommand() *cobra.Command {
 
 				for _, l := range items {
 					if all || l.State == lesson.New {
-						fmt.Fprintf(a.out, "%-6s %-7s %-10s %-12s %s\n", l.ID, l.State, l.Role, l.Applies, l.Rule)
+						fmt.Fprintf(a.Out, "%-6s %-7s %-10s %-12s %s\n", l.ID, l.State, l.Role, l.Applies, l.Rule)
 					}
 				}
 
 				if line := lesson.Line(s.Crew); line != "" {
-					fmt.Fprintln(a.out, line)
+					fmt.Fprintln(a.Out, line)
 				}
 
 				return nil
@@ -198,13 +198,13 @@ func (a *app) lessonShowCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintf(a.out, "%s · %s · from %s %s · %s\nrule: %s\nwhy: %s\napplies to: %s\n", l.ID, l.State, l.Role,
+				fmt.Fprintf(a.Out, "%s · %s · from %s %s · %s\nrule: %s\nwhy: %s\napplies to: %s\n", l.ID, l.State, l.Role,
 					l.Task, l.At.Local().Format(time.DateTime), l.Rule, l.Why, l.Applies)
 
 				for _, kv := range [][2]string{{"in a file already", l.InFile}, {"verdict", l.Verdict},
 					{"reason", l.Reason}, {"mr", l.MR}} {
 					if kv[1] != "" {
-						fmt.Fprintf(a.out, "%s: %s\n", kv[0], kv[1])
+						fmt.Fprintf(a.Out, "%s: %s\n", kv[0], kv[1])
 					}
 				}
 
@@ -350,13 +350,13 @@ func (a *app) lessonRevertCommand() *cobra.Command {
 			}
 
 			if errors.Is(rerr, lesson.ErrReverted) {
-				fmt.Fprintf(a.out, "%s was reverted on %s already by %s; marked reverted\n", l.ID, branch, txt.ShortSHA(sha))
+				fmt.Fprintf(a.Out, "%s was reverted on %s already by %s; marked reverted\n", l.ID, branch, txt.ShortSHA(sha))
 			} else {
-				fmt.Fprintf(a.out, "%s reverted on %s: %s\n", l.ID, branch, txt.ShortSHA(sha))
+				fmt.Fprintf(a.Out, "%s reverted on %s: %s\n", l.ID, branch, txt.ShortSHA(sha))
 			}
 
 			if catchup != "" {
-				fmt.Fprintln(a.out, "the roles' checkout is ahead, dirty or on another branch; bring it up with:", catchup)
+				fmt.Fprintln(a.Out, "the roles' checkout is ahead, dirty or on another branch; bring it up with:", catchup)
 			}
 
 			return nil
@@ -403,7 +403,7 @@ func (a *app) lessonTriage(ctx context.Context, dry, scheduled bool) error {
 
 		// The dry run's branch is only the plan's scaffolding: one left behind is said, and the run goes on.
 		if _, err := lesson.Git(run.Cfg.Repo, "branch", "-D", res.Branch); err != nil && res.Branch != "" {
-			fmt.Fprintf(a.err, "zmina: warning: the dry run's branch %s was not deleted: %v\n", res.Branch, err)
+			fmt.Fprintf(a.Err, "zmina: warning: the dry run's branch %s was not deleted: %v\n", res.Branch, err)
 		}
 
 		return a.withState(func(s *shift.Shift) error { return lesson.Finish(s, run, res, terr, true) })
@@ -465,41 +465,41 @@ func (a *app) printPlan(res lesson.Result) {
 			state = "merged"
 		}
 
-		fmt.Fprintf(a.out, "%s -> %s (%s) %s\n", ap.ID, ap.File, txt.ShortSHA(ap.Commit), state)
+		fmt.Fprintf(a.Out, "%s -> %s (%s) %s\n", ap.ID, ap.File, txt.ShortSHA(ap.Commit), state)
 	}
 
 	if res.AutoRefused != "" {
-		fmt.Fprintln(a.out, "auto merge refused:", res.AutoRefused)
+		fmt.Fprintln(a.Out, "auto merge refused:", res.AutoRefused)
 	}
 
 	for _, r := range res.Reverted {
-		fmt.Fprintf(a.out, "%s reverted on the branch by %s\n", r.ID, txt.ShortSHA(r.Commit))
+		fmt.Fprintf(a.Out, "%s reverted on the branch by %s\n", r.ID, txt.ShortSHA(r.Commit))
 	}
 
 	for _, g := range res.Gated {
-		fmt.Fprintln(a.out, "not merged by zmina,", g)
+		fmt.Fprintln(a.Out, "not merged by zmina,", g)
 	}
 
 	for _, ap := range res.Applied {
-		fmt.Fprintf(a.out, "%s -> %s (%s)\n", ap.ID, ap.File, txt.ShortSHA(ap.Commit))
+		fmt.Fprintf(a.Out, "%s -> %s (%s)\n", ap.ID, ap.File, txt.ShortSHA(ap.Commit))
 	}
 
 	for _, d := range res.Dropped {
-		fmt.Fprintf(a.out, "%s %s: %s\n", d.ID, d.Verdict, d.Reason)
+		fmt.Fprintf(a.Out, "%s %s: %s\n", d.ID, d.Verdict, d.Reason)
 	}
 
 	for _, q := range res.Questions {
-		fmt.Fprintln(a.out, "question:", q)
+		fmt.Fprintln(a.Out, "question:", q)
 	}
 
 	switch {
 	case res.MRURL != "":
-		fmt.Fprintln(a.out, "draft MR:", res.MRURL)
+		fmt.Fprintln(a.Out, "draft MR:", res.MRURL)
 	case res.Pushed:
-		fmt.Fprintln(a.out, "pushed", res.Branch+";", res.PushNote)
+		fmt.Fprintln(a.Out, "pushed", res.Branch+";", res.PushNote)
 	}
 
-	fmt.Fprintf(a.out, "cost $%.2f\n", res.Cost)
+	fmt.Fprintf(a.Out, "cost $%.2f\n", res.Cost)
 }
 
 // lessonsBeat is the ticker's part: follow the open lessons MR (hourly) and start the day's run when one is due. The

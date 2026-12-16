@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -197,7 +198,7 @@ func TestPaceBeatLetsPacedWorkGoByClass(t *testing.T) {
 		require.Contains(t, out, "waits for pace")
 	}
 
-	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
+	a := &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: file}}
 	state := func(id string) task.State { return afterMergeTask(t, file, id).State }
 
 	a.paceBeat()
@@ -241,7 +242,7 @@ func TestPaceBeatStartsADownSeatWithReconcileAssign(t *testing.T) {
 	tapSevenDay(t, c, 30, 4*24*time.Hour+time.Hour)
 	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Held = true })
 
-	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
+	a := &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: file}}
 	a.paceBeat()
 	assert.False(t, isUp(t, file, "dev"))
 	assert.True(t, readTask(t, file, "T-1").WaitsForPace())
@@ -280,7 +281,7 @@ func TestPaceBeatStartsTheEligibleTaskPastAPacedOne(t *testing.T) {
 
 	tapSevenDay(t, c, 45, 4*24*time.Hour+time.Hour) // about 3 points ahead: normal work goes, background waits
 
-	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
+	a := &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: file}}
 	a.paceBeat()
 
 	assert.True(t, isUp(t, file, "dev"))

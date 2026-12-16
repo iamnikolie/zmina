@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -49,7 +50,7 @@ func (w *moveWorld) callInCut(cut bool) error {
 	w.t.Helper()
 
 	left, right := net.Pipe()
-	alpha := &app{out: io.Discard, err: io.Discard, moveFault: w.hook}
+	alpha := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}, moveFault: w.hook}
 	served := make(chan struct{})
 
 	go func() {
@@ -344,7 +345,7 @@ func TestHopToANodeWithAnAddressIsNotKeptForACallIn(t *testing.T) {
 	require.True(t, w.fired)
 	require.True(t, w.journal("alpha", "roam"), "open, ready, its conversation placed on beta")
 
-	w.as("alpha", func() { assert.Nil(t, (&app{out: io.Discard, err: io.Discard}).callsFor("beta")) })
+	w.as("alpha", func() { assert.Nil(t, (&app{App: &cli.App{Out: io.Discard, Err: io.Discard}}).callsFor("beta")) })
 
 	last := w.resumeToEnd(id)
 	assert.Contains(t, last, "went to beta")

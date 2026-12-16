@@ -97,7 +97,7 @@ func (a *app) tellAllowed(me *mesh.Node, to mesh.Address, what string) error {
 // the owner said to send it. The line still goes.
 func (a *app) sayContent(body string, to mesh.Address) {
 	if why := peernote.Content(body); why != "" {
-		fmt.Fprintf(a.err, "zmina: warning: the line to %s %s: notes between crews carry no crew's data (client files, prices, "+
+		fmt.Fprintf(a.Err, "zmina: warning: the line to %s %s: notes between crews carry no crew's data (client files, prices, "+
 			"contacts, credentials) unless the owner said to send it\n", to, why)
 	}
 }

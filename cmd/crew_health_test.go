@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -20,7 +21,7 @@ import (
 func beat(t *testing.T, file string) {
 	t.Helper()
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		s.State.LastTick = s.Now()
 
@@ -31,7 +32,7 @@ func beat(t *testing.T, file string) {
 func stopped(t *testing.T, file string, at time.Time) {
 	t.Helper()
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		s.State.LastTick, s.State.Stopped = time.Now(), at
 
@@ -128,7 +129,7 @@ func TestTellRefusesACrewThatIsNotRunning(t *testing.T) {
 		{"never beat", func() {}, "its ticker never beat"},
 		{"stopped", func() { stopped(t, ops, time.Now().Add(-49*time.Hour)) }, "stopped 2d ago"},
 		{"silent", func() {
-			a := &app{crew: ops, out: io.Discard, err: io.Discard}
+			a := &app{App: &cli.App{CrewFile: ops, Out: io.Discard, Err: io.Discard}}
 			require.NoError(t, a.withState(func(s *shift.Shift) error {
 				s.State.Stopped, s.State.LastTick = time.Time{}, time.Now().Add(-3*time.Hour)
 
@@ -260,7 +261,7 @@ func TestReportWarnsOfACrewNotRunning(t *testing.T) {
 
 	// The book says running; the far crew has stopped since.
 	beat(t, far)
-	a := &app{crew: far, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: far, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Stopped = time.Time{}; return nil }))
 
 	_, errOut, err = zm(t, from, "tell", "box/ops", "--report-key", "second", "ready")
@@ -377,7 +378,7 @@ func TestHealthLeavesTemporaryRolesOut(t *testing.T) {
 	_, _, err := zm(t, file, "seat", "add", "watcher", "--temp", "--expires", "3d", "--budget", "5")
 	require.NoError(t, err)
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		s.State.Role("dev").Up, s.State.Role("watcher").Up = true, true
 

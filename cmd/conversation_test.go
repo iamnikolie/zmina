@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/stretchr/testify/assert"
@@ -15,7 +16,7 @@ func TestTaskUpSelectsSavedConversationAndExplicitFresh(t *testing.T) {
 			file := testCrew(t, "  dev: {}\n")
 			_, _, err := zm(t, file, "task", "new", "dev", "Review")
 			require.NoError(t, err)
-			a := &app{crew: file, out: io.Discard, err: io.Discard}
+			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 			require.NoError(t, a.withState(func(s *shift.Shift) error {
 				r, _ := s.Role("dev")
 				t, _ := s.Tasks.Get("1")

@@ -114,10 +114,10 @@ func (a *app) orgSetCommand() *cobra.Command {
 				return err
 			}
 
-			fmt.Fprintln(a.out, next.Describe())
+			fmt.Fprintln(a.Out, next.Describe())
 
 			if !fresh {
-				fmt.Fprintf(a.out, "replaces rev %d on this node; every node of its crews takes it once it is sent there\n", held.Rev)
+				fmt.Fprintf(a.Out, "replaces rev %d on this node; every node of its crews takes it once it is sent there\n", held.Rev)
 			}
 
 			a.warnOrgNodes(me, next)
@@ -207,7 +207,7 @@ func (a *app) warnOrgNodes(me *mesh.Node, d org.Declaration) {
 
 	for _, n := range d.Nodes() {
 		if n != me.Name && !slices.ContainsFunc(book, func(p mesh.Peer) bool { return p.Name == n }) {
-			fmt.Fprintf(a.err, "zmina: warning: %s is not a node this one has met: is the name right?\n", n)
+			fmt.Fprintf(a.Err, "zmina: warning: %s is not a node this one has met: is the name right?\n", n)
 		}
 	}
 }
@@ -222,11 +222,11 @@ func (a *app) sayOrgHere(me *mesh.Node, d org.Declaration) {
 
 		switch {
 		case h.err == nil:
-			fmt.Fprintf(a.out, "%s here: open\n", h.crew)
+			fmt.Fprintf(a.Out, "%s here: open\n", h.crew)
 		case h.listed && h.says == "" && !h.broken:
-			fmt.Fprintf(a.out, "%s here: nothing opens until its crew file says org: %s\n", h.crew, d.Name)
+			fmt.Fprintf(a.Out, "%s here: nothing opens until its crew file says org: %s\n", h.crew, d.Name)
 		default:
-			fmt.Fprintf(a.out, "%s here: %v\n", h.crew, h.err)
+			fmt.Fprintf(a.Out, "%s here: %v\n", h.crew, h.err)
 		}
 	}
 }
@@ -345,7 +345,7 @@ func (a *app) orgShowCommand() *cobra.Command {
 			}
 
 			if len(shown) == 0 {
-				fmt.Fprintln(a.out, "no organization here: zmina org set on the owner's node declares one")
+				fmt.Fprintln(a.Out, "no organization here: zmina org set on the owner's node declares one")
 
 				return nil
 			}
@@ -394,16 +394,16 @@ func orgShow(me *mesh.Node, name string) orgShown {
 
 func (a *app) printOrg(s orgShown) {
 	if s.Error != "" {
-		fmt.Fprintf(a.out, "organization %s: %s\n", s.Name, s.Error)
+		fmt.Fprintf(a.Out, "organization %s: %s\n", s.Name, s.Error)
 	} else {
-		fmt.Fprintln(a.out, org.Declaration{Name: s.Name, Rev: s.Rev, Home: s.Home, Crews: s.Crews, SpaceMax: s.SpaceMax}.Describe())
+		fmt.Fprintln(a.Out, org.Declaration{Name: s.Name, Rev: s.Rev, Home: s.Home, Crews: s.Crews, SpaceMax: s.SpaceMax}.Describe())
 	}
 
 	for _, h := range s.Here {
 		if h.Open {
-			fmt.Fprintf(a.out, "  %s here: open\n", h.Crew)
+			fmt.Fprintf(a.Out, "  %s here: open\n", h.Crew)
 		} else {
-			fmt.Fprintf(a.out, "  %s here: %s\n", h.Crew, h.Why)
+			fmt.Fprintf(a.Out, "  %s here: %s\n", h.Crew, h.Why)
 		}
 	}
 }

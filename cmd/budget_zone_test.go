@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -35,13 +36,13 @@ func budgetDayFixture(t *testing.T, tail string, replied time.Time) *app {
 		`"output_tokens":2000}}}` + "\n"
 	require.NoError(t, os.WriteFile(filepath.Join(proj, "s1.jsonl"), []byte(body), 0o600))
 
-	return &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	return &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 }
 
 func budgetNotes(t *testing.T, a *app) []string {
 	t.Helper()
 
-	st, err := shift.Read(filepath.Dir(a.crew))
+	st, err := shift.Read(filepath.Dir(a.CrewFile))
 	require.NoError(t, err)
 
 	return st.Notes

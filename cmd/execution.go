@@ -88,19 +88,19 @@ func (a *app) execRead(replay bool) *cobra.Command {
 				Events []execution.Event `json:"events,omitempty"`
 			}{st, j.Head, stale, events})
 		}
-		fmt.Fprintf(a.out, "%s · %d events · %s\n", id, st.Seq, j.Head)
+		fmt.Fprintf(a.Out, "%s · %d events · %s\n", id, st.Seq, j.Head)
 		if replay {
-			fmt.Fprintln(a.out, "replay verified · no commands executed")
+			fmt.Fprintln(a.Out, "replay verified · no commands executed")
 		}
 		if cp := st.Checkpoint; cp != nil {
-			fmt.Fprintf(a.out, "cursor: %s\nnext: %s\n", cp.Cursor, cp.Next)
+			fmt.Fprintf(a.Out, "cursor: %s\nnext: %s\n", cp.Cursor, cp.Next)
 		}
 		for _, k := range st.Order {
 			op := st.Operations[k]
-			fmt.Fprintf(a.out, "%s  %s  %s  %s\n", op.Key, op.Status, op.Token, op.Receipt)
+			fmt.Fprintf(a.Out, "%s  %s  %s  %s\n", op.Key, op.Status, op.Token, op.Receipt)
 		}
 		for _, v := range stale {
-			fmt.Fprintln(a.out, "review:", v)
+			fmt.Fprintln(a.Out, "review:", v)
 		}
 		if len(stale) > 0 {
 			return errors.New("review before resuming")
@@ -193,7 +193,7 @@ func (a *app) execSave() *cobra.Command {
 			}
 			after, err := recordExec(s, st.Task, execution.Event{Kind: execution.Save, Checkpoint: cp})
 			if err == nil {
-				fmt.Fprintf(a.out, "%s · checkpoint %d · %s\n", st.Task, after.Seq, cp.Cursor)
+				fmt.Fprintf(a.Out, "%s · checkpoint %d · %s\n", st.Task, after.Seq, cp.Cursor)
 			}
 			return err
 		})
@@ -217,7 +217,7 @@ func (a *app) execObserve() *cobra.Command {
 		return a.execWrite(args[0], handoff, false, func(s *shift.Shift, t task.Task, st execution.State) error {
 			_, err := recordExec(s, st.Task, execution.Event{Kind: execution.Observe, Key: args[1], Data: string(raw)})
 			if err == nil {
-				fmt.Fprintf(a.out, "%s · recorded %s\n", t.ID, args[1])
+				fmt.Fprintf(a.Out, "%s · recorded %s\n", t.ID, args[1])
 			}
 			return err
 		})

@@ -161,7 +161,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 				a.warnCrewHistory(e.Saved)
 
 				if len(e.Saved.Versions) == 0 {
-					fmt.Fprintf(a.out, "rules: %s is %s already\n", kind, mode)
+					fmt.Fprintf(a.Out, "rules: %s is %s already\n", kind, mode)
 
 					return nil
 				}
@@ -183,7 +183,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 					line += "; it reads as " + string(r.Mode) + ": " + r.Why
 				}
 
-				fmt.Fprintln(a.out, line)
+				fmt.Fprintln(a.Out, line)
 
 				return nil
 			})
@@ -219,7 +219,7 @@ func (a *app) rulesResumeCommand() *cobra.Command {
 
 				d, ok := rulework.RuleDemotion(s.Crew, kind)
 				if !ok {
-					fmt.Fprintf(a.out, "rules: %s is not demoted; it is %s\n", kind, rulework.ReadRule(s.Crew, kind).Mode)
+					fmt.Fprintf(a.Out, "rules: %s is not demoted; it is %s\n", kind, rulework.ReadRule(s.Crew, kind).Mode)
 
 					return nil
 				}
@@ -243,7 +243,7 @@ func (a *app) rulesResumeCommand() *cobra.Command {
 					line += " (" + r.Why + ")"
 				}
 
-				fmt.Fprintln(a.out, line)
+				fmt.Fprintln(a.Out, line)
 
 				return nil
 			})
@@ -297,12 +297,12 @@ func (a *app) rulesSetPings(word string) error {
 		a.warnCrewHistory(e.Saved)
 
 		if len(e.Saved.Versions) == 0 {
-			fmt.Fprintf(a.out, "rules: pings is %d already\n", n)
+			fmt.Fprintf(a.Out, "rules: pings is %d already\n", n)
 
 			return nil
 		}
 
-		fmt.Fprintf(a.out, "rules: pings %d in %s: up to %d samples a day reach the owner at once, the rest wait for his digest "+
+		fmt.Fprintf(a.Out, "rules: pings %d in %s: up to %d samples a day reach the owner at once, the rest wait for his digest "+
 			"(the version it replaced is kept: zmina crew history)\n", n, s.Crew.Path, n)
 
 		return nil

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -53,7 +54,7 @@ func outStore(t *testing.T, file string) message.TellStore {
 func setStage(t *testing.T, file, id, stage string) {
 	t.Helper()
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		marker := message.TellMarker(id)
 		require.NotNil(t, s.State.MessageStages[marker], "the line is marked at intake")
@@ -135,7 +136,7 @@ func TestTellReceiptsAcrossNodes(t *testing.T) {
 	setStage(t, ops, id, "submitted")
 	assert.Empty(t, outboxBodies(t), "a stage goes back only once its state is committed")
 
-	b := &app{crew: ops, out: io.Discard, err: io.Discard}
+	b := &app{App: &cli.App{CrewFile: ops, Out: io.Discard, Err: io.Discard}}
 	for range 3 {
 		require.NoError(t, b.withState(b.reconcileMessages))
 	}
@@ -190,7 +191,7 @@ func TestTellReceiptsOnlyForASenderThatTakesThem(t *testing.T) {
 	box := mesh.Peer{Name: "box", Source: "called"}
 	require.NoError(t, me.UpdatePeers(func([]mesh.Peer) []mesh.Peer { return []mesh.Peer{box} }))
 
-	deliver := (&app{out: io.Discard, err: io.Discard}).deliverFrom()
+	deliver := (&app{App: &cli.App{Out: io.Discard, Err: io.Discard}}).deliverFrom()
 	require.NoError(t, deliver("ops", "box/acme", "box-20261105T113347-01", "remote-1 deploy steps", time.Now()))
 
 	marker := message.TellMarker("box-20261105T113347-01")
@@ -201,7 +202,7 @@ func TestTellReceiptsOnlyForASenderThatTakesThem(t *testing.T) {
 	assert.Empty(t, outboxBodies(t), "box has not said it takes receipts: an older zmina gets none")
 
 	setStage(t, ops, "box-20261105T113347-01", "read")
-	a := &app{crew: ops, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: ops, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(a.reconcileMessages))
 	assert.Empty(t, outboxBodies(t))
 
@@ -274,7 +275,7 @@ func TestTellReceiptRefusedFromAnotherNode(t *testing.T) {
 		return body
 	}
 
-	deliver := (&app{out: io.Discard, err: io.Discard}).deliverFrom()
+	deliver := (&app{App: &cli.App{Out: io.Discard, Err: io.Discard}}).deliverFrom()
 	require.ErrorIs(t, deliver("default", "gamma/acme", "gamma-1", receipt("read", "gamma/acme"), time.Now()), mesh.ErrRefused)
 	require.ErrorIs(t, deliver("default", "box/ops", "box-1", receipt("read", "box/ops"), time.Now()), mesh.ErrRefused,
 		"another crew of the right node")

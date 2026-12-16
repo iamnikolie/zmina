@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -93,9 +94,9 @@ func toldIDs(t *testing.T, log string) []string {
 func deliver(t *testing.T, file string, at time.Time, seams ...func(s *shift.Shift)) {
 	t.Helper()
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	if len(seams) > 0 {
-		a.shiftSeams = seams[0]
+		a.ShiftSeams = seams[0]
 	}
 
 	require.NoError(t, a.pluginsDeliver(at, "ticker"))
@@ -696,11 +697,11 @@ func TestBeatStartsTheDelivery(t *testing.T) {
 	var spawned [][]string
 
 	run := func(file string) {
-		a := &app{crew: file, out: io.Discard, err: io.Discard, spawn: func(args []string) error {
+		a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, Spawn: func(args []string) error {
 			spawned = append(spawned, args)
 
 			return nil
-		}}
+		}}}
 		a.pluginsBeat(time.Now())
 	}
 
@@ -893,11 +894,11 @@ func TestTickStartsThePluginDelivery(t *testing.T) {
 
 	var spawned [][]string
 
-	a := &app{out: io.Discard, err: io.Discard, spawn: func(args []string) error {
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, Spawn: func(args []string) error {
 		spawned = append(spawned, args)
 
 		return nil
-	}}
+	}}}
 	root := newRoot(a)
 	root.SetArgs([]string{"--crew", file, "tick"})
 	require.NoError(t, root.Execute())

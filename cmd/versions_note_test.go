@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -28,7 +29,7 @@ func TestVersionBeatNotifiesOwnerOnceADayPerSkew(t *testing.T) {
 
 	var printed []string
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	state := func() *shift.State {
 		st, err := shift.Read(dir)
 		require.NoError(t, err)
@@ -41,7 +42,7 @@ func TestVersionBeatNotifiesOwnerOnceADayPerSkew(t *testing.T) {
 	clearNotes := func() { set(func(st *shift.State) { st.Notes, st.NoticeMeta = nil, nil }) }
 	beat := func(now time.Time) []string {
 		clearNotes()
-		a.out = writerFunc(func(p []byte) { printed = append(printed, string(p)) })
+		a.Out = writerFunc(func(p []byte) { printed = append(printed, string(p)) })
 		printed = nil
 		a.versionBeat(now)
 
@@ -115,7 +116,7 @@ func TestVersionBeatWithoutARecord(t *testing.T) {
 	version = "v1.1.0"
 	t.Cleanup(func() { version = keep })
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		s.State.Role("rev").Up, s.State.Role("rev").Version = true, "v1.0.0"
 

@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"encoding/json"
 	"io"
 	"os"
@@ -28,7 +30,7 @@ func TestHookCommandsResolve(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(ns, "settings.json"),
 		[]byte(`{"statusLine":{"type":"command","command":"/opt/line/status.sh --short"}}`), 0o600))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	s, err := a.newShift()
 	require.NoError(t, err)
 
@@ -124,7 +126,7 @@ func TestHookCommandsResolve(t *testing.T) {
 func resolveLine(t *testing.T, args []string) (string, []string) {
 	t.Helper()
 
-	root := newRoot(&app{out: io.Discard, err: io.Discard})
+	root := newRoot(&app{App: &cli.App{Out: io.Discard, Err: io.Discard}})
 	c, rest, err := root.Find(args)
 	require.NoError(t, err, "%v", args)
 	require.NotSame(t, root, c, "%v names a command", args)

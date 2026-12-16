@@ -10,13 +10,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // A command that fails leaves the state as it was; one that fails after part of its work (shift.Partial) saves it.
 func TestFailedCommandSavesNothing(t *testing.T) {
 	crewFile := testCrew(t, "  dev:\n")
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	state := filepath.Join(filepath.Dir(crewFile), "state.json")
 
 	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("dev").Held = true; return nil }))
@@ -65,7 +66,7 @@ func TestFailedWatchRunIsRecorded(t *testing.T) {
 	_, _, err := zm(t, crewFile, "watch", "run", "broken")
 	require.Error(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		w := s.State.Watch["broken"]
 		require.NotNil(t, w)

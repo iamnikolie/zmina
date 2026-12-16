@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -134,7 +135,7 @@ func taskCount(t *testing.T, file string) int {
 func dispatcherLines(t *testing.T, file string) []string {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	var out []string
 
@@ -154,7 +155,7 @@ func dispatcherLines(t *testing.T, file string) []string {
 func isUp(t *testing.T, file, role string) bool {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	var up bool
 
@@ -191,7 +192,7 @@ func reviewBeatOutput(t *testing.T, file string) string {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
 	a.reviewBeat()
 
 	return out.String()
@@ -592,7 +593,7 @@ func TestAnAcceptIsOneQuietLineAndNoDoneNote(t *testing.T) {
 		dispatcherLines(t, file))
 
 	// It is an info line that rides: nothing to act on.
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		assert.Len(t, s.State.Info, 1)
 
@@ -854,7 +855,7 @@ func TestReviewStepIsIdempotent(t *testing.T) {
 	id := workTask(t, file, "dev")
 	closeAs(t, file, "dev", id)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	for range 3 {
 		require.NoError(t, a.withState(func(s *shift.Shift) error {
@@ -924,7 +925,7 @@ func TestTheBeatRecoversWhatACrashLeft(t *testing.T) {
 // Nothing is started while the shift is stopped: the review is made, and waits for the reviewer on the ledger.
 func TestNoSeatIsStartedWhileTheShiftIsStopped(t *testing.T) {
 	file := reviewCrew(t, reviewSeats, "auto_review: on\n")
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	id := workTask(t, file, "dev")
 	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Stopped = time.Now(); return nil }))
@@ -981,7 +982,7 @@ func TestTheAuthorNeverReviewsItsOwnWork(t *testing.T) {
 	id := workTask(t, file, "dev")
 
 	// The busy reviewer gives way to a free seat of its plan that is not dev, the seat that did the work.
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		d, err := a.decideRoute(s, routeAsk{kind: "review", of: id})
 		require.NoError(t, err)
@@ -1116,7 +1117,7 @@ func acceptDelivery(t *testing.T, file, id string) {
 func TestARejectOfAnAuthorThatCannotBeStartedIsToldOnce(t *testing.T) {
 	for name, stop := range map[string]func(t *testing.T, file string) string{
 		"the shift is stopped": func(t *testing.T, file string) string {
-			a := &app{out: io.Discard, err: io.Discard, crew: file}
+			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 			require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Stopped = time.Now(); return nil }))
 
 			return "the shift is stopped"
@@ -1127,7 +1128,7 @@ func TestARejectOfAnAuthorThatCannotBeStartedIsToldOnce(t *testing.T) {
 			return "its plan is held (zmina limits)"
 		},
 		"it is broken": func(t *testing.T, file string) string {
-			a := &app{out: io.Discard, err: io.Discard, crew: file}
+			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 			require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("dev").Broken = true; return nil }))
 
 			return "it is broken (zmina ls)"
@@ -1375,7 +1376,7 @@ func TestReviewLoopStartsASeatPutDownByHandOnlyWhileAssignIsOff(t *testing.T) {
 
 			putDownByHand(t, file, "reviewer")
 
-			a := &app{out: io.Discard, err: io.Discard, crew: file}
+			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 			require.NoError(t, a.readState(func(s *shift.Shift) error {
 				require.True(t, s.State.Role("reviewer").Held, "put down by hand")
 

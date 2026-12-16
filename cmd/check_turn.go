@@ -52,7 +52,7 @@ func (a *app) checkTurn(ctx context.Context, l *ledger.Ledger, plan *ledger.Chec
 			return
 		}
 
-		fmt.Fprintf(a.err, "zmina: %s: waiting for the machine's test turn, %d ahead, %s of %s: %s\n", plan.Task.ID, st.Ahead,
+		fmt.Fprintf(a.Err, "zmina: %s: waiting for the machine's test turn, %d ahead, %s of %s: %s\n", plan.Task.ID, st.Ahead,
 			donecheck.Span(time.Since(start).Round(time.Second)), donecheck.Span(wait), st)
 
 		said = time.Now()
@@ -69,7 +69,7 @@ func (a *app) checkTurn(ctx context.Context, l *ledger.Ledger, plan *ledger.Chec
 	}
 
 	if !said.IsZero() {
-		fmt.Fprintf(a.err, "zmina: %s: got the machine's test turn after %s\n", plan.Task.ID,
+		fmt.Fprintf(a.Err, "zmina: %s: got the machine's test turn after %s\n", plan.Task.ID,
 			donecheck.Span(time.Since(start).Round(time.Second)))
 	}
 

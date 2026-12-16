@@ -107,10 +107,10 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return fmt.Errorf("%s says it holds this node's file but names another (%s): nothing is confirmed", target, txt.Short12(res.Sum))
 			case res.Status == mesh.PutSame:
 				if err := me.MarkPushed(target, key, res.Sum); err != nil {
-					fmt.Fprintf(a.err, "zmina: warning: %v\n", err)
+					fmt.Fprintf(a.Err, "zmina: warning: %v\n", err)
 				}
 
-				fmt.Fprintf(a.out, "%s holds this node's file (%s): nothing differs\n", target, txt.Short12(res.Sum))
+				fmt.Fprintf(a.Out, "%s holds this node's file (%s): nothing differs\n", target, txt.Short12(res.Sum))
 
 				return nil
 			default:
@@ -134,7 +134,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return err
 			}
 
-			fmt.Fprintf(a.out, "%s holds file %s; this node's is %s\n", target, txt.Short12(conflict.Have), txt.Short12(crew.SumOf(local)))
+			fmt.Fprintf(a.Out, "%s holds file %s; this node's is %s\n", target, txt.Short12(conflict.Have), txt.Short12(crew.SumOf(local)))
 
 			lines := d.Lines("this node", target)
 			if len(lines) == 0 {
@@ -142,15 +142,15 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 			}
 
 			for _, l := range lines {
-				fmt.Fprintln(a.out, "  "+mesh.Plain(l))
+				fmt.Fprintln(a.Out, "  "+mesh.Plain(l))
 			}
 
 			if diff {
-				fmt.Fprint(a.out, mesh.PlainText(crew.UnifiedDiff(local, there, "this node's "+filepath.Base(cr.Path), target+"/"+key+" crew.yaml")))
+				fmt.Fprint(a.Out, mesh.PlainText(crew.UnifiedDiff(local, there, "this node's "+filepath.Base(cr.Path), target+"/"+key+" crew.yaml")))
 			}
 
 			if !write {
-				fmt.Fprintf(a.out, "nothing was written; zmina crew pull %s --write takes its file here, zmina crew push %s --base %s sends this one there\n",
+				fmt.Fprintf(a.Out, "nothing was written; zmina crew pull %s --write takes its file here, zmina crew push %s --base %s sends this one there\n",
 					target, target, conflict.Have)
 
 				return nil
@@ -171,17 +171,17 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 			crew.LogVersions(eventLog(cr), put.Saved.Versions)
 
 			for _, w := range put.Warnings {
-				fmt.Fprintf(a.err, "zmina: warning: %s\n", w)
+				fmt.Fprintf(a.Err, "zmina: warning: %s\n", w)
 			}
 
 			if err := me.MarkPushed(target, key, conflict.Have); err != nil {
-				fmt.Fprintf(a.err, "zmina: warning: the sum of the file on %s could not be kept (%v): the next push to it asks for --base\n", target, err)
+				fmt.Fprintf(a.Err, "zmina: warning: the sum of the file on %s could not be kept (%v): the next push to it asks for --base\n", target, err)
 			}
 
-			fmt.Fprintf(a.out, "took %s's file here (%s), the one before kept in crew.d/history: zmina crew history\n", target, txt.Short12(conflict.Have))
+			fmt.Fprintf(a.Out, "took %s's file here (%s), the one before kept in crew.d/history: zmina crew history\n", target, txt.Short12(conflict.Have))
 
 			if rules != "" {
-				fmt.Fprintf(a.out, "%s; a kind it sets on reads as shadow until zmina rules set <kind> on\n", rules)
+				fmt.Fprintf(a.Out, "%s; a kind it sets on reads as shadow until zmina rules set <kind> on\n", rules)
 			}
 
 			return nil

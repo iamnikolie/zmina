@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/findings"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -264,7 +265,7 @@ func TestAnAcceptThatNamesMinorsInNoFLineSaysSo(t *testing.T) {
 	// The step again (a retry of the telling, which a queue that refused left to the beat) says nothing twice.
 	var again strings.Builder
 
-	a := &app{out: io.Discard, err: &again, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: &again, CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		root, rev := readTask(t, file, "T-1"), readTask(t, file, "T-2")
 		assert.Empty(t, a.parkMinors(s, root, rev))

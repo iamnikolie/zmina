@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -35,7 +36,7 @@ func TestCommandSheetParsesAgainstTheCommandTree(t *testing.T) {
 		words := sheetWords(t, example)
 		require.Equal(t, "zmina", words[0], example)
 
-		root := newRoot(&app{out: io.Discard, err: io.Discard})
+		root := newRoot(&app{App: &cli.App{Out: io.Discard, Err: io.Discard}})
 		c, rest, err := root.Find(words[1:])
 		require.NoError(t, err, example)
 		require.NotSame(t, root, c, "%s names a command", example)

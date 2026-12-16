@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -66,7 +67,7 @@ func TestOneBadMessageFileDoesNotStopReconcileAndIsSaidOnce(t *testing.T) {
 
 	var warned bytes.Buffer
 
-	origin := &app{crew: from, out: &bytes.Buffer{}, err: &warned}
+	origin := &app{App: &cli.App{CrewFile: from, Out: &bytes.Buffer{}, Err: &warned}}
 
 	require.NoError(t, origin.withState(origin.reconcileMessages), "a bad file is not an error of the reconcile")
 
@@ -145,7 +146,7 @@ func TestAFailingMessageIsSkippedAndSaidOnce(t *testing.T) {
 
 	var warned bytes.Buffer
 
-	origin := &app{crew: from, out: &bytes.Buffer{}, err: &warned}
+	origin := &app{App: &cli.App{CrewFile: from, Out: &bytes.Buffer{}, Err: &warned}}
 	require.NoError(t, origin.withState(origin.reconcileMessages))
 
 	m, err := store.Load(good.ID)

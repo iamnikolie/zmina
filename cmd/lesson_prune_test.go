@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -124,7 +125,7 @@ func TestLessonPruneEndToEnd(t *testing.T) {
 
 	var text string
 
-	a := &app{out: os.Stdout, err: os.Stderr, crew: file}
+	a := &app{App: &cli.App{Out: os.Stdout, Err: os.Stderr, CrewFile: file}}
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		ask, err := askStore(s.Crew).Get(pst.Open.Todo)
 		require.NoError(t, err)

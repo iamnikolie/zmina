@@ -32,7 +32,7 @@ func (a *app) reportCommand() *cobra.Command {
 			sort.Strings(keys)
 			for _, k := range keys {
 				r := s.State.Reports[k]
-				fmt.Fprintf(a.out, "%s · %d observations · %s\n", k, r.Count, r.Text)
+				fmt.Fprintf(a.Out, "%s · %d observations · %s\n", k, r.Count, r.Text)
 			}
 			return nil
 		})
@@ -65,6 +65,6 @@ func (a *app) reportLine(s *shift.Shift, key, text string) error {
 		// A new report goes to the dispatcher now when it can take one, else with the beat.
 		s.Deliver()
 	}
-	fmt.Fprintf(a.out, "report %s · queued: %t\n", key, q)
+	fmt.Fprintf(a.Out, "report %s · queued: %t\n", key, q)
 	return nil
 }

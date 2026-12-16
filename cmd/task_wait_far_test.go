@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/remotereq"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -28,7 +29,7 @@ import (
 func (w *linesWorld) waitOn(node, role string, clk *waitClock, args ...string) (string, string, error) {
 	w.t.Helper()
 
-	return w.waitOnApp(node, role, &app{}, clk, args...)
+	return w.waitOnApp(node, role, &app{App: &cli.App{}}, clk, args...)
 }
 
 // waitOnApp is waitOn over an app a test has set seams of (its transport).
@@ -56,7 +57,7 @@ func (w *linesWorld) waitOnApp(node, role string, a *app, clk *waitClock, args .
 
 	var out, errb bytes.Buffer
 
-	a.out, a.err, a.clock = &out, &errb, clk.clock()
+	a.Out, a.Err, a.clock = &out, &errb, clk.clock()
 
 	root := newRoot(a)
 	root.SetArgs(append([]string{"--crew", file}, args...))
@@ -373,7 +374,7 @@ func TestTaskNewWaitAcrossNodesReachesAFarNodeOnlyThroughARelay(t *testing.T) {
 	spy := &spyTransport{}
 	clk := newWaitClock()
 
-	_, errOut, err := w.waitOnApp("alpha", "dev", &app{pushTransport: spy}, clk, "task", "new", "analyst", "How", "many?", "--wait", "1m")
+	_, errOut, err := w.waitOnApp("alpha", "dev", &app{App: &cli.App{}, pushTransport: spy}, clk, "task", "new", "analyst", "How", "many?", "--wait", "1m")
 	require.Error(t, err)
 	assert.Equal(t, 124, exitCode(err))
 
@@ -393,7 +394,7 @@ func TestTaskNewWaitAcrossNodesAsksOnlyTheFarNodeItHasAnAddressFor(t *testing.T)
 	spy := &spyTransport{}
 	clk := newWaitClock()
 
-	_, errOut, err := w.waitOnApp("alpha", "dev", &app{pushTransport: spy}, clk, "task", "new", "analyst", "How", "many?", "--wait", "1m")
+	_, errOut, err := w.waitOnApp("alpha", "dev", &app{App: &cli.App{}, pushTransport: spy}, clk, "task", "new", "analyst", "How", "many?", "--wait", "1m")
 	require.Error(t, err)
 	assert.Equal(t, 124, exitCode(err))
 	assert.Equal(t, []string{"beta-cmd"}, spy.addrs())

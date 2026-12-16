@@ -72,7 +72,7 @@ func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error 
 		a.printPrune(res, run)
 
 		if err := lesson.DropPruneBranch(run.Cfg.Repo, res); err != nil {
-			fmt.Fprintf(a.err, "zmina: warning: the dry run's %v\n", err)
+			fmt.Fprintf(a.Err, "zmina: warning: the dry run's %v\n", err)
 		}
 
 		return errors.Join(perr, a.withState(func(s *shift.Shift) error { return lesson.PruneFinish(s, run, res, perr, true) }))
@@ -94,7 +94,7 @@ func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error 
 	if !res.Pushed {
 		// Nothing pushed: the branch was only the pass's scaffolding. One the pass did not cut is never touched.
 		if err := lesson.DropPruneBranch(run.Cfg.Repo, res); err != nil {
-			fmt.Fprintf(a.err, "zmina: warning: %v\n", err)
+			fmt.Fprintf(a.Err, "zmina: warning: %v\n", err)
 		}
 	}
 
@@ -110,27 +110,27 @@ func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error 
 
 func (a *app) printPrune(res lesson.PruneResult, run lesson.PruneRun) {
 	for _, p := range res.Pruned {
-		fmt.Fprintf(a.out, "%s %s (%s, %s): %s\n", p.ID, p.Verdict, p.File, txt.ShortSHA(p.Commit), p.Evidence)
+		fmt.Fprintf(a.Out, "%s %s (%s, %s): %s\n", p.ID, p.Verdict, p.File, txt.ShortSHA(p.Commit), p.Evidence)
 	}
 
 	for _, h := range res.Held {
-		fmt.Fprintln(a.out, "held:", h)
+		fmt.Fprintln(a.Out, "held:", h)
 	}
 
 	for _, f := range res.Sizes {
-		fmt.Fprintf(a.out, "%s %d -> %d bytes (%s)\n", f.File, f.Before, f.After, lesson.TurnSaving(f.Before-f.After, lesson.Readers(run.Cfg, f.File)))
+		fmt.Fprintf(a.Out, "%s %d -> %d bytes (%s)\n", f.File, f.Before, f.After, lesson.TurnSaving(f.Before-f.After, lesson.Readers(run.Cfg, f.File)))
 	}
 
-	fmt.Fprintf(a.out, "read %d of %d lesson rules%s, kept %d\n", res.Read, res.Rules, lesson.OnTrialNote(res), len(res.Kept))
+	fmt.Fprintf(a.Out, "read %d of %d lesson rules%s, kept %d\n", res.Read, res.Rules, lesson.OnTrialNote(res), len(res.Kept))
 
 	switch {
 	case res.MRURL != "":
-		fmt.Fprintln(a.out, "draft MR:", res.MRURL)
+		fmt.Fprintln(a.Out, "draft MR:", res.MRURL)
 	case res.Pushed:
-		fmt.Fprintln(a.out, "pushed", res.Branch+";", res.PushNote)
+		fmt.Fprintln(a.Out, "pushed", res.Branch+";", res.PushNote)
 	}
 
-	fmt.Fprintf(a.out, "cost $%.2f\n", res.Cost)
+	fmt.Fprintf(a.Out, "cost $%.2f\n", res.Cost)
 }
 
 // pruneBeat is the ticker's part: follow the open prune MR (hourly) and start the week's pass when one is due, in a

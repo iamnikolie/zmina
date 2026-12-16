@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -180,7 +181,7 @@ func TestLessonsFollowSaysWhenAMergedLessonCannotBeSaved(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: os.Stderr, crew: file}
+	a := &app{App: &cli.App{Out: &out, Err: os.Stderr, CrewFile: file}}
 	a.lessonsBeat(time.Now().Add(lesson.Recheck))
 
 	assert.Contains(t, out.String(), "lessons: ")

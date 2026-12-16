@@ -68,12 +68,12 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 					}
 
 					if t.AfterMerge == nil {
-						fmt.Fprintf(a.out, "%s: no check after merge\n", t.ID)
+						fmt.Fprintf(a.Out, "%s: no check after merge\n", t.ID)
 
 						return nil
 					}
 
-					fmt.Fprintln(a.out, afterMergeWords(t, *t.AfterMerge, s.Crew))
+					fmt.Fprintln(a.Out, afterMergeWords(t, *t.AfterMerge, s.Crew))
 
 					return nil
 				})
@@ -130,7 +130,7 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 					}
 
 					s.Log(t.Role, "after-merge-cleared", t.ID, "")
-					fmt.Fprintf(a.out, "%s: check after merge cleared\n", t.ID)
+					fmt.Fprintf(a.Out, "%s: check after merge cleared\n", t.ID)
 
 					return nil
 				}
@@ -172,7 +172,7 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 				s.Log(t.Role, "after-merge-set", t.ID, donecheck.Line(am.Check.Run)+" · "+afterMergeWhen(am))
 				_ = os.Remove(s.Crew.Layout().AfterMerge()) // the next beat looks
 
-				fmt.Fprintln(a.out, afterMergeWords(t, am, s.Crew))
+				fmt.Fprintln(a.Out, afterMergeWords(t, am, s.Crew))
 
 				return nil
 			})
@@ -304,11 +304,11 @@ func (a *app) deployedCommand() *cobra.Command {
 				s.Log("", "deployed", "", name)
 				_ = os.Remove(s.Crew.Layout().AfterMerge())
 
-				fmt.Fprintf(a.out, "deployed %s at %s\n", name, now.In(s.Crew.Location()).Format("15:04"))
+				fmt.Fprintf(a.Out, "deployed %s at %s\n", name, now.In(s.Crew.Location()).Format("15:04"))
 
 				// The deploy is out all the same; a check in a file that did not read is not started by it, and is said.
 				if len(unread) > 0 {
-					fmt.Fprintf(a.out, "not read, so their checks after merge are not in this deploy: %s\n", strings.Join(unread, ", "))
+					fmt.Fprintf(a.Out, "not read, so their checks after merge are not in this deploy: %s\n", strings.Join(unread, ", "))
 				}
 
 				for _, w := range merged {

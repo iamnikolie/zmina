@@ -112,7 +112,7 @@ func (a *app) watchResumeCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintln(a.out, line)
+				fmt.Fprintln(a.Out, line)
 
 				return nil
 			})

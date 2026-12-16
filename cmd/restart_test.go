@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,7 +21,7 @@ func TestRestartExplicitModes(t *testing.T) {
 	for _, mode := range []string{"--fresh", "--continue"} {
 		t.Run(mode, func(t *testing.T) {
 			file := testCrew(t, "  dev:\n    resume: always\n")
-			a := &app{crew: file}
+			a := &app{App: &cli.App{CrewFile: file}}
 			require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("dev").LastSession = "previous-session"; return nil }))
 			_, _, err := zm(t, file, "restart", "dev", mode)
 			require.NoError(t, err)
@@ -45,7 +46,7 @@ func TestRestartCopyPreservesContinuationBeforeTeardown(t *testing.T) {
 			_, _, err := zm(t, file, "up", "dev", "--as", "2")
 			require.NoError(t, err)
 			require.Eventually(t, func() bool { out, _, _ := zm(t, file, "peek", "dev#2"); return strings.Contains(out, "claude ") }, 15*time.Second, 50*time.Millisecond)
-			a := &app{crew: file}
+			a := &app{App: &cli.App{CrewFile: file}}
 			require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("dev#2").LastSession = "saved-copy-session"; return nil }))
 			args := []string{"restart", "dev#2"}
 			if mode != "policy" {
@@ -69,7 +70,7 @@ func TestRestartIncompatibleCopyFailsBeforeStopping(t *testing.T) {
 	_, _, err := zm(t, file, "up", "dev", "--as", "2")
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { out, _, _ := zm(t, file, "peek", "dev#2"); return strings.Contains(out, "claude ") }, 15*time.Second, 50*time.Millisecond)
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev#2")
 		rs.LastSession = "saved"
@@ -112,7 +113,7 @@ func ownCrew(t *testing.T) (file string, pane func() int, session func(pid int, 
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "ns", "sessions"), 0o700))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "ns", "sessions", strconv.Itoa(pid)+".json"), raw, 0o600))
 	}
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("dev").Booted = time.Now(); return nil }))
 
 	return file, pane, session
@@ -127,8 +128,7 @@ func askOwnRestart(t *testing.T, file string, extra ...string) []string {
 
 	var spawned []string
 	var outb, errb bytes.Buffer
-	root := newRoot(&app{out: &outb, err: &errb, spawn: func(args []string) error { spawned = args; return nil },
-		parent: func(int) (int, error) { return 1, nil }}) // ancestry alone would not find it (a shared daemon's tool)
+	root := newRoot(&app{App: &cli.App{Out: &outb, Err: &errb, Spawn: func(args []string) error { spawned = args; return nil }, Parent: func(int) (int, error) { return 1, nil }}}) // ancestry alone would not find it (a shared daemon's tool)
 	root.SetArgs(append([]string{"--crew", file, "restart", "dev"}, extra...))
 	require.NoError(t, root.Execute())
 	assert.Contains(t, outb.String(), "dev restarts once this turn ends, on this conversation")
@@ -238,7 +238,7 @@ func TestOwnRestartLeavesAReplacementAlone(t *testing.T) {
 	session(first, "idle")
 	worker := askOwnRestart(t, file)
 
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	s, err := a.newShift()
 	require.NoError(t, err)
 	l, err := shift.Lock(s.Crew.StateDir())
@@ -273,7 +273,7 @@ func TestOwnRestartWaitsForATurnThatBeganAgain(t *testing.T) {
 	session(first, "idle")
 	worker := askOwnRestart(t, file)
 
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	s, err := a.newShift()
 	require.NoError(t, err)
 	l, err := shift.Lock(s.Crew.StateDir())

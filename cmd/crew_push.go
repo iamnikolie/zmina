@@ -147,18 +147,18 @@ func (a *app) crewPushCommand() *cobra.Command {
 			}
 
 			for _, w := range res.Warnings {
-				fmt.Fprintf(a.err, "zmina: warning: %s: %s\n", target, mesh.Plain(w))
+				fmt.Fprintf(a.Err, "zmina: warning: %s: %s\n", target, mesh.Plain(w))
 			}
 
 			// What was sent is what is there now: the next push to it is based on this file.
 			if err := me.MarkPushed(target, key, res.Sum); err != nil {
-				fmt.Fprintf(a.err, "zmina: warning: the sum of the file now on %s could not be kept (%v): the next push to it asks for --base\n", target, err)
+				fmt.Fprintf(a.Err, "zmina: warning: the sum of the file now on %s could not be kept (%v): the next push to it asks for --base\n", target, err)
 			}
 
-			fmt.Fprintln(a.out, pushedLine(target, key, res))
+			fmt.Fprintln(a.Out, pushedLine(target, key, res))
 
 			if create {
-				fmt.Fprintf(a.out, "no ticker is installed on %s for %s: there, run %s (a crew with no ticker runs nothing there until it is)\n", target, key,
+				fmt.Fprintf(a.Out, "no ticker is installed on %s for %s: there, run %s (a crew with no ticker runs nothing there until it is)\n", target, key,
 					tickerInstallLine(key))
 			}
 
@@ -218,16 +218,16 @@ func pushedLine(target, key string, res mesh.CrewPutResult) string {
 func (a *app) pushConflict(c *mesh.CrewConflict, local []byte, key, basis string) error {
 	mine := crew.SumOf(local)
 
-	fmt.Fprintf(a.out, "%s holds file %s; this node's is %s; the push was based on %s\n", c.Node, txt.Short12(txt.OrNone(c.Have)), txt.Short12(mine),
+	fmt.Fprintf(a.Out, "%s holds file %s; this node's is %s; the push was based on %s\n", c.Node, txt.Short12(txt.OrNone(c.Have)), txt.Short12(mine),
 		txt.Short12(txt.OrNone(c.Base)))
 
 	switch {
 	case c.Have == "":
-		fmt.Fprintf(a.out, "%s has no file for %s\n", c.Node, key)
+		fmt.Fprintf(a.Out, "%s has no file for %s\n", c.Node, key)
 	case c.Current == nil:
-		fmt.Fprintf(a.out, "its file is too big to show (over %d bytes): compare the two by hand\n", mesh.CrewFileMax)
+		fmt.Fprintf(a.Out, "its file is too big to show (over %d bytes): compare the two by hand\n", mesh.CrewFileMax)
 	default:
-		fmt.Fprint(a.out, mesh.PlainText(crew.UnifiedDiff(c.Current, local, c.Node+"/"+key+" crew.yaml", "this node's "+filepath.Base(a.crewPath()))))
+		fmt.Fprint(a.Out, mesh.PlainText(crew.UnifiedDiff(c.Current, local, c.Node+"/"+key+" crew.yaml", "this node's "+filepath.Base(a.crewPath()))))
 	}
 
 	if c.Have == "" {

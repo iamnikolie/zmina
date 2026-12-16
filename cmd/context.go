@@ -27,9 +27,9 @@ func (a *app) contextCommand() *cobra.Command {
 				return a.printJSON(p)
 			}
 			if path == "" {
-				fmt.Fprintln(a.out, "no open dispatcher threads")
+				fmt.Fprintln(a.Out, "no open dispatcher threads")
 			} else {
-				fmt.Fprintln(a.out, path)
+				fmt.Fprintln(a.Out, path)
 			}
 			return nil
 		})
@@ -73,7 +73,7 @@ func (a *app) contextCommand() *cobra.Command {
 			if err := recovery.Save(s.Crew.StateDir(), st); err != nil {
 				return err
 			}
-			fmt.Fprintln(a.out, f.ID)
+			fmt.Fprintln(a.Out, f.ID)
 			return nil
 		})
 	}}
@@ -113,7 +113,7 @@ func (a *app) contextCommand() *cobra.Command {
 			for _, k := range keys {
 				f := st.Followups[k]
 				if all || f.Resolved.IsZero() {
-					fmt.Fprintf(a.out, "%s · %s\n", f.ID, f.Text)
+					fmt.Fprintf(a.Out, "%s · %s\n", f.ID, f.Text)
 				}
 			}
 			return nil

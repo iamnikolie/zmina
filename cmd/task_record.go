@@ -170,7 +170,7 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 			delete(values, "lessons")
 		}
 		if lessonErr != nil {
-			fmt.Fprintln(a.err, "zmina: lessons not filed:", lessonErr)
+			fmt.Fprintln(a.Err, "zmina: lessons not filed:", lessonErr)
 		}
 		d := record.Document{Version: 1, Kind: kind, Task: t.ID, Role: t.Role, By: s.By, At: s.Now(), Shape: recordShape(s.Crew.HandoffFor(r)), Values: values}
 		ref, err := record.Save(s.Crew.StateDir(), d)
@@ -195,7 +195,7 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 			previous = t.Checkpoint
 			var warning string
 			if briefNew, warning = s.RecordBrief(&t); warning != "" {
-				fmt.Fprintln(a.err, "zmina:", warning)
+				fmt.Fprintln(a.Err, "zmina:", warning)
 			}
 			// The same text saved again with the brief it asked for is the note a restart waits for: saved now, not when
 			// the text first was (record.Save keeps the first time).
@@ -230,7 +230,7 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 		s.NotifyRecords()
 		// The notice goes now when the dispatcher can take it, not at the next beat.
 		s.Deliver()
-		fmt.Fprintf(a.out, "%s %s %s\n", t.ID, kind, ref.Revision)
+		fmt.Fprintf(a.Out, "%s %s %s\n", t.ID, kind, ref.Revision)
 		return nil
 	})
 }
@@ -260,29 +260,29 @@ func (a *app) printRecord(s *shift.Shift, t task.Task, kind, src, revision strin
 		if g := recordGist(d); g != "" {
 			line += " · " + txt.Clip(oneLine(g), 200)
 		}
-		fmt.Fprintln(a.out, line)
-		printMarks(a.out, t, kind, revision, false)
+		fmt.Fprintln(a.Out, line)
+		printMarks(a.Out, t, kind, revision, false)
 		return nil
 	}
-	fmt.Fprintf(a.out, "%s: %s · %s · worker-reported\n", kind, revision, d.At.Local().Format("2006-01-02 15:04:05"))
-	printMarks(a.out, t, kind, revision, view == recordFull)
+	fmt.Fprintf(a.Out, "%s: %s · %s · worker-reported\n", kind, revision, d.At.Local().Format("2006-01-02 15:04:05"))
+	printMarks(a.Out, t, kind, revision, view == recordFull)
 	if d.Task != t.ID {
-		fmt.Fprintf(a.out, "source task: %s\n", d.Task)
+		fmt.Fprintf(a.Out, "source task: %s\n", d.Task)
 	}
 	clipped := false
 	for i, section := range d.Shape.Sections {
 		v := d.Values[section.Name]
 		if view == recordFull || i == gistIndex(d) {
-			fmt.Fprintf(a.out, "%s:\n%s\n", section.Name, v)
+			fmt.Fprintf(a.Out, "%s:\n%s\n", section.Name, v)
 			continue
 		}
 		short := txt.Clip(oneLine(v), 240)
 		clipped = clipped || short != v
-		fmt.Fprintf(a.out, "%s: %s\n", section.Name, short)
+		fmt.Fprintf(a.Out, "%s: %s\n", section.Name, short)
 	}
 	if clipped {
 		// The hint opens this revision of this crew's record, not whatever is latest by the time it is run.
-		fmt.Fprintf(a.out, "full: zmina --crew %s task %s %s --revision %s --full\n",
+		fmt.Fprintf(a.Out, "full: zmina --crew %s task %s %s --revision %s --full\n",
 			txt.QuoteArg(s.Crew.Path), kind, t.ID, record.Short(record.Revisions(s.Crew.StateDir(), kind, t.RecordSources(kind)), revision))
 	}
 	return nil

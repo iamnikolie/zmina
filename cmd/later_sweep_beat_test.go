@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/alarm"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -26,7 +27,7 @@ func sweepBeat(t *testing.T, file string, now time.Time) string {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
 	a.laterSweepBeat(now)
 
 	return out.String()
@@ -169,7 +170,7 @@ func TestAutomaticSweepKeepsToTheTickersOwnConditions(t *testing.T) {
 	}
 
 	// The shift is stopped: nothing is handed out, as a scheduled run is skipped.
-	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
+	a := &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Stopped = now; return nil }))
 	assert.Empty(t, sweepBeat(t, file, now))
 	assert.Empty(t, sweepTasks(t, file))

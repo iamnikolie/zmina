@@ -57,15 +57,15 @@ func (a *app) coordConflicts() *cobra.Command {
 			return a.printJSON(report)
 		}
 		if report.Retired > 0 {
-			fmt.Fprintf(a.out, "%d closed tasks have neither branch nor checkout and no landing receipt · excluded from live pairs\n", report.Retired)
+			fmt.Fprintf(a.Out, "%d closed tasks have neither branch nor checkout and no landing receipt · excluded from live pairs\n", report.Retired)
 		}
 		for _, problem := range report.Problems {
-			fmt.Fprintln(a.out, "unknown ·", problem)
+			fmt.Fprintln(a.Out, "unknown ·", problem)
 		}
 		for _, p := range report.Pairs {
-			fmt.Fprintln(a.out, p.String())
+			fmt.Fprintln(a.Out, p.String())
 		}
-		fmt.Fprintf(a.out, "%d branch pairs · committed tips only\n", len(report.Pairs))
+		fmt.Fprintf(a.Out, "%d branch pairs · committed tips only\n", len(report.Pairs))
 		return nil
 	}}
 	c.Flags().StringArrayVar(&include, "include", nil, "another local crew in shared repositories (repeatable)")

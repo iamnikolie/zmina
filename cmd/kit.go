@@ -85,7 +85,7 @@ func (a *app) kitShowCommand() *cobra.Command {
 					return err
 				}
 			} else {
-				writeKit(a.out, v)
+				writeKit(a.Out, v)
 			}
 
 			if len(v.Missing) > 0 {

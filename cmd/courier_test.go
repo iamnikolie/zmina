@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -547,9 +548,9 @@ func (n *nowRoles) courier(t *testing.T, file string, life time.Duration) *couri
 	t.Helper()
 
 	c := &courierOver{out: &bytes.Buffer{}, errb: &bytes.Buffer{}, calls: &passCalls{}, now: time.Now()}
-	a := &app{out: c.out, err: c.errb, crew: file, verb: "_courier", shiftSeams: func(s *shift.Shift) {
+	a := &app{App: &cli.App{Out: c.out, Err: c.errb, CrewFile: file, Verb: "_courier", ShiftSeams: func(s *shift.Shift) {
 		s.Tmux, s.Reg, s.Peer = countedTmux{c: c.calls}, countedReg{nowReg{n}, c.calls}, nowPeer{n}
-	}}
+	}}}
 
 	path, err := filepath.Abs(file)
 	require.NoError(t, err)

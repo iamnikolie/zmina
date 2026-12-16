@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -263,7 +264,7 @@ func (w *moveWorld) crash(phase string) {
 }
 
 func (w *moveWorld) peerApp() *app {
-	return &app{out: io.Discard, err: io.Discard, pushTransport: w, moveFault: w.hook}
+	return &app{App: &cli.App{Out: io.Discard, Err: io.Discard}, pushTransport: w, moveFault: w.hook}
 }
 
 // Dial serves the peer over a pipe: the node's own protocol, with the services that do its steps under its own home.
@@ -324,7 +325,7 @@ func (w *moveWorld) Dial(ctx context.Context, a mesh.Addr) (io.ReadWriteCloser, 
 
 // ownerApp is the owner's command line over the world's pipes.
 func (w *moveWorld) ownerApp(out, errb io.Writer) *app {
-	return &app{out: out, err: errb, pushTransport: w, moveFault: w.hook}
+	return &app{App: &cli.App{Out: out, Err: errb}, pushTransport: w, moveFault: w.hook}
 }
 
 // move runs zmina move as the owner.
@@ -887,7 +888,7 @@ func TestMoveTargetUnreachableLeavesTheJournalOpenAndTheTickerFinishesIt(t *test
 	beat := func() {
 		w.as("alpha", func() {
 			a := w.ownerApp(&lines, io.Discard)
-			a.crew = w.file("alpha")
+			a.CrewFile = w.file("alpha")
 			a.moveBeat()
 		})
 	}
@@ -939,7 +940,7 @@ func TestMoveDoubleBegin(t *testing.T) {
 
 	w.as("alpha", func() {
 		a := w.ownerApp(io.Discard, io.Discard)
-		a.crew = w.file("alpha")
+		a.CrewFile = w.file("alpha")
 
 		_, err = a.localRoleMove(call)
 		require.Error(t, err)
@@ -1106,7 +1107,7 @@ func TestTakeIsIdempotentByMoveID(t *testing.T) {
 
 	w.as("alpha", func() {
 		a := w.ownerApp(io.Discard, io.Discard)
-		a.crew = w.file("alpha")
+		a.CrewFile = w.file("alpha")
 
 		raw, err := a.localRoleMove(mesh.MoveCall{Crew: "ops", Role: "dev", Action: "poll", Move: id, By: "hand"})
 		require.NoError(t, err)
@@ -1142,7 +1143,7 @@ func TestTakeIsIdempotentByMoveID(t *testing.T) {
 
 		w.as("alpha", func() {
 			a := w.ownerApp(io.Discard, io.Discard)
-			a.crew = w.file("alpha")
+			a.CrewFile = w.file("alpha")
 
 			body, _ := json.Marshal(move.CommitBody{To: "beta", Taken: map[string]string{"T-2": "beta/" + first.Tasks[0].To}, Sum: first.Sum})
 			raw, err := a.localRoleMove(mesh.MoveCall{Crew: "ops", Role: "dev", Action: "commit", Move: id, Payload: body, By: "hand"})
@@ -1175,7 +1176,7 @@ func TestTakeRefusesABundleThatDoesNotFit(t *testing.T) {
 
 	w.as("alpha", func() {
 		a := w.ownerApp(io.Discard, io.Discard)
-		a.crew = w.file("alpha")
+		a.CrewFile = w.file("alpha")
 
 		raw, err := a.localRoleMove(mesh.MoveCall{Crew: "ops", Role: "dev", Action: "poll", Move: id, By: "hand"})
 		require.NoError(t, err)

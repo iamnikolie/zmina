@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -137,7 +138,7 @@ func TestOwnersAnswerOnThePageGoesToTheRoleThatAsked(t *testing.T) {
 
 	srv, a := uiServer(t, true, "")
 	n := &nowRoles{status: "busy"}
-	a.shiftSeams = func(s *shift.Shift) { s.Tmux, s.Reg, s.Peer = nowTmux{}, nowReg{n}, nowPeer{n} }
+	a.ShiftSeams = func(s *shift.Shift) { s.Tmux, s.Reg, s.Peer = nowTmux{}, nowReg{n}, nowPeer{n} }
 	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Up, rs.Inbound = true, true })
 
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/todo", strings.NewReader(`{"crew":"ops","id":"A-1","action":"yes"}`))
@@ -425,7 +426,7 @@ func TestOwnersAnswerStartsADownAskerOnItsTask(t *testing.T) {
 func fillSignals(t *testing.T, file string) {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		for i := range shift.SignalsMax {
 			s.State.Signals = append(s.State.Signals, fmt.Sprintf("dev: note %d", i))

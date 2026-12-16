@@ -395,7 +395,7 @@ func (a *app) courier(ctx context.Context, poll, maxLife time.Duration) error {
 
 	var running *courierRunning
 	if errors.As(err, &running) {
-		fmt.Fprintln(a.out, running)
+		fmt.Fprintln(a.Out, running)
 
 		return nil
 	}
@@ -529,7 +529,7 @@ func (a *app) newCourierLoop(path string, poll, maxLife time.Duration) *courierL
 
 			warned[text] = true
 
-			fmt.Fprintln(a.err, "zmina: warning:", err)
+			fmt.Fprintln(a.Err, "zmina: warning:", err)
 		}
 	}
 
@@ -540,7 +540,7 @@ func (a *app) newCourierLoop(path string, poll, maxLife time.Duration) *courierL
 		Sleep:   sleepCtx,
 		State:   func() (fileSig, error) { return statSig(layout.State()) },
 		Crew:    func() (fileSig, error) { return statSig(path) },
-		Warn:    func(msg string) { fmt.Fprintln(a.err, "courier:", msg) },
+		Warn:    func(msg string) { fmt.Fprintln(a.Err, "courier:", msg) },
 	}
 
 	if exe, err := os.Executable(); err == nil {
@@ -567,7 +567,7 @@ func (a *app) newCourierLoop(path string, poll, maxLife time.Duration) *courierL
 			warn(fmt.Errorf("event log: %w", err))
 		}
 
-		fmt.Fprintln(a.out, now.Format(time.DateTime), event, detail)
+		fmt.Fprintln(a.Out, now.Format(time.DateTime), event, detail)
 	}
 
 	l.Pass = func(try func(role string) bool) (courierPass, error) { return a.courierDeliver(base, try) }
@@ -615,7 +615,7 @@ func (a *app) courierDeliver(base *shift.Shift, try func(role string) bool) (cou
 	s := *base
 	s.By = courierBy
 
-	l, err := shift.TryLockAs(dir, shift.LockOpts{Verb: a.verb, Log: s.LogEvent})
+	l, err := shift.TryLockAs(dir, shift.LockOpts{Verb: a.Verb, Log: s.LogEvent})
 	if errors.Is(err, shift.ErrLockHeld) {
 		return courierPass{LockHeld: true}, nil
 	}

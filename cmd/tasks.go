@@ -181,7 +181,7 @@ func (a *app) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) e
 	// The answer is all that stdout holds of a command that waits for it: what it says of the task it files goes to stderr.
 	if o.wait > 0 {
 		quiet := *a
-		quiet.out = a.err
+		quiet.Out = a.Err
 		maker = &quiet
 	}
 
@@ -367,7 +367,7 @@ func (a *app) taskNewPaced(s *shift.Shift, pick rolePick, o *taskNewOpts) (stop 
 				return true, a.printJSON(map[string]any{"made": false, "why": why})
 			}
 
-			fmt.Fprintln(a.out, "not made: "+why)
+			fmt.Fprintln(a.Out, "not made: "+why)
 
 			return true, nil
 		}
@@ -409,7 +409,7 @@ func (a *app) taskNewOpen(s *shift.Shift, pick rolePick, o *taskNewOpts) (t task
 	}
 
 	if inheritedFrom != "" && !o.asJSON {
-		fmt.Fprintf(a.err, "%s is a step of %s, as %s is (--work - for none)\n", t.ID, strings.Join(t.Works, ", "), inheritedFrom)
+		fmt.Fprintf(a.Err, "%s is a step of %s, as %s is (--work - for none)\n", t.ID, strings.Join(t.Works, ", "), inheritedFrom)
 	}
 
 	if t.WaitsForPace() {
@@ -423,7 +423,7 @@ func (a *app) taskNewOpen(s *shift.Shift, pick rolePick, o *taskNewOpts) (t task
 				"filed; --class urgent is never held for the pace", t.ID, t.Paced.Why)
 		}
 
-		fmt.Fprintf(a.out, "%s · %s · waits for pace: %s (zmina limits)\n", t.ID, t.Role, t.Paced.Why)
+		fmt.Fprintf(a.Out, "%s · %s · waits for pace: %s (zmina limits)\n", t.ID, t.Role, t.Paced.Why)
 
 		return t, pane, true, nil
 	}
@@ -456,19 +456,19 @@ func (a *app) taskNewHandOut(s *shift.Shift, pick rolePick, o *taskNewOpts, t ta
 		return a.printJSON(t)
 	}
 
-	fmt.Fprintf(a.out, "%s · %s", t.ID, t.Role)
+	fmt.Fprintf(a.Out, "%s · %s", t.ID, t.Role)
 
 	if said := pick.said(); said != "" {
-		fmt.Fprintf(a.out, " (%s)", said)
+		fmt.Fprintf(a.Out, " (%s)", said)
 	}
 
 	if t.Worktree != "" {
-		fmt.Fprintf(a.out, " · worktree %s (branch %s from %s)", t.Worktree, t.Branch, t.Base)
+		fmt.Fprintf(a.Out, " · worktree %s (branch %s from %s)", t.Worktree, t.Branch, t.Base)
 	} else if t.Repo != "" {
-		fmt.Fprintf(a.out, " · repo %s", t.Repo)
+		fmt.Fprintf(a.Out, " · repo %s", t.Repo)
 	}
 
-	fmt.Fprintln(a.out)
+	fmt.Fprintln(a.Out)
 
 	// Recorded for a role that is not up and not started: say how it is.
 	a.saidAssigned(s, t, pane, started, notStarted, false)
@@ -521,7 +521,7 @@ func (a *app) tellFull(s *shift.Shift, pick rolePick, t task.Task) {
 
 	text := fmt.Sprintf("%s queues at %s: every instance of %s is busy (instances: %s)", t.ID, t.Role, route.Base(t.Role), instancesOf(s, t.Role))
 	if _, err := s.Note("zmina", text, false); err != nil {
-		fmt.Fprintln(a.err, "zmina: warning:", err)
+		fmt.Fprintln(a.Err, "zmina: warning:", err)
 	}
 }
 
@@ -552,10 +552,10 @@ func (a *app) queuesBehind(s *shift.Shift, t task.Task) bool {
 		// The instance runs another conversation, idle: the task waits for it to go down and resumes in a session of its own.
 		text := fmt.Sprintf("%s waits at %s, idle in another conversation: %s goes down at its prompt and resumes %s in its own; "+
 			"with reconcile: assign zmina starts it, else %s", t.ID, t.Role, t.Role, t.ID, a.upTaskLine(s, t))
-		fmt.Fprintln(a.err, "zmina: "+text)
+		fmt.Fprintln(a.Err, "zmina: "+text)
 
 		if _, err := s.NoteOnce("instance-waits/"+t.ID+"/"+t.Updated.Format(time.RFC3339Nano), "zmina", text, false); err != nil {
-			fmt.Fprintln(a.err, "zmina: warning:", err)
+			fmt.Fprintln(a.Err, "zmina: warning:", err)
 		}
 
 		return true
@@ -567,7 +567,7 @@ func (a *app) queuesBehind(s *shift.Shift, t task.Task) bool {
 		return false
 	}
 
-	fmt.Fprintf(a.err, "zmina: %s queues behind %s on %s: it is handed in a fresh session once %s is done and %s is down\n",
+	fmt.Fprintf(a.Err, "zmina: %s queues behind %s on %s: it is handed in a fresh session once %s is done and %s is down\n",
 		t.ID, behind, t.Role, behind, t.Role)
 
 	return true
@@ -632,20 +632,20 @@ func (a *app) saidAssigned(s *shift.Shift, t task.Task, pane tmux.Pane, started 
 	case pane.State == tmux.Up:
 		return
 	case started:
-		out := a.out
+		out := a.Out
 		if asJSON {
-			out = a.err
+			out = a.Err
 		}
 
 		fmt.Fprintln(out, s.StartedLine(t.Role, t.ID))
 
 		if why != "" {
-			fmt.Fprintf(a.err, "zmina: %s is up, but its packet was not handed: %s (zmina task handoff %s --queue hands it)\n", t.Role, why, t.ID)
+			fmt.Fprintf(a.Err, "zmina: %s is up, but its packet was not handed: %s (zmina task handoff %s --queue hands it)\n", t.Role, why, t.ID)
 		}
 	case asJSON && why == "":
 		return
 	default:
-		fmt.Fprintf(a.err, "zmina: %s is down: %s starts it on the task%s\n", t.Role, a.upTaskLine(s, t), notStartedWhy(why))
+		fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task%s\n", t.Role, a.upTaskLine(s, t), notStartedWhy(why))
 	}
 }
 
@@ -758,7 +758,7 @@ func (a *app) taskLsCommand() *cobra.Command {
 				}
 
 				for _, p := range problems {
-					fmt.Fprintln(a.err, "zmina: warning:", p)
+					fmt.Fprintln(a.Err, "zmina: warning:", p)
 				}
 
 				out := []task.Task{}
@@ -774,12 +774,12 @@ func (a *app) taskLsCommand() *cobra.Command {
 				}
 
 				if len(out) == 0 {
-					fmt.Fprintln(a.out, "no tasks")
+					fmt.Fprintln(a.Out, "no tasks")
 
 					return nil
 				}
 
-				w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+				w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 				fmt.Fprintln(w, "ID\tROLE\tSTATE\tAGE\tPROJECT\tWORK")
 
 				for _, t := range out {
@@ -875,79 +875,79 @@ func (a *app) taskShowCommand() *cobra.Command {
 					by += " (handed itself)"
 				}
 
-				fmt.Fprintf(a.out, "%s · %s · %s · by %s · %s\n", t.ID, t.Role, t.Status(), by,
+				fmt.Fprintf(a.Out, "%s · %s · %s · by %s · %s\n", t.ID, t.Role, t.Status(), by,
 					t.Created.Local().Format(time.DateTime))
 				if t.Title != "" {
-					fmt.Fprintln(a.out, "title:", t.Title)
+					fmt.Fprintln(a.Out, "title:", t.Title)
 				}
 
 				if full {
-					fmt.Fprintln(a.out, "asked:", t.Asked)
+					fmt.Fprintln(a.Out, "asked:", t.Asked)
 				} else {
 					asked := txt.Clip(oneLine(t.Asked), 300)
 					if asked != t.Asked && len([]rune(asked)) < len([]rune(t.Asked)) {
 						asked += fmt.Sprintf(" (+%d chars, --full)", len([]rune(oneLine(t.Asked)))-len([]rune(asked))+1)
 					}
-					fmt.Fprintln(a.out, "asked:", asked)
+					fmt.Fprintln(a.Out, "asked:", asked)
 				}
 
 				if len(t.Criteria) > 0 {
-					fmt.Fprintf(a.out, "criteria (set by %s%s):\n", ledger.SetterWords(t.CriteriaBy, t.Role, s.Crew.Dispatcher),
+					fmt.Fprintf(a.Out, "criteria (set by %s%s):\n", ledger.SetterWords(t.CriteriaBy, t.Role, s.Crew.Dispatcher),
 						logged(criteriaWas, t.CriteriaBy))
 
 					for i, c := range t.Criteria {
-						fmt.Fprintf(a.out, "  %d. %s\n", i+1, c)
+						fmt.Fprintf(a.Out, "  %d. %s\n", i+1, c)
 					}
 				}
 
 				if p := t.Where(); p != "" {
-					fmt.Fprintln(a.out, "project:", p)
+					fmt.Fprintln(a.Out, "project:", p)
 				}
 
 				if t.URL != "" {
-					fmt.Fprintln(a.out, "url:", t.URL)
+					fmt.Fprintln(a.Out, "url:", t.URL)
 				}
 
 				if len(t.Refs) > 0 {
-					fmt.Fprintln(a.out, "refs:", printableLine(strings.Join(t.Refs, " ")))
+					fmt.Fprintln(a.Out, "refs:", printableLine(strings.Join(t.Refs, " ")))
 				}
 
 				if t.Repo != "" {
-					fmt.Fprintln(a.out, "repo:", t.Repo)
+					fmt.Fprintln(a.Out, "repo:", t.Repo)
 				}
 
 				if t.Origin != "" {
-					fmt.Fprintln(a.out, "moved from:", t.Origin)
+					fmt.Fprintln(a.Out, "moved from:", t.Origin)
 				}
 
 				if r := t.RemoteRequest; r != nil {
-					fmt.Fprintf(a.out, "asked from: %s (request %s)\n", printableLine(r.From.String()), printableLine(r.ID))
+					fmt.Fprintf(a.Out, "asked from: %s (request %s)\n", printableLine(r.From.String()), printableLine(r.ID))
 				}
 
 				if t.Route != nil {
-					fmt.Fprintln(a.out, "route:", routeLine(t.Route))
+					fmt.Fprintln(a.Out, "route:", routeLine(t.Route))
 				}
 
 				if line := classLine(t); line != "" {
-					fmt.Fprintln(a.out, "class:", line)
+					fmt.Fprintln(a.Out, "class:", line)
 				}
 
 				if line := pacedLine(t, s.Crew.Location()); line != "" {
-					fmt.Fprintln(a.out, "paced:", line)
+					fmt.Fprintln(a.Out, "paced:", line)
 				}
 
 				if t.Scout != nil {
-					fmt.Fprintf(a.out, "scout: %s · memory %s\n", t.Scout.Watch, t.Scout.Memory)
+					fmt.Fprintf(a.Out, "scout: %s · memory %s\n", t.Scout.Watch, t.Scout.Memory)
 				}
 
-				review.Print(a.out, t)
+				review.Print(a.Out, t)
 
 				if t.Worktree != "" {
-					fmt.Fprintf(a.out, "worktree: %s (branch %s from %s)\n", t.Worktree, t.Branch, t.Base)
+					fmt.Fprintf(a.Out, "worktree: %s (branch %s from %s)\n", t.Worktree, t.Branch, t.Base)
 				}
 
 				if t.Brief != "" {
-					fmt.Fprintf(a.out, "brief: %s (read it with the latest note instead of the big documents)\n", t.Brief)
+					fmt.Fprintf(a.Out, "brief: %s (read it with the latest note instead of the big documents)\n", t.Brief)
 				}
 
 				ranLogged := ""
@@ -962,11 +962,11 @@ func (a *app) taskShowCommand() *cobra.Command {
 					if !full {
 						note = txt.Clip(oneLine(note), 300)
 					}
-					fmt.Fprintln(a.out, "note:", note)
+					fmt.Fprintln(a.Out, "note:", note)
 				}
 
 				if l := t.Landed; l != nil {
-					fmt.Fprintf(a.out, "landed: %s at %s\n", landedWords(*l), l.At.In(s.Crew.Location()).Format("2006-01-02 15:04"))
+					fmt.Fprintf(a.Out, "landed: %s at %s\n", landedWords(*l), l.At.In(s.Crew.Location()).Format("2006-01-02 15:04"))
 				}
 
 				if r := t.Reached; r != nil {
@@ -975,21 +975,21 @@ func (a *app) taskShowCommand() *cobra.Command {
 						by = ", recorded by " + r.By
 					}
 
-					fmt.Fprintf(a.out, "reached: %s at %s%s\n", reached.Words(*r), r.At.In(s.Crew.Location()).Format("2006-01-02 15:04"), by)
+					fmt.Fprintf(a.Out, "reached: %s at %s%s\n", reached.Words(*r), r.At.In(s.Crew.Location()).Format("2006-01-02 15:04"), by)
 				}
 
 				if t.Delivery != nil {
-					fmt.Fprintf(a.out, "handoff: %s · %s", t.Delivery.ID, t.Delivery.Status())
+					fmt.Fprintf(a.Out, "handoff: %s · %s", t.Delivery.ID, t.Delivery.Status())
 
 					if t.Delivery.Gen > 0 {
-						fmt.Fprintf(a.out, " · hand-out %d to %s", t.Delivery.Gen, t.Delivery.Role)
+						fmt.Fprintf(a.Out, " · hand-out %d to %s", t.Delivery.Gen, t.Delivery.Role)
 					}
 
-					fmt.Fprintln(a.out)
+					fmt.Fprintln(a.Out)
 				}
 
 				if hint := s.ExecutionHint(t); hint != "" {
-					fmt.Fprintln(a.out, "execution:", hint)
+					fmt.Fprintln(a.Out, "execution:", hint)
 				}
 				a.printClosedGen(t)
 				a.printLate(t, full)
@@ -1004,7 +1004,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 					}
 				}
 				if t.HandoffIncomplete {
-					fmt.Fprintln(a.out, "handoff: incomplete; checkpoint missing, stale or unavailable")
+					fmt.Fprintln(a.Out, "handoff: incomplete; checkpoint missing, stale or unavailable")
 				}
 				if t.Result != nil {
 					if err := a.printTaskRecord(s, t, "result", t.Result.Revision, view); err != nil {
@@ -1012,7 +1012,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 					}
 				}
 
-				fmt.Fprintln(a.out, a.taskCost(t, s))
+				fmt.Fprintln(a.Out, a.taskCost(t, s))
 
 				last := 20
 				if !full {
@@ -1028,14 +1028,14 @@ func (a *app) taskShowCommand() *cobra.Command {
 					if !full {
 						line = txt.Clip(line, 160)
 					}
-					fmt.Fprintln(a.out, line)
+					fmt.Fprintln(a.Out, line)
 				}
 				if !full && (t.Result != nil || t.Checkpoint != nil || len(evs) == last) {
-					fmt.Fprintf(a.out, "more: zmina task show %s --full", t.ID)
+					fmt.Fprintf(a.Out, "more: zmina task show %s --full", t.ID)
 					if t.Result != nil {
-						fmt.Fprintf(a.out, " · zmina task result %s", t.ID)
+						fmt.Fprintf(a.Out, " · zmina task result %s", t.ID)
 					}
-					fmt.Fprintln(a.out)
+					fmt.Fprintln(a.Out)
 				}
 
 				return nil
@@ -1079,32 +1079,32 @@ func ranSetter(s *shift.Shift, t task.Task, source, logged string) string {
 // its command exited 0 at that commit, which is all it says.
 func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogged string) {
 	if spec, source, ok := a.ledger(s).CheckFor(t); ok && t.State.Active() {
-		fmt.Fprintf(a.out, "check: %s · %s's, run by zmina task done; it passing says the command exited 0, not that the work is right%s\n",
+		fmt.Fprintf(a.Out, "check: %s · %s's, run by zmina task done; it passing says the command exited 0, not that the work is right%s\n",
 			spec, source, checkSetter(s, t, source, logged))
 
 		if spec.Turn {
 			if words := checkTurnWords(s.Crew.Path, t.ID); words != "" {
-				fmt.Fprintln(a.out, words)
+				fmt.Fprintln(a.Out, words)
 			}
 		}
 	}
 
 	if len(t.Sweep) > 0 && t.State.Active() {
 		items, _, _ := laterStore(s.Crew).Scan()
-		fmt.Fprintf(a.out, "check: zmina later swept %s · closing it as done waits on it; %d of %d parked items have no verdict\n",
+		fmt.Fprintf(a.Out, "check: zmina later swept %s · closing it as done waits on it; %d of %d parked items have no verdict\n",
 			t.ID, len(later.Unswept(items, t.Sweep, t.ID)), len(t.Sweep))
 	}
 
 	if am := t.AfterMerge; am != nil {
-		fmt.Fprintln(a.out, strings.Replace(afterMergeWords(t, *am, s.Crew), t.ID+": ", "", 1))
+		fmt.Fprintln(a.Out, strings.Replace(afterMergeWords(t, *am, s.Crew), t.ID+": ", "", 1))
 	}
 
 	if t.AfterMergeOf != "" {
-		fmt.Fprintf(a.out, "after merge of %s: its check failed and made this task\n", t.AfterMergeOf)
+		fmt.Fprintf(a.Out, "after merge of %s: its check failed and made this task\n", t.AfterMergeOf)
 	}
 
 	if l := t.Loop; l != nil {
-		fmt.Fprintln(a.out, "loop: "+loopWords(*l, s.Crew.Location()))
+		fmt.Fprintln(a.Out, "loop: "+loopWords(*l, s.Crew.Location()))
 	}
 
 	if c := t.CheckEnv; c != nil && t.State.Active() {
@@ -1113,11 +1113,11 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogg
 			why = "the machine was busy with other checks and test runs"
 		}
 
-		fmt.Fprintf(a.out, "check could not run: %s · %s at %s · %s · %s, the work was not judged\n",
+		fmt.Fprintf(a.Out, "check could not run: %s · %s at %s · %s · %s, the work was not judged\n",
 			donecheck.Line(c.Run), donecheck.Line(c.Fault()), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime), why)
 
 		if full && c.Output != "" {
-			fmt.Fprintln(a.out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
+			fmt.Fprintln(a.Out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
 		}
 	}
 
@@ -1127,25 +1127,25 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogg
 
 	// What a file says of a command or an output is shown as plain text: a file edited by hand may hold more.
 	if c := t.Closed.Check; c != nil && c.Nothing() {
-		fmt.Fprintf(a.out, "unchecked: %s found nothing to check · exit %d in %s at %s · %s · %s's check\n",
+		fmt.Fprintf(a.Out, "unchecked: %s found nothing to check · exit %d in %s at %s · %s · %s's check\n",
 			donecheck.Line(c.Run), c.Exit, c.Duration().Round(time.Millisecond), donecheck.Line(c.Commit),
 			c.At.Local().Format(time.DateTime), donecheck.Line(c.Source))
 
 		if full && c.Output != "" {
-			fmt.Fprintln(a.out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
+			fmt.Fprintln(a.Out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
 		}
 	} else if c != nil {
-		fmt.Fprintf(a.out, "checked: %s · exit %d in %s at %s · %s · %s's check%s\n", donecheck.Line(c.Run), c.Exit,
+		fmt.Fprintf(a.Out, "checked: %s · exit %d in %s at %s · %s · %s's check%s\n", donecheck.Line(c.Run), c.Exit,
 			c.Duration().Round(time.Millisecond), donecheck.Line(c.Commit), c.At.Local().Format(time.DateTime), donecheck.Line(c.Source),
 			ranSetter(s, t, c.Source, ranLogged))
 
 		if full && c.Output != "" {
-			fmt.Fprintln(a.out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
+			fmt.Fprintln(a.Out, "  "+strings.ReplaceAll(donecheck.Clean(c.Tail()), "\n", "\n  "))
 		}
 	}
 
 	if u := t.Closed.Unchecked; u != nil {
-		fmt.Fprintf(a.out, "unchecked: closed by %s past its check (%s), which was not run\n", donecheck.Line(u.By), donecheck.Line(u.Run))
+		fmt.Fprintf(a.Out, "unchecked: closed by %s past its check (%s), which was not run\n", donecheck.Line(u.By), donecheck.Line(u.Run))
 	}
 }
 
@@ -1351,7 +1351,7 @@ func (a *app) taskParkCommand() *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintf(a.out, "%s · %s · parked %s\n", t.ID, t.Role, it.ID)
+				fmt.Fprintf(a.Out, "%s · %s · parked %s\n", t.ID, t.Role, it.ID)
 				parked = t
 
 				return nil
@@ -1399,7 +1399,7 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 	// The crew file and the state are read here without the lock; the crew file's warnings are said once, by the close. The
 	// state names the role's live conversation, which a delivery not yet submitted to one is held by.
 	quiet := *a
-	quiet.err = io.Discard
+	quiet.Err = io.Discard
 
 	var (
 		l        *ledger.Ledger
@@ -1438,7 +1438,7 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 
 	defer release()
 
-	fmt.Fprintf(a.err, "zmina: %s: running its check: %s\n", plan.Task.ID, plan.Spec)
+	fmt.Fprintf(a.Err, "zmina: %s: running its check: %s\n", plan.Task.ID, plan.Spec)
 
 	checked, err := l.RunCheck(ctx, plan)
 
@@ -1511,11 +1511,11 @@ func (a *app) changeOf(s *shift.Shift, st task.State, o taskChange) ledger.Chang
 func (a *app) afterDrop(s *shift.Shift, was, t task.Task) {
 	told, err := s.TaskDropped(was, t)
 	if err != nil {
-		fmt.Fprintln(a.err, "zmina: warning:", err)
+		fmt.Fprintln(a.Err, "zmina: warning:", err)
 	}
 
 	if told != "" {
-		fmt.Fprintf(a.err, "zmina: %s is told %s is dropped, to stop work on it\n", told, t.ID)
+		fmt.Fprintf(a.Err, "zmina: %s is told %s is dropped, to stop work on it\n", told, t.ID)
 	}
 }
 
@@ -1533,7 +1533,7 @@ func (a *app) alreadyDone(id string) error {
 			at = t.Closed.At
 		}
 
-		fmt.Fprintf(a.out, "%s · %s · %s already (closed %s): not closed again\n", t.ID, t.Role, t.Status(),
+		fmt.Fprintf(a.Out, "%s · %s · %s already (closed %s): not closed again\n", t.ID, t.Role, t.Status(),
 			at.Local().Format("Jan 2 15:04"))
 
 		return nil
@@ -1615,7 +1615,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 
 		t, err := a.ledger(s).Set(id, change)
 		if errors.Is(err, ledger.ErrRefsAsAsked) {
-			fmt.Fprintf(a.out, "%s · refs as asked already\n", task.Normalize(id))
+			fmt.Fprintf(a.Out, "%s · refs as asked already\n", task.Normalize(id))
 
 			return nil
 		}
@@ -1679,16 +1679,16 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 				s.DeliverTo(t.Role)
 			}
 		}
-		fmt.Fprintf(a.out, "%s · %s · %s\n", t.ID, t.Role, t.Status())
+		fmt.Fprintf(a.Out, "%s · %s · %s\n", t.ID, t.Role, t.Status())
 
 		if startedOn {
-			fmt.Fprintln(a.out, s.StartedLine(t.Role, t.ID))
+			fmt.Fprintln(a.Out, s.StartedLine(t.Role, t.ID))
 
 			if notStartedW != "" {
-				fmt.Fprintf(a.err, "zmina: %s is up, but its packet was not handed: %s (zmina task handoff %s --queue hands it)\n", t.Role, notStartedW, t.ID)
+				fmt.Fprintf(a.Err, "zmina: %s is up, but its packet was not handed: %s (zmina task handoff %s --queue hands it)\n", t.Role, notStartedW, t.ID)
 			}
 		} else if notStartedW != "" {
-			fmt.Fprintf(a.err, "zmina: %s is down: %s starts it on the task%s\n", t.Role, a.upTaskLine(s, t), notStartedWhy(notStartedW))
+			fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task%s\n", t.Role, a.upTaskLine(s, t), notStartedWhy(notStartedW))
 		}
 
 		if st != "" && !st.Active() {
@@ -1746,7 +1746,7 @@ func (a *app) taskGCCommand() *cobra.Command {
 				}
 
 				if len(got) == 0 {
-					fmt.Fprintln(a.out, "nothing to collect")
+					fmt.Fprintln(a.Out, "nothing to collect")
 				}
 
 				a.printCollected(got, dryRun, dropGone)
@@ -1780,27 +1780,27 @@ func (a *app) printCollected(got []ledger.Collected, dryRun, dropGone bool) {
 		case c.Kept != "":
 			kept++
 
-			fmt.Fprintf(a.out, "%s: kept: %s\n", c.ID, c.Kept)
+			fmt.Fprintf(a.Out, "%s: kept: %s\n", c.ID, c.Kept)
 		case c.Dropped && dryRun:
 			dropped++
 
-			fmt.Fprintf(a.out, "%s: would drop the worktree record of %s\n", c.ID, c.Detail)
+			fmt.Fprintf(a.Out, "%s: would drop the worktree record of %s\n", c.ID, c.Detail)
 		case c.Dropped:
 			dropped++
 
-			fmt.Fprintf(a.out, "%s: dropped the worktree record of %s\n", c.ID, c.Detail)
+			fmt.Fprintf(a.Out, "%s: dropped the worktree record of %s\n", c.ID, c.Detail)
 		case dryRun:
 			removed++
 
-			fmt.Fprintf(a.out, "%s: would remove %s\n", c.ID, c.Detail)
+			fmt.Fprintf(a.Out, "%s: would remove %s\n", c.ID, c.Detail)
 
 			if c.WouldPreserve {
-				fmt.Fprintf(a.out, "%s: its unmerged commits and uncommitted changes, if it has any, would be kept in git first (ignored files are not)\n", c.ID)
+				fmt.Fprintf(a.Out, "%s: its unmerged commits and uncommitted changes, if it has any, would be kept in git first (ignored files are not)\n", c.ID)
 			}
 		default:
 			removed++
 
-			fmt.Fprintf(a.out, "%s: removed %s\n", c.ID, c.Detail)
+			fmt.Fprintf(a.Out, "%s: removed %s\n", c.ID, c.Detail)
 		}
 
 		a.printPreserved(c)
@@ -1812,15 +1812,15 @@ func (a *app) printCollected(got []ledger.Collected, dryRun, dropGone bool) {
 		kept += len(m.Tasks)
 		noTree += m.NoTree
 
-		fmt.Fprintln(a.out, m.Line())
+		fmt.Fprintln(a.Out, m.Line())
 	}
 
 	if len(missing) > 0 {
-		fmt.Fprintln(a.out, "zmina task relocate <old-repo-path> <new-repo-path> points their records at the new place")
+		fmt.Fprintln(a.Out, "zmina task relocate <old-repo-path> <new-repo-path> points their records at the new place")
 	}
 
 	if noTree > 0 && !dropGone {
-		fmt.Fprintf(a.out, "%d of them have no worktree directory left: zmina task gc --drop-gone drops those worktree records\n", noTree)
+		fmt.Fprintf(a.Out, "%d of them have no worktree directory left: zmina task gc --drop-gone drops those worktree records\n", noTree)
 	}
 
 	if len(got) == 0 {
@@ -1838,7 +1838,7 @@ func (a *app) printCollected(got []ledger.Collected, dryRun, dropGone bool) {
 		summary += fmt.Sprintf(", %s %d worktree records", verb[1], dropped)
 	}
 
-	fmt.Fprintf(a.out, "%s, %s %d\n", summary, verb[2], kept)
+	fmt.Fprintf(a.Out, "%s, %s %d\n", summary, verb[2], kept)
 }
 
 // printPreserved says where the work of a collected task was kept before its worktree went, and how to get it back: a
@@ -1853,7 +1853,7 @@ func (a *app) printPreserved(c ledger.Collected) {
 	dir := "<a new directory>"
 
 	for _, b := range p.Branches {
-		fmt.Fprintf(a.out, "%s: kept %d commit(s) beyond the base on branch %s; restore: git -C %s worktree add %s %s\n", c.ID, b.Commits,
+		fmt.Fprintf(a.Out, "%s: kept %d commit(s) beyond the base on branch %s; restore: git -C %s worktree add %s %s\n", c.ID, b.Commits,
 			b.Name, repo, dir, b.Name)
 	}
 
@@ -1863,7 +1863,7 @@ func (a *app) printPreserved(c ledger.Collected) {
 			over = " (a commit over " + p.DirtyOver + ")"
 		}
 
-		fmt.Fprintf(a.out, "%s: kept its uncommitted changes, untracked files included (ignored files are not kept), as %s%s; restore: git -C %s worktree add --detach %s %s\n",
+		fmt.Fprintf(a.Out, "%s: kept its uncommitted changes, untracked files included (ignored files are not kept), as %s%s; restore: git -C %s worktree add --detach %s %s\n",
 			c.ID, p.Dirty, over, repo, dir, p.Dirty)
 	}
 
@@ -1873,13 +1873,13 @@ func (a *app) printPreserved(c ledger.Collected) {
 			over = " (a commit over " + p.IndexOver + ")"
 		}
 
-		fmt.Fprintf(a.out, "%s: kept what its own index holds, which is neither the commit nor the files (a file staged and gone from the disk, an ignored file added with force), as %s%s; restore: git -C %s worktree add --detach %s %s\n",
+		fmt.Fprintf(a.Out, "%s: kept what its own index holds, which is neither the commit nor the files (a file staged and gone from the disk, an ignored file added with force), as %s%s; restore: git -C %s worktree add --detach %s %s\n",
 			c.ID, p.Index, over, repo, dir, p.Index)
 	}
 }
 
 func (a *app) printJSON(v any) error {
-	enc := json.NewEncoder(a.out)
+	enc := json.NewEncoder(a.Out)
 	enc.SetIndent("", "  ")
 
 	return enc.Encode(v)

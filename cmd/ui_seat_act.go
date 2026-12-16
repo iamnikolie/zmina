@@ -119,7 +119,7 @@ func (a *app) localSeatAct(key, role, action string, as int) (seatDone, error) {
 	}
 
 	// What the command would have printed goes into the answer, not to this process's terminal.
-	c.out = io.Discard
+	c.Out = io.Discard
 
 	var (
 		base       string

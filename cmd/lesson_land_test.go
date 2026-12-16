@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
@@ -71,7 +72,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 
 	var landed asks.Ask
 
-	require.NoError(t, (&app{crew: file}).readState(func(s *shift.Shift) error {
+	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).readState(func(s *shift.Shift) error {
 		l, err := lessonStore(s.Crew).Get("LS-1")
 		require.NoError(t, err)
 		assert.Equal(t, testgit.Run(t, origin, "rev-parse", "main"), l.Commit)
@@ -106,7 +107,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, todo, "Lesson did not hold: LS-1")
 
-	require.NoError(t, (&app{crew: file}).readState(func(s *shift.Shift) error {
+	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).readState(func(s *shift.Shift) error {
 		l, err := lessonStore(s.Crew).Get("LS-1")
 		require.NoError(t, err)
 		assert.True(t, l.Relapsed)

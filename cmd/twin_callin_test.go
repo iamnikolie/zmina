@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/twin"
 )
@@ -33,8 +34,8 @@ func TestTwinEntriesForANodeWithNoAddressGoOnItsCallIn(t *testing.T) {
 
 	w.as("alpha", func() {
 		a := w.ownerApp(io.Discard, io.Discard)
-		a.crew = w.file("alpha")
-		a.spawn = func(args []string) error { t.Fatalf("a push started for a node that calls in: %v", args); return nil }
+		a.CrewFile = w.file("alpha")
+		a.Spawn = func(args []string) error { t.Fatalf("a push started for a node that calls in: %v", args); return nil }
 		a.twinBeat()
 	})
 
@@ -55,7 +56,7 @@ func TestTwinEntriesForANodeWithNoAddressGoOnItsCallIn(t *testing.T) {
 	assert.Zero(t, n, "the cursor moved on")
 
 	// Nothing waits, so the next call-in carries nothing at all.
-	w.as("alpha", func() { assert.Nil(t, (&app{out: io.Discard, err: io.Discard}).callsFor("beta")) })
+	w.as("alpha", func() { assert.Nil(t, (&app{App: &cli.App{Out: io.Discard, Err: io.Discard}}).callsFor("beta")) })
 
 	// The next call-in sends only what came since.
 	entry("s-a-u2", "The totals are added.", time.Now())

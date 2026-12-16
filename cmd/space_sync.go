@@ -201,13 +201,13 @@ func (a *app) spaceRefreshCommand() *cobra.Command {
 			s, err := a.spaceRefresh(cmd.Context(), h)
 
 			for _, line := range syncedLines(h, s, false) {
-				fmt.Fprintln(a.out, line)
+				fmt.Fprintln(a.Out, line)
 			}
 
 			if err != nil {
 				if s.Waiting == 0 && s.SendErr == nil {
 					if n, _ := h.sp.Journal().List(); len(n) > 0 {
-						fmt.Fprintf(a.out, "%d waiting for %s\n", len(n), h.decl.Home)
+						fmt.Fprintf(a.Out, "%d waiting for %s\n", len(n), h.decl.Home)
 					}
 				}
 
@@ -215,7 +215,7 @@ func (a *app) spaceRefreshCommand() *cobra.Command {
 			}
 
 			if s.Rev == s.Was && s.Fetched == 0 && s.Pinned == 0 && len(s.Landed)+len(s.Refused) == 0 && s.Waiting == 0 {
-				fmt.Fprintf(a.out, "copy at rev %s, as home has it\n", txt.OrNone(shortID(s.Rev)))
+				fmt.Fprintf(a.Out, "copy at rev %s, as home has it\n", txt.OrNone(shortID(s.Rev)))
 			}
 
 			return nil
@@ -257,13 +257,13 @@ func (a *app) spaceLogCommand() *cobra.Command {
 			}
 
 			if len(out) == 0 {
-				fmt.Fprintln(a.out, "no revision in this node's copy of the log (zmina org space refresh brings it from home)")
+				fmt.Fprintln(a.Out, "no revision in this node's copy of the log (zmina org space refresh brings it from home)")
 
 				return nil
 			}
 
 			for _, r := range out {
-				fmt.Fprintf(a.out, "%s  %s  %s@%s/%s  %s\n", shortID(r.Rev), r.At.Local().Format("2006-01-02 15:04:05"), mesh.Plain(r.Role),
+				fmt.Fprintf(a.Out, "%s  %s  %s@%s/%s  %s\n", shortID(r.Rev), r.At.Local().Format("2006-01-02 15:04:05"), mesh.Plain(r.Role),
 					mesh.Plain(r.Node), mesh.Plain(r.Crew), mesh.Plain(r.Describe()))
 			}
 

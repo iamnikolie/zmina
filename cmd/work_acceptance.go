@@ -377,7 +377,7 @@ func (a *app) acceptanceRead(id, op, artifact string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(a.out, dir)
+		fmt.Fprintln(a.Out, dir)
 		return nil
 	})
 }

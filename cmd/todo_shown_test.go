@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todoflow"
@@ -148,7 +149,7 @@ func TestALapsedLookIsToldOnceTheDispatchersQueueHasRoom(t *testing.T) {
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
 	store := askStore(c)
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Choose a region", Rec: "blue"},
 		time.Now().Add(-8*24*time.Hour))
@@ -197,7 +198,7 @@ func TestALapsedLooksTaskIsSettledOnceItWrites(t *testing.T) {
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
 	store := askStore(c)
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	old := time.Now().Add(-8 * 24 * time.Hour)
 
 	tk, err := taskStore(c).Add(task.Task{Role: "dev", Asked: "deploy", State: task.Waiting}, old)
@@ -256,7 +257,7 @@ func TestALapsedLooksNoteIsOwedUntilTheStateSaves(t *testing.T) {
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
 	store := askStore(c)
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Choose a region", Rec: "blue"},
 		time.Now().Add(-8*24*time.Hour))
@@ -302,7 +303,7 @@ func TestALapsedLooksNoteCommittedBeforeACrashIsToldOnce(t *testing.T) {
 			withTop(t, file, "ask_shelf: 7d\n")
 			c := mustCrew(t, file)
 			store := askStore(c)
-			a := &app{out: io.Discard, err: io.Discard, crew: file}
+			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 			it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Choose a region", Rec: "blue"},
 				time.Now().Add(-8*24*time.Hour))
@@ -349,7 +350,7 @@ func TestALapsedLeadsQuestionNamesTheLead(t *testing.T) {
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
 	store := askStore(c)
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Which source?", Rec: "the archive",
 		Role: "researcher", To: "research-lead"}, time.Now().Add(-8*24*time.Hour))

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/review"
@@ -394,7 +395,7 @@ func TestACutShortTakeWithdrawsThePacketsOfItsTasks(t *testing.T) {
 	tk.Origin, tk.Note = "node1/T-7", "carried here (move m-1)"
 	require.NoError(t, store.Put(tk))
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		return a.cleanupTake(s, move.Taking{ID: "m-1", Role: "dev", From: "node1", Origins: []string{"node1/T-7"}})
 	}))

@@ -42,7 +42,7 @@ func (a *app) rulesWaitCommand() *cobra.Command {
 				}
 
 				if done {
-					fmt.Fprintln(a.out, id+": the rule's pass is done")
+					fmt.Fprintln(a.Out, id+": the rule's pass is done")
 
 					return nil
 				}

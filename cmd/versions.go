@@ -101,6 +101,6 @@ func cockpitSkew(r uiRunning) string {
 // noteCockpitSkew tells a zmina ui that found the cockpit running when that one is of another version.
 func (a *app) noteCockpitSkew() {
 	if r, ok := recordedCockpit(); ok && r.Version != version {
-		fmt.Fprintln(a.err, "zmina:", cockpitSkew(r))
+		fmt.Fprintln(a.Err, "zmina:", cockpitSkew(r))
 	}
 }

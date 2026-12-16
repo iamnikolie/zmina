@@ -141,7 +141,7 @@ func seenAgo(at, now time.Time) string {
 // warnStanding tells whoever reads a crew's ledger, on stderr, that it is retired or stood still.
 func (a *app) warnStanding(s *shift.Shift) {
 	if n := s.Standing(); n != "" {
-		fmt.Fprintln(a.err, "zmina: warning:", n)
+		fmt.Fprintln(a.Err, "zmina: warning:", n)
 	}
 }
 

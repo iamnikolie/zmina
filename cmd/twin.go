@@ -221,14 +221,14 @@ func (a *app) twinTell(role string, in twinHookInput) {
 
 	out, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": in.Event, "additionalContext": text}})
 	if err == nil {
-		fmt.Fprintln(a.out, string(out))
+		fmt.Fprintln(a.Out, string(out))
 	}
 }
 
 // twinSpawnPush starts a detached copy that sends what waits of the role's stream at once, so a twin hears of a turn before the
 // next beat. The hook does not wait for it: a node that does not answer costs the turn nothing.
 func (a *app) twinSpawnPush(role string) {
-	spawn := a.spawn
+	spawn := a.Spawn
 	if spawn == nil {
 		spawn = spawnDetached
 	}

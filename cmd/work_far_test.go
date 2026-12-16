@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -384,7 +385,7 @@ func TestWorkDoneFarNoReceipt(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{crew: w.from, out: &out, err: io.Discard, pushTransport: &dyingLink{box: box}}
+	a := &app{App: &cli.App{CrewFile: w.from, Out: &out, Err: io.Discard}, pushTransport: &dyingLink{box: box}}
 
 	err = a.farWorkWrite(work.Ref{Node: "box", Crew: "ops", ID: "W-1"}, mesh.WorkDone, "", "")
 	require.ErrorContains(t, err, "sent to box, no receipt: see zmina work show box/ops W-1; running it again is safe")

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -53,7 +54,7 @@ func TestNodeLsAndDoctorSayWhereTheCertificateStands(t *testing.T) {
 
 	check := func() (level, detail string) {
 		var lines []check
-		a := &app{crew: def, out: io.Discard, err: io.Discard}
+		a := &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
 		a.checkNode(func(name, level, format string, args ...any) {
 			lines = append(lines, checkLine(name, level, format, args...))
 		})
@@ -381,7 +382,7 @@ func TestNodeRevoke(t *testing.T) {
 	require.ErrorContains(t, err, "cannot revoke itself")
 
 	var lines []check
-	a := &app{crew: def, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
 	a.checkNode(func(name, level, format string, args ...any) {
 		lines = append(lines, checkLine(name, level, format, args...))
 	})
@@ -399,7 +400,7 @@ func TestNodeRevoke(t *testing.T) {
 // get theirs.
 func TestCertBeatPutsAnExpiringCertificateOnTheOwnersTodo(t *testing.T) {
 	def, _ := nodeHome(t)
-	a := &app{crew: def, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
 	c, err := crew.Load(def)
 	require.NoError(t, err)
 
@@ -501,7 +502,7 @@ func TestCertBeatPutsAnExpiringCertificateOnTheOwnersTodo(t *testing.T) {
 // for this node's certificate and for each peer's alike; the crew that took it keeps it, and the others make none.
 func TestCertBeatOfSeveralCrewsOfOneNodeMakesOneItem(t *testing.T) {
 	def, ops := nodeHome(t)
-	first, second := &app{crew: def, out: io.Discard, err: io.Discard}, &app{crew: ops, out: io.Discard, err: io.Discard}
+	first, second := &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}, &app{App: &cli.App{CrewFile: ops, Out: io.Discard, Err: io.Discard}}
 	now := time.Now()
 
 	certAs(t, 340*certTestDay, 365*certTestDay)
@@ -591,7 +592,7 @@ func ageDuties(t *testing.T, by time.Duration) {
 // own beat closes it.
 func TestCertBeatOfTheCrewThatTakesTheDutyClosesTheLastHoldersItem(t *testing.T) {
 	def, ops := nodeHome(t)
-	first, second := &app{crew: ops, out: io.Discard, err: io.Discard}, &app{crew: def, out: io.Discard, err: io.Discard}
+	first, second := &app{App: &cli.App{CrewFile: ops, Out: io.Discard, Err: io.Discard}}, &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
 	now := time.Now()
 
 	certAs(t, 340*certTestDay, 365*certTestDay)
@@ -639,7 +640,7 @@ func TestCertBeatOfTheCrewThatTakesTheDutyClosesTheLastHoldersItem(t *testing.T)
 // that is still near its end, and a certificate that runs out again after it was renewed is a new item.
 func TestCertBeatKeepsTheOwnersCloseWhenTheDutyChangesHands(t *testing.T) {
 	def, ops := nodeHome(t)
-	first, second := &app{crew: ops, out: io.Discard, err: io.Discard}, &app{crew: def, out: io.Discard, err: io.Discard}
+	first, second := &app{App: &cli.App{CrewFile: ops, Out: io.Discard, Err: io.Discard}}, &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
 	now := time.Now()
 
 	certAs(t, 340*certTestDay, 365*certTestDay)
@@ -680,7 +681,7 @@ func TestCertBeatKeepsTheOwnersCloseWhenTheDutyChangesHands(t *testing.T) {
 // for a read that failed, and the item for this node's own certificate goes on as it was.
 func TestCertBeatThatCannotReadThePeersClosesAndRaisesNothingForThem(t *testing.T) {
 	def, _ := nodeHome(t)
-	a := &app{crew: def, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
 	now := time.Now()
 
 	certAs(t, 340*certTestDay, 365*certTestDay)
@@ -744,7 +745,7 @@ func TestDoctorShowsTheNodeOnlyOnANode(t *testing.T) {
 	nodeLines := func() []check {
 		var out []check
 
-		for _, c := range (&app{crew: file, out: io.Discard, err: io.Discard}).diagnose() {
+		for _, c := range (&app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}).diagnose() {
 			if c.Name == "node" {
 				out = append(out, c)
 			}

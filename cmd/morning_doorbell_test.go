@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/inbox"
@@ -105,7 +106,7 @@ func TestMorningDoorbellContents(t *testing.T) {
 					allTurns++
 				}
 				assert.Equal(t, allTurns, cost.Total(all).Turns)
-				a := &app{crew: file, out: io.Discard, err: io.Discard}
+				a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 				a.morningTick(until.Add(8 * time.Hour))
 				st, err := shift.Read(filepath.Dir(file))
 				require.NoError(t, err)

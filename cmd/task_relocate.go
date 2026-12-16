@@ -52,7 +52,7 @@ func (a *app) taskRelocateCommand() *cobra.Command {
 			}
 
 			if dryRun {
-				fmt.Fprintf(a.out, "would run git worktree repair in %s\n", rel.New)
+				fmt.Fprintf(a.Out, "would run git worktree repair in %s\n", rel.New)
 
 				return nil
 			}
@@ -74,7 +74,7 @@ func (a *app) taskRelocateCommand() *cobra.Command {
 				said = "nothing to repair"
 			}
 
-			fmt.Fprintf(a.out, "git worktree repair in %s: %s\n", rel.New, said)
+			fmt.Fprintf(a.Out, "git worktree repair in %s: %s\n", rel.New, said)
 
 			return nil
 		},
@@ -89,19 +89,19 @@ func (a *app) taskRelocateCommand() *cobra.Command {
 func (a *app) printRelocation(r ledger.Relocation, dryRun bool) {
 	for _, t := range r.Tasks {
 		if dryRun {
-			fmt.Fprintf(a.out, "%s · %s: would point at %s (now %s)\n", t.ID, t.Status(), r.New, r.Old)
+			fmt.Fprintf(a.Out, "%s · %s: would point at %s (now %s)\n", t.ID, t.Status(), r.New, r.Old)
 		} else {
-			fmt.Fprintf(a.out, "%s · %s: %s -> %s\n", t.ID, t.Status(), r.Old, r.New)
+			fmt.Fprintf(a.Out, "%s · %s: %s -> %s\n", t.ID, t.Status(), r.Old, r.New)
 		}
 	}
 
 	if dryRun {
-		fmt.Fprintf(a.out, "would relocate %d task records from %s to %s\n", len(r.Tasks), r.Old, r.New)
+		fmt.Fprintf(a.Out, "would relocate %d task records from %s to %s\n", len(r.Tasks), r.Old, r.New)
 	} else {
-		fmt.Fprintf(a.out, "relocated %d task records from %s to %s\n", r.Written, r.Old, r.New)
+		fmt.Fprintf(a.Out, "relocated %d task records from %s to %s\n", r.Written, r.Old, r.New)
 	}
 
 	if r.Unreadable > 0 {
-		fmt.Fprintf(a.out, "%d task files could not be read and were not looked at: zmina doctor names them\n", r.Unreadable)
+		fmt.Fprintf(a.Out, "%d task files could not be read and were not looked at: zmina doctor names them\n", r.Unreadable)
 	}
 }

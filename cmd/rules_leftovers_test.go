@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/rule"
@@ -97,10 +98,9 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{crew: file, out: &out, err: &out, shiftSeams: func(s *shift.Shift) { s.Now = func() time.Time { return clock } },
-		ruleEnvFor: func(c *crew.Crew) loop.Env {
-			return &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}}
-		}}
+	a := &app{App: &cli.App{CrewFile: file, Out: &out, Err: &out, ShiftSeams: func(s *shift.Shift) { s.Now = func() time.Time { return clock } }}, ruleEnvFor: func(c *crew.Crew) loop.Env {
+		return &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}}
+	}}
 	todo := func(args ...string) error {
 		c := a.todoCommand()
 		c.SetArgs(args)

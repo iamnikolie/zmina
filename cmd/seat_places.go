@@ -46,7 +46,7 @@ func (a *app) seatMergeCommand() *cobra.Command {
 			}
 
 			if len(dropped) > 0 {
-				fmt.Fprintf(a.out, "%s's own keys (%s) went with its entry: zmina crew history shows them\n", pair, strings.Join(dropped, ", "))
+				fmt.Fprintf(a.Out, "%s's own keys (%s) went with its entry: zmina crew history shows them\n", pair, strings.Join(dropped, ", "))
 			}
 
 			return nil
@@ -153,13 +153,13 @@ func (a *app) seatPlaceAddCommand() *cobra.Command {
 			}
 
 			if crew.ReadSource(a.crewPath()).Repo == "" {
-				fmt.Fprintf(a.out, "the crew file is in no git clone, so no ask travels with it: once %s has the file, start the copy "+
+				fmt.Fprintf(a.Out, "the crew file is in no git clone, so no ask travels with it: once %s has the file, start the copy "+
 					"there by hand (zmina up %s on %s)\n", node, role, node)
 
 				return nil
 			}
 
-			fmt.Fprintf(a.out, "%s starts on %s as soon as %s has this commit (a minute or two while it is on), with a first "+
+			fmt.Fprintf(a.Out, "%s starts on %s as soon as %s has this commit (a minute or two while it is on), with a first "+
 				"line on how to get the work from its copy here; zmina attach %s@%s then\n", role, node, node, role, node)
 
 			return nil
@@ -180,7 +180,7 @@ func (a *app) startPlacedHere(role string) error {
 		}
 
 		if s.IsUp(r.Name) {
-			fmt.Fprintf(a.out, "%s is up here already\n", r.Name)
+			fmt.Fprintf(a.Out, "%s is up here already\n", r.Name)
 
 			return nil
 		}
@@ -193,7 +193,7 @@ func (a *app) startPlacedHere(role string) error {
 			return fmt.Errorf("%s is placed here; not started: %s", r.Name, why)
 		}
 
-		fmt.Fprintln(a.out, s.StartedLine(r.Name, ""))
+		fmt.Fprintln(a.Out, s.StartedLine(r.Name, ""))
 
 		return nil
 	})

@@ -21,7 +21,7 @@ func (a *app) lockCommand() *cobra.Command {
 				return err
 			}
 
-			printLock(a.out, shift.LockLook(c.StateDir()), time.Now())
+			printLock(a.Out, shift.LockLook(c.StateDir()), time.Now())
 
 			return nil
 		},

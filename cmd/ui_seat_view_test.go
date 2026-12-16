@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,7 +19,7 @@ func TestTheViewRouteWantsAPageThatNamesItself(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	mux := http.NewServeMux()
-	(&app{}).uiSeatViewRoute(mux)
+	(&app{App: &cli.App{}}).uiSeatViewRoute(mux)
 
 	post := func(body string) int {
 		w := httptest.NewRecorder()

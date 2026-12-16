@@ -66,7 +66,7 @@ func (a *app) tickerSubs(find func() (backend, error)) []*cobra.Command {
 					return err
 				}
 
-				if err := op(b)(a.out, c, bin); err != nil {
+				if err := op(b)(a.Out, c, bin); err != nil {
 					return err
 				}
 
@@ -112,9 +112,9 @@ func (a *app) tickerTarget() (*crew.Crew, string, error) {
 func (a *app) beatReport(c *crew.Crew) {
 	if st, err := shift.Read(c.StateDir()); err == nil {
 		if st.LastTick.IsZero() {
-			fmt.Fprintln(a.out, "last beat: none recorded")
+			fmt.Fprintln(a.Out, "last beat: none recorded")
 		} else {
-			fmt.Fprintf(a.out, "last beat: %s ago\n", time.Since(st.LastTick).Round(time.Second))
+			fmt.Fprintf(a.Out, "last beat: %s ago\n", time.Since(st.LastTick).Round(time.Second))
 		}
 	}
 
@@ -135,10 +135,10 @@ func (a *app) beatReport(c *crew.Crew) {
 	}
 
 	if len(tail) > 0 {
-		fmt.Fprintln(a.out, "tick.log:")
+		fmt.Fprintln(a.Out, "tick.log:")
 
 		for _, l := range tail {
-			fmt.Fprintln(a.out, "  "+l)
+			fmt.Fprintln(a.Out, "  "+l)
 		}
 	}
 }

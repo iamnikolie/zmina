@@ -390,26 +390,26 @@ func writeProbes(a *app, c *crew.Crew, rows []kitProbeRow) {
 	for _, row := range rows {
 		switch {
 		case row.Skipped != "":
-			fmt.Fprintf(a.out, "%s · not probed: %s\n", row.Role, row.Skipped)
+			fmt.Fprintf(a.Out, "%s · not probed: %s\n", row.Role, row.Skipped)
 		case row.Error != "":
-			fmt.Fprintf(a.out, "%s · Claude Code %s · no verdict: %s\n", row.Role, row.Release, row.Error)
+			fmt.Fprintf(a.Out, "%s · Claude Code %s · no verdict: %s\n", row.Role, row.Release, row.Error)
 		case row.Probe.OK:
-			fmt.Fprintf(a.out, "%s · Claude Code %s · passed: %s, %d built-in skill(s) and %d subagent(s), nothing of the namespace\n",
+			fmt.Fprintf(a.Out, "%s · Claude Code %s · passed: %s, %d built-in skill(s) and %d subagent(s), nothing of the namespace\n",
 				row.Role, row.Release, kitOf(row.Probe.Kit), len(row.Probe.Builtins.Skills), len(row.Probe.Builtins.Agents))
 
 			if sh := row.Probe.Builtins.Shadowed; len(sh) > 0 {
-				fmt.Fprintf(a.out, "  built-in, though the namespace holds one of the name too: %s\n", strings.Join(sh, ", "))
+				fmt.Fprintf(a.Out, "  built-in, though the namespace holds one of the name too: %s\n", strings.Join(sh, ", "))
 			}
 		default:
-			fmt.Fprintf(a.out, "%s · Claude Code %s · failed:\n", row.Role, row.Release)
+			fmt.Fprintf(a.Out, "%s · Claude Code %s · failed:\n", row.Role, row.Release)
 
 			for _, p := range row.Probe.Problems {
-				fmt.Fprintf(a.out, "  %s\n", p)
+				fmt.Fprintf(a.Out, "  %s\n", p)
 			}
 		}
 
 		if row.Probed {
-			fmt.Fprintf(a.out, "  recorded in %s\n", c.Layout().KitProbe("claude", row.Release))
+			fmt.Fprintf(a.Out, "  recorded in %s\n", c.Layout().KitProbe("claude", row.Release))
 		}
 	}
 }

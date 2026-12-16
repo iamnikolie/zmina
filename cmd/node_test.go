@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -114,7 +115,7 @@ func TestRemoteLinesCannotPassForLocal(t *testing.T) {
 	_, _, err := zm(t, ops, "node", "init", "--name", "laptop", "--owner")
 	require.NoError(t, err)
 
-	deliver := (&app{out: io.Discard, err: io.Discard}).deliverFrom()
+	deliver := (&app{App: &cli.App{Out: io.Discard, Err: io.Discard}}).deliverFrom()
 
 	sent := time.Date(2026, 11, 1, 10, 55, 0, 0, time.UTC)
 	require.ErrorIs(t, deliver("nope", "box/web", "box-1", "hi", sent), mesh.ErrRefused, "no such crew: dropped for good")

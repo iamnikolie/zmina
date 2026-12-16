@@ -335,7 +335,7 @@ func (a *app) listTells(s *shift.Shift) error {
 
 	for _, t := range all {
 		to, _ := mesh.ParseAddress(t.To)
-		fmt.Fprintf(a.out, "%s · tell · %s · %s → %s · sent %s · %s\n", t.ID, tellSummary(t, peerIn(book, to.Node), node),
+		fmt.Fprintf(a.Out, "%s · tell · %s · %s → %s · sent %s · %s\n", t.ID, tellSummary(t, peerIn(book, to.Node), node),
 			t.From, t.To, t.Sent.Local().Format("2006-01-02 15:04:05"), t.Head)
 	}
 
@@ -347,16 +347,16 @@ func (a *app) showTell(t message.TellOut) error {
 	node, book := a.tellBook()
 	to, _ := mesh.ParseAddress(t.To)
 
-	fmt.Fprintf(a.out, "%s · tell · %s\n%s → %s\n%s\n", t.ID, tellSummary(t, peerIn(book, to.Node), node), t.From, t.To, t.Head)
-	fmt.Fprintf(a.out, "sent: %s\n", t.Sent.Format(time.RFC3339))
+	fmt.Fprintf(a.Out, "%s · tell · %s\n%s → %s\n%s\n", t.ID, tellSummary(t, peerIn(book, to.Node), node), t.From, t.To, t.Head)
+	fmt.Fprintf(a.Out, "sent: %s\n", t.Sent.Format(time.RFC3339))
 
 	if t.Recipient != "" && t.Recipient != t.To {
-		fmt.Fprintf(a.out, "taken by: %s\n", t.Recipient)
+		fmt.Fprintf(a.Out, "taken by: %s\n", t.Recipient)
 	}
 
 	for _, stage := range message.TellStages {
 		if at, ok := t.Stages[stage]; ok {
-			fmt.Fprintf(a.out, "%s reported by destination: %s (receipt here %s)\n", stage, at.Format(time.RFC3339),
+			fmt.Fprintf(a.Out, "%s reported by destination: %s (receipt here %s)\n", stage, at.Format(time.RFC3339),
 				t.Seen[stage].Format(time.RFC3339))
 		}
 	}

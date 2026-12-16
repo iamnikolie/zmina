@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -21,7 +22,7 @@ import (
 func TestCompletionReceiptsAreResults(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	old := time.Now().Add(-48 * time.Hour)
 	for _, quiet := range []bool{false, true} {
 		_, err := askStore(c).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work",
@@ -83,7 +84,7 @@ func TestBoardShowsDeliveryWaitOverCachedActivity(t *testing.T) {
 
 func TestDeliveredWorkKeepsItsAuthorResult(t *testing.T) {
 	path, c := plainCrew(t)
-	a := &app{crew: path, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: path, Out: io.Discard, Err: io.Discard}}
 	now := time.Now()
 	w, err := workStore(c).Add(work.Work{Title: "Publish", DoneWhen: "Public"}, now)
 	require.NoError(t, err)
@@ -173,7 +174,7 @@ func TestDeliveredWorkKeepsItsAuthorResult(t *testing.T) {
 
 func TestSharedStepChecksStayWithTheWorkAndItsRevision(t *testing.T) {
 	path, c := plainCrew(t)
-	a := &app{crew: path, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: path, Out: io.Discard, Err: io.Discard}}
 	now := time.Now()
 	w1, err := workStore(c).Add(work.Work{Title: "Build", DoneWhen: "Binary built"}, now)
 	require.NoError(t, err)

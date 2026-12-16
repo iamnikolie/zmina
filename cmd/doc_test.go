@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doc"
 )
@@ -117,7 +118,7 @@ func docCockpitWrapped(t *testing.T, wrap func(http.Handler) http.Handler) (*htt
 	t.Helper()
 
 	file := testCrew(t, "  dev:\n")
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	mux := http.NewServeMux()
 	a.uiDocs(mux)

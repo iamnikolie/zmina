@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
@@ -85,7 +86,7 @@ func TestUsageDaysOfSeveralCrewsAreEachOwn(t *testing.T) {
 func TestUICostTodayIsTheCrewsDay(t *testing.T) {
 	crewFile := usageZoneCrew(t, time.FixedZone("far east", 14*3600), "timezone: Etc/GMT+12\n", time.Now())
 
-	got := (&app{out: io.Discard, err: io.Discard, crew: crewFile}).readUICost()
+	got := (&app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}).readUICost()
 
 	assert.InDelta(t, 0.080016, got.Today, 1e-9)
 	assert.InDelta(t, 0.080016, got.Week, 1e-9)

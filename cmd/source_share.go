@@ -52,11 +52,11 @@ func (a *app) shareCrewEdit() {
 
 	switch {
 	case res.Pushed || res.Rebased:
-		fmt.Fprintf(a.err, "zmina: %s; the other nodes of the crew take it by themselves within a few minutes\n", res.Line())
+		fmt.Fprintf(a.Err, "zmina: %s; the other nodes of the crew take it by themselves within a few minutes\n", res.Line())
 	case res.Unsure != "":
-		fmt.Fprintf(a.err, "zmina: committed, %s; the ticker tries again in a few minutes\n", res.Line())
+		fmt.Fprintf(a.Err, "zmina: committed, %s; the ticker tries again in a few minutes\n", res.Line())
 	case res.Refused != "":
-		fmt.Fprintf(a.err, "zmina: committed, %s; then git pull takes it on the other nodes (they do it by themselves when "+
+		fmt.Fprintf(a.Err, "zmina: committed, %s; then git pull takes it on the other nodes (they do it by themselves when "+
 			"their clone is clean)\n", res.Line())
 	}
 }

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -82,7 +83,7 @@ func TestTypedLocalReportReceiptsBodyAndLogicalDedup(t *testing.T) {
 }
 func TestTypedReportQueuePressureAndCommittedStages(t *testing.T) {
 	from, to := reportHome(t)
-	a := &app{crew: to, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: to, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		for i := 0; i < 20; i++ {
 			_, err := s.Note("owner", fmt.Sprintf("request %d", i), false)
@@ -132,7 +133,7 @@ func TestTypedReportReconcilesCrashBeforeOutboundIntentAndDestinationInbox(t *te
 	r.Revision = message.Content(r)
 	_, _, err := msgStore(t, from).Add(r)
 	require.NoError(t, err)
-	origin := &app{crew: from, out: io.Discard, err: io.Discard}
+	origin := &app{App: &cli.App{CrewFile: from, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, origin.withState(origin.reconcileMessages))
 	me, err := mesh.Open(meshDir())
 	require.NoError(t, err)
@@ -142,7 +143,7 @@ func TestTypedReportReconcilesCrashBeforeOutboundIntentAndDestinationInbox(t *te
 	// A verified receive persisted its report, then crashed before its full inbox body.
 	_, _, err = msgStore(t, to).Add(r)
 	require.NoError(t, err)
-	dest := &app{crew: to, out: io.Discard, err: io.Discard}
+	dest := &app{App: &cli.App{CrewFile: to, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, dest.withState(dest.reconcileMessages))
 	require.NoError(t, dest.withState(func(s *shift.Shift) error {
 		entry, err := s.Inbox.Get(reportInbox(r))

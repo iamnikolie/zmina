@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -50,7 +51,7 @@ func (f *fakeMesh) cache() *board.PeerCache {
 func cockpitServer(t *testing.T, peers *board.PeerCache) *httptest.Server {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, cockpitPeers: peers}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}, cockpitPeers: peers}
 	srv := httptest.NewUnstartedServer(nil)
 	srv.Config.Handler = a.uiHandler(srv.Listener.Addr().String(), true, "")
 	srv.Start()
@@ -86,7 +87,7 @@ func TestCockpitMergesPeersAndNeverWaitsForOne(t *testing.T) {
 	require.NoError(t, err)
 
 	// The peer's own answer to crew/status: its local crews, here the same two, live.
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	var peer board.Snapshot
 	raw, err := a.localStatus("")
 	require.NoError(t, err)

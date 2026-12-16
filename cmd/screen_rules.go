@@ -66,8 +66,8 @@ func (a *app) tellRefusedScreenRules(c *crew.Crew, o screenrules.Overrides) {
 		return
 	}
 
-	if !a.hook {
-		fmt.Fprintf(a.err, "zmina: warning: %s is ignored and the embedded screen rules stay in force: %s (zmina doctor)\n", path, reason)
+	if !a.Hook {
+		fmt.Fprintf(a.Err, "zmina: warning: %s is ignored and the embedded screen rules stay in force: %s (zmina doctor)\n", path, reason)
 	}
 
 	now := time.Now()

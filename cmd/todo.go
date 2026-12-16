@@ -287,26 +287,26 @@ func (a *app) todoAddCommand() *cobra.Command {
 				}
 
 				s.Log(added.Role, "asked", added.Task, added.ID+" "+string(added.Kind)+": "+added.Text)
-				fmt.Fprintln(a.out, added.ID)
+				fmt.Fprintln(a.Out, added.ID)
 
 				if ruleSaid != "" {
-					fmt.Fprintln(a.err, "zmina:", ruleSaid)
+					fmt.Fprintln(a.Err, "zmina:", ruleSaid)
 				}
 
 				if budgetSaid != "" {
-					fmt.Fprintln(a.err, "zmina:", budgetSaid)
+					fmt.Fprintln(a.Err, "zmina:", budgetSaid)
 				}
 
 				if like != nil {
-					fmt.Fprintln(a.err, "zmina:", likeLine(*like, s.Crew.Location()))
+					fmt.Fprintln(a.Err, "zmina:", likeLine(*like, s.Crew.Location()))
 				}
 
 				switch {
 				case far != nil:
-					fmt.Fprintln(a.err, "zmina:", a.tellFarLead(s, far, lead, added))
+					fmt.Fprintln(a.Err, "zmina:", a.tellFarLead(s, far, lead, added))
 				case lead != "":
 					if said := todoflow.TellLead(s, lead, added); said != "" {
-						fmt.Fprintln(a.err, "zmina:", said)
+						fmt.Fprintln(a.Err, "zmina:", said)
 					}
 				}
 
@@ -423,11 +423,11 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 				}
 
 				s.Log(added.Role, "decided", added.Task, added.ID+": "+added.Text)
-				fmt.Fprintln(a.out, added.ID)
+				fmt.Fprintln(a.Out, added.ID)
 
 				for _, line := range []string{ruleSaid, unstored} {
 					if line != "" {
-						fmt.Fprintln(a.err, "zmina:", line)
+						fmt.Fprintln(a.Err, "zmina:", line)
 					}
 				}
 
@@ -587,7 +587,7 @@ func (a *app) todoEditCommand() *cobra.Command {
 				}
 
 				s.Log(s.By, "asked", ask.Task, ask.ID+" edited: "+strings.Join(changed, ", "))
-				fmt.Fprintf(a.out, "%s · %s\n", ask.ID, strings.Join(changed, ", "))
+				fmt.Fprintf(a.Out, "%s · %s\n", ask.ID, strings.Join(changed, ", "))
 
 				return nil
 			})
@@ -651,7 +651,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 		items, problems := todolist.TodoFor(s.Crew, s.Now(), s.Views(), to, all)
 		withPushed(items, s.State)
 		for _, p := range problems {
-			fmt.Fprintln(a.err, "zmina: warning:", p)
+			fmt.Fprintln(a.Err, "zmina: warning:", p)
 		}
 
 		var parked []later.Item
@@ -680,18 +680,18 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 
 		if !slices.ContainsFunc(items, todolist.Item.Waits) {
 			if to != "" {
-				fmt.Fprintln(a.out, "nothing waits on "+to)
+				fmt.Fprintln(a.Out, "nothing waits on "+to)
 			} else {
-				fmt.Fprintln(a.out, "nothing waits on you")
+				fmt.Fprintln(a.Out, "nothing waits on you")
 			}
 		}
 
 		// A lead that reads the owner's list is told its own waits apart.
 		if lead, n := todoflow.LeadWaiting(s); to == "" && n > 0 {
-			fmt.Fprintf(a.out, "%s: %d of your workers' questions wait on you: zmina todo ls --to %s\n", lead, n, lead)
+			fmt.Fprintf(a.Out, "%s: %d of your workers' questions wait on you: zmina todo ls --to %s\n", lead, n, lead)
 		}
 
-		w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+		w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 
 		for _, it := range items {
 			meta := it.Role
@@ -769,7 +769,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 		}
 
 		if len(parked) > 0 {
-			fmt.Fprintf(a.out, "later: %d parked (zmina later ls)\n", len(parked))
+			fmt.Fprintf(a.Out, "later: %d parked (zmina later ls)\n", len(parked))
 		}
 
 		return nil
@@ -853,7 +853,7 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 					return err
 				}
 
-				fmt.Fprintln(a.out, out)
+				fmt.Fprintln(a.Out, out)
 
 				return nil
 			})
@@ -881,7 +881,7 @@ func (a *app) answerFrom(s *shift.Shift, from *string, action string) error {
 	if s.By == "hand" {
 		if err := a.ownerHandIn(s, "todo "+action+" as the owner's own answer"); err != nil {
 			s.By = shift.ActorCodexThread
-			fmt.Fprintf(a.err, "zmina: this session acts as %s, not as the owner: %v\n", shift.ActorCodexThread, err)
+			fmt.Fprintf(a.Err, "zmina: this session acts as %s, not as the owner: %v\n", shift.ActorCodexThread, err)
 		}
 	}
 

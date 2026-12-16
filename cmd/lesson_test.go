@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -314,7 +315,7 @@ func TestLessonTriageEndToEnd(t *testing.T) {
 	branch := testgit.Run(t, origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/lessons/")
 	require.NotEmpty(t, branch)
 
-	a := &app{out: os.Stdout, err: os.Stderr, crew: file}
+	a := &app{App: &cli.App{Out: os.Stdout, Err: os.Stderr, CrewFile: file}}
 
 	// While it is open the todo learns how many lessons wait.
 	a.lessonsFollow(mustCrew(t, file), mustLessonState(t, file), 1, time.Now())
@@ -558,7 +559,7 @@ func TestLessonQuestionIsAskedAgainWhenItsTodoFailed(t *testing.T) {
 	questionSeat(t, func(string) string { return "" })
 
 	c := mustCrew(t, file)
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 
 	// The dispatcher's notes at their cap: no note can be queued.
 	signals := func(n int) {
@@ -615,7 +616,7 @@ func TestOldLessonQuestionsLeaveTheOwnersTodo(t *testing.T) {
 	mine, err := store.Add(asks.Ask{Kind: asks.Check, Title: lesson.QuestionsTitle, Text: "my own list", Role: "dev", By: "dev", Class: asks.Look}, time.Now())
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	a.todoBeat(time.Now())
 
 	got, err := store.Get(old.ID)
@@ -653,7 +654,7 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 				c := mustCrew(t, file)
 				c.Lessons.Repo = t.TempDir()
 				now := time.Now()
-				a := &app{crew: file, out: io.Discard, err: io.Discard}
+				a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 
 				q, err := lessonStore(c).Add(lesson.Lesson{Role: "dev", Rule: "Use Go for services"}, now)
 				require.NoError(t, err)
@@ -796,7 +797,7 @@ func TestLessonQuestionStaysRetryableUntilItsTodoIsWritten(t *testing.T) {
 func TestLessonFreeQuestionsAboutTwoLessonsAreBothAsked(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 
 	for _, rule := range []string{"Use Python for services", "Use Go for services"} {
 		l, err := lessonStore(c).Add(lesson.Lesson{Role: "dev", Rule: rule}, time.Now())
@@ -845,7 +846,7 @@ func TestLessonsFollowDoesNotSettleWhatWasFoldedInMeanwhile(t *testing.T) {
 		return true, true, nil
 	}
 
-	a := &app{out: io.Discard, err: os.Stderr, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: os.Stderr, CrewFile: file}}
 	later := time.Now().Add(lesson.CheckEvery)
 
 	a.lessonsBeat(later)

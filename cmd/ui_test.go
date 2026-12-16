@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -47,7 +48,7 @@ func uiHome(t *testing.T) string {
 func uiServer(t *testing.T, loopback bool, token string) (*httptest.Server, *app) {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, uiSessions: testSessions(t)}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}, uiSessions: testSessions(t)}
 	srv := httptest.NewUnstartedServer(nil)
 	srv.Config.Handler = a.uiHandler(srv.Listener.Addr().String(), loopback, token)
 	srv.Start()

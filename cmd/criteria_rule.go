@@ -165,13 +165,13 @@ func (a *app) criteriaDraftsCommand() *cobra.Command {
 						continue
 					}
 
-					fmt.Fprintln(a.out, draftLine(it, redone[it.ID], s.Now()))
+					fmt.Fprintln(a.Out, draftLine(it, redone[it.ID], s.Now()))
 
 					shown++
 				}
 
 				if shown == 0 {
-					fmt.Fprintln(a.out, "no drafts (a role marks one with zmina todo add --rule criteria:<kind> --draft <path>)")
+					fmt.Fprintln(a.Out, "no drafts (a role marks one with zmina todo add --rule criteria:<kind> --draft <path>)")
 				}
 
 				return nil
@@ -243,13 +243,13 @@ func (a *app) criteriaChecksCommand() *cobra.Command {
 				}
 
 				if len(checks) == 0 {
-					fmt.Fprintln(a.out, "no checks of "+args[0])
+					fmt.Fprintln(a.Out, "no checks of "+args[0])
 
 					return nil
 				}
 
 				for _, ch := range slices.Backward(checks) {
-					fmt.Fprintln(a.out, criteriaCheckRow(s, ch))
+					fmt.Fprintln(a.Out, criteriaCheckRow(s, ch))
 				}
 
 				return nil

@@ -299,11 +299,11 @@ func (a *app) spaceExportCommand() *cobra.Command {
 
 			lines, err := a.spaceExport(h, true)
 			for _, line := range lines {
-				fmt.Fprintln(a.out, line)
+				fmt.Fprintln(a.Out, line)
 			}
 
 			if err == nil && len(lines) == 0 {
-				fmt.Fprintf(a.out, "the copy holds every card of %s as the ledger has it\n", space.ExportDir(h.key, h.me.Name))
+				fmt.Fprintf(a.Out, "the copy holds every card of %s as the ledger has it\n", space.ExportDir(h.key, h.me.Name))
 			}
 
 			return err

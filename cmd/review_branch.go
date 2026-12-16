@@ -78,11 +78,11 @@ func (a *app) branchReviewClosed(s *shift.Shift, t task.Task) {
 		}
 
 		detail += "; " + r.Branch + " not read now: " + why
-		fmt.Fprintf(a.err, "zmina: warning: %s: %s could not be read now (%s): a review counts only for the head it is of, %s\n",
+		fmt.Fprintf(a.Err, "zmina: warning: %s: %s could not be read now (%s): a review counts only for the head it is of, %s\n",
 			t.ID, r.Branch, why, txt.Short12(r.Head))
 	case now != r.Head:
 		detail += "; " + r.Branch + " is at " + txt.Short12(now) + " now: the review does not count for it"
-		fmt.Fprintf(a.out, "review: %s moved from %s to %s since %s was filed: the review is of %s only and does not count for %s "+
+		fmt.Fprintf(a.Out, "review: %s moved from %s to %s since %s was filed: the review is of %s only and does not count for %s "+
 			"(a review of the head it has now: zmina task new --route --kind review --branch %s)\n",
 			r.Branch, txt.Short12(r.Head), txt.Short12(now), t.ID, txt.Short12(r.Head), txt.Short12(now), r.Branch)
 	}

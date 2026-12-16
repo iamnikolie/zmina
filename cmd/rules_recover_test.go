@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/host"
@@ -69,7 +70,7 @@ func TestRuleSeatStoppedAfterItsEffectIsRecorded(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file, ruleHost: &rulework.RuleHost{
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, ruleHost: &rulework.RuleHost{
 		Figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
 		RSS:     func(int) (int64, bool) { return 0, false },
 	}}
@@ -111,7 +112,7 @@ func TestCriteriaRuleStoppedAfterItsEffectIsRecorded(t *testing.T) {
 
 	var out bytes.Buffer
 
-	passStopped(t, &app{out: &out, err: &out, crew: file, checker: func(context.Context, criteria.Run) (criteria.Reply, error) {
+	passStopped(t, &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, checker: func(context.Context, criteria.Run) (criteria.Reply, error) {
 		return criteria.Reply{Answer: []byte(cardsPass)}, nil
 	}}, "effect")
 
@@ -145,7 +146,7 @@ func acceptOnCrew(t *testing.T) (string, *app) {
 
 	var out bytes.Buffer
 
-	return file, &app{out: &out, err: &out, crew: file, ruleEnvFor: func(c *crew.Crew) loop.Env {
+	return file, &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, ruleEnvFor: func(c *crew.Crew) loop.Env {
 		return &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}}
 	}}
 }
@@ -209,7 +210,7 @@ func TestRuleCrewSyncStoppedBeforeItsResultIsNotSentAgain(t *testing.T) {
 
 	var out bytes.Buffer
 
-	passStopped(t, &app{out: &out, err: &out, crew: w.file, pushTransport: w}, "effect")
+	passStopped(t, &app{App: &cli.App{Out: &out, Err: &out, CrewFile: w.file}, pushTransport: w}, "effect")
 
 	a := w.askOf(id)
 	assert.Equal(t, asks.Yes, a.State)
@@ -247,7 +248,7 @@ func TestRuleSeatRecoveryLeavesANumberAPersonSet(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file, ruleHost: &rulework.RuleHost{
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}, ruleHost: &rulework.RuleHost{
 		Figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
 		RSS:     func(int) (int64, bool) { return 0, false },
 	}}

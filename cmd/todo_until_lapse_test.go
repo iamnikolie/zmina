@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -23,10 +24,10 @@ var untilT0 = time.Date(2026, 3, 10, 15, 0, 0, 0, time.UTC)
 
 // untilApp runs the crew in file on a fixed clock (*now), every role's pane up.
 func untilApp(file string, now *time.Time) *app {
-	return &app{out: io.Discard, err: io.Discard, crew: file, shiftSeams: func(s *shift.Shift) {
+	return &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file, ShiftSeams: func(s *shift.Shift) {
 		s.Now = func() time.Time { return *now }
 		s.Tmux = nowTmux{s.Tmux}
-	}}
+	}}}
 }
 
 // untilBeat runs the todo beat at now, as the ticker does.

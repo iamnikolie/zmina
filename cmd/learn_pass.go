@@ -234,7 +234,7 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 	}
 
 	a.logCrew(c, "learn-pass", res.Said)
-	fmt.Fprintln(a.out, res.Said)
+	fmt.Fprintln(a.Out, res.Said)
 
 	return unwritten
 }
@@ -263,7 +263,7 @@ func (a *app) learnRunPass(ctx context.Context, c *crew.Crew, st learn.State, no
 		res.Said = "nothing rose in the week to " + last + ": no model run"
 
 		if dry {
-			fmt.Fprintln(a.out, res.Said)
+			fmt.Fprintln(a.Out, res.Said)
 		}
 
 		return res, nil
@@ -293,7 +293,7 @@ func (a *app) learnRunPass(ctx context.Context, c *crew.Crew, st learn.State, no
 	}
 
 	if dry {
-		fmt.Fprintln(a.out, prompt)
+		fmt.Fprintln(a.Out, prompt)
 
 		return res, nil
 	}

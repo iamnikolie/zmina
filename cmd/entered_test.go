@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -213,9 +214,9 @@ func enteredAcross(t *testing.T, target string, pidsOf func(path string) map[str
 
 		var out, errb bytes.Buffer
 
-		root := newRoot(&app{out: &out, err: &errb, shiftSeams: func(s *shift.Shift) {
+		root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: func(s *shift.Shift) {
 			s.Tmux = seatTmux{Tmux: s.Tmux, pids: pidsOf(s.Crew.Path)}
-		}})
+		}}})
 		root.SetArgs(append([]string{"--crew", target}, args...))
 		err := root.Execute()
 
@@ -528,7 +529,7 @@ func TestEnteredCountsEverySeatThatRunsTheThread(t *testing.T) {
 		}
 
 		// default's review is down; lab's dev is up, but its bridge's record is gone.
-		a := &app{crew: def, out: io.Discard, err: io.Discard}
+		a := &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
 		require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("review").Up = false; return nil }))
 		require.NoError(t, os.Remove(filepath.Join(filepath.Dir(lab), "codex", strconv.Itoa(pids[lab]["dev"])+".json")))
 

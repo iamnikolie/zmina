@@ -75,7 +75,7 @@ func (a *app) passCommand() *cobra.Command {
 				}
 			}
 
-			return pass.Run(o, os.Stdin, a.out)
+			return pass.Run(o, os.Stdin, a.Out)
 		},
 	}
 

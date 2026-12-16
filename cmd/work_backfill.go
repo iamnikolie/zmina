@@ -38,7 +38,7 @@ func (a *app) workBackfillCommand() *cobra.Command {
 
 				groups := work.BackfillGroups(all, every)
 				if len(groups) == 0 {
-					fmt.Fprintln(a.out, "no task of no work")
+					fmt.Fprintln(a.Out, "no task of no work")
 
 					return nil
 				}
@@ -60,14 +60,14 @@ func (a *app) workBackfillCommand() *cobra.Command {
 					}
 
 					if !apply {
-						fmt.Fprintln(a.out, line)
+						fmt.Fprintln(a.Out, line)
 
 						continue
 					}
 
 					w, err := workops.WrapWork(s, head)
 					if err != nil {
-						fmt.Fprintf(a.err, "zmina: %s: %v\n", head.ID, err)
+						fmt.Fprintf(a.Err, "zmina: %s: %v\n", head.ID, err)
 
 						continue
 					}
@@ -79,11 +79,11 @@ func (a *app) workBackfillCommand() *cobra.Command {
 						}
 					}
 
-					fmt.Fprintf(a.out, "%s · %s\n", w.ID, line)
+					fmt.Fprintf(a.Out, "%s · %s\n", w.ID, line)
 				}
 
 				if !apply {
-					fmt.Fprintf(a.out, "%d works; --apply files them\n", len(groups))
+					fmt.Fprintf(a.Out, "%d works; --apply files them\n", len(groups))
 
 					return nil
 				}

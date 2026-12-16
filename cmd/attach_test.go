@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -27,7 +28,7 @@ func attachFixture(t *testing.T, name, transport string) (*app, string, string) 
 	text := strings.Replace(string(raw), "roles:\n", "codex: "+bin+"\nroles:\n", 1)
 	text = strings.Replace(text, "    runtime: codex\n", "    runtime: codex\n    codex_home: "+home+"\n", 1)
 	require.NoError(t, os.WriteFile(file, []byte(text), 0600))
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	dir := filepath.Join(t.TempDir(), "task tree")
 	require.NoError(t, os.MkdirAll(dir, 0700))
 	dir, err = filepath.EvalSymlinks(dir)
@@ -117,7 +118,7 @@ func TestAttachWithoutTTYPrintsScopedWrapperCommand(t *testing.T) {
 	os.Stdin = input
 	t.Cleanup(func() { os.Stdin = previous; _ = input.Close(); _ = output.Close() })
 	for _, raw := range []bool{false, true} {
-		args := []string{"--crew", a.crew, "attach", "dev"}
+		args := []string{"--crew", a.CrewFile, "attach", "dev"}
 		if raw {
 			args = append(args, "--raw")
 		}
@@ -125,7 +126,7 @@ func TestAttachWithoutTTYPrintsScopedWrapperCommand(t *testing.T) {
 		root.SetArgs(args)
 		err := root.Execute()
 		require.ErrorContains(t, err, "no terminal here")
-		assert.Contains(t, err.Error(), "'zmina' '--crew' "+txt.QuoteArg(a.crew)+" 'attach' 'dev'")
+		assert.Contains(t, err.Error(), "'zmina' '--crew' "+txt.QuoteArg(a.CrewFile)+" 'attach' 'dev'")
 		if raw {
 			assert.Contains(t, err.Error(), "'--raw'")
 		}
@@ -138,7 +139,7 @@ func TestStdioCodexAttachExplainsRawInsteadOfOpeningAnotherWriter(t *testing.T) 
 	require.Nil(t, process)
 	require.ErrorContains(t, err, "codex_transport: stdio")
 	assert.Contains(t, err.Error(), "codex_transport: shared")
-	assert.Contains(t, err.Error(), "'zmina' '--crew' "+txt.QuoteArg(a.crew)+" 'attach' 'dev' '--raw'")
+	assert.Contains(t, err.Error(), "'zmina' '--crew' "+txt.QuoteArg(a.CrewFile)+" 'attach' 'dev' '--raw'")
 	assert.Contains(t, err.Error(), "stopping the role and its copies")
 	process, err = a.attachProcess("dev", true)
 	require.NoError(t, err)
@@ -150,7 +151,7 @@ func TestStdioCodexAttachExplainsRawInsteadOfOpeningAnotherWriter(t *testing.T) 
 // it, the role's tmux pane, as any other.
 func TestAntigravityAttachNeedsRaw(t *testing.T) {
 	file := testCrew(t, "  architect:\n    runtime: antigravity\n")
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 
 	_, err := a.attachProcess("architect", false)
 	require.Error(t, err)

@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doc"
 	"github.com/iamnikolie/zmina/internal/events"
@@ -79,7 +80,7 @@ func TestLearnBeatCountsEveryCrewOnceADay(t *testing.T) {
 		},
 	})
 
-	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	dir := filepath.Dir(path)
 
 	a.learnBeat(at(4, 0).Add(30 * time.Minute))
@@ -125,7 +126,7 @@ func TestLearnBeatIsOffByDefault(t *testing.T) {
 		"default": {{TS: time.Now().AddDate(0, 0, -3), Event: "stuck"}, {TS: time.Now().AddDate(0, 0, -2), Event: "stuck"}},
 	})
 
-	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	a.learnBeat(time.Now())
 
 	_, err := os.Stat(filepath.Join(filepath.Dir(path), "learn"))
@@ -244,7 +245,7 @@ func TestLearnPassAsksAndAPickIsTold(t *testing.T) {
 	_, err = askStore(c).Close(st.Open.Ask, asks.Answered, "C-1", now)
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	a.learnBeat(now)
 
 	st = learn.LoadState(c)
@@ -313,7 +314,7 @@ func TestLearnFollowGivesAPickItsVerdict(t *testing.T) {
 		{ID: "2026-11-01 C-2", Signal: "renoted", Base: 0.5, From: from},
 	}}
 
-	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	a.learnFollow(c, &st, now)
 
 	assert.Equal(t, learn.Helped, st.Picks[0].Verdict, "none in two weeks where eight were the rate")
@@ -341,7 +342,7 @@ func TestLearnPassesDoNotOverlapAndHoldTheBudget(t *testing.T) {
 	path := learnHome(t, "learn:\n  weekly: on\n  repo: "+repo+"\n", map[string][]events.Event{"default": {
 		{TS: now.AddDate(0, 0, -40), Event: "up"}, {TS: now.AddDate(0, 0, -1), Event: "panic"},
 	}})
-	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	c, err := crew.Load(path)
 	require.NoError(t, err)
 
@@ -376,7 +377,7 @@ func TestLearnPassCountsOneThatNeverCameBackAtItsBudget(t *testing.T) {
 	path := learnHome(t, "learn:\n  weekly: on\n  repo: "+repo+"\n", map[string][]events.Event{"default": {
 		{TS: now.AddDate(0, 0, -40), Event: "up"}, {TS: now.AddDate(0, 0, -1), Event: "panic"},
 	}})
-	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	c, err := crew.Load(path)
 	require.NoError(t, err)
 
@@ -430,7 +431,7 @@ func TestLearnPickCountsFromTheFirstZminaWithItsCommit(t *testing.T) {
 	require.NoError(t, err)
 
 	st := learn.State{Picks: []learn.Pick{{ID: "2026-11-01 C-1", Signal: "stuck", Base: 4, Task: tk.ID, Crews: []string{"default"}}}}
-	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 
 	a.learnFollow(c, &st, now)
 	assert.Empty(t, st.Picks[0].Commit, "done, but not in main")
@@ -472,7 +473,7 @@ func TestLearnCountsACrewBehindTheCarrierUpToItsOwnYesterday(t *testing.T) {
 	log := events.Log{Path: filepath.Join(filepath.Dir(other), "events.jsonl")}
 	require.NoError(t, log.Add(events.Event{TS: now.AddDate(0, 0, -10), Event: "up"}))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	a.learnBeat(now)
 	require.NoError(t, log.Add(events.Event{TS: now.Add(2 * time.Hour), Event: "panic"})) // still Nov 30 in Los Angeles
 	a.learnBeat(now.Add(24 * time.Hour))
@@ -509,7 +510,7 @@ func TestLearnPickIsTriedAgainAndMadeOnce(t *testing.T) {
 	state := filepath.Join(filepath.Dir(path), "state.json")
 	require.NoError(t, os.Mkdir(state, 0o700))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	a.learnAnswered(c, &st, now)
 	require.NotNil(t, st.Open, "a pick whose task was not made stays to be tried again")
 	assert.Empty(t, st.Picks)
@@ -561,7 +562,7 @@ func TestLearnPastCarriesTheMeasuredVerdict(t *testing.T) {
 		Picks: []learn.Pick{{ID: "2026-11-01 C-1", Signal: "stuck", Base: 4, From: from}},
 		Past:  []learn.Past{{ID: "2026-11-01 C-1", Signal: "stuck", Answered: "picked"}},
 	}
-	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	a.learnFollow(c, &st, now)
 	require.Equal(t, learn.NotHelped, st.Picks[0].Verdict)
 

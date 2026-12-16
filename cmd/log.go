@@ -84,7 +84,7 @@ func (a *app) logCommand() *cobra.Command {
 						line = txt.Clip(line+"  "+oneLine(e.Detail), 160)
 					}
 
-					fmt.Fprintln(a.out, line)
+					fmt.Fprintln(a.Out, line)
 				}
 
 				return nil

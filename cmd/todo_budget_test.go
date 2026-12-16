@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 )
@@ -132,7 +133,7 @@ func TestAskBudgetCountsLapsedForAWeek(t *testing.T) {
 		By: "dev", Budgeted: true}, now.Add(-asks.BudgetWeek-time.Minute))
 	require.NoError(t, err)
 
-	(&app{out: io.Discard, err: io.Discard, crew: file}).todoBeat(now)
+	(&app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}).todoBeat(now)
 	require.True(t, leadAsk(t, file, old.ID).LapsedUnanswered(), "the default shelf closed it")
 
 	t.Setenv("ZMINA_ROLE", "dev")

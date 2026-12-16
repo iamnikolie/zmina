@@ -1,0 +1,34 @@
+package cli
+
+import (
+	"io"
+
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/shift"
+)
+
+// App is one run of the command line: where it writes and which crew file it reads. Every command is built on one,
+// so tests run commands side by side without shared flags. An area wraps it in a type of its own
+// (struct{ *cli.App }) to hang its commands on; the same pointer is the run's in every area.
+type App struct {
+	Out, Err io.Writer
+	// Config and CrewFile are the --config and --crew flags: which crew file the run reads.
+	Config   string
+	CrewFile string
+	// Verb is the command that runs, without its arguments (tick, task set): the state lock's holder record and
+	// events name it.
+	Verb string
+	// Hook is that the command running is one a role's hooks or its bridge run: it says nothing of a crew's files on
+	// the error stream.
+	Hook bool
+	// Spawn starts a detached zmina with these arguments (nil: a detached process; tests set a fake).
+	Spawn func(args []string) error
+	// Parent reads a process's parent pid (nil: the process table; tests set a fake).
+	Parent func(pid int) (int, error)
+	// CrewOnce is a crew the beat loaded to read the limits by: the next shift is built over it instead of parsing
+	// the crew file again.
+	CrewOnce *crew.Crew
+	// ShiftSeams replaces what a new shift talks to (its tmux, session registry, inbox socket) once it is built
+	// (nil: the real ones; tests set fakes).
+	ShiftSeams func(s *shift.Shift)
+}

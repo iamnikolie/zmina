@@ -22,7 +22,7 @@ func (a *app) deliverPass() error {
 		return err
 	}
 
-	l, err := shift.TryLockAs(s.Crew.StateDir(), shift.LockOpts{Verb: a.verb + " --deliver", Log: s.LogEvent})
+	l, err := shift.TryLockAs(s.Crew.StateDir(), shift.LockOpts{Verb: a.Verb + " --deliver", Log: s.LogEvent})
 	if errors.Is(err, shift.ErrLockHeld) {
 		return nil
 	}

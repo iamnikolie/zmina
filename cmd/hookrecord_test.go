@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -28,7 +29,7 @@ func runHook(t *testing.T, crewFile, stdin string, args ...string) (string, stri
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}})
 	root.SetIn(strings.NewReader(stdin))
 	root.SetArgs(append([]string{"--crew", crewFile}, args...))
 	require.NoError(t, root.Execute(), "a hook ends with exit 0 whatever it was given")
@@ -124,7 +125,7 @@ func TestPermissionRequestHookReadsALongInput(t *testing.T) {
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}})
 	root.SetIn(in)
 	root.SetArgs([]string{"--crew", crewFile, "_permission-request", "--role", "dev"})
 	require.NoError(t, root.Execute())
@@ -199,9 +200,9 @@ func TestChooseStaysOnTheScreenWhenAHookRecordedTheQuestion(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			mux := &choiceTmux{pid: pid, screen: tc.screen}
-			a := &app{crew: crewFile, out: &bytes.Buffer{}, err: &bytes.Buffer{}, shiftSeams: func(s *shift.Shift) {
+			a := &app{App: &cli.App{CrewFile: crewFile, Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, ShiftSeams: func(s *shift.Shift) {
 				s.Tmux, s.Reg = mux, &registry.Registry{Namespace: filepath.Join(dir, "ns")}
-			}}
+			}}}
 
 			var id string
 

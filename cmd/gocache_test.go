@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/turn"
 )
 
@@ -80,7 +81,7 @@ func TestGoCacheBeatTrimsOnlyWithNoCheckRunning(t *testing.T) {
 
 	var printed strings.Builder
 
-	a := &app{out: &printed, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: &printed, Err: io.Discard, CrewFile: crewFile}}
 	state := func() goCacheState { return readGoCacheState(filepath.Dir(crewFile)) }
 	now := time.Now()
 
@@ -146,7 +147,7 @@ func TestGoCacheBeatUnderTheCapAndOff(t *testing.T) {
 	goCacheSize = func(d string) int64 { measured++; return fake(d) }
 
 	crewFile := testCrew(t, "go_cache: {max: 1G, dir: "+cache+"}\n")
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	now := time.Now()
 
 	*size = 900 << 20
@@ -161,10 +162,10 @@ func TestGoCacheBeatUnderTheCapAndOff(t *testing.T) {
 	assert.Equal(t, 4, measured, "measured, again under the locks, emptied, measured again")
 	assert.True(t, goCacheEmptied(t, cache))
 
-	off := &app{out: io.Discard, err: io.Discard, crew: testCrew(t, "")}
+	off := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: testCrew(t, "")}}
 	off.goCacheBeat(now)
 	assert.Equal(t, 4, measured)
-	assert.NoFileExists(t, goCacheStatePath(filepath.Dir(off.crew)))
+	assert.NoFileExists(t, goCacheStatePath(filepath.Dir(off.CrewFile)))
 }
 
 // A directory without Go's README is never emptied, whatever go_cache.dir says.
@@ -174,7 +175,7 @@ func TestGoCacheBeatEmptiesOnlyAGoCache(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(cache, "README")))
 
 	crewFile := testCrew(t, "go_cache: {max: 1G, dir: "+cache+"}\n")
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 
 	*size = 5 << 30
 	a.goCacheBeat(time.Now())
@@ -192,7 +193,7 @@ func TestGoCacheBeatMeasuresAgainBeforeItEmpties(t *testing.T) {
 
 	var printed strings.Builder
 
-	a := &app{out: &printed, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: &printed, Err: io.Discard, CrewFile: crewFile}}
 	now := time.Now()
 
 	*size = 14 << 30
@@ -223,7 +224,7 @@ func TestGoCacheBeatHoldsARunSlotNotYetMade(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(locks, "run-1.lock"), nil, 0o600))
 
 	crewFile := testCrew(t, "go_cache: {max: 1G, dir: "+cache+", holds: [\""+locks+"/run-<n>.lock\"]}\n")
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 
 	*size = 2 << 30
 
@@ -294,7 +295,7 @@ func TestGoCacheBeatWaitsForASlotTheLockToolHolds(t *testing.T) {
 	slot := filepath.Join(locks, "run-2.lock")
 
 	crewFile := testCrew(t, "go_cache: {max: 1G, dir: "+cache+", holds: [\""+locks+"/run-<n>.lock\"]}\n")
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
 	now := time.Now()
 
 	*size = 2 << 30

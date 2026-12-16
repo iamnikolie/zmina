@@ -56,7 +56,7 @@ func (a *app) crewSourceCommand() *cobra.Command {
 			src := crew.ReadCrewSource(c)
 			if fetch {
 				if err := crew.FetchSource(src, sourceFetchTimeout); err != nil {
-					fmt.Fprintln(a.err, "zmina: warning: fetch:", err)
+					fmt.Fprintln(a.Err, "zmina: warning: fetch:", err)
 				} else {
 					src = crew.ReadCrewSource(c)
 				}
@@ -115,22 +115,22 @@ func (a *app) printSource(src crew.Source, asJSON bool) error {
 			out.Folders = append(out.Folders, ff)
 		}
 
-		enc := json.NewEncoder(a.out)
+		enc := json.NewEncoder(a.Out)
 		enc.SetIndent("", "  ")
 
 		return enc.Encode(out)
 	}
 
-	fmt.Fprintln(a.out, "crew file:", src.Line())
+	fmt.Fprintln(a.Out, "crew file:", src.Line())
 
 	if err := src.StartErr(); err != nil {
-		fmt.Fprintln(a.out, "starts: no:", err)
+		fmt.Fprintln(a.Out, "starts: no:", err)
 	} else {
-		fmt.Fprintln(a.out, "starts: yes")
+		fmt.Fprintln(a.Out, "starts: yes")
 	}
 
 	for _, l := range src.Drift() {
-		fmt.Fprintln(a.out, "drift:", l)
+		fmt.Fprintln(a.Out, "drift:", l)
 	}
 
 	return nil
@@ -151,7 +151,7 @@ func (a *app) adoptSource(target string, useClone bool) error {
 	if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 		if dest, err := filepath.EvalSymlinks(path); err == nil {
 			if real, err := filepath.EvalSymlinks(abs); err == nil && real == dest {
-				fmt.Fprintf(a.out, "%s already is a link to %s\n", path, crew.Tilde(abs))
+				fmt.Fprintf(a.Out, "%s already is a link to %s\n", path, crew.Tilde(abs))
 
 				return a.commitAdopted(abs)
 			}
@@ -201,11 +201,11 @@ func (a *app) adoptSource(target string, useClone bool) error {
 			return err
 		}
 
-		fmt.Fprintf(a.out, "wrote %s\n", crew.Tilde(abs))
+		fmt.Fprintf(a.Out, "wrote %s\n", crew.Tilde(abs))
 	case err != nil:
 		return err
 	case !bytes.Equal(have, raw) && !useClone:
-		fmt.Fprint(a.out, crew.UnifiedDiff(have, raw, crew.Tilde(abs), path))
+		fmt.Fprint(a.Out, crew.UnifiedDiff(have, raw, crew.Tilde(abs), path))
 
 		return fmt.Errorf("%s holds another crew file (above, - there, + here): make the two one file first, then run this again; "+
 			"or --use-clone, and the crew takes that one", crew.Tilde(abs))
@@ -215,8 +215,8 @@ func (a *app) adoptSource(target string, useClone bool) error {
 			return fmt.Errorf("--use-clone: %w", src.StartErr())
 		}
 
-		fmt.Fprint(a.out, crew.UnifiedDiff(raw, have, path, crew.Tilde(abs)))
-		fmt.Fprintf(a.out, "the crew takes %s (above, - its file, + the clone's); its file is kept in zmina crew history\n", crew.Tilde(abs))
+		fmt.Fprint(a.Out, crew.UnifiedDiff(raw, have, path, crew.Tilde(abs)))
+		fmt.Fprintf(a.Out, "the crew takes %s (above, - its file, + the clone's); its file is kept in zmina crew history\n", crew.Tilde(abs))
 	}
 
 	if err := a.commitAdopted(abs); err != nil {
@@ -270,7 +270,7 @@ func (a *app) adoptSource(target string, useClone bool) error {
 		}
 	}
 
-	fmt.Fprintf(a.out, "%s is now a link to %s: what that clone holds is what the crew runs; "+
+	fmt.Fprintf(a.Out, "%s is now a link to %s: what that clone holds is what the crew runs; "+
 		"commit a change there (zmina seat commits its own), and git pull there applies one from elsewhere\n", path, crew.Tilde(abs))
 
 	return nil
@@ -284,7 +284,7 @@ func (a *app) commitAdopted(abs string) error {
 	}
 
 	if committed {
-		fmt.Fprintf(a.out, "committed %s (not pushed)\n", crew.Tilde(abs))
+		fmt.Fprintf(a.Out, "committed %s (not pushed)\n", crew.Tilde(abs))
 	}
 
 	return nil
@@ -324,7 +324,7 @@ func (a *app) sourceFetchBeat(now time.Time) {
 
 	if err := crew.FetchSource(src, sourceFetchTimeout); err != nil {
 		for _, line := range foldTickLines(filepath.Dir(path), []string{"source fetch: " + err.Error()}) {
-			fmt.Fprintln(a.err, now.Format(time.DateTime), line)
+			fmt.Fprintln(a.Err, now.Format(time.DateTime), line)
 		}
 	}
 }

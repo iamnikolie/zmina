@@ -200,7 +200,7 @@ func (a *app) lineAcross(s *shift.Shift, role, node, text, taskID string) (*acro
 // handAcross says the line or task request is queued, then hands it to its node now when that node is reachable (the ticker tries
 // within a minute otherwise), and says where it is.
 func (a *app) handAcross(ctx context.Context, x *acrossLine) {
-	fmt.Fprintf(a.out, "queued %s: a %s for %s on %s\n", x.rec.RequestID, crewRecordNoun(x.rec), crewLineTarget(x.rec), x.node)
+	fmt.Fprintf(a.Out, "queued %s: a %s for %s on %s\n", x.rec.RequestID, crewRecordNoun(x.rec), crewLineTarget(x.rec), x.node)
 	a.sayNames(x)
 
 	me := x.me
@@ -216,29 +216,29 @@ func (a *app) handAcross(ctx context.Context, x *acrossLine) {
 
 	switch problem, _ := me.PendingError(x.env.ID); {
 	case !queued(me, x.env.ID):
-		fmt.Fprintf(a.out, "handed over to %s: %s\n", x.node, a.crewLineWhere(x.rec))
+		fmt.Fprintf(a.Out, "handed over to %s: %s\n", x.node, a.crewLineWhere(x.rec))
 	case problem != "":
-		fmt.Fprintf(a.out, "it waits here: %s\n", problem)
+		fmt.Fprintf(a.Out, "it waits here: %s\n", problem)
 	case !ok:
-		fmt.Fprintf(a.out, "it goes with the next sync (the ticker, every minute) — zmina node ls\n")
+		fmt.Fprintf(a.Out, "it goes with the next sync (the ticker, every minute) — zmina node ls\n")
 	default:
-		fmt.Fprintf(a.out, "%s did not take it yet: it goes with the next sync\n", x.node)
+		fmt.Fprintf(a.Out, "%s did not take it yet: it goes with the next sync\n", x.node)
 	}
 
 	if x.rec.IsTask() {
-		fmt.Fprintf(a.out, "receipts: zmina lines receipts show %s (created, with the task's id on %s, or refused, with why)\n",
+		fmt.Fprintf(a.Out, "receipts: zmina lines receipts show %s (created, with the task's id on %s, or refused, with why)\n",
 			x.rec.RequestID, x.node)
 
 		return
 	}
 
 	if x.rec.IsFar() {
-		fmt.Fprintf(a.out, "receipts: zmina lines receipts show %s (taken on %s, or refused, with why)\n", x.rec.RequestID, x.node)
+		fmt.Fprintf(a.Out, "receipts: zmina lines receipts show %s (taken on %s, or refused, with why)\n", x.rec.RequestID, x.node)
 
 		return
 	}
 
-	fmt.Fprintf(a.out, "receipts: zmina lines receipts show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
+	fmt.Fprintf(a.Out, "receipts: zmina lines receipts show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
 }
 
 // crewLineTarget is the role a sent line or task request is for, as its writer names it: the role, or <crew>/<role> for
@@ -873,7 +873,7 @@ func (a *app) listCrewLines(s *shift.Shift) error {
 	}
 
 	for _, t := range all {
-		fmt.Fprintf(a.out, "%s · %s · %s · %s@%s → %s@%s · sent %s · %s\n", t.RequestID, crewRecordNoun(t), crewLineSummary(t), t.FromRole, t.From,
+		fmt.Fprintf(a.Out, "%s · %s · %s · %s@%s → %s@%s · sent %s · %s\n", t.RequestID, crewRecordNoun(t), crewLineSummary(t), t.FromRole, t.From,
 			crewLineTo(t), t.To, t.Sent.Local().Format("2006-01-02 15:04:05"), t.Head)
 	}
 
@@ -883,36 +883,36 @@ func (a *app) listCrewLines(s *shift.Shift) error {
 // showCrewLine prints one line or task request sent to a role on another node: every stage its destination reported, the
 // task made there, its refusal, and while it waits here, why.
 func (a *app) showCrewLine(t message.CrewLineOut) error {
-	fmt.Fprintf(a.out, "%s · %s · %s\n%s@%s → %s@%s\n%s\n", t.RequestID, crewRecordNoun(t), crewLineSummary(t), t.FromRole, t.From,
+	fmt.Fprintf(a.Out, "%s · %s · %s\n%s@%s → %s@%s\n%s\n", t.RequestID, crewRecordNoun(t), crewLineSummary(t), t.FromRole, t.From,
 		crewLineTo(t), t.To, t.Head)
-	fmt.Fprintf(a.out, "sent: %s · envelope %s\n", t.Sent.Format(time.RFC3339), t.Envelope)
+	fmt.Fprintf(a.Out, "sent: %s · envelope %s\n", t.Sent.Format(time.RFC3339), t.Envelope)
 
 	if t.Task != "" {
-		fmt.Fprintf(a.out, "about: %s\n", t.Task)
+		fmt.Fprintf(a.Out, "about: %s\n", t.Task)
 	}
 
 	if t.Org != "" {
-		fmt.Fprintf(a.out, "written under: organization %s rev %d\n", t.Org, t.Rev)
+		fmt.Fprintf(a.Out, "written under: organization %s rev %d\n", t.Org, t.Rev)
 	}
 
 	for _, name := range t.Space {
-		fmt.Fprintf(a.out, "names: %s\n", mesh.Plain(name))
+		fmt.Fprintf(a.Out, "names: %s\n", mesh.Plain(name))
 	}
 
 	for _, stage := range mesh.DeliveryStages {
 		if at, ok := t.Stages[stage]; ok {
-			fmt.Fprintf(a.out, "%s reported by destination: %s (receipt here %s)\n", stage, at.Format(time.RFC3339),
+			fmt.Fprintf(a.Out, "%s reported by destination: %s (receipt here %s)\n", stage, at.Format(time.RFC3339),
 				t.Seen[stage].Format(time.RFC3339))
 		}
 	}
 
 	if t.Created != nil {
-		fmt.Fprintf(a.out, "created by destination: %s %s at %s (receipt here %s)\n", mustAddr(t.To).Node, t.Created.TaskID,
+		fmt.Fprintf(a.Out, "created by destination: %s %s at %s (receipt here %s)\n", mustAddr(t.To).Node, t.Created.TaskID,
 			t.Created.At.Format(time.RFC3339), t.Created.Seen.Format(time.RFC3339))
 	}
 
 	if t.Rejected != nil {
-		fmt.Fprintf(a.out, "rejected by destination: %s (receipt here %s): %s\n", t.Rejected.At.Format(time.RFC3339),
+		fmt.Fprintf(a.Out, "rejected by destination: %s (receipt here %s): %s\n", t.Rejected.At.Format(time.RFC3339),
 			t.Rejected.Seen.Format(time.RFC3339), rejectedWhy(t.Rejected.Reason))
 	}
 
@@ -922,22 +922,22 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 			continue
 		}
 
-		fmt.Fprintf(a.out, "%s reported by destination: %s %s, revision %d, at %s (here %s)", outcomeWords[o.Event],
+		fmt.Fprintf(a.Out, "%s reported by destination: %s %s, revision %d, at %s (here %s)", outcomeWords[o.Event],
 			mustAddr(t.To).Node, o.TaskID, o.Revision, o.At.Format(time.RFC3339), o.Seen.Format(time.RFC3339))
 
 		if g := strings.Join(strings.Fields(tmux.Printable(o.Gist)), " "); g != "" {
-			fmt.Fprintf(a.out, ": %s", g)
+			fmt.Fprintf(a.Out, ": %s", g)
 		}
 
-		fmt.Fprintln(a.out)
+		fmt.Fprintln(a.Out)
 
 		// The answer of a task asked with --wait: what that closure carried, kept here for a wait that ran out.
 		if ans := strings.TrimSpace(mesh.PlainText(o.Answer)); ans != "" {
-			fmt.Fprintf(a.out, "answer of that closure:\n%s\n", ans)
+			fmt.Fprintf(a.Out, "answer of that closure:\n%s\n", ans)
 		}
 
 		if o.Undelivered != "" {
-			fmt.Fprintf(a.out, "undelivered here: %s was not told: %s\n", t.FromRole, o.Undelivered)
+			fmt.Fprintf(a.Out, "undelivered here: %s was not told: %s\n", t.FromRole, o.Undelivered)
 		}
 	}
 
@@ -947,7 +947,7 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 			problem = "not handed over yet: it goes with the next sync"
 		}
 
-		fmt.Fprintln(a.out, "pending:", problem)
+		fmt.Fprintln(a.Out, "pending:", problem)
 	}
 
 	return nil
@@ -956,24 +956,24 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 // showCrewLineIn prints one line this crew took from a role of another crew or on another node: where it came from, the
 // organization and rev it was written under, and while it waits in its role's queue, why; or its refusal.
 func (a *app) showCrewLineIn(t message.CrewLineIn) error {
-	fmt.Fprintf(a.out, "%s · line taken · %s@%s → %s@%s\n", t.RequestID, t.FromRole, t.Origin, t.ToRole, t.Recipient)
-	fmt.Fprintf(a.out, "taken: %s · envelope %s · ack %s\n", t.At.Format(time.RFC3339), t.Envelope, t.Ack)
+	fmt.Fprintf(a.Out, "%s · line taken · %s@%s → %s@%s\n", t.RequestID, t.FromRole, t.Origin, t.ToRole, t.Recipient)
+	fmt.Fprintf(a.Out, "taken: %s · envelope %s · ack %s\n", t.At.Format(time.RFC3339), t.Envelope, t.Ack)
 
 	if t.Org != "" {
-		fmt.Fprintf(a.out, "written under: organization %s rev %d\n", t.Org, t.Rev)
+		fmt.Fprintf(a.Out, "written under: organization %s rev %d\n", t.Org, t.Rev)
 	}
 
 	for _, name := range t.Space {
-		fmt.Fprintf(a.out, "names: %s%s\n", mesh.Plain(name), keptAt(name, t.Org))
+		fmt.Fprintf(a.Out, "names: %s%s\n", mesh.Plain(name), keptAt(name, t.Org))
 	}
 
 	switch {
 	case t.Refused != "":
-		fmt.Fprintf(a.out, "refused: %s (%s)\n", t.Refused, t.RefusedAt.Format(time.RFC3339))
+		fmt.Fprintf(a.Out, "refused: %s (%s)\n", t.Refused, t.RefusedAt.Format(time.RFC3339))
 	case t.Held != "":
-		fmt.Fprintf(a.out, "held in %s's queue since %s: %s\n", t.ToRole, t.HeldAt.Format(time.RFC3339), t.Held)
+		fmt.Fprintf(a.Out, "held in %s's queue since %s: %s\n", t.ToRole, t.HeldAt.Format(time.RFC3339), t.Held)
 	case !t.Done.IsZero():
-		fmt.Fprintf(a.out, "done: %s\n", t.Done.Format(time.RFC3339))
+		fmt.Fprintf(a.Out, "done: %s\n", t.Done.Format(time.RFC3339))
 	}
 
 	return nil

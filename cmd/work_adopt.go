@@ -35,7 +35,7 @@ func (a *app) workOwnerlessCommand() *cobra.Command {
 
 				got, problems, err := workops.ReadOwnerless(ctx, s)
 				for _, p := range problems {
-					fmt.Fprintln(a.err, "zmina: "+p)
+					fmt.Fprintln(a.Err, "zmina: "+p)
 				}
 
 				items = got
@@ -51,11 +51,11 @@ func (a *app) workOwnerlessCommand() *cobra.Command {
 					items = []workops.LooseItem{}
 				}
 
-				return json.NewEncoder(a.out).Encode(items)
+				return json.NewEncoder(a.Out).Encode(items)
 			}
 
 			if len(items) == 0 {
-				fmt.Fprintln(a.out, "every branch and worktree has its task or its work")
+				fmt.Fprintln(a.Out, "every branch and worktree has its task or its work")
 
 				return nil
 			}
@@ -84,17 +84,17 @@ func (a *app) printLoose(items []workops.LooseItem) {
 	for _, l := range items {
 		if l.Repo != repo {
 			repo = l.Repo
-			fmt.Fprintln(a.out, repo)
+			fmt.Fprintln(a.Out, repo)
 		}
 
-		fmt.Fprintf(a.out, "  %s\n", workops.LooseLine(l))
+		fmt.Fprintf(a.Out, "  %s\n", workops.LooseLine(l))
 
 		if len(l.Works) > 0 {
 			sure++
 		}
 	}
 
-	fmt.Fprintf(a.out, "%d ownerless, %d of them sure of their work; zmina work ownerless --adopt gives each its work, or zmina "+
+	fmt.Fprintf(a.Out, "%d ownerless, %d of them sure of their work; zmina work ownerless --adopt gives each its work, or zmina "+
 		"work adopt W-n --branch <name> | --worktree <dir> one\n", len(items), sure)
 }
 
@@ -134,12 +134,12 @@ func (a *app) adoptPile(s *shift.Shift, items []workops.LooseItem) error {
 
 		for _, id := range l.Works {
 			if err := adopt(id, l.Owned(work.OwnedPile, l.Why, s.By, s.Now()), l.Name()); err != nil {
-				fmt.Fprintf(a.err, "zmina: %s: %s: %v\n", id, l.Name(), err)
+				fmt.Fprintf(a.Err, "zmina: %s: %s: %v\n", id, l.Name(), err)
 
 				continue
 			}
 
-			fmt.Fprintf(a.out, "%s adopted %s (%s)\n", id, l.Name(), l.Why)
+			fmt.Fprintf(a.Out, "%s adopted %s (%s)\n", id, l.Name(), l.Why)
 		}
 	}
 
@@ -159,7 +159,7 @@ func (a *app) adoptPile(s *shift.Shift, items []workops.LooseItem) error {
 			return err
 		}
 
-		fmt.Fprintf(a.out, "%s keeps %s (%s)\n", keep.ID, l.Name(), l.Why)
+		fmt.Fprintf(a.Out, "%s keeps %s (%s)\n", keep.ID, l.Name(), l.Why)
 		lines = append(lines, l.Repo+": "+workops.LooseLine(l))
 	}
 
@@ -171,7 +171,7 @@ func (a *app) adoptPile(s *shift.Shift, items []workops.LooseItem) error {
 		return err
 	}
 
-	fmt.Fprintf(a.out, "%s: %d unsure, kept by %s; the owner is asked once, %s\n", keep.ID, len(unsure), keep.ID, ask.ID)
+	fmt.Fprintf(a.Out, "%s: %d unsure, kept by %s; the owner is asked once, %s\n", keep.ID, len(unsure), keep.ID, ask.ID)
 
 	return nil
 }
@@ -205,7 +205,7 @@ func (a *app) workAdoptCommand() *cobra.Command {
 				what := workops.LooseItem{Branch: o.Branch, Worktree: o.Worktree}.Name()
 
 				if !w.Adopt(o, workops.SameDir) {
-					fmt.Fprintf(a.out, "%s owns %s already\n", w.ID, what)
+					fmt.Fprintf(a.Out, "%s owns %s already\n", w.ID, what)
 
 					return nil
 				}
@@ -216,7 +216,7 @@ func (a *app) workAdoptCommand() *cobra.Command {
 				}
 
 				s.Log("", "work", w.ID, "adopted "+what+" by hand")
-				fmt.Fprintf(a.out, "%s adopted %s in %s\n", w.ID, what, o.Repo)
+				fmt.Fprintf(a.Out, "%s adopted %s in %s\n", w.ID, what, o.Repo)
 
 				// A work the pass made to keep it, or one it was sure of, lets it go: by hand is where it belongs.
 				all, _, err := store.Scan()
@@ -235,7 +235,7 @@ func (a *app) workAdoptCommand() *cobra.Command {
 					}
 
 					s.Log("", "work", other.ID, "let go of "+what+": "+w.ID+" adopted it")
-					fmt.Fprintf(a.out, "%s let go of it\n", other.ID)
+					fmt.Fprintf(a.Out, "%s let go of it\n", other.ID)
 				}
 
 				return nil

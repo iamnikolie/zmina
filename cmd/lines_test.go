@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -176,7 +177,7 @@ func TestLinesOldNamesRunTheNewOnes(t *testing.T) {
 
 // The hook still says pending --brief, and a hook line resolves through the old name to the new command's flags.
 func TestPendingBriefStaysAHookRun(t *testing.T) {
-	root := newRoot(&app{out: io.Discard, err: io.Discard})
+	root := newRoot(&app{App: &cli.App{Out: io.Discard, Err: io.Discard}})
 
 	c, _, err := root.Find([]string{"lines", "unacked"})
 	require.NoError(t, err)

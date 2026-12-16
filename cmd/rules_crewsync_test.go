@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -60,7 +61,7 @@ func (w *pushWorld) syncPass() {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: w.file, pushTransport: w}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: w.file}, pushTransport: w}
 	_, err := a.rulesPass(context.Background())
 	require.NoError(w.t, err, out.String())
 }

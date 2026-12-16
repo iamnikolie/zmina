@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/chat"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -160,7 +161,7 @@ func (d *dialogScreen) Keys(_ string, keys ...string) error {
 // An answer stopped before its first key is no answer: the owner may send it again once the screen reads right.
 func TestAnswerStoppedBeforeItsFirstKeyMayBeSentAgain(t *testing.T) {
 	uiHome(t)
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
 	q := "It is a real question: the reviewer is out of quota until Tuesday, 10 November, 13:15, and the review goes to the second seat meanwhile. Wait for Tuesday or buy more credits?"

@@ -40,7 +40,7 @@ func (a *app) planCommand() *cobra.Command {
 		if asJSON {
 			return a.printJSON(r)
 		}
-		fmt.Fprintf(a.out, "%s · deadline %s · finish by %s\n", r.Goal, d.Format(time.RFC3339), r.FinishBy.Format(time.RFC3339))
+		fmt.Fprintf(a.Out, "%s · deadline %s · finish by %s\n", r.Goal, d.Format(time.RFC3339), r.FinishBy.Format(time.RFC3339))
 		for _, p := range r.Plans {
 			label := "infeasible"
 			if p.Frontier {
@@ -48,12 +48,12 @@ func (a *app) planCommand() *cobra.Command {
 			} else if p.Feasible {
 				label = "dominated"
 			}
-			fmt.Fprintf(a.out, "%s · %s · start %s · slack %s · %d cents · peak risk %d/5 · %d irreversible\n", p.ID, label, p.Start.Format(time.RFC3339), p.Slack.Truncate(time.Second), p.Cost, p.PeakRisk, p.Irreversible)
+			fmt.Fprintf(a.Out, "%s · %s · start %s · slack %s · %d cents · peak risk %d/5 · %d irreversible\n", p.ID, label, p.Start.Format(time.RFC3339), p.Slack.Truncate(time.Second), p.Cost, p.PeakRisk, p.Irreversible)
 			if len(p.Missing) > 0 {
-				fmt.Fprintln(a.out, "  missing evidence for", strings.Join(p.Missing, ", "))
+				fmt.Fprintln(a.Out, "  missing evidence for", strings.Join(p.Missing, ", "))
 			}
 			for _, s := range p.Slots {
-				fmt.Fprintf(a.out, "  %s – %s  %s#%d  %s  %s\n", s.Start.Format(time.RFC3339), s.End.Format(time.RFC3339), s.Role, s.Seat, s.Step, s.Method)
+				fmt.Fprintf(a.Out, "  %s – %s  %s#%d  %s  %s\n", s.Start.Format(time.RFC3339), s.End.Format(time.RFC3339), s.Role, s.Seat, s.Step, s.Method)
 			}
 		}
 		return nil
@@ -98,12 +98,12 @@ func (a *app) planCommand() *cobra.Command {
 		if skipJSON {
 			return a.printJSON(r)
 		}
-		fmt.Fprintf(a.out, "%d records · %d candidates for review · no writes\n", r.Records, len(r.Candidates))
+		fmt.Fprintf(a.Out, "%d records · %d candidates for review · no writes\n", r.Records, len(r.Candidates))
 		for _, s := range r.Problems {
-			fmt.Fprintln(a.out, s)
+			fmt.Fprintln(a.Out, s)
 		}
 		for _, x := range r.Candidates {
-			fmt.Fprintf(a.out, "%s  %s  %s  %s\n", x.ID, x.Reason, x.Evidence, x.Updated.Format(time.DateOnly))
+			fmt.Fprintf(a.Out, "%s  %s  %s  %s\n", x.ID, x.Reason, x.Evidence, x.Updated.Format(time.DateOnly))
 		}
 		return nil
 	}}

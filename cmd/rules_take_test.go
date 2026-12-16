@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/rule"
@@ -131,7 +132,7 @@ func seatBackNow(t *testing.T, file string) {
 
 	var out bytes.Buffer
 
-	(&app{out: &out, err: &out, crew: file}).seatBackBeat()
+	(&app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}).seatBackBeat()
 	assert.Empty(t, out.String())
 }
 
@@ -306,7 +307,7 @@ func TestRuleSeatOnASpreadCrewSaysItIsHereOnly(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(string(raw), "  ops: {}\n", "  ops:\n    instances: 2\n", 1)), 0o600))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.withState(func(s *shift.Shift) error {
 		why, err := rulework.SeatInstances(s, "ops", 3, "rule seat v1, A-1")
 		assert.Empty(t, why)
@@ -357,7 +358,7 @@ func TestRuleSeatTakeReadsTheMaxWithTheMode(t *testing.T) {
 	edited := strings.Replace(strings.Replace(string(raw), "instances: 2", "instances: 3", 1), "max: 3", "max: 9", 1)
 	require.NoError(t, os.WriteFile(file, []byte(edited), 0o600))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file, ruleHost: &rulework.RuleHost{
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}, ruleHost: &rulework.RuleHost{
 		Figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
 		RSS:     func(int) (int64, bool) { return 0, false },
 	}}

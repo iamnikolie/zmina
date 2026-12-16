@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
 )
@@ -61,7 +62,7 @@ func afterMergeBeatAt(t *testing.T, file string, now time.Time) string {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
 	a.afterMergeBeat(now)
 
 	return out.String()
@@ -373,7 +374,7 @@ func TestAfterMergeChecksRunOnceWhenBeatsOverlap(t *testing.T) {
 
 			var out bytes.Buffer
 
-			a := &app{out: &out, err: &out, crew: file}
+			a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
 			a.afterMergeBeat(time.Now())
 		}()
 	}
@@ -420,7 +421,7 @@ func TestAfterMergeChild(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
 	a.afterMergeBeat(time.Now())
 }
 

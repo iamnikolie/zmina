@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
@@ -82,7 +83,7 @@ func TestLearnRetroWeeklyCarrierAndUnknownMembers(t *testing.T) {
 	other := filepath.Join(filepath.Dir(path), "acme", "crew.yaml")
 	retroFixture(t, other)
 	c := mustCrew(t, path)
-	a := &app{out: io.Discard, err: io.Discard, crew: path}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	now := time.Date(2026, 1, 12, 1, 0, 0, 0, time.UTC)
 	archive := filepath.Join(learn.Dir(c), "retro", "acme", "2026-01-05.json")
 	l, err := shift.Lock(mustCrew(t, other).StateDir())

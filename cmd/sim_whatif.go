@@ -50,7 +50,7 @@ func (a *app) simJobCommand() *cobra.Command {
 				return err
 			}
 
-			return json.NewEncoder(a.out).Encode(m)
+			return json.NewEncoder(a.Out).Encode(m)
 		},
 	}
 }
@@ -176,18 +176,18 @@ and spread over the runs.`,
 				files = append(files, vs)
 			}
 
-			res, err := simCompare(files, p, seed, runs, days, false, parallel, a.err)
+			res, err := simCompare(files, p, seed, runs, days, false, parallel, a.Err)
 			if err != nil {
 				return err
 			}
 
 			if asJSON {
-				return json.NewEncoder(a.out).Encode(res)
+				return json.NewEncoder(a.Out).Encode(res)
 			}
 
-			fmt.Fprintf(a.out, "what-if: %d runs of %g days, history %s – %s (%d tasks)\n", runs, days,
+			fmt.Fprintf(a.Out, "what-if: %d runs of %g days, history %s – %s (%d tasks)\n", runs, days,
 				p.From.Format(time.DateOnly), p.To.Format(time.DateOnly), len(p.Arrivals))
-			printSimCompare(a.out, res, days)
+			printSimCompare(a.Out, res, days)
 
 			return nil
 		},

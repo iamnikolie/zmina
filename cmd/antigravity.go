@@ -44,7 +44,7 @@ func (a *app) antigravityCommand() *cobra.Command {
 				return err
 			}
 
-			return antigravity.Run(o, os.Stdin, a.out, a.err)
+			return antigravity.Run(o, os.Stdin, a.Out, a.Err)
 		},
 	}
 	f := c.Flags()
@@ -80,7 +80,7 @@ func (a *app) antigravityHookCommand() *cobra.Command {
 			o.Command = args[0]
 			o.Timeout = time.Duration(seconds) * time.Second
 
-			return antigravity.RunHook(o, os.Stdin, a.out)
+			return antigravity.RunHook(o, os.Stdin, a.Out)
 		},
 	}
 	f := c.Flags()
