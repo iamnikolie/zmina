@@ -421,7 +421,7 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 		}
 
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", role, v.Session, stateCell(v),
-			txt.Dash(statusCell(v)), since(v), contextCell(v), txt.Dash(strings.Join(v.Tasks, ",")), keep(v), v.About)
+			txt.Dash(statusCell(v)), viewSince(v), contextCell(v), txt.Dash(strings.Join(v.Tasks, ",")), keepColumn(v), v.About)
 	}
 
 	if err := w.Flush(); err != nil {
@@ -517,7 +517,7 @@ func (a *app) upCommand() *cobra.Command {
 
 			upErr := a.WithState(func(s *shift.Shift) error {
 				// --all starts the roles that are down and are this node's: a role the crew file places elsewhere is not.
-				names, err := pick(s, args, all, func(v shift.View) bool { return v.State == shift.PresenceDown && !v.Away })
+				names, err := pickRoles(s, args, all, func(v shift.View) bool { return v.State == shift.PresenceDown && !v.Away })
 				if err != nil {
 					return err
 				}
@@ -736,7 +736,7 @@ func (a *app) downCommand() *cobra.Command {
 					}
 					args = []string{fmt.Sprintf("%s#%d", args[0], as)}
 				}
-				return pick(s, args, all, func(v shift.View) bool {
+				return pickRoles(s, args, all, func(v shift.View) bool {
 					return v.State == shift.PresenceUp && v.Role != s.Crew.Dispatcher
 				})
 			}, shift.DownOptions{Force: force, Clear: clear}, false, true)
@@ -1868,8 +1868,8 @@ func (a *app) printTick(lines []string) {
 	}
 }
 
-// pick resolves the roles a command acts on: the named ones, or with all those matching filter.
-func pick(s *shift.Shift, args []string, all bool, filter func(shift.View) bool) ([]string, error) {
+// pickRoles resolves the roles a command acts on: the named ones, or with all those matching filter.
+func pickRoles(s *shift.Shift, args []string, all bool, filter func(shift.View) bool) ([]string, error) {
 	if all {
 		var names []string
 
@@ -1966,7 +1966,7 @@ func turnErrorKind(v shift.View) string {
 	return ""
 }
 
-func since(v shift.View) string {
+func viewSince(v shift.View) string {
 	if v.Since.IsZero() {
 		return "-"
 	}
@@ -1998,8 +1998,8 @@ func shiftLine(s *shift.Shift) string {
 	return line
 }
 
-// keep is the KEEP column: keep, and the next scheduled run or the expiry when there is one.
-func keep(v shift.View) string {
+// keepColumn is the KEEP column: keepColumn, and the next scheduled run or the expiry when there is one.
+func keepColumn(v shift.View) string {
 	out := string(v.Keep)
 	if !v.NextRun.IsZero() {
 		out += " · next " + v.NextRun.Format("01-02 15:04")

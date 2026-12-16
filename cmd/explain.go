@@ -97,8 +97,8 @@ func lastEvent(s *shift.Shift, role string) *explainEvent {
 	return nil
 }
 
-// when is a moment in the crew's own time, with how long before it was: "12:03:10 (4m ago)".
-func when(s *shift.Shift, at time.Time, ageSeconds int) string {
+// crewMoment is a moment in the crew's own time, with how long before it was: "12:03:10 (4m ago)".
+func crewMoment(s *shift.Shift, at time.Time, ageSeconds int) string {
 	if at.IsZero() {
 		return ""
 	}
@@ -189,7 +189,7 @@ func writeSaid(w io.Writer, s *shift.Shift, lead string, d shift.Said) {
 		line += " [" + d.Evidence + "]"
 	}
 
-	if at := when(s, d.At, d.AgeSeconds); at != "" {
+	if at := crewMoment(s, d.At, d.AgeSeconds); at != "" {
 		line += " at " + at
 	}
 
@@ -231,7 +231,7 @@ func writeScreen(w io.Writer, s *shift.Shift, out explainOut) {
 	if n := f.Now; n != nil {
 		fmt.Fprintf(w, "screen: last said %q", n.Evidence)
 
-		if at := when(s, n.At, 0); at != "" {
+		if at := crewMoment(s, n.At, 0); at != "" {
 			fmt.Fprintf(w, " since %s", at)
 		}
 

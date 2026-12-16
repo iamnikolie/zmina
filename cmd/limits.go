@@ -167,11 +167,11 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 			used = append(used, win.label+" "+windowUsed(win.w, c.At, now))
 
 			if !win.w.Stale && win.w.Resets != nil {
-				resets = append(resets, win.label+" resets "+clock(*win.w.Resets, now))
+				resets = append(resets, win.label+" resets "+readerClock(*win.w.Resets, now))
 			}
 		}
 
-		fmt.Fprintf(w, "claude\t%s\t%s\t%s\n", strings.Join(used, "  "), strings.Join(resets, " · "), seen(c.At, now, ""))
+		fmt.Fprintf(w, "claude\t%s\t%s\t%s\n", strings.Join(used, "  "), strings.Join(resets, " · "), readingSeen(c.At, now, ""))
 	}
 
 	if c := r.Codex; c == nil {
@@ -181,11 +181,11 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 		if c.Week != nil {
 			used = "week " + windowUsed(c.Week, c.At, now)
 			if !c.Week.Stale && c.Week.Resets != nil {
-				resets = "resets " + clock(*c.Week.Resets, now)
+				resets = "resets " + readerClock(*c.Week.Resets, now)
 			}
 		}
 
-		fmt.Fprintf(w, "codex\t%s\t%s\t%s\n", used, resets, seen(c.At, now, strings.TrimPrefix(c.Source, "rollout ")))
+		fmt.Fprintf(w, "codex\t%s\t%s\t%s\n", used, resets, readingSeen(c.At, now, strings.TrimPrefix(c.Source, "rollout ")))
 	}
 
 	for _, p := range []struct {
@@ -209,11 +209,11 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 			used = append(used, win.label+" "+windowUsed(win.w, p.a.At, now))
 
 			if !win.w.Stale && win.w.Resets != nil {
-				resets = append(resets, win.label+" resets "+clock(*win.w.Resets, now))
+				resets = append(resets, win.label+" resets "+readerClock(*win.w.Resets, now))
 			}
 		}
 
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", p.plan, strings.Join(used, "  "), strings.Join(resets, " · "), seen(p.a.At, now, ""))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", p.plan, strings.Join(used, "  "), strings.Join(resets, " · "), readingSeen(p.a.At, now, ""))
 	}
 
 	fmt.Fprintf(w, "policy\t%s\n", r.Policy)
@@ -278,11 +278,11 @@ func windowUsed(win *limits.Window, at, now time.Time) string {
 		return share
 	}
 
-	return fmt.Sprintf("unknown (last %s at %s)", share, clock(at, now))
+	return fmt.Sprintf("unknown (last %s at %s)", share, readerClock(at, now))
 }
 
-// seen is how long ago a reading was taken, with where from when that is worth saying.
-func seen(at, now time.Time, from string) string {
+// readingSeen is how long ago a reading was taken, with where from when that is worth saying.
+func readingSeen(at, now time.Time, from string) string {
 	d := now.Sub(at)
 	if d < 0 {
 		d = 0
@@ -300,9 +300,9 @@ func seen(at, now time.Time, from string) string {
 	return out
 }
 
-// clock is a moment on the reader's clock: the time of day for today, the weekday with it within the week, else
+// readerClock is a moment on the reader's readerClock: the time of day for today, the weekday with it within the week, else
 // the date.
-func clock(t, now time.Time) string {
+func readerClock(t, now time.Time) string {
 	t = t.In(now.Location())
 
 	switch d := t.Sub(now); {

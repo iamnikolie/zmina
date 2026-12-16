@@ -301,7 +301,7 @@ func seatFromView(v shift.View, budget int, now time.Time) route.Seat {
 
 	switch {
 	case !v.Asleep.IsZero():
-		s.State, s.Note = route.StateUnavailable, "asleep until "+clock(v.Asleep, now)
+		s.State, s.Note = route.StateUnavailable, "asleep until "+readerClock(v.Asleep, now)
 	case v.Broken:
 		s.State, s.Note = route.StateUnavailable, "broken: it dies on boot (zmina ls)"
 	case v.State == shift.PresenceOutside:

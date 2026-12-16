@@ -365,17 +365,17 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 		fmt.Fprintf(a.Out, "budget:    $%.2f\n", w.Budget)
 	}
 
-	fmt.Fprintf(a.Out, "since:     %s (%s)\n", at(s, st.Started), txt.Age(s.Now().Sub(st.Started)))
+	fmt.Fprintf(a.Out, "since:     %s (%s)\n", alarmTime(s, st.Started), txt.Age(s.Now().Sub(st.Started)))
 
 	if w.Closed != nil {
-		fmt.Fprintf(a.Out, "closed:    %s by %s at %s\n", w.Closed.State, w.Closed.By, at(s, w.Closed.At))
+		fmt.Fprintf(a.Out, "closed:    %s by %s at %s\n", w.Closed.State, w.Closed.By, alarmTime(s, w.Closed.At))
 	}
 
 	if len(w.Out) > 0 {
 		fmt.Fprintln(a.Out, "\nwent out")
 
 		for _, o := range w.Out {
-			fmt.Fprintf(a.Out, "  %s  %s to %s (yes: %s)\n", at(s, o.At), o.What, o.To, o.Yes)
+			fmt.Fprintf(a.Out, "  %s  %s to %s (yes: %s)\n", alarmTime(s, o.At), o.What, o.To, o.Yes)
 		}
 	}
 
@@ -785,7 +785,7 @@ func (a *app) workWaitCommand() *cobra.Command {
 				}
 
 				if !wt.Until.IsZero() {
-					detail += ", until " + at(s, wt.Until)
+					detail += ", until " + alarmTime(s, wt.Until)
 				}
 
 				s.Log("", "work", w.ID, detail)

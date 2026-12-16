@@ -53,7 +53,7 @@ func TestNodeLsAndDoctorSayWhereTheCertificateStands(t *testing.T) {
 	def, _ := nodeHome(t)
 
 	check := func() (level, detail string) {
-		var lines []check
+		var lines []doctorCheck
 		a := &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
 		a.checkNode(func(name, level, format string, args ...any) {
 			lines = append(lines, checkLine(name, level, format, args...))
@@ -105,8 +105,8 @@ func TestNodeLsAndDoctorSayWhereTheCertificateStands(t *testing.T) {
 }
 
 // checkLine is a doctor line, built the way diagnose builds it.
-func checkLine(name, level, format string, args ...any) check {
-	return check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)}
+func checkLine(name, level, format string, args ...any) doctorCheck {
+	return doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)}
 }
 
 // zmina node renew on the owner's node, for itself: the same key and name, a fresh expiry.
@@ -381,7 +381,7 @@ func TestNodeRevoke(t *testing.T) {
 	_, _, err = zm(t, def, "node", "revoke", "laptop")
 	require.ErrorContains(t, err, "cannot revoke itself")
 
-	var lines []check
+	var lines []doctorCheck
 	a := &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
 	a.checkNode(func(name, level, format string, args ...any) {
 		lines = append(lines, checkLine(name, level, format, args...))
@@ -742,8 +742,8 @@ func TestDoctorShowsTheNodeOnlyOnANode(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, []byte("namespace: "+filepath.Join(home, "ns")+"\ndir: "+home+
 		"\nclaude: /usr/bin/true\nremote_control: false\nroles:\n  dispatcher:\n    boot: hello\n"), 0o600))
 
-	nodeLines := func() []check {
-		var out []check
+	nodeLines := func() []doctorCheck {
+		var out []doctorCheck
 
 		for _, c := range (&app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}).diagnose() {
 			if c.Name == "node" {

@@ -26,8 +26,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// check is one line of the doctor's report.
-type check struct {
+// doctorCheck is one line of the doctor's report.
+type doctorCheck struct {
 	Name   string `json:"name"`
 	Level  string `json:"level"` // ok, warn, fail
 	Detail string `json:"detail"`
@@ -45,7 +45,7 @@ func (a *app) doctorCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			checks := a.diagnose()
 			checkNames(cmd.Root(), func(name, level, format string, args ...any) {
-				checks = append(checks, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+				checks = append(checks, doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 			})
 
 			if asJSON {
@@ -73,11 +73,11 @@ func (a *app) doctorCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) diagnose() []check {
-	var out []check
+func (a *app) diagnose() []doctorCheck {
+	var out []doctorCheck
 
 	add := func(name, level, format string, args ...any) {
-		out = append(out, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+		out = append(out, doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	}
 
 	c, err := crew.Load(a.CrewPath())

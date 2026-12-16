@@ -77,8 +77,8 @@ func (a *app) laterAddCommand() *cobra.Command {
 					return fmt.Errorf("%s is parked, but its alarm is not set: %w", it.ID, err)
 				}
 
-				s.Log("", "alarm", it.ID, al.ID+" set: "+it.ID+" back at "+at(s, al.At))
-				fmt.Fprintf(a.Out, "%s · back %s · %s\n", it.ID, at(s, al.At), al.ID)
+				s.Log("", "alarm", it.ID, al.ID+" set: "+it.ID+" back at "+alarmTime(s, al.At))
+				fmt.Fprintf(a.Out, "%s · back %s · %s\n", it.ID, alarmTime(s, al.At), al.ID)
 
 				return nil
 			})

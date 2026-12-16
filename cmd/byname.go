@@ -19,7 +19,7 @@ import (
 // attaches to alex where the crew places it (attachLine). A line whose first word is a
 // command or names nothing is itself, so cobra runs it or suggests the command meant.
 func byName(root *cobra.Command, args []string) ([]string, error) {
-	n := names{Commands: commandWords(root)}
+	n := nameIndex{Commands: commandWords(root)}
 	if len(args) == 0 || n.command(args[0]) {
 		// After the crew flags, a word close to an old name is told the command it is now, as a first word is below.
 		if w := firstWord(root, args); w != "" && !n.command(w) {
@@ -246,7 +246,7 @@ func twoCrews(name string, files []string) error {
 // attachLine is the line zmina <org> <crew> [role] runs: attach to the role, the crew's dispatcher when none is named, on
 // the node the crew places it. A role placed here is this crew's attach; one placed on another node, or a crew that is
 // not on this node at all but on the one node its organization binds it to, is attach <node>/<crew>, over ssh -t.
-func (n names) attachLine(paths map[string][]string, hit nameHit) ([]string, error) {
+func (n nameIndex) attachLine(paths map[string][]string, hit nameHit) ([]string, error) {
 	files := paths[hit.Crew]
 	if len(files) > 1 {
 		return nil, twoCrews(hit.Crew, files)
@@ -307,7 +307,7 @@ func crewWords(path, key string) []string {
 }
 
 // nodesOf are the nodes organization o binds crew c to.
-func (n names) nodesOf(o, c string) []string {
+func (n nameIndex) nodesOf(o, c string) []string {
 	for _, d := range n.Orgs {
 		if d.Name == o {
 			return d.Crews[c].Nodes
@@ -320,7 +320,7 @@ func (n names) nodesOf(o, c string) []string {
 // read fills in the crews under ~/.zmina and the declarations the owner signed that this node holds; it returns the
 // crews' files by name, two for default when ~/.zmina/crew.yaml and ~/.zmina/default/crew.yaml are both there. The
 // main crew's call word names its file too, as a crew in ~/.zmina/<call>/ would be named (two files when one is).
-func (n *names) read() map[string][]string {
+func (n *nameIndex) read() map[string][]string {
 	paths := map[string][]string{}
 	add := func(key, path string) {
 		if paths[key] == nil {
@@ -357,7 +357,7 @@ func (n *names) read() map[string][]string {
 }
 
 // readRoles fills in the roles of each of crews whose one file is here and loads.
-func (n *names) readRoles(paths map[string][]string, crews []string) {
+func (n *nameIndex) readRoles(paths map[string][]string, crews []string) {
 	n.Roles = map[string][]string{}
 
 	for _, c := range crews {
@@ -382,7 +382,7 @@ func commandWords(root *cobra.Command) []string {
 // nameLine is the names to type that zmina --help shows first: each organization with its crews' shorts, a lone crew as
 // itself; "" when this node has none. A name a command shadows is not one to type: doctor says it.
 func nameLine(root *cobra.Command) string {
-	n := names{Commands: commandWords(root)}
+	n := nameIndex{Commands: commandWords(root)}
 	n.read()
 
 	orgs := n.orgs()
@@ -410,7 +410,7 @@ func nameLine(root *cobra.Command) string {
 
 // checkNames is doctor's look at the names: each word the way in by name reads otherwise than a reader could think.
 func checkNames(root *cobra.Command, add func(name, level, format string, args ...any)) {
-	n := names{Commands: commandWords(root)}
+	n := nameIndex{Commands: commandWords(root)}
 	paths := n.read()
 	n.readRoles(paths, n.Crews)
 
@@ -438,7 +438,7 @@ func checkNames(root *cobra.Command, add func(name, level, format string, args .
 
 // farCrews are the other nodes' crews named c, as "node1's is node1/c": the ones the peers said they run and the ones
 // an organization this node holds binds to another node.
-func (n names) farCrews(c string) []string {
+func (n nameIndex) farCrews(c string) []string {
 	me, err := mesh.Open(meshDir())
 	if err != nil {
 		return nil

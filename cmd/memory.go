@@ -272,7 +272,7 @@ func (a *app) memoryTidy(ctx context.Context, out io.Writer, only, mode string, 
 
 	unlock, ok := memoryLock(c)
 	if !ok {
-		return quiet(scheduled, "a memory pass is going already")
+		return quietRefusal(scheduled, "a memory pass is going already")
 	}
 	defer unlock()
 
@@ -291,7 +291,7 @@ func (a *app) memoryTidy(ctx context.Context, out io.Writer, only, mode string, 
 	}
 
 	if len(dirs) == 0 {
-		return quiet(scheduled, "no memory directory to tidy: zmina memory ls")
+		return quietRefusal(scheduled, "no memory directory to tidy: zmina memory ls")
 	}
 
 	if !dry {

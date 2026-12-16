@@ -13,7 +13,7 @@ import (
 // entryNames is a node with organization acme (its main crew, office, lab on another node and log), organization
 // beta with no main crew, a lone crew solo, a lone crew beta its organization shadows, and a lone crew peek that a
 // command shadows.
-func entryNames() names {
+func entryNames() nameIndex {
 	decl := func(name string, crews ...string) org.Declaration {
 		d := org.Declaration{Name: name, Crews: map[string]org.Crew{}}
 		for _, c := range crews {
@@ -23,7 +23,7 @@ func entryNames() names {
 		return d
 	}
 
-	return names{
+	return nameIndex{
 		Crews: []string{"acme", "acme-office", "acme-log", "beta", "beta-web", "peek", "solo"},
 		Orgs:  []org.Declaration{decl("acme", "acme", "acme-office", "acme-lab", "acme-log"), decl("beta", "beta-web")},
 		Roles: map[string][]string{
@@ -139,7 +139,7 @@ func TestNameClashes(t *testing.T) {
 // An organization's own word beats a member crew's short of that word: the line is the organization's list, and the
 // clash names it so, not as a command.
 func TestOrgWordBeatsCrewShort(t *testing.T) {
-	n := names{
+	n := nameIndex{
 		Crews: []string{"acme", "acme-tasks"},
 		Orgs: []org.Declaration{{Name: "acme", Crews: map[string]org.Crew{
 			"acme": {Nodes: []string{"node1"}}, "acme-tasks": {Nodes: []string{"node1"}},

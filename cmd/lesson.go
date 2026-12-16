@@ -450,8 +450,8 @@ func (a *app) lessonTriage(ctx context.Context, dry, scheduled bool) error {
 	return err
 }
 
-// quiet is a reason a run does not go: an error by hand, nothing for the ticker.
-func quiet(scheduled bool, why string) error {
+// quietRefusal is a reason a run does not go: an error by hand, nothing for the ticker.
+func quietRefusal(scheduled bool, why string) error {
 	if scheduled {
 		return nil
 	}

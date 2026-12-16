@@ -247,7 +247,7 @@ func plainHeadFor(lang string) string {
 
 // plainTeams are the names of the teams the owner has here (organizations and crews), as the model is to read them.
 var plainTeams = func() string {
-	var n names
+	var n nameIndex
 
 	n.read()
 

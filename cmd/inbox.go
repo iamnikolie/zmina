@@ -98,7 +98,7 @@ func (a *app) inboxLs() error {
 
 		for _, e := range es {
 			fmt.Fprintf(a.Out, "%s  %s  %s  %d chars  %s\n", e.ID, e.At.Local().Format(time.DateTime), e.From,
-				len([]rune(e.Body)), txt.Clip(shown(e, strings.Join(strings.Fields(e.Body), " ")), 60))
+				len([]rune(e.Body)), txt.Clip(entryShown(e, strings.Join(strings.Fields(e.Body), " ")), 60))
 		}
 
 		return nil
@@ -117,16 +117,16 @@ func showEntry(e inbox.Entry) string {
 		b.WriteString(strings.TrimSpace(remoteWrap) + ":\n")
 	}
 
-	for _, line := range strings.Split(strings.TrimRight(shown(e, e.Body), "\n"), "\n") {
+	for _, line := range strings.Split(strings.TrimRight(entryShown(e, e.Body), "\n"), "\n") {
 		b.WriteString("| " + line + "\n")
 	}
 
 	return b.String()
 }
 
-// shown is an entry's text as the page or the terminal shows it: a remote one through quoteSafe, control
+// entryShown is an entry's text as the page or the terminal shows it: a remote one through quoteSafe, control
 // characters out of every one.
-func shown(e inbox.Entry, text string) string {
+func entryShown(e inbox.Entry, text string) string {
 	text = strings.Map(func(r rune) rune {
 		if r != '\n' && (r < ' ' || r == 0x7f) {
 			return -1

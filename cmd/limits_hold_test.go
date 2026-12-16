@@ -98,7 +98,7 @@ func TestLimitsFlowShowsTheMarksAndTheHolds(t *testing.T) {
 	out, _, err = zm(t, crewFile, "limits")
 	require.NoError(t, err)
 	assert.Contains(t, out, fmt.Sprintf("hold     claude 5h window at 97%%, until %s (2 roles, 2 lines waiting); the owner's own line passes\n",
-		clock(reset, time.Now().UTC())), out) // the weekday with it when the reset is past midnight
+		readerClock(reset, time.Now().UTC())), out) // the weekday with it when the reset is past midnight
 
 	out, _, err = zm(t, crewFile, "limits", "--json")
 	require.NoError(t, err)
@@ -244,10 +244,10 @@ func TestDoctorSaysThePlanHoldAndWhoItKeeps(t *testing.T) {
 	st.Role("dev").Inbox = []string{"[dispatcher] look at T-1", "[dispatcher] and T-2"}
 	st.Notes = []string{"a note"}
 
-	var got []check
+	var got []doctorCheck
 
 	checkPlanHolds(c, st, now, func(name, level, format string, args ...any) {
-		got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+		got = append(got, doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 
 	require.Len(t, got, 1)
@@ -260,7 +260,7 @@ func TestDoctorSaysThePlanHoldAndWhoItKeeps(t *testing.T) {
 	got = nil
 
 	checkPlanHolds(c, st, now.Add(2*time.Hour), func(name, level, format string, args ...any) {
-		got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+		got = append(got, doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 	assert.Empty(t, got)
 
@@ -272,7 +272,7 @@ func TestDoctorSaysThePlanHoldAndWhoItKeeps(t *testing.T) {
 		{Plan: limits.PlanCodex, Window: limits.WindowWeek, Reset: now.Add(48 * time.Hour), Since: now, Used: 98}}}))
 
 	checkPlanHolds(cc, nil, now, func(name, level, format string, args ...any) {
-		got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+		got = append(got, doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 	require.Len(t, got, 1)
 	assert.NotContains(t, got[0].Detail, "dispatcher is held too", "no Codex role: nobody is held, and the dispatcher is Claude's")
@@ -496,11 +496,11 @@ func TestDoctorSaysAHoldsFileThatDoesNotReadOrIsNewer(t *testing.T) {
 
 	require.NoError(t, os.MkdirAll(c.Layout().Limits(), 0o700))
 
-	lines := func() []check {
-		var got []check
+	lines := func() []doctorCheck {
+		var got []doctorCheck
 
 		checkPlanHolds(c, nil, time.Now(), func(name, level, format string, args ...any) {
-			got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+			got = append(got, doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 		})
 
 		return got
@@ -552,13 +552,13 @@ func TestLsAndDoctorSayTheRolesWaitingTheirTurnAfterARelease(t *testing.T) {
 	ex := r.mustRun("explain", "dev")
 	assert.Contains(t, ex, "queue: waiting its turn in the release of the claude plan until Sat 12:02 UTC")
 
-	var got []check
+	var got []doctorCheck
 
 	st, err := shift.Read(c.StateDir())
 	require.NoError(t, err)
 
 	checkPlanHolds(c, st, r.now, func(name, level, format string, args ...any) {
-		got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+		got = append(got, doctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 	require.Len(t, got, 1)
 	assert.Equal(t, "ok", got[0].Level)

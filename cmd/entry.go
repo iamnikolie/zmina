@@ -27,8 +27,8 @@ import (
 // orgViews are the words an organization answers itself, across its member crews.
 var orgViews = []string{"asks", "files", "tasks"}
 
-// names is what the way in by name knows on this node.
-type names struct {
+// nameIndex is what the way in by name knows on this node.
+type nameIndex struct {
 	// Crews are the crews under ~/.zmina, by their directory's name.
 	Crews []string
 	// Orgs are the declarations this node holds.
@@ -51,7 +51,7 @@ type nameHit struct {
 
 // resolve reads words, the command line without the program's name. ok is false when the first word names no
 // organization or crew, so the line is a command's; an error is a name with a word after it that is not one.
-func (n names) resolve(words []string) (hit nameHit, ok bool, err error) {
+func (n nameIndex) resolve(words []string) (hit nameHit, ok bool, err error) {
 	if len(words) == 0 || n.command(words[0]) {
 		return nameHit{}, false, nil
 	}
@@ -103,7 +103,7 @@ func (n names) resolve(words []string) (hit nameHit, ok bool, err error) {
 
 // clashes are the words a rule settles another way than a reader could think, one line each, sorted by
 // organization: doctor says them.
-func (n names) clashes() []string {
+func (n nameIndex) clashes() []string {
 	var out []string
 
 	// default and the call word name one crew file: its crews' and roles' clashes are said once, under the call word, or
@@ -165,7 +165,7 @@ func (n names) clashes() []string {
 
 // orgs are the organizations by name, each with its member crews: the declarations', then every crew none lists as an
 // organization of one, unless a declaration already has its name.
-func (n names) orgs() map[string][]string {
+func (n nameIndex) orgs() map[string][]string {
 	out := map[string][]string{}
 	for _, d := range n.Orgs {
 		out[d.Name] = d.CrewNames()
@@ -182,7 +182,7 @@ func (n names) orgs() map[string][]string {
 
 // memberOrg is the organization whose declaration lists crew c, not as its main crew, "" for none: a member's whole name
 // names it only after its organization's.
-func (n names) memberOrg(c string) string {
+func (n nameIndex) memberOrg(c string) string {
 	for _, d := range n.Orgs {
 		if _, ok := d.Crews[c]; ok && d.Name != c {
 			return d.Name
@@ -193,15 +193,15 @@ func (n names) memberOrg(c string) string {
 }
 
 // member reports whether a declaration lists crew c.
-func (n names) member(c string) bool {
+func (n nameIndex) member(c string) bool {
 	return slices.ContainsFunc(n.Orgs, func(d org.Declaration) bool { _, ok := d.Crews[c]; return ok })
 }
 
 // command reports whether w is a command's word, or a flag: either ends the names.
-func (n names) command(w string) bool { return isFlagWord(w) || slices.Contains(n.Commands, w) }
+func (n nameIndex) command(w string) bool { return isFlagWord(w) || slices.Contains(n.Commands, w) }
 
 // isRole reports whether crew c has role w, an instance of it (dev#2) too; any word is one of a crew not read here.
-func (n names) isRole(c, w string) bool {
+func (n nameIndex) isRole(c, w string) bool {
 	roles, read := n.Roles[c]
 	if !read {
 		return true
@@ -213,7 +213,7 @@ func (n names) isRole(c, w string) bool {
 }
 
 // unknown is the error for a word after a name that is none of the words that may stand there.
-func (n names) unknown(name string, members []string, w string) error {
+func (n nameIndex) unknown(name string, members []string, w string) error {
 	var known []string
 
 	what := "role"

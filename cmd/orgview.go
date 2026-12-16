@@ -87,7 +87,7 @@ type orgAt struct {
 }
 
 func openOrg(name string) (orgAt, error) {
-	n := names{}
+	n := nameIndex{}
 	paths := n.read()
 
 	members, ok := n.orgs()[name]

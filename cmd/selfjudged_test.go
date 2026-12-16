@@ -287,10 +287,10 @@ func TestDoctorSaysTheSelfJudgedPlaces(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "")
 
-	var lines []check
+	var lines []doctorCheck
 
 	checkSelfJudged(mustCrew(t, file), func(name, level, format string, args ...any) {
-		lines = append(lines, check{Name: name, Level: level})
+		lines = append(lines, doctorCheck{Name: name, Level: level})
 	})
 
 	require.NotEmpty(t, lines)

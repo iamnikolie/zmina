@@ -115,7 +115,7 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time, checked workops.Landings)
 		changed := false
 
 		if w.Wait != nil && w.Wait.On == work.OnDate && !w.Wait.Until.IsZero() && !now.Before(w.Wait.Until) {
-			s.Log("", "work", w.ID, "the date it waited on came: "+at(s, w.Wait.Until))
+			s.Log("", "work", w.ID, "the date it waited on came: "+alarmTime(s, w.Wait.Until))
 			w.Wait, changed = nil, true
 		}
 
@@ -213,7 +213,7 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 
 	if wt.Reminders >= work.RemindersMax {
 		if workops.LimitAskFor(s, *w, "outside", fmt.Sprintf("No answer from %s after %d reminders: what now?", what, wt.Reminders),
-			fmt.Sprintf("%q has waited on %s since %s.", w.Title, what, at(s, wt.Since))) {
+			fmt.Sprintf("%q has waited on %s since %s.", w.Title, what, alarmTime(s, wt.Since))) {
 			w.Wait = nil
 		}
 
@@ -222,7 +222,7 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 
 	role := work.LastRole(b.Steps(w.ID))
 	if _, err := s.Crew.Role(role); role == "" || err != nil {
-		if workops.LimitAskFor(s, *w, "outside", fmt.Sprintf("No answer from %s by %s: remind, or wait longer?", what, at(s, wt.Until)),
+		if workops.LimitAskFor(s, *w, "outside", fmt.Sprintf("No answer from %s by %s: remind, or wait longer?", what, alarmTime(s, wt.Until)),
 			fmt.Sprintf("%q waits on %s; no role worked on it to draft the reminder.", w.Title, what)) {
 			w.Wait = nil
 		}
@@ -233,7 +233,7 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 	asked := fmt.Sprintf("No answer yet from %s for the work %q (%s), waited on since %s. Draft a short reminder. It goes out only "+
 		"with the owner's yes: put the draft to him with zmina todo add --decide --work %s, send it once he says yes, and record it "+
 		"with zmina work out %s --what \"the reminder\" --to \"<whom>\" --yes <A-n>. Close this step with your handoff.", what, w.Title,
-		w.ID, at(s, wt.Since), w.ID, w.ID)
+		w.ID, alarmTime(s, wt.Since), w.ID, w.ID)
 
 	t, pane, err := a.openTask(s, rolePick{role: role, asked: asked}, ledger.NewTask{
 		Title: "Reminder: " + what, Project: w.Project, Works: []string{w.ID}})

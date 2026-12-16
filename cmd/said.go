@@ -288,7 +288,7 @@ func (a *app) saidOrg(ctx context.Context) (out []word.Said, problems []string) 
 func (a *app) ownOrg() orgAt {
 	path := a.CrewPath()
 
-	n := names{}
+	n := nameIndex{}
 	paths := n.read()
 
 	key := ""

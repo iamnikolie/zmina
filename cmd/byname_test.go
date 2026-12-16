@@ -467,7 +467,7 @@ func TestNameOfTheMainCrewByItsCallWord(t *testing.T) {
 // A member crew that is not here and that its organization binds to no node is refused as that, never as one on an empty
 // list of nodes.
 func TestNameAttachOfACrewBoundToNoNode(t *testing.T) {
-	n := names{Orgs: []org.Declaration{{Name: "acme", Crews: map[string]org.Crew{"acme": {Nodes: []string{"alpha"}}, "acme-lab": {}}}}}
+	n := nameIndex{Orgs: []org.Declaration{{Name: "acme", Crews: map[string]org.Crew{"acme": {Nodes: []string{"alpha"}}, "acme-lab": {}}}}}
 
 	_, err := n.attachLine(map[string][]string{}, nameHit{Org: "acme", Crew: "acme-lab"})
 	require.EqualError(t, err, "crew acme-lab of organization acme is not on this node, and the organization binds it to no node")

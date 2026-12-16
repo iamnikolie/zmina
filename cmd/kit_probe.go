@@ -306,7 +306,7 @@ func probeKit(ctx context.Context, c *crew.Crew, r *crew.Role, bin string, ns ki
 
 	got, turn, err := kit.ReadStream(run.out)
 	if err != nil {
-		return nil, "", fmt.Errorf("claude -p: %w%s", err, tail(run.err, run.stderr))
+		return nil, "", fmt.Errorf("claude -p: %w%s", err, claudeExitTail(run.err, run.stderr))
 	}
 
 	problems, builtins := kit.Compare(got, kit.ExpectOf(k, dir, ns, baseline))
@@ -329,7 +329,7 @@ func probeKit(ctx context.Context, c *crew.Crew, r *crew.Role, bin string, ns ki
 			why = strings.TrimSpace(turn.Subtype + " " + turn.Result)
 		}
 
-		return nil, "", fmt.Errorf("the session listed what it must, but its turn failed (%s)%s", why, tail(run.err, run.stderr))
+		return nil, "", fmt.Errorf("the session listed what it must, but its turn failed (%s)%s", why, claudeExitTail(run.err, run.stderr))
 	}
 
 	return p, got.Version, nil
@@ -363,8 +363,8 @@ func runProbe(ctx context.Context, bin, dir string, env, argv []string) probeRun
 	return probeRun{out: out, stderr: stderr.String(), err: err}
 }
 
-// tail is what claude said on its way out, for an error: its exit and the last line of its stderr.
-func tail(err error, stderr string) string {
+// claudeExitTail is what claude said on its way out, for an error: its exit and the last line of its stderr.
+func claudeExitTail(err error, stderr string) string {
 	var parts []string
 
 	if err != nil {
