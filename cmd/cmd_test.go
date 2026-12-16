@@ -198,7 +198,7 @@ func TestNoteIfUpExitsThree(t *testing.T) {
 
 	var ee *cli.ExitError
 	require.True(t, errors.As(err, &ee))
-	assert.Equal(t, exitDown, ee.Code)
+	assert.Equal(t, cli.ExitDown, ee.Code)
 
 	out, _, err := zm(t, crewFile, "note", "--from", "mr-watch", "!35")
 	require.NoError(t, err)

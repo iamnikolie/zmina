@@ -77,7 +77,7 @@ func (a *app) handAcross(ctx context.Context, x *cli.AcrossLine) {
 	}
 
 	switch problem, _ := me.PendingError(x.Env.ID); {
-	case !queued(me, x.Env.ID):
+	case !cli.Queued(me, x.Env.ID):
 		fmt.Fprintf(a.Out, "handed over to %s: %s\n", x.Node, a.crewLineWhere(x.Rec))
 	case problem != "":
 		fmt.Fprintf(a.Out, "it waits here: %s\n", problem)
@@ -765,7 +765,7 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 		}
 	}
 
-	if me, err := cli.OpenNode(); err == nil && queued(me, t.Envelope) {
+	if me, err := cli.OpenNode(); err == nil && cli.Queued(me, t.Envelope) {
 		problem, _ := me.PendingError(t.Envelope)
 		if problem == "" {
 			problem = "not handed over yet: it goes with the next sync"

@@ -102,7 +102,7 @@ func (p passOrg) Waits(key string) bool {
 		return true
 	}
 
-	return queued(me, mesh.DispatchEnvelopeID(me.Name, p.a.CrewKey(), key))
+	return cli.Queued(me, mesh.DispatchEnvelopeID(me.Name, p.a.CrewKey(), key))
 }
 
 // Reclaim takes the body out of the outbox under the sync lock, so no round of this node hands it over meanwhile.
@@ -119,7 +119,7 @@ func (p passOrg) Reclaim(key string) (bool, error) {
 	defer release()
 
 	id := mesh.DispatchEnvelopeID(me.Name, p.a.CrewKey(), key)
-	if !queued(me, id) {
+	if !cli.Queued(me, id) {
 		return false, nil
 	}
 

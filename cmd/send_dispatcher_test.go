@@ -22,7 +22,7 @@ func TestSendDispatcherSignalQueuesWhatNoteQueues(t *testing.T) {
 
 	var ee *cli.ExitError
 	require.ErrorAs(t, err, &ee)
-	assert.Equal(t, exitDown, ee.Code)
+	assert.Equal(t, cli.ExitDown, ee.Code)
 	assert.Empty(t, stateOf(t, sent).Signals, "nothing queued while the dispatcher is down")
 
 	got, _, err := zm(t, sent, "send", "dispatcher", "--when-idle", "--signal", "L-3 is ready")

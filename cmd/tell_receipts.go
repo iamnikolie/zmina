@@ -280,7 +280,7 @@ func tellSummary(t message.TellOut, peer mesh.Peer, node string) string {
 	if t.Stage != "" {
 		line := fmt.Sprintf("%s %s", tellStageWords[t.Stage], t.Stages[t.Stage].Local().Format("15:04:05"))
 
-		// Queued is not read: say so while nobody is there to take it.
+		// cli.Queued is not read: say so while nobody is there to take it.
 		if t.Stage == "queued_dispatcher" {
 			if h, _, ok := cli.StandingIn(node, peer, to); ok && !h.Running() {
 				line += " (not running: " + h.Why() + ")"

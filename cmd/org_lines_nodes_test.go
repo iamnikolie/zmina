@@ -621,7 +621,7 @@ func TestOrgLineQueuedBeforeANewerRevWaitsAtItsWriter(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Empty(t, w.inbox("beta", "analyst"))
-	assert.True(t, queued(a, queuedEnv[0].ID), "it waits in alpha's outbox")
+	assert.True(t, cli.Queued(a, queuedEnv[0].ID), "it waits in alpha's outbox")
 
 	problem, err := a.PendingError(queuedEnv[0].ID)
 	require.NoError(t, err)

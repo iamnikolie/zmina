@@ -75,7 +75,7 @@ func handHere(t *testing.T, web string, e mesh.Envelope) string {
 	a := &app{App: &cli.App{CrewFile: web, Out: io.Discard, Err: io.Discard}}
 	require.NoError(t, a.pumpLocalReports())
 
-	if !queued(me, e.ID) {
+	if !cli.Queued(me, e.ID) {
 		return ""
 	}
 
@@ -336,7 +336,7 @@ func (w *linesWorld) syncAlpha(e mesh.Envelope) string {
 	a, err := mesh.Open(filepath.Join(w.homeA, ".zmina", "mesh"))
 	require.NoError(w.t, err)
 
-	if !queued(a, e.ID) {
+	if !cli.Queued(a, e.ID) {
 		return ""
 	}
 

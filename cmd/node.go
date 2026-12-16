@@ -898,7 +898,7 @@ func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPu
 		return err
 	}
 
-	if err := knownNode(me, to, what); err != nil {
+	if err := cli.KnownNode(me, to, what); err != nil {
 		cmd.SilenceUsage = true
 
 		return err
@@ -1010,7 +1010,7 @@ func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPu
 	}
 
 	for _, s := range ss {
-		if s.Err == nil && !queued(me, e.ID) {
+		if s.Err == nil && !cli.Queued(me, e.ID) {
 			fmt.Fprintf(a.Out, "handed over to %s: it waits for that dispatcher%s\n%s", to, tail, hint)
 			a.sayWaits(me, to)
 
@@ -1023,34 +1023,6 @@ func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPu
 	a.sayWaits(me, to)
 
 	return nil
-}
-
-// knownNode refuses a line for a node that is neither this one nor in its address book: no round would ever hand it to
-// anyone, so it would wait in the outbox for good. The refusal names the nodes and this node's crews; what names the
-// command.
-func knownNode(me *mesh.Node, to mesh.Address, what string) error {
-	if to.Node == me.Name {
-		return nil
-	}
-
-	book, err := me.Peers()
-	if err != nil {
-		return err
-	}
-
-	nodes := []string{me.Name + " (this node)"}
-
-	for _, p := range book {
-		if p.Name == to.Node {
-			return nil
-		}
-
-		nodes = append(nodes, p.Name)
-	}
-
-	return fmt.Errorf("%s to %s: no node %s in this node's address book, so the line would wait in the outbox and never leave; "+
-		"nothing is queued. Nodes: %s; crews here: %s. A node not met yet is added first: zmina node peer add", what, to, to.Node,
-		strings.Join(nodes, ", "), strings.Join(cli.CrewKeys(), ", "))
 }
 
 // nodeDrop takes envelopes out of the outbox by hand: a line for a node that is gone, or was never one.
@@ -1156,12 +1128,6 @@ func (a *app) sayWaits(me *mesh.Node, to mesh.Address) {
 	if h, _, ok := cli.CrewStanding(me, to); ok && !h.Running() {
 		fmt.Fprintf(a.Out, "%s is not running (%s): the line waits until someone starts it\n", to, h.Why())
 	}
-}
-
-func queued(me *mesh.Node, id string) bool {
-	out, _ := me.Outbox()
-
-	return slices.ContainsFunc(out, func(e mesh.Envelope) bool { return e.ID == id })
 }
 
 // crewFiles maps each crew of this node to its file; of two with one name (a crew dir named default) the one

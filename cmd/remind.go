@@ -64,7 +64,7 @@ func (a *app) remindCommand() *cobra.Command {
 					me, _ := cli.OpenNode()
 
 					if me != nil {
-						if err := knownNode(me, addr, "zmina remind --to"); err != nil {
+						if err := cli.KnownNode(me, addr, "zmina remind --to"); err != nil {
 							return err
 						}
 					}
@@ -328,7 +328,7 @@ func (a *app) tellAlarm(to, line string) (string, error) {
 		return "told " + addr.String(), nil
 	}
 
-	if err := knownNode(me, addr, "an alarm's line"); err != nil {
+	if err := cli.KnownNode(me, addr, "an alarm's line"); err != nil {
 		return "", err
 	}
 
