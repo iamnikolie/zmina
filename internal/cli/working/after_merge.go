@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"context"
@@ -41,7 +41,7 @@ const (
 )
 
 // taskAfterMergeCommand is zmina task after-merge: the check the ticker runs a while after the task's branch is merged.
-func (a *app) taskAfterMergeCommand() *cobra.Command {
+func (a *area) taskAfterMergeCommand() *cobra.Command {
 	var (
 		window, deploy, timeout, handoff string
 		envRC                            int
@@ -218,7 +218,7 @@ func (m deployMarks) firstAfter(name string, t time.Time) time.Time {
 // deployedCommand is zmina deployed <name>: a deploy script's word that a named deploy is out. A check after merge that waits for
 // it and whose branch is merged by then starts its window at this mark: it looks in git for those merges itself, so that a merge
 // the ticker has not yet seen is in the deploy all the same. A check merged later starts at the first mark after its merge.
-func (a *app) deployedCommand() *cobra.Command {
+func (a *area) deployedCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "deployed <name>",
 		Short: "Mark a named deploy as out: checks after merge that wait for it (task after-merge --deploy) start their window",
@@ -341,7 +341,7 @@ func afterMergeMergedNow(parent context.Context, v reached.View, tasks []task.Ta
 
 // afterMergeDeployed starts the window of one check at the deploy marked at mark, under the lock, unless the check was set again
 // or started meanwhile. A merge not yet recorded is recorded as found at looked, and a landing seen with it as the task's.
-func (a *app) afterMergeDeployed(s *shift.Shift, w afterMergeSeen, looked, mark time.Time) {
+func (a *area) afterMergeDeployed(s *shift.Shift, w afterMergeSeen, looked, mark time.Time) {
 	reached.Keep(s, w.id, w.reached, w.stale)
 
 	t, err := s.Tasks.Get(w.id)
@@ -377,7 +377,7 @@ type afterMergeFound struct {
 // --env-rc) is told to the dispatcher and makes no task. The pass holds a lock of its own from its read to its record, so a beat
 // that overlaps it runs none of its checks again; a signal to the ticker ends the check that runs (its process group), records
 // the rest, and is then let end the ticker. It fails nothing: what goes wrong is a line of the beat's output.
-func (a *app) afterMergeBeat(now time.Time) {
+func (a *area) afterMergeBeat(now time.Time) {
 	var (
 		c       *crew.Crew
 		pending []task.Task
@@ -582,7 +582,7 @@ func afterMergeSpec(s donecheck.Spec) donecheck.Spec {
 
 // afterMergeRecord records under the lock what the look found of one task's check, unless the check was set again or taken away
 // meanwhile; a failed run makes the new task first. It says the line for the beat's output.
-func (a *app) afterMergeRecord(s *shift.Shift, f afterMergeFound) string {
+func (a *area) afterMergeRecord(s *shift.Shift, f afterMergeFound) string {
 	// What the look saw of the landing is the task's whatever became of its check: written where there is none, or over the
 	// stale one the look set aside.
 	reached.Keep(s, f.id, f.reached, f.stale)
@@ -655,7 +655,7 @@ func (a *app) afterMergeRecord(s *shift.Shift, f afterMergeFound) string {
 // worker's lead, throughLead), in
 // the same repository, with its own worktree when the first had one, linked to it. It is made the way task new makes one, and handed
 // out at once when the role is up.
-func (a *app) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerge, why string) (task.Task, error) {
+func (a *area) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerge, why string) (task.Task, error) {
 	role := route.Base(t.Role)
 
 	asked := fmt.Sprintf("The check after merge of %s failed: `%s` %s, run %s (%s). Find why the change did not hold, and fix it; "+

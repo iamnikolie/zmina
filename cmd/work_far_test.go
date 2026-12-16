@@ -387,7 +387,9 @@ func TestWorkDoneFarNoReceipt(t *testing.T) {
 
 	a := &app{App: &cli.App{CrewFile: w.from, Out: &out, Err: io.Discard, PushTransport: &dyingLink{box: box}}}
 
-	err = a.farWorkWrite(work.Ref{Node: "box", Crew: "ops", ID: "W-1"}, mesh.WorkDone, "", "")
+	root := newRoot(a)
+	root.SetArgs([]string{"--crew", w.from, "work", "done", "box/ops/W-1"})
+	err = root.Execute()
 	require.ErrorContains(t, err, "sent to box, no receipt: see zmina work show box/ops W-1; running it again is safe")
 	assert.Empty(t, out.String())
 	assert.Empty(t, details(t, w.from, "work-far"), "no receipt, no event")

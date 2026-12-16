@@ -12,8 +12,6 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/crew"
-	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -37,10 +35,6 @@ type app struct {
 	uiDev string
 	// uiVite is the Vite dev server zmina ui --vite takes the board page from ("": the page built in).
 	uiVite string
-	// loopSpawn starts a pass of the merge loop, loopNew builds one (nil: zmina _loop in a session of its own, the loop of this
-	// machine; tests set fakes).
-	loopSpawn func(c *crew.Crew) error
-	loopNew   func(c *crew.Crew) *loop.Loop
 	// moveFault is where a test makes a node's process die in the middle of a move: it names a phase and returns the error that ends the
 	// step there (nil: never).
 	moveFault func(phase string) error
@@ -61,6 +55,11 @@ func (a *app) copy() app {
 // wired is a's run with what cmd composes into each shift it builds: the version and Compose (composeShift).
 func (a *app) wired() *cli.App {
 	a.Version, a.Beats, a.Checks = version, areaBeats, areaChecks
+	if a.Remote == nil {
+		a.Remote = func(run *cli.App, cmd *cobra.Command, args []string, interactive bool) (bool, []string, error) {
+			return (&app{App: run}).remote(cmd, args, interactive)
+		}
+	}
 	if a.Compose == nil {
 		a.Compose = a.composeShift
 	}

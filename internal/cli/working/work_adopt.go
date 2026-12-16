@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/workops"
 )
 
-func (a *app) workOwnerlessCommand() *cobra.Command {
+func (a *area) workOwnerlessCommand() *cobra.Command {
 	var (
 		adopt, asJSON bool
 	)
@@ -79,7 +79,7 @@ func (a *app) workOwnerlessCommand() *cobra.Command {
 }
 
 // printLoose prints the items by repository.
-func (a *app) printLoose(items []workops.LooseItem) {
+func (a *area) printLoose(items []workops.LooseItem) {
 	repo, sure := "", 0
 
 	for _, l := range items {
@@ -101,7 +101,7 @@ func (a *app) printLoose(items []workops.LooseItem) {
 
 // adoptPile gives each item its work: a sure one the works it names, the unsure ones one work filed to keep them, with one
 // check for the owner listing them. Nothing is removed. It runs under the state lock, on the works as they are now.
-func (a *app) adoptPile(s *shift.Shift, items []workops.LooseItem) error {
+func (a *area) adoptPile(s *shift.Shift, items []workops.LooseItem) error {
 	store := cli.WorkStore(s.Crew)
 
 	adopt := func(id string, o work.Owned, what string) error {
@@ -177,7 +177,7 @@ func (a *app) adoptPile(s *shift.Shift, items []workops.LooseItem) error {
 	return nil
 }
 
-func (a *app) workAdoptCommand() *cobra.Command {
+func (a *area) workAdoptCommand() *cobra.Command {
 	var branch, tree, repo string
 
 	c := &cobra.Command{
@@ -253,7 +253,7 @@ func (a *app) workAdoptCommand() *cobra.Command {
 
 // ownerlessBeat is the daily sweep pass's look for branches and worktrees no task and no work owns: the dispatcher is told of the
 // new ones once, in one note. No lock is held while git reads.
-func (a *app) ownerlessBeat(parent context.Context, s *shift.Shift) []string {
+func (a *area) ownerlessBeat(parent context.Context, s *shift.Shift) []string {
 	ctx, cancel := context.WithTimeout(parent, workops.OwnerlessTimeout)
 	defer cancel()
 

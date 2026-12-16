@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"fmt"
@@ -12,7 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-func (a *app) coordView(view, desc string) *cobra.Command {
+func (a *area) coordView(view, desc string) *cobra.Command {
 	var include []string
 	var org, role, node string
 	var asJSON bool
@@ -134,7 +134,7 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 	return c
 }
 
-func (a *app) coordWrite(kind string) *cobra.Command {
+func (a *area) coordWrite(kind string) *cobra.Command {
 	var action coord.Action
 	var other, by string
 	var asJSON bool
@@ -203,7 +203,7 @@ func (a *app) coordWrite(kind string) *cobra.Command {
 	return c
 }
 
-func (a *app) recordAgreement(scope coord.Scope, action coord.Action) (coord.Entry, bool, error) {
+func (a *area) recordAgreement(scope coord.Scope, action coord.Action) (coord.Entry, bool, error) {
 	c, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return coord.Entry{}, false, err

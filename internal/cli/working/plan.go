@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"errors"
@@ -13,9 +13,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func init() { register(groupDispatcher, (*app).planCommand) }
+func init() { commands.Add(cli.GroupDispatcher, build((*area).planCommand)) }
 
-func (a *app) planCommand() *cobra.Command {
+func (a *area) planCommand() *cobra.Command {
 	c := &cobra.Command{Use: "plan", Short: "Compare backward schedules or flag work to reconsider before dispatch"}
 	var deadline, from string
 	var reserve time.Duration

@@ -6,13 +6,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const workCrewRoles = "  dev:\n    boot: hi\n  reviewer:\n    boot: hi\n"
@@ -61,7 +61,7 @@ func TestWorkFollowsItsSteps(t *testing.T) {
 	out, _, err = zm(t, crewFile, "work", "show", "W-1", "--json")
 	require.NoError(t, err)
 
-	var v workView
+	var v working.View
 	require.NoError(t, json.Unmarshal([]byte(out), &v))
 	assert.Equal(t, work.Going, v.Status.State)
 	assert.Equal(t, 1, v.Status.Steps)
@@ -73,7 +73,7 @@ func TestWorkFollowsItsSteps(t *testing.T) {
 	out, _, err = zm(t, crewFile, "work", "ls", "--json")
 	require.NoError(t, err)
 
-	var rows []workRow
+	var rows []working.Row
 	require.NoError(t, json.Unmarshal([]byte(out), &rows))
 	require.Len(t, rows, 1)
 	assert.True(t, rows[0].Status.Ready)

@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"context"
@@ -22,7 +22,7 @@ import (
 
 // workTarget reads the work a write verb names: ok false for a work of this node, whose crew it aims this run at (a <crew>/W-n of a crew
 // here, or <node>/<crew>/W-n of this node), with its id; ok true and the ref for a work of another node.
-func (a *app) workTarget(args []string) (ref work.Ref, far bool, err error) {
+func (a *area) workTarget(args []string) (ref work.Ref, far bool, err error) {
 	switch len(args) {
 	case 1:
 		if ref, err = work.ParseRef(args[0]); err != nil {
@@ -71,7 +71,7 @@ func (a *app) workTarget(args []string) (ref work.Ref, far bool, err error) {
 
 // farWorkWrite is work done, drop or reopen on a work of another node's crew: the caller's checks, the signed request, the receipt
 // line and the work-far event in this crew's log.
-func (a *app) farWorkWrite(ref work.Ref, action, note, yes string) error {
+func (a *area) farWorkWrite(ref work.Ref, action, note, yes string) error {
 	what := fmt.Sprintf("zmina work %s %s", action, ref)
 
 	me, err := cli.OpenNode()
@@ -155,7 +155,7 @@ func (a *app) farWorkWrite(ref work.Ref, action, note, yes string) error {
 // farWorkCaller is who asks on the owner's node, as the request names the session, or why this session may not have the owner's key
 // signed for a work of another node: the owner's own console (rule a: no role, no crew's session, the owner's hand), or a role or a
 // crew's session that carries his yes (rule b, checked by its caller).
-func (a *app) farWorkCaller(s *shift.Shift, what string, ref work.Ref, yes bool) (string, error) {
+func (a *area) farWorkCaller(s *shift.Shift, what string, ref work.Ref, yes bool) (string, error) {
 	role := os.Getenv("ZMINA_ROLE")
 	if role == "" && s.By != "hand" && s.By != shift.ActorCodexThread {
 		role = s.By

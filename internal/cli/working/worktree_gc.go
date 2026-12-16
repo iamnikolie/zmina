@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"context"
@@ -17,14 +17,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// worktreeSweepStart starts the daily sweep's pass for crew c off the beat (spawnWorktreeSweep); the package's tests run
+// SweepStart starts the daily sweep's pass for crew c off the beat (spawnWorktreeSweep); the package's tests run
 // it in the beat instead, or count it.
-var worktreeSweepStart = spawnWorktreeSweep
+var SweepStart = spawnWorktreeSweep
 
 // worktreeBeat is the ticker's daily sweep (worktree_gc: daily). The beat only claims it: in a short locked step it sees
 // whether the sweep is due and writes that it began, then starts the pass (zmina _worktree-sweep) in a process of its own
 // and goes on. A day is counted from that start, and a beat that overlaps a pass finds it claimed.
-func (a *app) worktreeBeat(now time.Time) {
+func (a *area) worktreeBeat(now time.Time) {
 	due := false
 
 	// A crew that does not sweep takes no lock for it; a crew file that does not load sweeps nothing.
@@ -49,13 +49,13 @@ func (a *app) worktreeBeat(now time.Time) {
 		return
 	}
 
-	if err := worktreeSweepStart(a, c); err != nil {
+	if err := SweepStart(a.App, c); err != nil {
 		a.PrintTick([]string{"worktree sweep: not started: " + err.Error()})
 	}
 }
 
 // spawnWorktreeSweep starts zmina _worktree-sweep for the crew in a session of its own, its output going to the ticker's log.
-func spawnWorktreeSweep(_ *app, c *crew.Crew) error {
+func spawnWorktreeSweep(_ *cli.App, c *crew.Crew) error {
 	bin := cli.Self()
 	if bin == "" {
 		return errors.New("this zmina's path is not known")
@@ -79,10 +79,10 @@ func spawnWorktreeSweep(_ *app, c *crew.Crew) error {
 	return cmd.Process.Release()
 }
 
-func init() { register(groupSetup, (*app).worktreeSweepCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).worktreeSweepCommand)) }
 
 // worktreeSweepCommand is the daily sweep's pass, as the ticker starts it.
-func (a *app) worktreeSweepCommand() *cobra.Command {
+func (a *area) worktreeSweepCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:    "_worktree-sweep",
 		Short:  "The daily worktree sweep's pass (the ticker starts it)",
@@ -113,7 +113,7 @@ func (a *app) worktreeSweepCommand() *cobra.Command {
 // It fails nothing: what it did and what went wrong are its lines, for the ticker's log, and one worktree-sweep event
 // counts what it removed and what it kept and why. Each removal is an event too, as `task gc` makes it. It never drops a
 // worktree record (task gc --drop-gone is by hand).
-func (a *app) worktreeSweepPass(ctx context.Context) []string {
+func (a *area) worktreeSweepPass(ctx context.Context) []string {
 	s, err := a.NewShift()
 	if err != nil {
 		return []string{"worktree sweep: " + err.Error()}
@@ -249,4 +249,20 @@ func sweepSummary(rest []ledger.Collected, missing []ledger.MissingRepo) string 
 	}
 
 	return out + " (" + strings.Join(parts, ", ") + ")"
+}
+
+// SweepInBeat makes the daily worktree sweep run inside the beat that claims it, not in a process of its own: a test
+// binary that spawned it would start itself.
+func SweepInBeat() { SweepStart = sweepInBeat }
+
+// sweepInBeat runs the sweep's pass here and prints what it did, as the spawned pass would.
+func sweepInBeat(run *cli.App, _ *crew.Crew) error {
+	a := &area{run}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	a.PrintTick(a.worktreeSweepPass(ctx))
+
+	return nil
 }

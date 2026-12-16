@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func (a *app) coordConflicts() *cobra.Command {
+func (a *area) coordConflicts() *cobra.Command {
 	var include []string
 	var limit int
 	var asJSON bool

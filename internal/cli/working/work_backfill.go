@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"fmt"
@@ -18,7 +18,7 @@ import (
 // after merge made is one work, sure; tasks that only name one another in what was asked may or may not be one, so each
 // is a work of its own and the owner is told which, to join them if they are one.
 
-func (a *app) workBackfillCommand() *cobra.Command {
+func (a *area) workBackfillCommand() *cobra.Command {
 	var apply, every bool
 
 	c := &cobra.Command{

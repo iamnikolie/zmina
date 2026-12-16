@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"errors"
@@ -22,9 +22,9 @@ import (
 // A work is an outcome the owner receives; its steps are tasks that name it, its parts works that name it as their
 // parent. The commands here keep what was said of a work; what it is now is worked out from its steps (work.Derive).
 
-func init() { register(groupSetup, (*app).workCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).workCommand)) }
 
-func (a *app) workCommand() *cobra.Command {
+func (a *area) workCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "work",
 		Short: "Works: outcomes the owner receives, each holding its steps (tasks) and its parts (other works)",
@@ -37,7 +37,7 @@ func (a *app) workCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) workNewCommand() *cobra.Command {
+func (a *area) workNewCommand() *cobra.Command {
 	var (
 		w                 work.Work
 		asIs              bool
@@ -136,7 +136,7 @@ func (a *app) workNewCommand() *cobra.Command {
 }
 
 // checkDependency reads the local graph under the same state lock as the write.
-func (a *app) checkDependency(s *shift.Shift, from, to string) error {
+func (a *area) checkDependency(s *shift.Shift, from, to string) error {
 	works, _, err := cli.WorkStore(s.Crew).Scan()
 	if err != nil {
 		return err
@@ -147,7 +147,7 @@ func (a *app) checkDependency(s *shift.Shift, from, to string) error {
 
 // checkParents checks the parents a work names: each reads, a local one exists and is not the work itself, and none
 // makes the work a part of itself.
-func (a *app) checkParents(s *shift.Shift, self string, parents []string) error {
+func (a *area) checkParents(s *shift.Shift, self string, parents []string) error {
 	node, key := cli.NodeHere(), a.CrewKey()
 
 	for _, p := range parents {
@@ -178,15 +178,15 @@ func (a *app) checkParents(s *shift.Shift, self string, parents []string) error 
 	return nil
 }
 
-// workRow is one line of work ls --json: the work with what it is now.
-type workRow struct {
+// Row is one line of work ls --json: the work with what it is now.
+type Row struct {
 	work.Work
 
 	Status work.Status `json:"status"`
 	Top    bool        `json:"top"`
 }
 
-func (a *app) workLsCommand() *cobra.Command {
+func (a *area) workLsCommand() *cobra.Command {
 	var all, top, asJSON bool
 
 	c := &cobra.Command{
@@ -194,7 +194,7 @@ func (a *app) workLsCommand() *cobra.Command {
 		Short: "Open works and what each is now (--all: closed too; --top: only works that are no part of another here)",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			done, args, err := a.remote(cmd, args, false)
+			done, args, err := a.RunRemote(cmd, args, false)
 			if done || err != nil {
 				return err
 			}
@@ -209,7 +209,7 @@ func (a *app) workLsCommand() *cobra.Command {
 					return err
 				}
 
-				rows := []workRow{}
+				rows := []Row{}
 
 				for _, w := range b.Works {
 					st := b.Status(w.ID, s.Now())
@@ -217,7 +217,7 @@ func (a *app) workLsCommand() *cobra.Command {
 						continue
 					}
 
-					rows = append(rows, workRow{Work: w, Status: st, Top: b.Top(w)})
+					rows = append(rows, Row{Work: w, Status: st, Top: b.Top(w)})
 				}
 
 				if asJSON {
@@ -250,16 +250,16 @@ func (a *app) workLsCommand() *cobra.Command {
 	return c
 }
 
-// workView is work show --json: the work, what it is now, its steps, its parts, and the branches and worktrees its steps made.
-type workView struct {
+// View is work show --json: the work, what it is now, its steps, its parts, and the branches and worktrees its steps made.
+type View struct {
 	Work     work.Work            `json:"work"`
 	Status   work.Status          `json:"status"`
 	Steps    []task.Task          `json:"steps"`
-	Parts    []workRow            `json:"parts"`
+	Parts    []Row                `json:"parts"`
 	Branches []workops.WorkBranch `json:"branches"`
 }
 
-func (a *app) workShowCommand() *cobra.Command {
+func (a *area) workShowCommand() *cobra.Command {
 	var asJSON bool
 
 	c := &cobra.Command{
@@ -267,7 +267,7 @@ func (a *app) workShowCommand() *cobra.Command {
 		Short: "One work: what changes, why, the done check, what it is now, its steps and its parts",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			done, args, err := a.remote(cmd, args, false)
+			done, args, err := a.RunRemote(cmd, args, false)
 			if done || err != nil {
 				return err
 			}
@@ -287,9 +287,9 @@ func (a *app) workShowCommand() *cobra.Command {
 					return fmt.Errorf("no work %s", work.Normalize(args[0]))
 				}
 
-				v := workView{Work: w, Status: b.Status(w.ID, s.Now()), Steps: b.Steps(w.ID), Parts: []workRow{}}
+				v := View{Work: w, Status: b.Status(w.ID, s.Now()), Steps: b.Steps(w.ID), Parts: []Row{}}
 				for _, p := range b.Parts(w.ID) {
-					v.Parts = append(v.Parts, workRow{Work: p, Status: b.Status(p.ID, s.Now())})
+					v.Parts = append(v.Parts, Row{Work: p, Status: b.Status(p.ID, s.Now())})
 				}
 
 				if v.Steps == nil {
@@ -314,7 +314,7 @@ func (a *app) workShowCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) printWork(s *shift.Shift, v workView) {
+func (a *area) printWork(s *shift.Shift, v View) {
 	w, st := v.Work, v.Status
 
 	fmt.Fprintf(a.Out, "%s · %s · %s\n", w.ID, st.State, w.Title)
@@ -405,7 +405,7 @@ func (a *app) printWork(s *shift.Shift, v workView) {
 	}
 }
 
-func (a *app) workAddCommand() *cobra.Command {
+func (a *area) workAddCommand() *cobra.Command {
 	var remove bool
 
 	c := &cobra.Command{
@@ -481,7 +481,7 @@ func (a *app) workAddCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) workPartCommand() *cobra.Command {
+func (a *area) workPartCommand() *cobra.Command {
 	var remove bool
 
 	c := &cobra.Command{
@@ -550,7 +550,7 @@ func (a *app) workPartCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) workSetCommand() *cobra.Command {
+func (a *area) workSetCommand() *cobra.Command {
 	var (
 		title, why, doneWhen, now, project, review, delivery string
 		budget                                               float64
@@ -683,7 +683,7 @@ func parseWhen(v string, now time.Time) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("%q: a date (2026-12-11, 2026-12-11 15:00) or a time from now (3d, 36h)", v)
 }
 
-func (a *app) workWaitCommand() *cobra.Command {
+func (a *area) workWaitCommand() *cobra.Command {
 	var what, until string
 
 	c := &cobra.Command{
@@ -784,7 +784,7 @@ func contains(list []string, v string) bool {
 	return false
 }
 
-func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
+func (a *area) workCloseCommand(use string, st work.State) *cobra.Command {
 	var note, yes string
 
 	c := &cobra.Command{
@@ -852,7 +852,7 @@ func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
 	return c
 }
 
-func (a *app) workReopenCommand() *cobra.Command {
+func (a *area) workReopenCommand() *cobra.Command {
 	var yes string
 
 	c := &cobra.Command{
@@ -901,7 +901,7 @@ func (a *app) workReopenCommand() *cobra.Command {
 }
 
 // workStep makes a step of work w for role, asked text, and hands it out as task new does to a role that is up.
-func (a *app) workStep(s *shift.Shift, w work.Work, role, text string) (task.Task, error) {
+func (a *area) workStep(s *shift.Shift, w work.Work, role, text string) (task.Task, error) {
 	if _, err := s.Crew.Role(role); err != nil {
 		return task.Task{}, err
 	}
@@ -917,7 +917,7 @@ func (a *app) workStep(s *shift.Shift, w work.Work, role, text string) (task.Tas
 	return t, nil
 }
 
-func (a *app) workOutCommand() *cobra.Command {
+func (a *area) workOutCommand() *cobra.Command {
 	var out work.Outward
 
 	c := &cobra.Command{

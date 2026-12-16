@@ -36,7 +36,14 @@ func (a *app) taskCommand() *cobra.Command {
 
 	c.AddCommand(a.taskNewCommand(), a.taskLsCommand(), a.taskShowCommand(), a.taskSetCommand(),
 		a.taskCloseCommand("done", task.Done), a.taskCloseCommand("drop", task.Dropped), a.taskParkCommand(),
-		a.taskGCCommand(), a.taskForCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand(), a.taskAfterMergeCommand(), a.deployedCommand(), a.taskLandCommand(), a.taskReachedCommand())
+		a.taskGCCommand(), a.taskForCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand(), a.taskLandCommand(), a.taskReachedCommand())
+
+	// What the areas that moved out of cmd hang under task (zmina task after-merge).
+	for _, r := range areas {
+		if err := cli.AddChildren(c, a.App, r.Commands()); err != nil {
+			panic(err)
+		}
+	}
 
 	return c
 }

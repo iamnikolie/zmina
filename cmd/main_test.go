@@ -9,6 +9,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/clitest"
+	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
@@ -18,7 +19,7 @@ import (
 func TestMain(m *testing.M) {
 	os.Exit(clitest.Main(m, func() {
 		// The daily worktree sweep's pass runs in the beat that claims it: a spawn would start this test binary.
-		worktreeSweepStart = sweepInBeat
+		working.SweepInBeat()
 	}))
 }
 

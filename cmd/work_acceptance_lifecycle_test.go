@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/acceptance"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
@@ -69,13 +70,7 @@ func TestAcceptanceOriginalAuthorCannotJudgeAfterReassignment(t *testing.T) {
 			// Simulate an approval persisted by a build without this check.
 			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 			require.NoError(t, a.WithState(func(s *shift.Shift) error {
-				v, err := a.acceptanceView(s, "W-1")
-				if err != nil {
-					return err
-				}
-				require.Nil(t, v.r.Review)
-				v.r.Review = &acceptance.Review{Judgment: acceptance.Judgment{Run: v.r.Run.ID}, By: test.reviewer, Accepted: true}
-				return a.writeAcceptance(s, v, "review")
+				return working.ForceReview(a.wired(), s, "W-1", test.reviewer)
 			}))
 			workBeatRun(t, file, time.Now())
 			require.True(t, getWork(t, file, "W-1").State.Open(), "a previous self-review cannot close a work")

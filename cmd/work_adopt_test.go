@@ -74,38 +74,6 @@ func looseNames(items []workops.LooseItem) []string {
 	return out
 }
 
-// A task landed in an integration branch makes the works it is a step of own that branch; the work shows it, and the listing of
-// the ownerless does not name it.
-func TestTaskLandAdoptsTheBatchBranchForItsWorks(t *testing.T) {
-	file, git := afterMergeCrew(t)
-	repo := filepath.Join(filepath.Dir(file), "api")
-	tk := afterMergeTask(t, file, "T-1")
-	require.Equal(t, []string{"W-1"}, tk.Works)
-
-	git(repo, "branch", "next", "main")
-	assert.Equal(t, []string{"branch next"}, looseNames(listLoose(t, file)), "made outside a task: nobody's")
-
-	t.Chdir(tk.Worktree)
-	t.Setenv("ZMINA_ROLE", "dev")
-
-	_, _, err := zm(t, file, "task", "land", "T-1", "--into", "next")
-	require.NoError(t, err)
-
-	w := adoptWork(t, file, "W-1")
-	require.Len(t, w.Adopted, 1)
-	assert.Equal(t, "next", w.Adopted[0].Branch)
-	assert.Equal(t, work.OwnedLand, w.Adopted[0].How)
-	assert.Equal(t, "T-1", w.Adopted[0].From)
-	assert.True(t, workops.SameDir(repo, w.Adopted[0].Repo))
-
-	assert.Empty(t, listLoose(t, file))
-
-	out, _, err := zm(t, file, "work", "show", "W-1")
-	require.NoError(t, err)
-	assert.Contains(t, out, "\nowns\n  branch next in ")
-	assert.Contains(t, out, "(land: T-1)")
-}
-
 // The listing names every branch and worktree no task and no work owns, never a line, a task's own or a kept copy, each with
 // where its work stands; --adopt gives the sure ones their works, keeps the rest in one work with one check for the owner, and
 // removes nothing; zmina work adopt takes one by hand off the work that keeps it.
@@ -227,6 +195,38 @@ func TestWorkOwnerlessListsAndAdoptsThePile(t *testing.T) {
 	require.ErrorContains(t, err, "name one")
 	_, _, err = zm(t, file, "work", "adopt", "W-9", "--branch", "old", "--repo", repo)
 	require.ErrorIs(t, err, work.ErrNotFound)
+}
+
+// A task landed in an integration branch makes the works it is a step of own that branch; the work shows it, and the listing of
+// the ownerless does not name it.
+func TestTaskLandAdoptsTheBatchBranchForItsWorks(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+	tk := afterMergeTask(t, file, "T-1")
+	require.Equal(t, []string{"W-1"}, tk.Works)
+
+	git(repo, "branch", "next", "main")
+	assert.Equal(t, []string{"branch next"}, looseNames(listLoose(t, file)), "made outside a task: nobody's")
+
+	t.Chdir(tk.Worktree)
+	t.Setenv("ZMINA_ROLE", "dev")
+
+	_, _, err := zm(t, file, "task", "land", "T-1", "--into", "next")
+	require.NoError(t, err)
+
+	w := adoptWork(t, file, "W-1")
+	require.Len(t, w.Adopted, 1)
+	assert.Equal(t, "next", w.Adopted[0].Branch)
+	assert.Equal(t, work.OwnedLand, w.Adopted[0].How)
+	assert.Equal(t, "T-1", w.Adopted[0].From)
+	assert.True(t, workops.SameDir(repo, w.Adopted[0].Repo))
+
+	assert.Empty(t, listLoose(t, file))
+
+	out, _, err := zm(t, file, "work", "show", "W-1")
+	require.NoError(t, err)
+	assert.Contains(t, out, "\nowns\n  branch next in ")
+	assert.Contains(t, out, "(land: T-1)")
 }
 
 // A branch an earlier landing put a task in is that task's work's, sure; a branch named after a task of no work is unsure.

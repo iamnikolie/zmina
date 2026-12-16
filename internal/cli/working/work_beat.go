@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"fmt"
@@ -21,12 +21,12 @@ import (
 // (the owner's yes sends it), and after RemindersMax reminders, or past its budget, or when its review did not agree, the
 // work goes to the owner.
 
-// workStuckAfter is how long an open work may go with nothing moving (no step made, changed or closed, nothing said of it)
+// StuckAfter is how long an open work may go with nothing moving (no step made, changed or closed, nothing said of it)
 // before the owner is asked about it, once for each stall.
-const workStuckAfter = 3 * 24 * time.Hour
+const StuckAfter = 3 * 24 * time.Hour
 
 // workBeat runs the work beat on this crew's works.
-func (a *app) workBeat(now time.Time) {
+func (a *area) workBeat(now time.Time) {
 	var c *crew.Crew
 
 	if a.ReadState(func(s *shift.Shift) error { c = s.Crew; return nil }) != nil {
@@ -69,7 +69,7 @@ func (a *app) workBeat(now time.Time) {
 }
 
 // settleParked lets the works go on whose step waits on a parked item that is closed (workops.SettleParked), under the state lock.
-func (a *app) settleParked(s *shift.Shift) {
+func (a *area) settleParked(s *shift.Shift) {
 	b, err := a.WorkBook(s)
 	if err != nil {
 		return
@@ -86,7 +86,7 @@ func (a *app) settleParked(s *shift.Shift) {
 }
 
 // moveWorks is one pass of the work beat, under the state lock.
-func (a *app) moveWorks(s *shift.Shift, now time.Time, checked workops.Landings) {
+func (a *area) moveWorks(s *shift.Shift, now time.Time, checked workops.Landings) {
 	b, err := a.WorkBook(s)
 	if err != nil {
 		return
@@ -131,7 +131,7 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time, checked workops.Landings)
 		st := b.Status(w.ID, now)
 
 		// A stuck work is told with the others of this beat, in one question, after the pass (tellStuck).
-		if key := work.StuckKey(w, st); key != "" && now.Sub(work.LastMove(w, st)) > workStuckAfter && !w.WasTold(key) {
+		if key := work.StuckKey(w, st); key != "" && now.Sub(work.LastMove(w, st)) > StuckAfter && !w.WasTold(key) {
 			last := work.LastMove(w, st)
 			stuck = append(stuck, workops.Stuck{Work: w, Status: st, Key: key, Since: last, For: now.Sub(last)})
 		}
@@ -165,7 +165,7 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time, checked workops.Landings)
 // (workops.AskStuck), and then marks each told of its stall. A work an open question made since it last moved lists already is
 // only marked: the question was made and the mark did not follow. Until the question is written no work is marked, so the next
 // beat asks. The mark is no move: the work's time stays, so its stall keeps its key and is asked of once, until it moves.
-func (a *app) tellStuck(s *shift.Shift, stuck []workops.Stuck) {
+func (a *area) tellStuck(s *shift.Shift, stuck []workops.Stuck) {
 	if len(stuck) == 0 {
 		return
 	}
@@ -207,7 +207,7 @@ func (a *app) tellStuck(s *shift.Shift, stuck []workops.Stuck) {
 
 // followUp deals with an answer from outside that did not come by its follow-up date: a reminder step for the role that
 // worked on the work last, up to RemindersMax; then the owner.
-func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time) {
+func (a *area) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time) {
 	wt := w.Wait
 	what := txt.Or(wt.What, "the answer from outside")
 
@@ -257,7 +257,7 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 
 // awaitedClosed reports whether the work w waits on (work wait W-n) is closed here, and has told the dispatcher so: w then
 // waits on it no more. A work of another crew or node is not read here, and one that does not read is waited on still.
-func (a *app) awaitedClosed(s *shift.Shift, b *work.Book, w work.Work) bool {
+func (a *area) awaitedClosed(s *shift.Shift, b *work.Book, w work.Work) bool {
 	r, err := work.ParseRef(w.Wait.What)
 	if err != nil || !r.Local(b.Node, b.Crew) {
 		return false
@@ -283,7 +283,7 @@ func (a *app) awaitedClosed(s *shift.Shift, b *work.Book, w work.Work) bool {
 // parts done and its own last step not made), or held open that long by its own wait with every step done (Status.Held: a wait
 // on a work of another crew, or one that stays open). Once for each stretch (IdleKey), kept in the work's Told after the line is
 // saved; it reports whether it marked one.
-func (a *app) tellIdle(s *shift.Shift, b *work.Book, w *work.Work, st work.Status, now time.Time) bool {
+func (a *area) tellIdle(s *shift.Shift, b *work.Book, w *work.Work, st work.Status, now time.Time) bool {
 	after := s.Crew.WorkIdleSpan()
 	key := work.IdleKey(st, b.Steps(w.ID), b.Parts(w.ID))
 

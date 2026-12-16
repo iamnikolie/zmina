@@ -16,6 +16,15 @@ import (
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
+func readTaskIn(t *testing.T, c *crew.Crew, id string) task.Task {
+	t.Helper()
+
+	tk, err := cli.TaskStore(c).Get(id)
+	require.NoError(t, err)
+
+	return tk
+}
+
 // Three works end to end on a trial crew, the roles played by the CLI as their sessions would: a tool release made of
 // parts, a design that starts with a plan the owner trims, and an office letter that waits on an answer from outside.
 func TestWorksEndToEnd(t *testing.T) {
@@ -121,13 +130,4 @@ func TestWorksEndToEnd(t *testing.T) {
 	assert.Contains(t, out, "W-1  done")
 	assert.Contains(t, out, "W-4  done")
 	assert.Contains(t, out, "W-7  waiting")
-}
-
-func readTaskIn(t *testing.T, c *crew.Crew, id string) task.Task {
-	t.Helper()
-
-	tk, err := cli.TaskStore(c).Get(id)
-	require.NoError(t, err)
-
-	return tk
 }

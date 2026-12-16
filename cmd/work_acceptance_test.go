@@ -11,12 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/acceptance"
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAcceptanceChecksTheActualDelivery(t *testing.T) {

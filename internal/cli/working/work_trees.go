@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"context"
@@ -27,7 +27,7 @@ import (
 // looked at since its close), and says in lines what went and what stayed. It reads the ledger under the lock for a moment,
 // judges in git with no lock, removes each branch under the lock alone, and records on each work what became of its branches. A
 // pass that runs holds a lock of its own: another finds it busy and leaves the works to it, or to the next beat.
-func (a *app) workTrees(now time.Time, only string) []string {
+func (a *area) workTrees(now time.Time, only string) []string {
 	var (
 		c      *crew.Crew
 		due    []work.Work
@@ -117,7 +117,7 @@ func (a *app) workTrees(now time.Time, only string) []string {
 
 // keepTrees records on work w (under the lock) what became of its branches, and the landings seen on the way on their tasks,
 // unless the work was reopened or closed again since it was read. It says the record in a line; empty when there was nothing.
-func (a *app) keepTrees(w work.Work, trees []work.Tree, found []reached.Found, now time.Time) string {
+func (a *area) keepTrees(w work.Work, trees []work.Tree, found []reached.Found, now time.Time) string {
 	line := ""
 
 	_ = a.WithState(func(s *shift.Shift) error {
@@ -156,7 +156,7 @@ func (a *app) keepTrees(w work.Work, trees []work.Tree, found []reached.Found, n
 
 // tearDown judges the branches of a work's steps and removes those that may go. A branch kept only because another builds on it
 // is judged again once something went in the same pass: that one may have been it.
-func (a *app) tearDown(ctx context.Context, s *shift.Shift, v reached.View, tasks, steps []task.Task, w work.Work, now time.Time) (
+func (a *area) tearDown(ctx context.Context, s *shift.Shift, v reached.View, tasks, steps []task.Task, w work.Work, now time.Time) (
 	[]work.Tree, []reached.Found) {
 	var vs []workops.TreeVerdict
 
@@ -223,7 +223,7 @@ func (a *app) tearDown(ctx context.Context, s *shift.Shift, v reached.View, task
 
 // treeHeld is why a done step's branch is held for something else of zmina's, as the daily sweep holds it: its check after merge
 // finds its merge by the branch and has not yet, or its review reads the worktree and is not over. Empty: nothing holds it.
-func (a *app) treeHeld(s *shift.Shift, t task.Task) string {
+func (a *area) treeHeld(s *shift.Shift, t task.Task) string {
 	if t.State == task.Done && t.AfterMerge.Pending() && t.AfterMerge.Merged.IsZero() {
 		return "its check after merge has not seen the merge yet"
 	}
@@ -245,7 +245,7 @@ var errTreeMoved = errors.New("its step or branch changed while it was judged; l
 
 // removeTree removes one judged branch and its worktree under the lock, for it alone, once the task's record and the branch's
 // head are still what it was judged by, and says in the verdict whether it went. Each removal is an event.
-func (a *app) removeTree(s *shift.Shift, w work.Work, vd *workops.TreeVerdict) {
+func (a *area) removeTree(s *shift.Shift, w work.Work, vd *workops.TreeVerdict) {
 	t := vd.T
 
 	err := a.HoldState(s)(func() error {

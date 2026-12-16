@@ -53,6 +53,12 @@ type App struct {
 	Root func(run *App) *cobra.Command
 	// Beats are the areas' work for the ticker's beat by name (Registry.AddBeat), set by cmd.
 	Beats map[string]func(a *App, now time.Time)
+	// The merge loop's seams.
+	// LoopSpawn starts a pass of the merge loop, LoopNew builds one (nil: zmina _loop in a session of its own, the loop of this
+	// machine; tests set fakes).
+	LoopSpawn func(c *crew.Crew) error
+	LoopNew   func(c *crew.Crew) *loop.Loop
+
 	// The rules' seams: tests set fakes.
 	// RuleEnvFor is git and make as the rules' facts are gathered with (nil: this machine's, as the merge loop's; tests set a fake).
 	RuleEnvFor func(c *crew.Crew) loop.Env
@@ -63,6 +69,11 @@ type App struct {
 	RuleFault func(step string) error
 	// Checker runs the checker of zmina criteria check (nil: criteria.Exec, the model's CLI; tests set a fake that spends nothing).
 	Checker criteria.Runner
+
+	// Remote runs a command on the crew an address at the head of args names (zmina work ls <node>/<crew>): on this node
+	// it aims the run there and returns false, on another it runs the far zmina and returns true. Set by cmd (the mesh's
+	// addresses); nil: no address is read.
+	Remote func(a *App, cmd *cobra.Command, args []string, interactive bool) (bool, []string, error)
 
 	// Checks are the areas' doctor checks by name (Registry.AddCheck), set by cmd.
 	Checks map[string]func(a *App, c *crew.Crew, st *shift.State, add Add)
@@ -84,4 +95,13 @@ func (a *App) Check(name string, c *crew.Crew, st *shift.State, add Add) {
 	if run, ok := a.Checks[name]; ok {
 		run(a, c, st, add)
 	}
+}
+
+// RunRemote is App.Remote over this run; with none set, args go on here as they are.
+func (a *App) RunRemote(cmd *cobra.Command, args []string, interactive bool) (bool, []string, error) {
+	if a.Remote == nil {
+		return false, args, nil
+	}
+
+	return a.Remote(a, cmd, args, interactive)
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -40,7 +41,7 @@ func workBranchesOf(t *testing.T, file string) map[string]workops.WorkBranch {
 	out, _, err := zm(t, file, "work", "show", "W-1", "--json")
 	require.NoError(t, err)
 
-	var v workView
+	var v working.View
 	require.NoError(t, json.Unmarshal([]byte(out), &v))
 
 	got := map[string]workops.WorkBranch{}
@@ -191,23 +192,6 @@ func TestWorkBranchRemoved(t *testing.T) {
 	assert.Contains(t, out, "T-1  removed  api "+tk.Branch+" · worktree removed\n")
 }
 
-// A work whose steps made no branch lists none, and work show prints no branches section.
-func TestWorkBranchesNoneWithoutAWorktree(t *testing.T) {
-	crewFile := testCrew(t, workCrewRoles)
-
-	_, _, err := zm(t, crewFile, "work", "new", "--title", "A new release of the tool is out", "--why", "alex asked", "--done-when", "x")
-	require.NoError(t, err)
-
-	_, _, err = zm(t, crewFile, "task", "new", "dev", "--work", "W-1", "build the release")
-	require.NoError(t, err)
-
-	assert.Empty(t, workBranchesOf(t, crewFile))
-
-	out, _, err := zm(t, crewFile, "work", "show", "W-1")
-	require.NoError(t, err)
-	assert.NotContains(t, out, "branches")
-}
-
 // The board's work page carries the same list.
 func TestWorkPageListsItsBranches(t *testing.T) {
 	file, _, _ := branchesCrew(t)
@@ -223,4 +207,21 @@ func TestWorkPageListsItsBranches(t *testing.T) {
 	assert.Equal(t, "T-1", p.Branches[0].Task)
 	assert.Equal(t, tk.Branch, p.Branches[0].Branch)
 	assert.Equal(t, workops.BranchLive, p.Branches[0].State)
+}
+
+// A work whose steps made no branch lists none, and work show prints no branches section.
+func TestWorkBranchesNoneWithoutAWorktree(t *testing.T) {
+	crewFile := testCrew(t, workCrewRoles)
+
+	_, _, err := zm(t, crewFile, "work", "new", "--title", "A new release of the tool is out", "--why", "alex asked", "--done-when", "x")
+	require.NoError(t, err)
+
+	_, _, err = zm(t, crewFile, "task", "new", "dev", "--work", "W-1", "build the release")
+	require.NoError(t, err)
+
+	assert.Empty(t, workBranchesOf(t, crewFile))
+
+	out, _, err := zm(t, crewFile, "work", "show", "W-1")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "branches")
 }

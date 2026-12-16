@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/stretchr/testify/require"
@@ -49,9 +50,9 @@ func TestWorkStallSkipsParkedOnly(t *testing.T) {
 	require.NoError(t, err)
 	step.State, step.Later = task.Parked, "L-1"
 	require.NoError(t, store.Put(step))
-	later := time.Now().Add(workStuckAfter + time.Hour)
+	later := time.Now().Add(working.StuckAfter + time.Hour)
 	workBeatRun(t, file, later)
-	workBeatRun(t, file, later.Add(2*workStuckAfter))
+	workBeatRun(t, file, later.Add(2*working.StuckAfter))
 	all, _, err := cli.AskStore(c).Scan()
 	require.NoError(t, err)
 	require.Empty(t, all)

@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"context"
@@ -19,15 +19,15 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
-func init() { register(groupDispatcher, (*app).executionCommand) }
+func init() { commands.Add(cli.GroupDispatcher, build((*area).executionCommand)) }
 
-func (a *app) executionCommand() *cobra.Command {
+func (a *area) executionCommand() *cobra.Command {
 	c := &cobra.Command{Use: "execution", Short: "Restore a task, replay recorded decisions or run an idempotent step"}
 	c.AddCommand(a.execRead(false), a.execRead(true), a.execSave(), a.execObserve(), a.execAction(false), a.execAction(true), a.execReconcile())
 	return c
 }
 
-func (a *app) execRead(replay bool) *cobra.Command {
+func (a *area) execRead(replay bool) *cobra.Command {
 	use, short := "resume <task>", "Restore the last cursor and pending operations, checking current inputs"
 	if replay {
 		use, short = "replay <task>", "Verify every recorded transition and command without calling any tool or model"
@@ -111,7 +111,7 @@ func (a *app) execRead(replay bool) *cobra.Command {
 
 type execWrite func(*shift.Shift, task.Task, execution.State) error
 
-func (a *app) execWrite(id, handoff string, owner bool, fn execWrite) error {
+func (a *area) execWrite(id, handoff string, owner bool, fn execWrite) error {
 	return a.WithState(func(s *shift.Shift) error {
 		t, err := s.Tasks.Get(id)
 		if err != nil {
@@ -148,7 +148,7 @@ func (a *app) execWrite(id, handoff string, owner bool, fn execWrite) error {
 	})
 }
 
-func recordExec(s *shift.Shift, stream string, e execution.Event) (execution.State, error) {
+func RecordExec(s *shift.Shift, stream string, e execution.Event) (execution.State, error) {
 	e.At, e.By = s.Now().UTC(), s.By
 	if e.Kind == execution.Start && s.By != "hand" && s.Crew.AutonomyBudget > 0 {
 		return execution.AppendGuarded(s.Crew.StateDir(), stream, e, func() error {
@@ -158,7 +158,7 @@ func recordExec(s *shift.Shift, stream string, e execution.Event) (execution.Sta
 	return execution.Append(s.Crew.StateDir(), stream, e)
 }
 
-func (a *app) execSave() *cobra.Command {
+func (a *area) execSave() *cobra.Command {
 	var cursor, next, handoff string
 	var watch, unwatch []string
 	var reviewed bool
@@ -188,7 +188,7 @@ func (a *app) execSave() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			after, err := recordExec(s, st.Task, execution.Event{Kind: execution.Save, Checkpoint: cp})
+			after, err := RecordExec(s, st.Task, execution.Event{Kind: execution.Save, Checkpoint: cp})
 			if err == nil {
 				fmt.Fprintf(a.Out, "%s · checkpoint %d · %s\n", st.Task, after.Seq, cp.Cursor)
 			}
@@ -204,7 +204,7 @@ func (a *app) execSave() *cobra.Command {
 	return c
 }
 
-func (a *app) execObserve() *cobra.Command {
+func (a *area) execObserve() *cobra.Command {
 	var file, handoff string
 	c := &cobra.Command{Use: "observe <task> <key>", Args: cobra.ExactArgs(2), Short: "Record a model result, decision or tool observation for offline replay", RunE: func(cmd *cobra.Command, args []string) error {
 		raw, err := cli.ReadSmallFile(file, cmd)
@@ -212,7 +212,7 @@ func (a *app) execObserve() *cobra.Command {
 			return err
 		}
 		return a.execWrite(args[0], handoff, false, func(s *shift.Shift, t task.Task, st execution.State) error {
-			_, err := recordExec(s, st.Task, execution.Event{Kind: execution.Observe, Key: args[1], Data: string(raw)})
+			_, err := RecordExec(s, st.Task, execution.Event{Kind: execution.Observe, Key: args[1], Data: string(raw)})
 			if err == nil {
 				fmt.Fprintf(a.Out, "%s · recorded %s\n", t.ID, args[1])
 			}
@@ -224,7 +224,7 @@ func (a *app) execObserve() *cobra.Command {
 	return c
 }
 
-func (a *app) execLock(taskID string) (string, func(), error) {
+func (a *area) execLock(taskID string) (string, func(), error) {
 	c, err := a.LoadCrew()
 	if err != nil {
 		return "", nil, err
@@ -238,7 +238,7 @@ func (a *app) execLock(taskID string) (string, func(), error) {
 	return id, unlock, err
 }
 
-func (a *app) execAction(undo bool) *cobra.Command {
+func (a *area) execAction(undo bool) *cobra.Command {
 	var timeout time.Duration
 	var handoff, receipt, input string
 	name, short := "run", "Run a caller-supplied operation once, retaining its receipt"
@@ -299,7 +299,7 @@ func (a *app) execAction(undo bool) *cobra.Command {
 					return err
 				}
 			}
-			after, err := recordExec(s, id, execution.Event{Kind: execution.Start, Key: key, Input: digest, Undo: original})
+			after, err := RecordExec(s, id, execution.Event{Kind: execution.Start, Key: key, Input: digest, Undo: original})
 			if err == nil {
 				op = after.Operations[key]
 			}
@@ -318,7 +318,7 @@ func (a *app) execAction(undo bool) *cobra.Command {
 			return fmt.Errorf("outcome uncertain for %s (%s), reconcile after checking the target: %w", key, op.Token, err)
 		}
 		err = a.WithState(func(s *shift.Shift) error {
-			after, err := recordExec(s, id, execution.Event{Kind: execution.Finish, Key: key, Token: op.Token, Receipt: execution.Digest([]string{op.Token, output}), Data: output})
+			after, err := RecordExec(s, id, execution.Event{Kind: execution.Finish, Key: key, Token: op.Token, Receipt: execution.Digest([]string{op.Token, output}), Data: output})
 			if err == nil {
 				op = after.Operations[key]
 			}
@@ -339,7 +339,7 @@ func (a *app) execAction(undo bool) *cobra.Command {
 	return c
 }
 
-func (a *app) execReconcile() *cobra.Command {
+func (a *area) execReconcile() *cobra.Command {
 	var token, evidence string
 	c := &cobra.Command{Use: "reconcile <task> <key> applied|absent", Args: cobra.ExactArgs(3), Short: "Record the confirmed outcome of an interrupted effect (owner)", RunE: func(_ *cobra.Command, args []string) error {
 		if token == "" || strings.TrimSpace(evidence) == "" || args[2] != "applied" && args[2] != "absent" {
@@ -362,7 +362,7 @@ func (a *app) execReconcile() *cobra.Command {
 			if old.Token == token && old.Status == args[2] && old.Receipt == evidence {
 				return a.PrintJSON(old)
 			}
-			after, err := recordExec(s, id, execution.Event{Kind: kind, Key: args[1], Token: token, Receipt: evidence})
+			after, err := RecordExec(s, id, execution.Event{Kind: kind, Key: args[1], Token: token, Receipt: evidence})
 			if err != nil {
 				return err
 			}

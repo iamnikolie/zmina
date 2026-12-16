@@ -8,15 +8,15 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/donecheck"
+	"github.com/iamnikolie/zmina/internal/execution"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
-
-	"github.com/iamnikolie/zmina/internal/execution"
-	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/require"
 )
 
@@ -195,7 +195,7 @@ func TestExecutionPreflightAndDurableInputs(t *testing.T) {
 		in := cli.ExecInputs(s)
 		cp, err := in.Capture(item, "draft", "proof", nil)
 		require.NoError(t, err)
-		st, err := recordExec(s, item.ID, execution.Event{Kind: execution.Save, Checkpoint: cp})
+		st, err := working.RecordExec(s, item.ID, execution.Event{Kind: execution.Save, Checkpoint: cp})
 		require.NoError(t, err)
 		changed := item
 		changed.Brief = "new instructions"

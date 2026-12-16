@@ -1,6 +1,6 @@
 # The command line in layers
 
-Status: steps 0, 1 and 2 are in (`internal/cli` with the run core: crew, shift, state, stores, actor, process table; `clitest`; the `reading` area). Step 4 has begun: `sim` (`internal/cli/simulate`), `learn` (`internal/cli/learning`) `doctor` with zmina's upkeep (`internal/cli/checkup`) what a crew spends (`internal/cli/spending`) and the owner's rules and criteria (`internal/cli/ruling`) are areas. The move lands in steps, each one a pull request with every test green and no change in behaviour.
+Status: steps 0, 1 and 2 are in (`internal/cli` with the run core: crew, shift, state, stores, actor, process table; `clitest`; the `reading` area). Step 4 has begun: `sim` (`internal/cli/simulate`), `learn` (`internal/cli/learning`) `doctor` with zmina's upkeep (`internal/cli/checkup`) what a crew spends (`internal/cli/spending`) the owner's rules and criteria (`internal/cli/ruling`) and the work with its merge loop (`internal/cli/working`) are areas. The move lands in steps, each one a pull request with every test green and no change in behaviour.
 
 ## Why
 
@@ -100,7 +100,8 @@ fields stay with the `ui` area, outside `App`.
   children from several areas), adds aliases, help groups and the pre-run hook.
 - `sim` runs whole command lines through a fresh root. `cmd` puts its factories on the run: `App.Root` builds the
   whole tree over a run, `App.Wire` composes a run as cmd's own (version, `App.Compose`), so the simulated shift keeps
-  its seams, stdin and a fresh root a command. An area registers a child of `sys` with `Registry.AddUnder`.
+  its seams, stdin and a fresh root a command. An area registers a child of `sys` or `task` with `Registry.AddUnder`; a command that
+  runs on the crew an address names goes through `App.RunRemote` (the mesh's addresses, set by cmd).
 - What a shift gets from areas still in `cmd` and from the mesh (its node, message reconciling, the other crews, the
   scout's tasks, duties, admitted lines) is composed by `cmd` through `App.Compose`; each piece moves down as its owner
   does.
@@ -124,9 +125,9 @@ fields stay with the `ui` area, outside `App`.
   `export_test.go` (`learning.Over(run).LearnPass(...)`, `*learning.LearnSeat = ...`).
 - The whole-tree fixtures (a node home, a far node reached through a helper process, the outbox) take a
   `clitest.Runner`, so `cmd`'s tests and the areas' integration tests share them.
-- An area's tests that build on fixtures of an area still in `cmd` (the rules' tests on the merge loop's and after-merge
-  fixtures) stay in `cmd` until those fixtures move to `clitest`; they reach the area through what it exports for
-  composition (`ruling.Pass`, `ruling.Gather`) and the seams on `cli.App`.
+- An area's tests that build on fixtures of an area still in `cmd` (the rules' and the work's tests, which run task and todo
+  commands alongside) stay in `cmd` until those fixtures move to `clitest`; they reach the area through what it exports for
+  composition (`ruling.Pass`, `working.Loop`, `working.LoopPass`) and the seams on `cli.App`.
 - Beats `cmd` still holds that an area's tests run (todo, plugin delivery) are registered by name like the areas'
   beats until their area moves.
 - Tests that are about several areas at once, the hook lines (`hooks_contract_test.go`), by-name lines or aliases stay

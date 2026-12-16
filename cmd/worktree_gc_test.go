@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -14,20 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
 )
-
-// sweepInBeat runs the sweep's pass in the beat that claims it, for the package's tests (see TestMain).
-func sweepInBeat(a *app, _ *crew.Crew) error {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	a.PrintTick(a.worktreeSweepPass(ctx))
-
-	return nil
-}
 
 // sweepCrew is a crew with an api repo and four tasks that have worktrees: T-1 done and merged, T-2 done with a
 // commit main does not have, T-3 done with changes left in its worktree, T-4 still open.
@@ -124,6 +114,45 @@ func (sc *sweepCrew) setSweptAt(t *testing.T, at time.Time) {
 	require.NoError(t, l.Save())
 }
 
+// stackedTask makes a task whose worktree starts on a branch of its own (a task started on another task's branch), commits in
+// it, merges the task's branch into main when merged is set, closes the task, and then removes the base branch, as the sweep of
+// the task it stood for does once that one is merged. It returns the task's id, worktree and branch.
+func (sc *sweepCrew) stackedTask(t *testing.T, name string, merged bool) (id, worktree, branch string) {
+	t.Helper()
+
+	git := testgit.In(t, sc.repo)
+	base := "base-" + name
+
+	git("branch", base, "main")
+	testgit.Run(t, sc.repo, "checkout", "-q", base)
+	require.NoError(t, os.WriteFile(filepath.Join(sc.repo, base), []byte(base), 0o600))
+	git("add", ".")
+	git("commit", "-q", "-m", base)
+	git("checkout", "-q", "main")
+
+	out, _, err := zm(t, sc.file, "task", "new", "dev", "--work", "-", "--repo", "api", "--worktree", "--base", base, "stacked "+name)
+	require.NoError(t, err)
+
+	id = strings.Fields(out)[0]
+	worktree = strings.Fields(strings.SplitN(out, "worktree ", 2)[1])[0]
+	branch = testgit.Run(t, worktree, "rev-parse", "--abbrev-ref", "HEAD")
+
+	require.NoError(t, os.WriteFile(filepath.Join(worktree, "own-"+name), []byte(name), 0o600))
+	testgit.Run(t, worktree, "add", ".")
+	testgit.Run(t, worktree, "commit", "-q", "-m", "own "+name)
+
+	if merged {
+		git("merge", "-q", "--ff-only", branch)
+	}
+
+	_, _, err = zm(t, sc.file, "task", "done", id)
+	require.NoError(t, err)
+
+	git("branch", "-D", base)
+
+	return id, worktree, branch
+}
+
 // With worktree_gc: daily the ticker removes a merged closed task's worktree and branch, and leaves an unmerged one,
 // one with changes and an open task's; it does so once, and again only when a day has passed.
 func TestTickSweepsMergedClosedWorktreesOnceADay(t *testing.T) {
@@ -202,9 +231,9 @@ func TestTheBeatClaimsTheSweepAndItsPassRunsOffTheBeat(t *testing.T) {
 
 	var started []string
 
-	worktreeSweepStart = func(_ *app, c *crew.Crew) error { started = append(started, c.Path); return nil }
+	working.SweepStart = func(_ *cli.App, c *crew.Crew) error { started = append(started, c.Path); return nil }
 
-	t.Cleanup(func() { worktreeSweepStart = sweepInBeat })
+	t.Cleanup(working.SweepInBeat)
 
 	out, _, err := zm(t, sc.file, "tick")
 	require.NoError(t, err)
@@ -229,7 +258,7 @@ func TestTheBeatClaimsTheSweepAndItsPassRunsOffTheBeat(t *testing.T) {
 	assert.Contains(t, out, "worktree-sweep  by ticker  removed 1, kept 2 (1 not merged, 1 uncommitted changes)")
 
 	// A beat whose start failed says so and fails nothing.
-	worktreeSweepStart = func(*app, *crew.Crew) error { return errors.New("no binary") }
+	working.SweepStart = func(*cli.App, *crew.Crew) error { return errors.New("no binary") }
 
 	sc.setSweptAt(t, time.Now().Add(-25*time.Hour))
 
@@ -278,45 +307,6 @@ func TestTickSweepFailureIsALineNotAnError(t *testing.T) {
 	out, _, err := zm(t, crewFile, "tick")
 	require.NoError(t, err)
 	assert.Contains(t, out, "worktree sweep: task:")
-}
-
-// stackedTask makes a task whose worktree starts on a branch of its own (a task started on another task's branch), commits in
-// it, merges the task's branch into main when merged is set, closes the task, and then removes the base branch, as the sweep of
-// the task it stood for does once that one is merged. It returns the task's id, worktree and branch.
-func (sc *sweepCrew) stackedTask(t *testing.T, name string, merged bool) (id, worktree, branch string) {
-	t.Helper()
-
-	git := testgit.In(t, sc.repo)
-	base := "base-" + name
-
-	git("branch", base, "main")
-	testgit.Run(t, sc.repo, "checkout", "-q", base)
-	require.NoError(t, os.WriteFile(filepath.Join(sc.repo, base), []byte(base), 0o600))
-	git("add", ".")
-	git("commit", "-q", "-m", base)
-	git("checkout", "-q", "main")
-
-	out, _, err := zm(t, sc.file, "task", "new", "dev", "--work", "-", "--repo", "api", "--worktree", "--base", base, "stacked "+name)
-	require.NoError(t, err)
-
-	id = strings.Fields(out)[0]
-	worktree = strings.Fields(strings.SplitN(out, "worktree ", 2)[1])[0]
-	branch = testgit.Run(t, worktree, "rev-parse", "--abbrev-ref", "HEAD")
-
-	require.NoError(t, os.WriteFile(filepath.Join(worktree, "own-"+name), []byte(name), 0o600))
-	testgit.Run(t, worktree, "add", ".")
-	testgit.Run(t, worktree, "commit", "-q", "-m", "own "+name)
-
-	if merged {
-		git("merge", "-q", "--ff-only", branch)
-	}
-
-	_, _, err = zm(t, sc.file, "task", "done", id)
-	require.NoError(t, err)
-
-	git("branch", "-D", base)
-
-	return id, worktree, branch
 }
 
 // The sweep failed every day on a task started on another task's branch once that base was merged and removed: git cannot

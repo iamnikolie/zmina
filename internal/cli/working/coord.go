@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"context"
@@ -17,9 +17,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-func init() { register(groupDispatcher, (*app).coordCommand) }
+func init() { commands.Add(cli.GroupDispatcher, build((*area).coordCommand)) }
 
-func (a *app) coordCommand() *cobra.Command {
+func (a *area) coordCommand() *cobra.Command {
 	c := &cobra.Command{Use: "coord", Short: "Inspect dependencies, stop impact, coverage, delivery agreements and parallel branches"}
 	for _, view := range []struct{ name, desc string }{
 		{"waits", "Trace explicit waits and prerequisites, confirming cross-crew cycles twice"},
@@ -72,7 +72,7 @@ func coordLocal(file, place, probe string, terms bool) (coord.Snapshot, error) {
 
 // snapshot is the read end of an explicit peer request. It never follows
 // links to other crews, calls providers or serializes full task records.
-func (a *app) coordSnapshot() *cobra.Command {
+func (a *area) coordSnapshot() *cobra.Command {
 	var probe string
 	var terms bool
 	c := &cobra.Command{Use: "snapshot", Hidden: true, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {

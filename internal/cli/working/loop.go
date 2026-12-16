@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"errors"
@@ -28,7 +28,7 @@ import (
 // loopBeat is the ticker's step of the merge loop: with no model and no wait, it spawns a pass (zmina _loop) when the crew has a
 // loop and the pass would find something (loop.Due), unless one runs. The pass runs on its own, so a make verify of many minutes
 // holds no beat up.
-func (a *app) loopBeat(now time.Time) {
+func (a *area) loopBeat(now time.Time) {
 	var (
 		c   *crew.Crew
 		due bool
@@ -71,9 +71,9 @@ func (a *app) loopBeat(now time.Time) {
 }
 
 // spawnLoop starts zmina _loop for the crew in a session of its own, its output going to the ticker's log.
-func (a *app) spawnLoop(c *crew.Crew) error {
-	if a.loopSpawn != nil {
-		return a.loopSpawn(c)
+func (a *area) spawnLoop(c *crew.Crew) error {
+	if a.LoopSpawn != nil {
+		return a.LoopSpawn(c)
 	}
 
 	bin := cli.Self()
@@ -99,11 +99,11 @@ func (a *app) spawnLoop(c *crew.Crew) error {
 	return cmd.Process.Release()
 }
 
-func init() { register(groupSetup, (*app).loopCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).loopCommand)) }
 
 // loopCommand is one pass of the merge loop (see internal/loop), as the ticker spawns it; the one that holds the loop's lock is
 // the only one that runs.
-func (a *app) loopCommand() *cobra.Command {
+func (a *area) loopCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:    "_loop",
 		Short:  "One pass of the crew's merge loop (the ticker starts it)",
@@ -114,7 +114,7 @@ func (a *app) loopCommand() *cobra.Command {
 }
 
 // loopPass runs one pass under the loop's lock: a pass that runs already looks at what this one would.
-func (a *app) loopPass() error {
+func (a *area) loopPass() error {
 	c, err := crew.Load(a.CrewPath())
 	if err != nil {
 		return err
@@ -157,9 +157,9 @@ func (a *app) loopPass() error {
 func loopRunsHere(c *crew.Crew) bool { return c.Loop.On() }
 
 // newLoop is the crew's loop as this machine runs it.
-func (a *app) newLoop(c *crew.Crew) *loop.Loop {
-	if a.loopNew != nil {
-		return a.loopNew(c)
+func (a *area) newLoop(c *crew.Crew) *loop.Loop {
+	if a.LoopNew != nil {
+		return a.LoopNew(c)
 	}
 
 	return &loop.Loop{
@@ -176,7 +176,7 @@ func sameRepo(c *crew.Crew) func(a, b string) bool {
 
 // loopCrew is the loop's side of zmina: each change under the state lock, as the ticker's.
 type loopCrew struct {
-	a *app
+	a *area
 	c *crew.Crew
 }
 
@@ -433,4 +433,3 @@ func (lc *loopCrew) Log(role, kind, id, detail string) {
 		return nil
 	})
 }
-

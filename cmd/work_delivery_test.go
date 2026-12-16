@@ -27,6 +27,29 @@ func deliveryRun(t *testing.T, file string, args ...string) string {
 	return out
 }
 
+func TestWorkDeliveryWaitsForCurrentBranch(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	tk := afterMergeTask(t, file, "T-1")
+	first := reachedRev(t, tk.Worktree, "HEAD")
+	deliveryRun(t, file, "work", "set", "W-1", "--delivery", "merge")
+	reachedDone(t, file, "T-1")
+	workBeatRun(t, file, time.Now())
+	require.Equal(t, work.Waiting, getWork(t, file, "W-1").State)
+	git(tk.Repo, "merge", "-q", "--ff-only", tk.Branch)
+	deliveryRun(t, file, "task", "reached", "T-1", first)
+	reachedCommit(t, git, tk.Worktree, "followup")
+	workBeatRun(t, file, time.Now())
+	require.Equal(t, work.Waiting, getWork(t, file, "W-1").State, "the recorded head no longer covers the branch")
+	require.Contains(t, deliveryRun(t, file, "work", "show", "W-1"), "confirmation of T-1 on main")
+	git(tk.Repo, "merge", "-q", "--ff-only", tk.Branch)
+	second := reachedRev(t, tk.Repo, "main")
+	workBeatRun(t, file, time.Now())
+	w := getWork(t, file, "W-1")
+	require.Equal(t, work.Done, w.State)
+	require.Equal(t, second, w.Closed.Proof[0].Commit)
+	require.Equal(t, second, afterMergeTask(t, file, "T-1").Reached.Head)
+}
+
 func TestWorkDeliveryAuthorAndReview(t *testing.T) {
 	for _, reviewLast := range []bool{false, true} {
 		file := testCrew(t, "  dev: {}\n  reviewer:\n    handoff:\n      sections:\n        - name: verdict\n          guidance: Record the verdict\n")
@@ -114,29 +137,6 @@ func TestWorkDeliveryWaitsForProof(t *testing.T) {
 	it, err := cli.AskStore(mustCrew(t, file)).Get(w.Closed.Notice)
 	require.NoError(t, err)
 	require.Equal(t, asks.Ignored, it.State)
-}
-
-func TestWorkDeliveryWaitsForCurrentBranch(t *testing.T) {
-	file, git := afterMergeCrew(t)
-	tk := afterMergeTask(t, file, "T-1")
-	first := reachedRev(t, tk.Worktree, "HEAD")
-	deliveryRun(t, file, "work", "set", "W-1", "--delivery", "merge")
-	reachedDone(t, file, "T-1")
-	workBeatRun(t, file, time.Now())
-	require.Equal(t, work.Waiting, getWork(t, file, "W-1").State)
-	git(tk.Repo, "merge", "-q", "--ff-only", tk.Branch)
-	deliveryRun(t, file, "task", "reached", "T-1", first)
-	reachedCommit(t, git, tk.Worktree, "followup")
-	workBeatRun(t, file, time.Now())
-	require.Equal(t, work.Waiting, getWork(t, file, "W-1").State, "the recorded head no longer covers the branch")
-	require.Contains(t, deliveryRun(t, file, "work", "show", "W-1"), "confirmation of T-1 on main")
-	git(tk.Repo, "merge", "-q", "--ff-only", tk.Branch)
-	second := reachedRev(t, tk.Repo, "main")
-	workBeatRun(t, file, time.Now())
-	w := getWork(t, file, "W-1")
-	require.Equal(t, work.Done, w.State)
-	require.Equal(t, second, w.Closed.Proof[0].Commit)
-	require.Equal(t, second, afterMergeTask(t, file, "T-1").Reached.Head)
 }
 
 func TestWorkDeliveryLoopRequiresIntegration(t *testing.T) {

@@ -1,4 +1,4 @@
-package cmd
+package working
 
 import (
 	"context"
@@ -16,9 +16,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/workops"
 )
 
-func init() { register(groupOwner, (*app).acceptanceCommand) }
+func init() { commands.Add(cli.GroupOwner, build((*area).acceptanceCommand)) }
 
-func (a *app) acceptanceCommand() *cobra.Command {
+func (a *area) acceptanceCommand() *cobra.Command {
 	root := &cobra.Command{Use: "acceptance", Short: "Check delivered work against approved criteria and measure its outcome"}
 	for _, spec := range []struct{ name, short string }{
 		{"plan", "Approve criteria, capture a baseline and require an independent review before automatic delivery"},
@@ -74,7 +74,7 @@ type acceptanceView struct {
 	r     acceptance.Record
 }
 
-func (a *app) acceptanceView(s *shift.Shift, id string) (acceptanceView, error) {
+func (a *area) acceptanceView(s *shift.Shift, id string) (acceptanceView, error) {
 	var v acceptanceView
 	w, err := cli.WorkStore(s.Crew).Get(id)
 	if err != nil {
@@ -96,7 +96,7 @@ func (a *app) acceptanceView(s *shift.Shift, id string) (acceptanceView, error) 
 	return v, err
 }
 
-func (a *app) writeAcceptance(s *shift.Shift, v acceptanceView, verb string) error {
+func (a *area) writeAcceptance(s *shift.Shift, v acceptanceView, verb string) error {
 	if err := acceptance.Save(s.Crew.StateDir(), &v.w, v.r); err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func (a *app) writeAcceptance(s *shift.Shift, v acceptanceView, verb string) err
 // Publish a unique incomplete attempt before any stage scan or probe.
 // An interrupted trial holds automatic delivery. Concurrent trials may
 // publish only if their own attempt is still the active work revision.
-func (a *app) beginAcceptanceTrial(id, attempt string) error {
+func (a *area) beginAcceptanceTrial(id, attempt string) error {
 	return a.WithState(func(s *shift.Shift) error {
 		if err := a.OwnerHandIn(s, "acceptance observations"); err != nil {
 			return err
@@ -136,7 +136,7 @@ func (a *app) beginAcceptanceTrial(id, attempt string) error {
 
 // Capture outside the state lock. Only publish if the same work, opening,
 // plan and author revisions are still current under the lock.
-func (a *app) acceptanceObserve(ctx context.Context, id, file, origin string, plan, replace bool) error {
+func (a *area) acceptanceObserve(ctx context.Context, id, file, origin string, plan, replace bool) error {
 	if err := a.OwnerHand("acceptance observations"); err != nil {
 		return err
 	}
@@ -236,7 +236,7 @@ func (a *app) acceptanceObserve(ctx context.Context, id, file, origin string, pl
 	return nil
 }
 
-func (a *app) acceptanceWrite(id, file string, review bool) error {
+func (a *area) acceptanceWrite(id, file string, review bool) error {
 	var v acceptance.Judgment
 	var reading acceptance.Reading
 	var checked string
@@ -327,7 +327,7 @@ func (a *app) acceptanceWrite(id, file string, review bool) error {
 	})
 }
 
-func (a *app) acceptanceRead(id, op, artifact string) error {
+func (a *area) acceptanceRead(id, op, artifact string) error {
 	if op != "show" {
 		if err := a.OwnerHand("acceptance file access"); err != nil {
 			return err
@@ -383,7 +383,7 @@ func (a *app) acceptanceRead(id, op, artifact string) error {
 	})
 }
 
-func (a *app) acceptanceReport(due bool) error {
+func (a *area) acceptanceReport(due bool) error {
 	return a.ReadState(func(s *shift.Shift) error {
 		works, bad, err := cli.WorkStore(s.Crew).Scan()
 		if err != nil {
