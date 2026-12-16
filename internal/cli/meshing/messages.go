@@ -14,8 +14,10 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/inbox"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
@@ -60,7 +62,7 @@ func (a *area) tellReport(cmd *cobra.Command, args []string, key, taskID, file s
 	if to.Crew == "" {
 		return fmt.Errorf("typed reports require an explicit node/crew destination")
 	}
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return err
 	}
@@ -95,11 +97,11 @@ func (a *area) tellReport(cmd *cobra.Command, args []string, key, taskID, file s
 		body = string(raw)
 	}
 	from := mesh.Address{Node: me.Name, Crew: a.CrewKey()}
-	origin, err := cli.LocalCrew(from.Crew)
+	origin, err := localnode.LocalCrew(from.Crew)
 	if err != nil {
 		return fmt.Errorf("typed report origin must be a registered local crew: %w", err)
 	}
-	if to.Node != me.Name && !cli.PeerOf(me, to.Node).ReportsV2 {
+	if to.Node != me.Name && !peercli.PeerOf(me, to.Node).ReportsV2 {
 		me.CrewLines = a.crewLinesFrom()
 		me.OrgLines = true
 		_ = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
@@ -145,7 +147,7 @@ func (a *area) tellReport(cmd *cobra.Command, args []string, key, taskID, file s
 		if err != nil {
 			return err
 		}
-		peer := cli.PeerOf(me, to.Node)
+		peer := peercli.PeerOf(me, to.Node)
 		if to.Node == me.Name {
 			peer = mesh.Peer{Name: me.Name, BodyMax: mesh.BodyMax, ReportsV1: true, ReportsV2: true}
 		}
@@ -236,7 +238,7 @@ func (a *area) deliverReport(c usage.Crew, from mesh.Address, envelopeID, body s
 	if w.Kind == "tell_receipt" {
 		return true, a.applyTellReceipt(c, from, *w.TellReceipt)
 	}
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return true, err
 	}
@@ -329,12 +331,12 @@ func (a *area) reconcileReports(s *shift.Shift) error {
 	if len(all) == 0 {
 		return nil
 	}
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return err
 	}
 	crewKey := ""
-	for _, c := range cli.LocalCrews("") {
+	for _, c := range localnode.LocalCrews("") {
 		if c.Path == s.Crew.Path {
 			crewKey = c.Key
 			break
@@ -529,7 +531,7 @@ func (a *area) receiptsCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if me, err := cli.OpenNode(); err == nil {
+			if me, err := localnode.Open(); err == nil {
 				for _, v := range m.Revisions {
 					if err := refreshReportTransport(me, v); err != nil {
 						return err
@@ -607,7 +609,7 @@ func (a *area) receiptsCommand() *cobra.Command {
 				if v == nil {
 					return fmt.Errorf("unknown report revision")
 				}
-				me, err := cli.OpenNode()
+				me, err := localnode.Open()
 				if err != nil {
 					return err
 				}
@@ -621,7 +623,7 @@ func (a *area) receiptsCommand() *cobra.Command {
 					if err != nil {
 						return err
 					}
-					p := cli.PeerOf(me, to.Node)
+					p := peercli.PeerOf(me, to.Node)
 					if to.Node == me.Name {
 						p = mesh.Peer{Name: me.Name, BodyMax: mesh.BodyMax, ReportsV1: true, ReportsV2: true}
 					}
@@ -690,7 +692,7 @@ func (a *area) messageAliases() *cobra.Command {
 // taken as one from a peer is; one that cannot be taken yet stays in the outbox with why (PendingError), and is tried
 // again by the next pump, without stopping the rest.
 func (a *area) pumpLocalReports() error {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return err
 	}

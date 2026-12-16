@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -16,7 +17,7 @@ func (a *App) PushKey() (string, error) {
 		path = abs
 	}
 
-	for _, c := range LocalCrews("") {
+	for _, c := range localnode.LocalCrews("") {
 		if c.Path == path {
 			return c.Key, nil
 		}

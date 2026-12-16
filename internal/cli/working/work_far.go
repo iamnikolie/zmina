@@ -9,7 +9,9 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
@@ -29,7 +31,7 @@ func (a *area) workTarget(args []string) (ref work.Ref, far bool, err error) {
 			return work.Ref{}, false, err
 		}
 	case 2:
-		ad, rest, ok, err := cli.SplitAddress(args)
+		ad, rest, ok, err := peercli.SplitAddress(args)
 		if err != nil || !ok {
 			return work.Ref{}, false, errors.New("want <id>, <node>/<crew>/<id> or <node>/<crew> <id>")
 		}
@@ -49,7 +51,7 @@ func (a *area) workTarget(args []string) (ref work.Ref, far bool, err error) {
 	}
 
 	if ref.Node != "" {
-		me, err := cli.OpenNode()
+		me, err := localnode.Open()
 		if err != nil {
 			return work.Ref{}, false, fmt.Errorf("%s: this machine is no node (zmina node init): %w", ref, err)
 		}
@@ -59,7 +61,7 @@ func (a *area) workTarget(args []string) (ref work.Ref, far bool, err error) {
 		}
 	}
 
-	c, err := cli.LocalCrew(ref.Crew)
+	c, err := localnode.LocalCrew(ref.Crew)
 	if err != nil {
 		return work.Ref{}, false, fmt.Errorf("%s: %w", ref, err)
 	}
@@ -74,7 +76,7 @@ func (a *area) workTarget(args []string) (ref work.Ref, far bool, err error) {
 func (a *area) farWorkWrite(ref work.Ref, action, note, yes string) error {
 	what := fmt.Sprintf("zmina work %s %s", action, ref)
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return fmt.Errorf("%s: this machine is no node (zmina node init): %w", ref, err)
 	}
@@ -110,11 +112,11 @@ func (a *area) farWorkWrite(ref work.Ref, action, note, yes string) error {
 		return err
 	}
 
-	if _, err := cli.PeerAddr(me, ref.Node); err != nil {
+	if _, err := peercli.PeerAddr(me, ref.Node); err != nil {
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), cli.PeerActTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), peercli.PeerActTimeout)
 	defer cancel()
 
 	res, err := me.WorkAct(ctx, a.MeshTransport(), ref.Node, req)

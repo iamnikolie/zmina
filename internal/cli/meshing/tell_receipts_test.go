@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func outStore(t *testing.T, file string) message.TellStore {
@@ -148,7 +148,7 @@ func TestTellReceiptsOnlyForASenderThatTakesThem(t *testing.T) {
 	_, _, err := zm(t, ops, "node", "init", "--name", "laptop", "--owner")
 	require.NoError(t, err)
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	box := mesh.Peer{Name: "box", Source: "called"}
 	require.NoError(t, me.UpdatePeers(func([]mesh.Peer) []mesh.Peer { return []mesh.Peer{box} }))

@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -53,7 +54,7 @@ func (a *area) todoAddAction(ctx context.Context, kind string, args []string, as
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, cli.PeerActTimeout)
+	ctx, cancel := context.WithTimeout(ctx, peercli.PeerActTimeout)
 	defer cancel()
 
 	// A request based on no file: the node writes nothing and answers with the file it holds.

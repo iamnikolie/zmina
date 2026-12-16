@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func needTmux(t *testing.T) {
@@ -219,7 +219,7 @@ func TestCrewHealthTellsSumAndHeldOnlyForASpreadCrew(t *testing.T) {
 	}
 
 	byCrew := map[string]mesh.CrewHealth{}
-	for _, h := range cli.CrewHealth() {
+	for _, h := range localnode.CrewHealth() {
 		byCrew[h.Crew] = h
 	}
 
@@ -361,7 +361,7 @@ func TestDoctorAndNodeLsShowPlacement(t *testing.T) {
 	_, _, err = zm(t, crewPathOf(t, "default"), "node", "init", "--name", "alpha", "--owner")
 	require.NoError(t, err)
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	sum := crew.SumOf(mustRead(t, ops))

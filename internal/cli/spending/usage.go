@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-
 	"slices"
 	"sort"
 	"strconv"
@@ -15,16 +14,17 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupOwner, build((*area).usageCommand)) }
@@ -60,11 +60,11 @@ func (a *area) usageCommand() *cobra.Command {
 
 			crews := []usage.Crew{{Key: a.CrewKey(), Path: a.CrewPath()}}
 			if all {
-				crews = cli.LocalCrews(a.ExtraCrew())
+				crews = localnode.LocalCrews(a.ExtraCrew())
 			}
 
 			node := ""
-			if me, err := cli.OpenNode(); err == nil {
+			if me, err := localnode.Open(); err == nil {
 				node = me.Name
 			}
 
@@ -175,7 +175,7 @@ func crewsOf(cells []cost.Cell) map[string]bool {
 // peersUsage asks every peer with an address for its crews' cells, all at once; a peer that does not answer is
 // missing, with why.
 func peersUsage(ctx context.Context, since string, fills bool) usage.PeerCells {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return usage.PeerCells{}
 	}
@@ -246,7 +246,7 @@ func peersUsage(ctx context.Context, since string, fills bool) usage.PeerCells {
 }
 
 func peerUsage(ctx context.Context, p mesh.Peer, since string, fills bool) (usage.PeerCells, error) {
-	ctx, cancel := context.WithTimeout(ctx, cli.PeerUsageTimeout)
+	ctx, cancel := context.WithTimeout(ctx, peercli.PeerUsageTimeout)
 	defer cancel()
 
 	var errs []error
@@ -257,7 +257,7 @@ func peerUsage(ctx context.Context, p mesh.Peer, since string, fills bool) (usag
 			args = append(args, "--by", toolView)
 		}
 
-		raw, err := cli.RunPeer(ctx, addr, nil, args...)
+		raw, err := peercli.RunPeer(ctx, addr, nil, args...)
 		if err != nil {
 			errs = append(errs, err)
 
@@ -320,7 +320,7 @@ func peerUsage(ctx context.Context, p mesh.Peer, since string, fills bool) (usag
 		return pc, nil
 	}
 
-	return usage.PeerCells{}, cli.FirstLine(errors.Join(errs...))
+	return usage.PeerCells{}, peercli.FirstLine(errors.Join(errs...))
 }
 
 // usageHead names the key column of a view.

@@ -11,11 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/serviceunit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/crew"
 )
 
 // serviceFakes puts launchctl, systemctl and loginctl first on PATH, as scripts that write their command line to a
@@ -168,7 +167,7 @@ func TestSystemdInstallInstallsTheCourierBesideTheTicker(t *testing.T) {
 
 	require.NoError(t, systemdInstall(&out, c, "/opt/zmina"))
 
-	dir := cli.SystemdDir()
+	dir := serviceunit.SystemdDir()
 	for _, f := range []string{"zmina-ops.service", "zmina-ops.timer", "zmina-ops.courier.service"} {
 		assert.FileExists(t, filepath.Join(dir, f))
 	}
@@ -203,7 +202,7 @@ func TestSystemdInstallWithTheCourierOff(t *testing.T) {
 
 	require.NoError(t, systemdInstall(&out, c, "/opt/zmina"))
 
-	dir := cli.SystemdDir()
+	dir := serviceunit.SystemdDir()
 	assert.FileExists(t, filepath.Join(dir, "zmina.timer"))
 	assert.NoFileExists(t, filepath.Join(dir, "zmina.courier.service"))
 	assert.Contains(t, out.String(), "courier: off in the crew file; none installed")
@@ -239,7 +238,7 @@ func TestSystemdUninstallRemovesTheCourier(t *testing.T) {
 
 	require.NoError(t, systemdUninstall(&out, c, ""))
 
-	dir := cli.SystemdDir()
+	dir := serviceunit.SystemdDir()
 	for _, f := range []string{"zmina-ops.service", "zmina-ops.timer", "zmina-ops.courier.service"} {
 		assert.NoFileExists(t, filepath.Join(dir, f))
 	}
@@ -261,7 +260,7 @@ func TestSystemdInstallSaysWhenTheCourierFails(t *testing.T) {
 
 	err := systemdInstall(io.Discard, c, "/opt/zmina")
 	require.ErrorContains(t, err, "courier: systemctl --user restart: unit is masked")
-	assert.FileExists(t, filepath.Join(cli.SystemdDir(), "zmina.timer"))
+	assert.FileExists(t, filepath.Join(serviceunit.SystemdDir(), "zmina.timer"))
 }
 
 // systemd status: the courier's state and restarts under the ticker's, or what to run when it is not installed.
@@ -283,7 +282,7 @@ esac`)
 	assert.Contains(t, out.String(), "courier NRestarts=3")
 
 	// A ticker installed before the courier existed: status says what adds it.
-	require.NoError(t, os.Remove(filepath.Join(cli.SystemdDir(), "zmina.courier.service")))
+	require.NoError(t, os.Remove(filepath.Join(serviceunit.SystemdDir(), "zmina.courier.service")))
 
 	out.Reset()
 	require.NoError(t, systemdStatus(&out, c, ""))
@@ -291,7 +290,7 @@ esac`)
 	assert.NotContains(t, out.String(), "courier ActiveState")
 
 	// Off in the crew file with the unit still there: says it is to be removed.
-	require.NoError(t, os.WriteFile(filepath.Join(cli.SystemdDir(), "zmina.courier.service"), []byte("[Service]\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(serviceunit.SystemdDir(), "zmina.courier.service"), []byte("[Service]\n"), 0o644))
 	c.Courier = "off"
 
 	out.Reset()
@@ -312,23 +311,23 @@ func TestLaunchdInstallInstallsTheCourierBesideTheTicker(t *testing.T) {
 	assert.Equal(t, "io.iamnikolie.zmina.ops", tick)
 	assert.Equal(t, "io.iamnikolie.zmina-courier.ops", courier)
 
-	assert.FileExists(t, cli.PlistPath(tick))
-	assert.FileExists(t, cli.PlistPath(courier))
+	assert.FileExists(t, serviceunit.PlistPath(tick))
+	assert.FileExists(t, serviceunit.PlistPath(courier))
 
-	plist, err := os.ReadFile(cli.PlistPath(courier))
+	plist, err := os.ReadFile(serviceunit.PlistPath(courier))
 	require.NoError(t, err)
 	assert.Contains(t, string(plist), "<string>_courier</string><string>--crew</string><string>"+c.Path+"</string>")
 	assert.Contains(t, string(plist), "<key>KeepAlive</key><true/>")
 
 	got := calls()
 	boot := "launchctl bootstrap " + domain() + " "
-	assert.Contains(t, got, boot+cli.PlistPath(tick))
-	assert.Contains(t, got, boot+cli.PlistPath(courier))
+	assert.Contains(t, got, boot+serviceunit.PlistPath(tick))
+	assert.Contains(t, got, boot+serviceunit.PlistPath(courier))
 	assert.Contains(t, got, "launchctl bootout "+domain()+"/"+courier, "an agent that is loaded is replaced")
-	assert.Less(t, index(got, boot+cli.PlistPath(tick)), index(got, boot+cli.PlistPath(courier)), "the ticker first")
+	assert.Less(t, index(got, boot+serviceunit.PlistPath(tick)), index(got, boot+serviceunit.PlistPath(courier)), "the ticker first")
 
-	assert.Contains(t, out.String(), "ticker installed: "+cli.PlistPath(tick))
-	assert.Contains(t, out.String(), "courier installed: "+cli.PlistPath(courier)+" · log "+
+	assert.Contains(t, out.String(), "ticker installed: "+serviceunit.PlistPath(tick))
+	assert.Contains(t, out.String(), "courier installed: "+serviceunit.PlistPath(courier)+" · log "+
 		filepath.Join(filepath.Dir(c.Path), "courier.log"))
 }
 
@@ -340,20 +339,20 @@ func TestLaunchdInstallWithTheCourierOff(t *testing.T) {
 	var out bytes.Buffer
 
 	require.NoError(t, launchdInstall(&out, c, "/opt/zmina"))
-	assert.FileExists(t, cli.PlistPath(c.LaunchdLabel()))
-	assert.NoFileExists(t, cli.PlistPath(c.CourierLabel()))
+	assert.FileExists(t, serviceunit.PlistPath(c.LaunchdLabel()))
+	assert.NoFileExists(t, serviceunit.PlistPath(c.CourierLabel()))
 	assert.Contains(t, out.String(), "courier: off in the crew file; none installed")
-	assert.NotContains(t, calls(), "launchctl bootstrap "+domain()+" "+cli.PlistPath(c.CourierLabel()))
+	assert.NotContains(t, calls(), "launchctl bootstrap "+domain()+" "+serviceunit.PlistPath(c.CourierLabel()))
 
-	require.NoError(t, os.WriteFile(cli.PlistPath(c.CourierLabel()), []byte("<plist/>"), 0o644))
+	require.NoError(t, os.WriteFile(serviceunit.PlistPath(c.CourierLabel()), []byte("<plist/>"), 0o644))
 
 	out.Reset()
 	require.NoError(t, launchdInstall(&out, c, "/opt/zmina"))
 
-	assert.NoFileExists(t, cli.PlistPath(c.CourierLabel()))
+	assert.NoFileExists(t, serviceunit.PlistPath(c.CourierLabel()))
 	assert.Contains(t, out.String(), "courier: off in the crew file; the one that was installed is removed")
 	assert.Contains(t, calls(), "launchctl bootout "+domain()+"/"+c.CourierLabel(), "and unloaded")
-	assert.NotContains(t, calls(), "launchctl bootstrap "+domain()+" "+cli.PlistPath(c.CourierLabel()))
+	assert.NotContains(t, calls(), "launchctl bootstrap "+domain()+" "+serviceunit.PlistPath(c.CourierLabel()))
 }
 
 func TestLaunchdUninstallRemovesTheCourier(t *testing.T) {
@@ -367,8 +366,8 @@ func TestLaunchdUninstallRemovesTheCourier(t *testing.T) {
 	var out bytes.Buffer
 
 	require.NoError(t, launchdUninstall(&out, c, ""))
-	assert.NoFileExists(t, cli.PlistPath(c.LaunchdLabel()))
-	assert.NoFileExists(t, cli.PlistPath(c.CourierLabel()))
+	assert.NoFileExists(t, serviceunit.PlistPath(c.LaunchdLabel()))
+	assert.NoFileExists(t, serviceunit.PlistPath(c.CourierLabel()))
 	assert.Contains(t, calls(), "launchctl bootout "+domain()+"/"+c.CourierLabel())
 	assert.Contains(t, out.String(), "ticker uninstalled")
 	assert.Contains(t, out.String(), "courier uninstalled")
@@ -384,7 +383,7 @@ func TestLaunchdInstallSaysWhenTheCourierFails(t *testing.T) {
 
 	err := launchdInstall(io.Discard, c, "/opt/zmina")
 	require.ErrorContains(t, err, "courier: launchctl bootstrap: Bootstrap failed: 5")
-	assert.FileExists(t, cli.PlistPath(c.LaunchdLabel()), "the ticker is installed")
+	assert.FileExists(t, serviceunit.PlistPath(c.LaunchdLabel()), "the ticker is installed")
 }
 
 // launchd status: the courier's own state, pid and runs under the ticker's, once each, or what to run.
@@ -413,8 +412,8 @@ esac`)
 	require.NoError(t, launchdStatus(&out, c, ""))
 	assert.Contains(t, out.String(), "courier: not installed: zmina ticker install adds it")
 
-	require.NoError(t, os.MkdirAll(filepath.Dir(cli.PlistPath(c.CourierLabel())), 0o755))
-	require.NoError(t, os.WriteFile(cli.PlistPath(c.CourierLabel()), []byte("<plist/>"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Dir(serviceunit.PlistPath(c.CourierLabel())), 0o755))
+	require.NoError(t, os.WriteFile(serviceunit.PlistPath(c.CourierLabel()), []byte("<plist/>"), 0o644))
 
 	out.Reset()
 	require.NoError(t, launchdStatus(&out, c, ""))
@@ -431,35 +430,35 @@ esac`)
 func TestUnitFilesAreWhatTheInstalledChecksLookFor(t *testing.T) {
 	c := unitCrew(t, "ops", "")
 
-	for name, units := range map[string]func(*crew.Crew) (bool, bool){"launchd": cli.LaunchdUnits, "systemd": cli.SystemdUnits} {
+	for name, units := range map[string]func(*crew.Crew) (bool, bool){"launchd": serviceunit.LaunchdUnits, "systemd": serviceunit.SystemdUnits} {
 		ticker, courier := units(c)
 		assert.False(t, ticker || courier, name+": nothing installed yet")
 	}
 
-	require.NoError(t, os.MkdirAll(cli.SystemdDir(), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(cli.SystemdDir(), "zmina-ops.timer"), nil, 0o644))
+	require.NoError(t, os.MkdirAll(serviceunit.SystemdDir(), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(serviceunit.SystemdDir(), "zmina-ops.timer"), nil, 0o644))
 
-	ticker, courier := cli.SystemdUnits(c)
+	ticker, courier := serviceunit.SystemdUnits(c)
 	assert.True(t, ticker)
 	assert.False(t, courier, "a ticker alone is not a courier")
 
-	require.NoError(t, os.WriteFile(filepath.Join(cli.SystemdDir(), "zmina-ops.courier.service"), nil, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(serviceunit.SystemdDir(), "zmina-ops.courier.service"), nil, 0o644))
 
-	ticker, courier = cli.SystemdUnits(c)
+	ticker, courier = serviceunit.SystemdUnits(c)
 	assert.True(t, ticker && courier)
 
-	require.NoError(t, os.MkdirAll(filepath.Dir(cli.PlistPath(c.LaunchdLabel())), 0o755))
-	require.NoError(t, os.WriteFile(cli.PlistPath(c.CourierLabel()), nil, 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Dir(serviceunit.PlistPath(c.LaunchdLabel())), 0o755))
+	require.NoError(t, os.WriteFile(serviceunit.PlistPath(c.CourierLabel()), nil, 0o644))
 
-	ticker, courier = cli.LaunchdUnits(c)
+	ticker, courier = serviceunit.LaunchdUnits(c)
 	assert.False(t, ticker, "the courier's plist is not the ticker's")
 	assert.True(t, courier)
 
 	// This machine's pair is the one of its own service manager.
-	want := map[string]func(*crew.Crew) (bool, bool){"darwin": cli.LaunchdUnits, "linux": cli.SystemdUnits}[runtime.GOOS]
+	want := map[string]func(*crew.Crew) (bool, bool){"darwin": serviceunit.LaunchdUnits, "linux": serviceunit.SystemdUnits}[runtime.GOOS]
 	if want != nil {
 		wantT, wantC := want(c)
-		gotT, gotC := cli.InstalledUnits(c)
+		gotT, gotC := serviceunit.InstalledUnits(c)
 		assert.Equal(t, []bool{wantT, wantC}, []bool{gotT, gotC})
 	}
 }

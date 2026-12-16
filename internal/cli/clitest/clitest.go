@@ -14,20 +14,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/spf13/cobra"
-	"github.com/stretchr/testify/require"
-	"golang.org/x/sys/unix"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/host"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/roleproc"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/testtmux"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/turn"
+	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 )
 
 // SandboxMark is set in the sandbox: a test that runs its binary again as a child (a fake peer, a hint run by sh)
@@ -236,9 +237,9 @@ roles:
 
 	// The fake claude keeps no transcripts: a resume test names any session it likes. TestUpResumeThatEndsAtOnce puts
 	// the real check back.
-	keep := cli.HasTranscript
-	cli.HasTranscript = func(string, string) bool { return true }
-	t.Cleanup(func() { cli.HasTranscript = keep })
+	keep := roleproc.HasTranscript
+	roleproc.HasTranscript = func(string, string) bool { return true }
+	t.Cleanup(func() { roleproc.HasTranscript = keep })
 
 	// The free space of the machine the tests run on is no business of theirs: a crew has room unless a test says not.
 	keepFree := host.DiskFree
@@ -469,7 +470,7 @@ func FarBox(t *testing.T, homeA, from string, zm Runner) string {
 func OutboxBodies(t *testing.T) []string {
 	t.Helper()
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	out, err := me.Outbox()

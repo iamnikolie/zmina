@@ -1,10 +1,12 @@
-package cli
+// Package localnode discovers the crews on this machine and reports their health to mesh peers.
+package localnode
 
 import (
 	"fmt"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // OtherCrews names the crews called key this node knows of, each with how it stands, leaving out skip. A node's
@@ -77,4 +79,15 @@ func PeersHeld(key string, now time.Time) map[string][]string {
 	}
 
 	return out
+}
+
+// SeenWithin is how old what a peer told may be before it is said to be old, and before tell asks again.
+const SeenWithin = 2 * time.Minute
+
+func SeenAgo(at, now time.Time) string {
+	if d := now.Sub(at); d > SeenWithin {
+		return ", as of " + txt.Age(d) + " ago"
+	}
+
+	return ""
 }

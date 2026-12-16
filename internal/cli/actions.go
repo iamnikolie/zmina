@@ -10,7 +10,9 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/todoflow"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -30,7 +32,7 @@ func (a *App) ActionSetup(target string) (PushSetup, error) {
 		return PushSetup{}, err
 	}
 
-	me, err := OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return PushSetup{}, err
 	}
@@ -48,7 +50,7 @@ func (a *App) ActionSetup(target string) (PushSetup, error) {
 		return PushSetup{}, fmt.Errorf("%s is not one of nodes: (%s)", target, strings.Join(cr.NodeNames(), ", "))
 	}
 
-	if why := CrewSyncRefusal(PeerOf(me, target)); why != "" {
+	if why := CrewSyncRefusal(peercli.PeerOf(me, target)); why != "" {
 		return PushSetup{}, errors.New(why)
 	}
 
@@ -121,7 +123,7 @@ func (a *App) ActionWhy(act asks.Action) (PushSetup, string) {
 // ActionPush sends the file once and says how it ended: pushed, refused (the file there is not the one the owner saw replaced:
 // nothing written, with the difference against the file there now), or failed.
 func (a *App) ActionPush(ctx context.Context, run *ActionRun) (result, diff string) {
-	ctx, cancel := context.WithTimeout(ctx, PeerActTimeout)
+	ctx, cancel := context.WithTimeout(ctx, peercli.PeerActTimeout)
 	defer cancel()
 
 	act, set := run.Act, run.Set

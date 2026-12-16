@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // orgPushWorld is the owner node alpha (orgWorld: crews web and office) and beta, a node of its own whose declarations are kept in
@@ -68,7 +68,7 @@ func newOrgPushWorld(t *testing.T) *orgPushWorld {
 	req, err := mesh.Init(bdir, "beta")
 	require.NoError(t, err)
 
-	g, err := mesh.SignRequest(cli.MeshDir(), req, time.Now())
+	g, err := mesh.SignRequest(localnode.MeshDir(), req, time.Now())
 	require.NoError(t, err)
 	require.NoError(t, mesh.Accept(bdir, g))
 
@@ -88,7 +88,7 @@ func newOrgPushWorld(t *testing.T) *orgPushWorld {
 func (w *orgPushWorld) meet(orgV1 bool, orgs []mesh.OrgRev) {
 	w.t.Helper()
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(w.t, err)
 
 	cert := w.beta.Cert
@@ -142,7 +142,7 @@ func TestOrgPushSendsTheDeclaration(t *testing.T) {
 	assert.Equal(t, []string{"mesh alpha|acme"}, w.puts)
 
 	// What beta keeps is the owner's own declaration, byte for byte.
-	mine, err := os.ReadFile(cli.OrgStore().Path("acme"))
+	mine, err := os.ReadFile(localnode.OrgStore().Path("acme"))
 	require.NoError(t, err)
 	theirs, err := os.ReadFile(w.store.Path("acme"))
 	require.NoError(t, err)
@@ -229,7 +229,7 @@ func TestOrgPushRefusals(t *testing.T) {
 	assert.Empty(t, w.puts, "nothing was sent")
 
 	w.meet(true, nil)
-	require.NoError(t, os.Remove(filepath.Join(cli.MeshDir(), "owner.key")))
+	require.NoError(t, os.Remove(filepath.Join(localnode.MeshDir(), "owner.key")))
 
 	_, _, err = w.push("beta")
 	require.ErrorContains(t, err, "owner.key")
@@ -249,7 +249,7 @@ func TestOrgPushToANodeAheadWritesNothing(t *testing.T) {
 	// This node goes back to rev 1, as a node that missed rev 2 would hold it.
 	d := org.Declaration{V: org.Version, Name: "acme", Rev: 1, Home: "alpha",
 		Crews: map[string]org.Crew{"web": {Nodes: []string{"alpha"}}, "office": {Nodes: []string{"beta"}}}}
-	require.NoError(t, os.WriteFile(cli.OrgStore().Path("acme"), ownerSigned(t, d), 0o600))
+	require.NoError(t, os.WriteFile(localnode.OrgStore().Path("acme"), ownerSigned(t, d), 0o600))
 
 	_, errOut, err := w.push("beta")
 	require.Error(t, err)
@@ -261,7 +261,7 @@ func TestOrgPushToANodeAheadWritesNothing(t *testing.T) {
 func ownerSigned(t *testing.T, d org.Declaration) []byte {
 	t.Helper()
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	d.Sig, err = me.OwnerSign(d.Message())
@@ -357,11 +357,11 @@ func TestOrgPushWithNoAnswerKeepsTheNodeARecipient(t *testing.T) {
 func TestOrgPushInterruptedAfterItsHelloStillShowsDrift(t *testing.T) {
 	w := newOrgPushWorld(t)
 
-	raw, err := os.ReadFile(cli.OrgStore().Path("acme"))
+	raw, err := os.ReadFile(localnode.OrgStore().Path("acme"))
 	require.NoError(t, err)
 
 	// What the sender left when it died: the push noted, then the hello of its session (rev none), then beta kept rev 1.
-	require.NoError(t, cli.OrgStore().NoteSending("acme", "beta", 1, time.Now().Add(-time.Minute)))
+	require.NoError(t, localnode.OrgStore().NoteSending("acme", "beta", 1, time.Now().Add(-time.Minute)))
 	w.meet(true, nil)
 	_, _, err = orgops.KeepOrg(w.store, w.beta.Owner, "acme", raw)
 	require.NoError(t, err)

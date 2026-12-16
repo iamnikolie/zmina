@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cockpitstate"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // The dispatcher hears once a day, for each thing that runs the code of an earlier zmina, that it needs a restart:
@@ -85,10 +85,10 @@ func TestVersionBeatNotifiesOwnerOnceADayPerSkew(t *testing.T) {
 	require.Len(t, notes, 1, "a day later it is told again while it lasts")
 
 	// Another skew is told at once and does not bring the first back.
-	raw, err := json.Marshal(cli.Cockpit{URL: "http://127.0.0.1:7517/", PID: os.Getpid(), Handoff: "h", Version: "v1.0.0"})
+	raw, err := json.Marshal(cockpitstate.Server{URL: "http://127.0.0.1:7517/", PID: os.Getpid(), Handoff: "h", Version: "v1.0.0"})
 	require.NoError(t, err)
-	require.NoError(t, os.MkdirAll(filepath.Dir(cli.CockpitStatePath()), 0o700))
-	require.NoError(t, os.WriteFile(cli.CockpitStatePath(), raw, 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Dir(cockpitstate.Path()), 0o700))
+	require.NoError(t, os.WriteFile(cockpitstate.Path(), raw, 0o600))
 
 	notes = beat(day.Add(25 * time.Hour))
 	require.Len(t, notes, 1)
@@ -97,7 +97,7 @@ func TestVersionBeatNotifiesOwnerOnceADayPerSkew(t *testing.T) {
 
 	// Restarted: the skew is forgotten, and one that comes back is told again at once.
 	set(func(st *shift.State) { st.Role("rev").Version = "v1.1.0" })
-	require.NoError(t, os.Remove(cli.CockpitStatePath()))
+	require.NoError(t, os.Remove(cockpitstate.Path()))
 	assert.Empty(t, beat(day.Add(26*time.Hour)))
 
 	told := readVersionTold(dir)

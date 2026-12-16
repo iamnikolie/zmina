@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -74,7 +75,7 @@ func filedBy(by, role, node string) bool {
 // the ticker runs the check with no lock held (farCloseBeat): its closure comes back as the task's outcome, a refusal as a rejected
 // receipt. A read receipt goes back for what is taken.
 func (a *area) takeTaskClose(key string, from mesh.Address, id string, b mesh.CrewBody, sent time.Time) error {
-	c, err := cli.LocalCrew(key)
+	c, err := localnode.LocalCrew(key)
 	if err != nil {
 		return refusedf("no crew %s here", key)
 	}
@@ -262,7 +263,7 @@ func lateFarClose(t task.Task, by string, sent time.Time) string {
 // is next up, one whose queue is full is told by a later beat; a read receipt goes back. A copy of an answer already taken is
 // taken again with nothing done.
 func (a *area) takeAskReply(key string, from mesh.Address, id string, b mesh.CrewBody) error {
-	c, err := cli.LocalCrew(key)
+	c, err := localnode.LocalCrew(key)
 	if err != nil {
 		return refusedf("no crew %s here", key)
 	}
@@ -349,7 +350,7 @@ func sameReply(ask asks.Ask, p mesh.AskReply) bool {
 // takenReceipt queues the read receipt of a close or a reply taken here, back to its writer: its envelope id is fixed by the
 // envelope and the stage, so a copy taken again queues the same one.
 func takenReceipt(key string, from mesh.Address, id string, b mesh.CrewBody) error {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return err
 	}

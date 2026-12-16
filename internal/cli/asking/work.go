@@ -5,10 +5,12 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/taskproof"
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
@@ -29,7 +31,7 @@ func continueReview(s *shift.Shift, n *ledger.NewTask, it later.Item, role strin
 
 	// A review of a branch is taken up as the same review, auto_review or not: of the head it was filed at, which its close
 	// compares with the branch's. It is of no task: nothing follows it.
-	if cli.BranchReviewOf(from) {
+	if taskproof.BranchReviewOf(from) {
 		n.Review = &task.Review{Branch: from.Review.Branch, Head: from.Review.Head, Round: from.Review.Round}
 		n.Title = from.Title
 
@@ -64,7 +66,7 @@ func continueReview(s *shift.Shift, n *ledger.NewTask, it later.Item, role strin
 	// The review taken up again keeps the depth the sample gave it, and so its rounds.
 	n.Review = &task.Review{Of: root.ID, Round: from.Review.Round, Depth: from.Review.Depth}
 	n.Title = review.Title(root)
-	n.AskedFor = cli.ReviewAskedFor(s, root, byID, from.Review.Round, review.SampledRounds(byID, root, rounds), from.Review.Depth, review.Copy{})
+	n.AskedFor = taskproof.ReviewAskedFor(s, root, byID, from.Review.Round, review.SampledRounds(byID, root, rounds), from.Review.Depth, review.Copy{})
 
 	if n.Repo == "" {
 		n.Repo, n.Project = from.Repo, from.Project
@@ -84,7 +86,7 @@ func (a *area) askWork(s *shift.Shift, ask *asks.Ask) error {
 			return err
 		}
 
-		if !r.Local(cli.NodeHere(), a.CrewKey()) {
+		if !r.Local(localnode.NodeHere(), a.CrewKey()) {
 			ask.Work = r.String()
 
 			return nil
@@ -109,7 +111,7 @@ func (a *area) askWork(s *shift.Shift, ask *asks.Ask) error {
 		return nil
 	}
 
-	if r, err := work.ParseRef(t.Works[0]); err == nil && r.Local(cli.NodeHere(), a.CrewKey()) {
+	if r, err := work.ParseRef(t.Works[0]); err == nil && r.Local(localnode.NodeHere(), a.CrewKey()) {
 		ask.Work = r.ID
 	}
 

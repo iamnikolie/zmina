@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/pass"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -39,7 +39,7 @@ func (p passOrg) Stand() pass.Stand {
 		return p.Unknown(pass.Unknown(err))
 	}
 
-	st := cli.DispatchStandOf(c, p.A.CrewKey(), time.Now())
+	st := localnode.DispatchStandOf(c, p.A.CrewKey(), time.Now())
 	if st.Mode == pass.ModeUnknown {
 		return p.Unknown(st)
 	}
@@ -74,7 +74,7 @@ func (p passOrg) Send(ctx context.Context, key string, d mesh.Dispatch) error {
 		return err
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func (p passOrg) Send(ctx context.Context, key string, d mesh.Dispatch) error {
 }
 
 func (p passOrg) Waits(key string) bool {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		// Not told: what was sent is taken to wait, and is not given up on.
 		return true
@@ -107,7 +107,7 @@ func (p passOrg) Waits(key string) bool {
 
 // Reclaim takes the body out of the outbox under the sync lock, so no round of this node hands it over meanwhile.
 func (p passOrg) Reclaim(key string) (bool, error) {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return false, err
 	}
@@ -136,7 +136,7 @@ func (p passOrg) Refusals(keys []string) []pass.Refusal {
 		return nil
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return nil
 	}
@@ -171,7 +171,7 @@ func takeDispatchRefusal(s *shift.Shift, me string, r mesh.Receipt) (bool, error
 // info. Under the crew's lock, in one save; a body handed again is not noted twice (the mesh's seen list, the hand-back's id,
 // and a note that still waits is not queued twice).
 func (a *area) takeDispatch(key string, from mesh.Address, b mesh.CrewBody) error {
-	c, err := cli.LocalCrew(key)
+	c, err := localnode.LocalCrew(key)
 	if err != nil {
 		return refusedf("no crew %s here", key)
 	}
@@ -246,7 +246,7 @@ func (a *area) dispatchBeat(now time.Time) {
 
 	a.carryBeat(c)
 
-	st := cli.DispatchStandOf(c, a.CrewKey(), now)
+	st := localnode.DispatchStandOf(c, a.CrewKey(), now)
 	if st.Mode == pass.ModeUnknown {
 		return
 	}

@@ -12,14 +12,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/fsx"
-
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/fsx"
+	"github.com/iamnikolie/zmina/internal/serviceunit"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/spf13/cobra"
 )
 
 // courierBy is who the events of the courier are by, its own start and stop and what its passes do: the beat's own
@@ -392,9 +391,9 @@ func (a *area) courier(ctx context.Context, poll, maxLife time.Duration) error {
 
 	dir := filepath.Dir(path)
 
-	release, err := cli.LockCourier(dir)
+	release, err := serviceunit.LockCourier(dir)
 
-	var running *cli.CourierRunning
+	var running *serviceunit.CourierRunning
 	if errors.As(err, &running) {
 		fmt.Fprintln(a.Out, running)
 

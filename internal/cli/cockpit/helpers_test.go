@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/doctor"
+	"github.com/iamnikolie/zmina/internal/screenview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
@@ -72,14 +73,14 @@ var (
 	mustCrew = clitest.MustCrew
 )
 
-func activeDialog(screen, question string) ([]cli.DialogOption, bool) {
-	return cli.ScreenReader{}.ActiveDialog(screen, question)
+func activeDialog(screen, question string) ([]screenview.DialogOption, bool) {
+	return screenview.Reader{}.ActiveDialog(screen, question)
 }
 
-func dialogLines(screen string) []string { return cli.ScreenReader{}.DialogLines(screen) }
+func dialogLines(screen string) []string { return screenview.Reader{}.DialogLines(screen) }
 
 func onScreen(screen, want string, options ...string) bool {
-	return cli.ScreenReader{}.OnScreen(screen, want, options...)
+	return screenview.Reader{}.OnScreen(screen, want, options...)
 }
 
 // ageDuties makes every duty this machine's crews share look claimed by ago, as the beats of a crew that stopped leave them.

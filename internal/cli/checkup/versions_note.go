@@ -9,9 +9,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cockpitstate"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
+	"github.com/iamnikolie/zmina/internal/pluginhost"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -30,8 +31,8 @@ type codeSkew struct {
 func codeSkews(c *crew.Crew, st *shift.State, this string) []codeSkew {
 	var out []codeSkew
 
-	if r, ok := cli.RecordedCockpit(); ok && r.Version != this {
-		out = append(out, codeSkew{key: "ui@" + r.Version, text: cli.CockpitSkew(r, this)})
+	if r, ok := cockpitstate.Recorded(); ok && r.Version != this {
+		out = append(out, codeSkew{key: "ui@" + r.Version, text: cockpitstate.Skew(r, this)})
 	}
 
 	codex, _, _ := staleRoles(c, st, this)
@@ -147,7 +148,7 @@ func (a *area) versionBeat(now time.Time) {
 		if !c.NotifiesOn(crew.NotifyVersion) {
 			continue
 		}
-		if err := cli.Notify(c, crew.NotifyVersion, sk.key, "version: "+sk.text); err != nil {
+		if err := pluginhost.Notify(c, crew.NotifyVersion, sk.key, "version: "+sk.text); err != nil {
 			// Leave this skew due for a later beat after the notification command failed.
 			delete(next, sk.key)
 			a.PrintTick([]string{"version notify: " + err.Error()})

@@ -7,6 +7,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -21,7 +22,7 @@ func (a *area) taskWorks(s *shift.Shift, given []string) ([]string, string, erro
 		return nil, "", nil
 	}
 
-	node, key := cli.NodeHere(), a.CrewKey()
+	node, key := localnode.NodeHere(), a.CrewKey()
 
 	if len(given) > 0 {
 		var out []string
@@ -86,7 +87,7 @@ func (a *area) coordWait(on string) string {
 func (a *area) workLimitAsk(s *shift.Shift, t task.Task, kind, title, text string) {
 	for _, ref := range t.Works {
 		r, err := work.ParseRef(ref)
-		if err != nil || !r.Local(cli.NodeHere(), a.CrewKey()) {
+		if err != nil || !r.Local(localnode.NodeHere(), a.CrewKey()) {
 			continue
 		}
 

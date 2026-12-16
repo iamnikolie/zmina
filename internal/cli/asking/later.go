@@ -8,20 +8,20 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/execution"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupOwner, build((*area).laterCommand)) }
@@ -466,7 +466,7 @@ func (a *area) parkedWorks(s *shift.Shift, id string) []string {
 				continue
 			}
 
-			if r, err := work.ParseRef(ref); err == nil && r.Local(cli.NodeHere(), a.CrewKey()) {
+			if r, err := work.ParseRef(ref); err == nil && r.Local(localnode.NodeHere(), a.CrewKey()) {
 				if w, err := cli.WorkStore(s.Crew).Get(r.ID); err != nil || !w.State.Open() {
 					continue
 				}

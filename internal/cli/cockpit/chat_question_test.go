@@ -5,13 +5,13 @@ import (
 	"io"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/chat"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/screenview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func question(items ...chat.QuestionItem) *chat.Question {
@@ -95,10 +95,10 @@ func TestActiveDialogReadsTheBottomQuestion(t *testing.T) {
 	rows, ok := activeDialog(liveDialog, "Which tabs?")
 	require.True(t, ok)
 	require.GreaterOrEqual(t, len(rows), 2)
-	assert.Equal(t, cli.DialogOption{N: 1, Label: "Talk", Ticked: true, Current: true}, rows[0])
+	assert.Equal(t, screenview.DialogOption{N: 1, Label: "Talk", Ticked: true, Current: true}, rows[0])
 	assert.False(t, rows[1].Ticked)
-	assert.True(t, cli.DialogMatches(rows, []string{"Talk", "Later"}))
-	assert.False(t, cli.DialogMatches(rows, []string{"Later", "Talk"}), "options in another order are another question")
+	assert.True(t, screenview.DialogMatches(rows, []string{"Talk", "Later"}))
+	assert.False(t, screenview.DialogMatches(rows, []string{"Later", "Talk"}), "options in another order are another question")
 
 	_, ok = activeDialog(liveDialog, "Which screen?")
 	assert.False(t, ok)
@@ -132,7 +132,7 @@ func TestActiveDialogReadsThroughTheQuestionsRule(t *testing.T) {
 	q := "It is a real question: the reviewer is out of quota until Tuesday, 10 November, 13:15, and the review goes to the second seat meanwhile. Wait for Tuesday or buy more credits?"
 	rows, ok := activeDialog(barredDialog, q)
 	require.True(t, ok, "the rule is the dialog's frame, not words of the question")
-	assert.True(t, cli.DialogMatches(rows, []string{"Wait for Tuesday (Recommended)", "Buy credits"}))
+	assert.True(t, screenview.DialogMatches(rows, []string{"Wait for Tuesday (Recommended)", "Buy credits"}))
 	assert.True(t, rows[0].Current)
 	assert.True(t, onScreen(barredDialog, q, "Buy credits"))
 	assert.Equal(t, []string{"a │ b"}, dialogLines("│ a │ b │"), "a bar inside the words stays")

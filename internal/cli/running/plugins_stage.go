@@ -17,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/screenview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todolist"
@@ -474,7 +475,7 @@ func closureOf(c *crew.Crew, e plugin.Entry, at time.Time) plugin.Closure {
 		ch, ok := chosen[e.ID]
 
 		if !ok || !ch.At.After(e.Told) {
-			ch, ok = chosen[cli.DialogOfEvent(e.ID)]
+			ch, ok = chosen[screenview.DialogOfEvent(e.ID)]
 		}
 
 		if ok && ch.At.After(e.Told) {

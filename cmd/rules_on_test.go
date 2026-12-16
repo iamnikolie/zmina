@@ -8,22 +8,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/loophost"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // mainOf is where local main stands in the crew's repository api.
 func mainOf(t *testing.T, file string) string {
 	t.Helper()
 
-	env := &cli.LoopEnv{Env: os.Environ()}
+	env := &loophost.Env{Env: os.Environ()}
 	out, err := env.Git(context.Background(), filepath.Join(filepath.Dir(file), "api"), "rev-parse", "main")
 	require.NoError(t, err)
 

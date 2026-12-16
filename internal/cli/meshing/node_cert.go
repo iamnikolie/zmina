@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/spf13/cobra"
 )
 
 const certDay = 24 * time.Hour
@@ -105,7 +105,7 @@ func (a *area) nodeRenew() *cobra.Command {
 				return err
 			}
 
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
@@ -127,7 +127,7 @@ func (a *area) nodeRenew() *cobra.Command {
 			var cert mesh.Cert
 
 			if name == me.Name {
-				if cert, err = mesh.Renew(cli.MeshDir(), time.Now(), life); err != nil {
+				if cert, err = mesh.Renew(localnode.MeshDir(), time.Now(), life); err != nil {
 					return err
 				}
 			} else if cert, err = renewPeer(cmd.Context(), me, name, life); err != nil {
@@ -148,7 +148,7 @@ func (a *area) nodeRenew() *cobra.Command {
 // validWords is how long a fresh certificate counts, for the line that says it was made.
 func validWords(c mesh.Cert, now time.Time) string {
 	if at, has, _ := c.Expiry(); has {
-		return fmt.Sprintf("expires %s (%s)", at.UTC().Format(time.DateOnly), cli.InDays(at, now))
+		return fmt.Sprintf("expires %s (%s)", at.UTC().Format(time.DateOnly), peercli.InDays(at, now))
 	}
 
 	return "no expiry"
@@ -191,7 +191,7 @@ func renewPeer(ctx context.Context, me *mesh.Node, name string, life time.Durati
 }
 
 func renewAt(ctx context.Context, me *mesh.Node, addr mesh.Addr, peer mesh.Peer, life time.Duration) (mesh.Cert, error) {
-	out, err := cli.RunPeer(ctx, addr, nil, "node", "init", "--name", peer.Name, "--json")
+	out, err := peercli.RunPeer(ctx, addr, nil, "node", "init", "--name", peer.Name, "--json")
 	if err != nil {
 		return mesh.Cert{}, err
 	}
@@ -205,13 +205,13 @@ func renewAt(ctx context.Context, me *mesh.Node, addr mesh.Addr, peer mesh.Peer,
 		return mesh.Cert{}, fmt.Errorf("%s: the zmina there is not %s with the key this owner certified: nothing was signed", addr, peer.Name)
 	}
 
-	g, err := mesh.SignRequestFor(cli.MeshDir(), r, time.Now(), life)
+	g, err := mesh.SignRequestFor(localnode.MeshDir(), r, time.Now(), life)
 	if err != nil {
 		return mesh.Cert{}, err
 	}
 
 	raw, _ := json.Marshal(g)
-	if _, err := cli.RunPeer(ctx, addr, raw, "node", "accept"); err != nil {
+	if _, err := peercli.RunPeer(ctx, addr, raw, "node", "accept"); err != nil {
 		return mesh.Cert{}, err
 	}
 
@@ -236,7 +236,7 @@ func (a *area) nodeRevoke() *cobra.Command {
 		Short: "On the owner's node: revoke the key of a node's certificate; every node that meets the list refuses it",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
@@ -285,7 +285,7 @@ func (a *area) certBeat(me *mesh.Node, now time.Time) {
 			return
 		}
 
-		_, text := cli.CertLine(c, now)
+		_, text := peercli.CertLine(c, now)
 		conds = append(conds, shift.Condition{Key: certKey + name, Title: "The mesh certificate of " + name + " " + certHeadline(c, now),
 			Text: who + " " + text + ".", Fix: "zmina node renew " + name + "  (on the owner's node)", Claim: certDuty})
 	}

@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/usage"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func stopped(t *testing.T, file string, at time.Time) {
@@ -177,7 +177,7 @@ func TestTellAsksTheFarNode(t *testing.T) {
 	require.ErrorContains(t, err, "Other crews of that name: laptop/ops (running)")
 	require.ErrorContains(t, err, "one name does not prove one crew")
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	out, err := me.Outbox()
 	require.NoError(t, err)
@@ -340,7 +340,7 @@ func TestHealthLeavesTemporaryRolesOut(t *testing.T) {
 		return nil
 	}))
 
-	h, ok := cli.HealthOf(usage.Crew{Key: "default", Path: file})
+	h, ok := localnode.HealthOf(usage.Crew{Key: "default", Path: file})
 	require.True(t, ok)
 	assert.Equal(t, []string{"dev"}, h.Held)
 	assert.Equal(t, crew.SumOf([]byte(body)), h.Sum)

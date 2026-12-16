@@ -6,13 +6,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/spf13/cobra"
-
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // spaceRefreshTimeout bounds one refresh, by hand or on the beat: what it does not finish waits for the next.
@@ -25,17 +24,17 @@ type spaceHome struct{}
 var _ mesh.SpaceHome = spaceHome{}
 
 func (spaceHome) at(name string) (space.Home, org.Declaration, string, error) {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return space.Home{}, org.Declaration{}, "", err
 	}
 
-	d, err := cli.OrgStore().Load(name, me.Owner)
+	d, err := localnode.OrgStore().Load(name, me.Owner)
 	if err != nil {
 		return space.Home{}, org.Declaration{}, "", err
 	}
 
-	return space.Open(cli.OrgStore().Dir, name).Home(), d, me.Name, nil
+	return space.Open(localnode.OrgStore().Dir, name).Home(), d, me.Name, nil
 }
 
 func (s spaceHome) Publish(ctx context.Context, name string, c space.Caller, op []byte) (space.Outcome, error) {
@@ -89,7 +88,7 @@ func (s spaceHome) Read(ctx context.Context, name string, c space.Caller, rev, s
 func (a *area) spaceRemote(ctx context.Context, h spaceHere) (r space.Remote, done func(), err error) {
 	if h.decl.Home == h.me.Name {
 		// The declaration is read again for every call, as spaceHome does for a call over the mesh.
-		decl := func() (org.Declaration, error) { return cli.OrgStore().Load(h.sp.Name, h.me.Owner) }
+		decl := func() (org.Declaration, error) { return localnode.OrgStore().Load(h.sp.Name, h.me.Owner) }
 
 		return space.Local{Home: h.sp.Home(), Decl: decl, Here: h.me.Name, Crew: h.key}, func() {}, nil
 	}

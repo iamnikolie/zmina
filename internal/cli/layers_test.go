@@ -104,6 +104,11 @@ func edgeError(from, to string, test bool) string {
 		return "production code imports a test fixture"
 	}
 
+	// The entry point resolves the crew named before a command.
+	if lf == entry && to == "internal/crewname" {
+		return ""
+	}
+
 	if test && lf == entry {
 		return "" // the whole-tree integration tests live in cmd
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/taskproof"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -101,7 +102,7 @@ func (a *area) reviewFindings(s *shift.Shift, rev task.Task) ([]task.Finding, er
 // reviewParts is what review rev wrote: its result's sections, in the order of its shape, else the note it was closed with.
 func (a *area) reviewParts(s *shift.Shift, rev task.Task) ([]string, error) {
 	if rev.Result != nil {
-		d, err := record.Load(s.Crew.StateDir(), "result", cli.RecordTask(rev, "result", rev.Result.Revision), rev.Result.Revision)
+		d, err := record.Load(s.Crew.StateDir(), "result", taskproof.RecordTask(rev, "result", rev.Result.Revision), rev.Result.Revision)
 		if err != nil {
 			return nil, fmt.Errorf("its result does not read: %w", err)
 		}

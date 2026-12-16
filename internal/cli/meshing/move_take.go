@@ -12,6 +12,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/record"
@@ -56,7 +57,7 @@ func (a *area) localRoleTakeCtx(ctx context.Context, call mesh.MoveCall) ([]byte
 // it the take is only finished (the placing and the start are made again until they are). A take refused a tombstone of the move
 // (called off), and a take of a move whose marker is another's, make nothing. Taken again with the same move id it is the same answer.
 func (a *area) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer, error) {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return move.TakeAnswer{}, err
 	}

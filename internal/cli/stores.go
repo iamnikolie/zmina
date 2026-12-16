@@ -2,10 +2,7 @@ package cli
 
 import (
 	"cmp"
-	"os"
 	"path/filepath"
-	"sort"
-	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/alarm"
@@ -15,12 +12,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/lesson"
-	"github.com/iamnikolie/zmina/internal/mesh"
-	"github.com/iamnikolie/zmina/internal/org"
-	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
-	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/iamnikolie/zmina/internal/work"
 )
 
@@ -73,40 +66,8 @@ func EventLog(c *crew.Crew) *events.Log {
 	return &events.Log{Path: c.Layout().Events()}
 }
 
-// LocalCrews finds the crews: ~/.zmina/crew.yaml and every ~/.zmina/<name>/crew.yaml, looked up again on each call
-// so a new crew shows without a restart; extra is a crew file given with --crew or $ZMINA_CREW.
-func LocalCrews(extra string) []usage.Crew {
-	var out []usage.Crew
-
-	seen := map[string]bool{}
-	add := func(key, path string) {
-		if _, err := os.Stat(path); err == nil && !seen[path] {
-			seen[path] = true
-			out = append(out, usage.Crew{Key: key, Path: path})
-		}
-	}
-
-	add("default", crew.ExpandHome("~/.zmina/crew.yaml"))
-
-	files, _ := filepath.Glob(crew.ExpandHome("~/.zmina/*/crew.yaml"))
-	sort.Strings(files)
-
-	for _, f := range files {
-		add(filepath.Base(filepath.Dir(f)), f)
-	}
-
-	if extra != "" {
-		add(strings.TrimSuffix(filepath.Base(extra), filepath.Ext(extra)), extra)
-	}
-
-	return out
-}
-
 // WorkStore is the crew's works.
 func WorkStore(c *crew.Crew) *work.Store { return &work.Store{Dir: c.Layout().Works()} }
-
-// NodeHere is this machine's node name, "" when it has none.
-func NodeHere() string { return mesh.NameIn(MeshDir()) }
 
 // LessonDir is where the crew keeps its lessons.
 func LessonDir(c *crew.Crew) string { return filepath.Join(c.StateDir(), "lessons") }
@@ -115,9 +76,6 @@ func LessonDir(c *crew.Crew) string { return filepath.Join(c.StateDir(), "lesson
 func LessonStore(c *crew.Crew) *lesson.Store {
 	return &lesson.Store{Dir: filepath.Join(LessonDir(c), "items")}
 }
-
-// OrgStore is the organizations' declarations this node holds: ~/.zmina/orgs/<org>/org.json.
-func OrgStore() org.Store { return orgops.Store() }
 
 // DocStore is the crew's documents, next to its crew file.
 func (a *App) DocStore() doc.Store {

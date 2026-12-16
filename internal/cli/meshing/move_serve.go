@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -138,7 +139,7 @@ func (a *area) moveCheck(call mesh.MoveCall) (move.Facts, error) {
 		return move.Facts{}, errors.New("check: at most 64 repositories")
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return move.Facts{}, err
 	}

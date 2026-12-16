@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/pass"
 	"github.com/iamnikolie/zmina/internal/usage"
+	"gopkg.in/yaml.v3"
 )
 
 // uiDispatch is one crew's dispatcher as the board's Dispatch view shows it: where work goes, its standing orders,
@@ -103,7 +103,7 @@ func (a *area) uiDispatch(mux *http.ServeMux) {
 	say := &dispatchSayer{}
 
 	mux.HandleFunc("GET /api/dispatch", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, uiDispatchAll(cli.LocalCrews(a.ExtraCrew()), time.Now(), say))
+		writeJSON(w, uiDispatchAll(localnode.LocalCrews(a.ExtraCrew()), time.Now(), say))
 	})
 }
 
@@ -140,7 +140,7 @@ func dispatchOf(key string, c *crew.Crew, now time.Time) uiDispatch {
 		d.Applies = r.IsPass()
 	}
 
-	d.Dispatches = cli.DispatchStandOf(c, key, now).Line(c.Location())
+	d.Dispatches = localnode.DispatchStandOf(c, key, now).Line(c.Location())
 
 	if d.Runtime == "" {
 		d.Runtime = "claude"

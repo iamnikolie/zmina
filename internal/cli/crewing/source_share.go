@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -146,7 +147,7 @@ func (a *area) shareRepos(path string, src crew.Source, now time.Time) []string 
 // thisNodeName is how a commit names this machine: its node name in the mesh, else "this machine". Never the host's own name,
 // which may carry its owner's name into a repository others read.
 func thisNodeName() string {
-	if me, err := cli.OpenNode(); err == nil && me.Name != "" {
+	if me, err := localnode.Open(); err == nil && me.Name != "" {
 		return me.Name
 	}
 
@@ -174,7 +175,7 @@ func (a *area) peerHoldsOther(path string, src crew.Source, now time.Time) bool 
 		return false
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return false
 	}

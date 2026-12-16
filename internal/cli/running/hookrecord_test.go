@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/screenview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const permissionAsk = `{"session_id":"s-1","hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion",` +
@@ -207,7 +207,7 @@ func TestChooseStaysOnTheScreenWhenAHookRecordedTheQuestion(t *testing.T) {
 			var id string
 
 			require.NoError(t, a.ReadState(func(s *shift.Shift) error {
-				v := cli.ViewOf(s, "dispatcher")
+				v := screenview.ViewOf(s, "dispatcher")
 				require.NotNil(t, v)
 				require.NotNil(t, v.Dialog, "the recorded question is the view's dialog either way")
 				assert.Equal(t, tc.question, v.Dialog.Question)
@@ -218,7 +218,7 @@ func TestChooseStaysOnTheScreenWhenAHookRecordedTheQuestion(t *testing.T) {
 			}))
 
 			require.NoError(t, a.WithState(func(s *shift.Shift) error {
-				err := cli.ChooseDialog(s, "dispatcher", "2:"+id)
+				err := screenview.ChooseDialog(s, "dispatcher", "2:"+id)
 				if tc.keys == nil {
 					require.ErrorContains(t, err, "no question on its screen now")
 

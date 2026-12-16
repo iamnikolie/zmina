@@ -12,15 +12,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/crewname"
+	"github.com/iamnikolie/zmina/internal/localnode"
+	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/iamnikolie/zmina/internal/peercli"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/word"
-
-	"github.com/iamnikolie/zmina/internal/crew"
-	"github.com/iamnikolie/zmina/internal/mesh"
-	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // A run aimed at another crew of this node.
@@ -38,7 +39,7 @@ func (a *App) Aimed(path string) *App {
 
 // CrewRun resolves a page call's crew key to one of the crews found, never to a path the page names.
 func (a *App) CrewRun(key string) (*App, error) {
-	for _, c := range LocalCrews(a.ExtraCrew()) {
+	for _, c := range localnode.LocalCrews(a.ExtraCrew()) {
 		if c.Key == key {
 			return a.Aimed(c.Path), nil
 		}
@@ -58,81 +59,6 @@ func (a *App) ExtraCrew() string {
 	}
 
 	return os.Getenv("ZMINA_CREW")
-}
-
-// OpenNode is this machine's node, telling its peers how its crews stand in every hello.
-func OpenNode() (*mesh.Node, error) {
-	n, err := mesh.Open(MeshDir())
-	if err != nil {
-		return nil, err
-	}
-
-	n.Health = CrewHealth
-	n.Orgs = func() []mesh.OrgRev { return HeldOrgRevs(n.Owner) }
-	n.OrgHold = func(e mesh.Envelope) string { return OrgLineHold(n, e) }
-
-	return n, nil
-}
-
-// CrewHealth is how every crew of this node stands, from its crew file and state; a crew that does not read is left
-// out, which says nothing about it.
-func CrewHealth() []mesh.CrewHealth {
-	out := []mesh.CrewHealth{}
-
-	for _, c := range LocalCrews("") {
-		if h, ok := HealthOf(c); ok {
-			out = append(out, h)
-		}
-	}
-
-	return out
-}
-
-func HealthOf(c usage.Crew) (mesh.CrewHealth, bool) {
-	// The crew file alone: what a peer is told is of the file every node holds, never of this node's temporary roles.
-	cr, err := crew.LoadFile(c.Path)
-	if err != nil {
-		return mesh.CrewHealth{}, false
-	}
-
-	st, err := shift.Read(cr.StateDir())
-	if err != nil {
-		return mesh.CrewHealth{}, false
-	}
-
-	now := time.Now()
-	h := mesh.CrewHealth{Crew: c.Key, TickAge: -1, Retired: cr.IsRetired(), MovedTo: cr.MovedTo}
-
-	if !st.LastTick.IsZero() {
-		h.TickAge = max(int64(now.Sub(st.LastTick).Seconds()), 0)
-	}
-
-	if !st.Stopped.IsZero() {
-		h.Stopped = max(int64(now.Sub(st.Stopped).Seconds()), 1)
-	}
-
-	// Only a crew whose file declares nodes: tells its file's sum and the roles it has up: for any other crew the hello is
-	// what it always was. The file is one for every node there, so a peer's sum that differs is drift, and a role up on two
-	// nodes is the split brain placement exists to prevent.
-	if cr.Spread() {
-		h.Sum = cr.Sum()
-
-		for _, name := range cr.Names() {
-			if rs := st.Roles[name]; name != cr.Dispatcher && rs != nil && rs.Up {
-				h.Held = append(h.Held, name)
-			}
-		}
-
-		// The holder records of its roaming roles, so a peer that missed a hop takes the later one. A crew with no roaming
-		// role tells none, and its hello is what it was.
-		for _, name := range cr.Roaming() {
-			if hr := cr.HolderOf(cr.Roles[name]); hr.Node != "" {
-				h.Roam = append(h.Roam, mesh.RoamHolder{Role: name, Holder: hr.Node, Epoch: hr.Epoch, Hop: hr.Hop})
-			}
-		}
-	}
-
-	return h, true
 }
 
 // WarnStanding tells whoever reads a crew's ledger, on stderr, that it is retired or stood still.
@@ -196,13 +122,13 @@ func (a *App) AcrossFromHere(s *shift.Shift, node, head, what string) (*AcrossFr
 	// The receipts and the answer come back to the crew the address names: that has to be this crew file, registered here
 	// under that name, never a name taken from the file's own name or another crew's.
 	key := a.CrewKey()
-	if reg, err := LocalCrew(key); err != nil || !SameFile(reg.Path, s.Crew.Path) {
+	if reg, err := localnode.LocalCrew(key); err != nil || !SameFile(reg.Path, s.Crew.Path) {
 		return nil, fmt.Errorf("%s: %s goes from a crew registered on this node, and %s is not one "+
 			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml",
 			head, what, s.Crew.Path)
 	}
 
-	me, err := OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return nil, err
 	}
@@ -234,8 +160,8 @@ func (a *App) QueueAcross(s *shift.Shift, x *AcrossFrom, role, kind string, payl
 		return nil, err
 	}
 
-	if peer := PeerOf(me, x.Node); len(e.Body) > peer.Takes() {
-		return nil, fmt.Errorf("%d bytes: %s takes at most %d%s", len(e.Body), x.Node, peer.Takes(), OlderPeer(peer))
+	if peer := peercli.PeerOf(me, x.Node); len(e.Body) > peer.Takes() {
+		return nil, fmt.Errorf("%d bytes: %s takes at most %d%s", len(e.Body), x.Node, peer.Takes(), peercli.OlderPeer(peer))
 	}
 
 	rec := message.CrewLineOut{RequestID: rid, Envelope: e.ID, From: mesh.Address{Node: me.Name, Crew: x.Key}.String(),
@@ -360,7 +286,7 @@ func (a *App) SaidOrg(ctx context.Context) (out []word.Said, problems []string) 
 				Problems []string    `json:"problems"`
 			}
 
-			ask, err := FarAskCtx(ctx, o.Me, p)
+			ask, err := peercli.FarAskCtx(ctx, o.Me, p)
 			if err == nil {
 				err = ask(&list, "said", "ls", "--here", "--json")
 			}
@@ -394,10 +320,10 @@ func (a *App) SaidOrg(ctx context.Context) (out []word.Said, problems []string) 
 // OwnOrg is the organization the crew of this command is a member of, as zmina <org> reads it, with this crew's own file
 // among its places whatever the declaration binds it to; a crew of no organization, or one not under ~/.zmina, is an
 // organization of one on this node.
-func (a *App) OwnOrg() OrgAt {
+func (a *App) OwnOrg() crewname.OrgAt {
 	path := a.CrewPath()
 
-	n := NameIndex{}
+	n := crewname.Index{}
 	paths := n.Read()
 
 	key := ""
@@ -413,10 +339,10 @@ func (a *App) OwnOrg() OrgAt {
 		name = o
 	}
 
-	o, err := OpenOrg(name)
+	o, err := crewname.OpenOrg(name)
 	if key == "" || err != nil {
-		o = OrgAt{Name: cmp.Or(key, "here")}
-		o.Me, _ = mesh.Open(MeshDir())
+		o = crewname.OrgAt{Name: cmp.Or(key, "here")}
+		o.Me, _ = mesh.Open(localnode.MeshDir())
 		o.Places = nil
 	}
 

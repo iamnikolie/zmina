@@ -16,12 +16,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/crewname"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/plain"
@@ -29,6 +28,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/spf13/cobra"
 )
 
 // The owner's layer: every live work, step and ask said again for the owner by a small model, once for each version of
@@ -247,7 +247,7 @@ func plainHeadFor(lang string) string {
 
 // plainTeams are the names of the teams the owner has here (organizations and crews), as the model is to read them.
 var plainTeams = func() string {
-	var n cli.NameIndex
+	var n crewname.Index
 
 	n.Read()
 

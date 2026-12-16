@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/loophost"
 	"github.com/iamnikolie/zmina/internal/turn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,7 +35,7 @@ func TestLoopMakeRunsInTheMachinesTurn(t *testing.T) {
 	prefix := machineTurn(t)
 	dir := verifyMakefile(t)
 
-	out, err := cli.NewLoopEnv(nil, os.Environ()).Make(context.Background(), dir, "verify")
+	out, err := loophost.New(nil, os.Environ()).Make(context.Background(), dir, "verify")
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "turn="+prefix+".1")
 	assert.Contains(t, out, "make verify (merge gate)", "a run that waits sees who holds the turn")
@@ -51,7 +51,7 @@ func TestLoopMakeWaitsForTheTurn(t *testing.T) {
 	release := holdSlot(t, prefix+".1")
 	go func() { time.Sleep(300 * time.Millisecond); release() }()
 
-	e := cli.NewLoopEnv(nil, os.Environ())
+	e := loophost.New(nil, os.Environ())
 	e.TurnWait = time.Minute
 
 	out, err := e.Make(context.Background(), dir, "verify")
@@ -68,7 +68,7 @@ func TestLoopMakeInsideATurnTakesNone(t *testing.T) {
 	holdSlot(t, held)
 	t.Setenv(turn.EnvTurn, held)
 
-	e := cli.NewLoopEnv(nil, os.Environ())
+	e := loophost.New(nil, os.Environ())
 	e.TurnWait = 50 * time.Millisecond
 
 	out, err := e.Make(context.Background(), dir, "verify")

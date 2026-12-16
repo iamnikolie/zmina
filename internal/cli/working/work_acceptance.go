@@ -6,14 +6,14 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/acceptance"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupOwner, build((*area).acceptanceCommand)) }
@@ -88,7 +88,7 @@ func (a *area) acceptanceView(s *shift.Shift, id string) (acceptanceView, error)
 	if len(bad) != 0 {
 		return v, errors.New("cannot establish delivery while task records are unreadable")
 	}
-	b := work.Book{Node: cli.NodeHere(), Crew: a.CrewKey(), Tasks: steps}
+	b := work.Book{Node: localnode.NodeHere(), Crew: a.CrewKey(), Tasks: steps}
 	v.steps = b.Steps(w.ID)
 	if w.Acceptance != "" {
 		v.r, err = acceptance.Load(s.Crew.StateDir(), w.ID, w.Acceptance)

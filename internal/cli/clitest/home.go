@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/stretchr/testify/require"
 )
@@ -42,7 +43,7 @@ func CrewsHome(t *testing.T) string {
 func CrewPathOf(t *testing.T, key string) string {
 	t.Helper()
 
-	for _, c := range cli.LocalCrews("") {
+	for _, c := range localnode.LocalCrews("") {
 		if c.Key == key {
 			return c.Path
 		}

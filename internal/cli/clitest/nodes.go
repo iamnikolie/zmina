@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/stretchr/testify/require"
 )
@@ -49,7 +49,7 @@ func ReadString(t *testing.T, file string) string {
 func OwnerNode(t *testing.T, name string) {
 	t.Helper()
 
-	_, err := mesh.Init(cli.MeshDir(), name)
+	_, err := mesh.Init(localnode.MeshDir(), name)
 	require.NoError(t, err)
-	require.NoError(t, mesh.MakeOwner(cli.MeshDir(), time.Now()))
+	require.NoError(t, mesh.MakeOwner(localnode.MeshDir(), time.Now()))
 }

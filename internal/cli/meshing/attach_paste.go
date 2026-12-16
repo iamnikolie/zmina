@@ -12,11 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
-
 	"github.com/iamnikolie/zmina/internal/chat"
 	"github.com/iamnikolie/zmina/internal/imgpaste"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/ptyproxy"
 )
 
@@ -140,7 +139,7 @@ func (t *pasteTarget) upload(ctx context.Context, path string, data []byte) (str
 	}
 
 	for _, w := range slices.Concat(t.selector, args) {
-		if !remoteWord.MatchString(w) && !cli.FarPath.MatchString(w) {
+		if !remoteWord.MatchString(w) && !peercli.FarPath.MatchString(w) {
 			return "", fmt.Errorf("%q cannot go to another node's command line", w)
 		}
 	}

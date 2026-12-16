@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/taskproof"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/spf13/cobra"
 )
@@ -80,7 +81,7 @@ func RecordExample(kind string) string {
 
 	parts := make([]string, 0, 8)
 
-	for _, sec := range cli.RecordShape(c.HandoffFor(&r)).Sections {
+	for _, sec := range taskproof.RecordShape(c.HandoffFor(&r)).Sections {
 		parts = append(parts, fmt.Sprintf("%q:%q", sec.Name, "..."))
 	}
 
@@ -148,7 +149,7 @@ func (a *area) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command
 		if lessonErr != nil {
 			fmt.Fprintln(a.Err, "zmina: lessons not filed:", lessonErr)
 		}
-		d := record.Document{Version: 1, Kind: kind, Task: t.ID, Role: t.Role, By: s.By, At: s.Now(), Shape: cli.RecordShape(s.Crew.HandoffFor(r)), Values: values}
+		d := record.Document{Version: 1, Kind: kind, Task: t.ID, Role: t.Role, By: s.By, At: s.Now(), Shape: taskproof.RecordShape(s.Crew.HandoffFor(r)), Values: values}
 		ref, err := record.Save(s.Crew.StateDir(), d)
 		if err != nil {
 			return err
@@ -162,7 +163,7 @@ func (a *area) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command
 		if pre != nil && pre.basis == marksBasis(t, d.Shape) {
 			ref.Marks = pre.marks
 		} else {
-			ref.Marks = cli.JudgeRecord(t, d)
+			ref.Marks = taskproof.JudgeRecord(t, d)
 		}
 		previous := t.Result
 		// A checkpoint records the task's working brief the role wrote beside it, and says when it is over its cap.
@@ -219,7 +220,7 @@ const (
 )
 
 func (a *area) printTaskRecord(s *shift.Shift, t task.Task, kind, revision string, view int) error {
-	return a.printRecord(s, t, kind, cli.RecordTask(t, kind, revision), revision, view)
+	return a.printRecord(s, t, kind, taskproof.RecordTask(t, kind, revision), revision, view)
 }
 
 // printRecord prints revision of the record kept under task src (t's own id, or the task it was carried from).

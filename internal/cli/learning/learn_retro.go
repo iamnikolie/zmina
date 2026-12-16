@@ -12,10 +12,12 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/crewname"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/learn"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/retro"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
@@ -134,7 +136,7 @@ func (a *area) retroReport(ctx context.Context, org string, w retro.Window, now 
 		}
 		return retro.Collect(org, w, now, []retro.Crew{c}, nil), nil
 	}
-	o, err := cli.OpenOrg(org)
+	o, err := crewname.OpenOrg(org)
 	if err != nil {
 		return retro.Report{}, err
 	}
@@ -161,7 +163,7 @@ func (a *area) retroReport(ctx context.Context, org string, w retro.Window, now 
 		if o.Me == nil {
 			return result{reason: "mesh unavailable"}
 		}
-		ask, err := cli.FarAskCtx(ctx, o.Me, p)
+		ask, err := peercli.FarAskCtx(ctx, o.Me, p)
 		if err != nil {
 			return result{reason: "peer unavailable"}
 		}

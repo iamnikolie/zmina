@@ -10,7 +10,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
 )
@@ -67,12 +69,12 @@ func (a *area) targetNow(ctx context.Context, act asks.Action, raw []byte) strin
 		return ""
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return ""
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, cli.PeerActTimeout)
+	ctx, cancel := context.WithTimeout(ctx, peercli.PeerActTimeout)
 	defer cancel()
 
 	res, err := me.CrewPut(ctx, a.MeshTransport(), act.Node, mesh.TerminalRequest{Crew: act.Crew, Payload: raw, Base: cli.PullBase})

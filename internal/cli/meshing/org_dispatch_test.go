@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/pass"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // orgDispatchCrew is crew acme of organization corp over alpha and beta: dev on beta, lead on alpha, the built-in
@@ -165,7 +165,7 @@ func TestDispatchGoesHomeOverTheMesh(t *testing.T) {
 		c, err := crew.LoadFor(w.fileB, "beta")
 		require.NoError(t, err)
 		assert.Equal(t, "standing in on beta since "+last.Add(pass.Takeover).Format("15:04")+", home unreachable",
-			cli.DispatchStandOf(c, "acme", time.Now()).Line(c.Location()))
+			localnode.DispatchStandOf(c, "acme", time.Now()).Line(c.Location()))
 	})
 }
 
@@ -245,7 +245,7 @@ func TestRefusedAndStuckBatchesComeBackToTheMember(t *testing.T) {
 
 	// A body alpha refuses: it is not from the dispatcher.
 	w.as("beta", func(string) {
-		me, err := cli.OpenNode()
+		me, err := localnode.Open()
 		require.NoError(t, err)
 
 		_, err = me.QueueDispatch("acme", "dev", mesh.Address{Node: "alpha", Crew: "acme"}, "k9",
@@ -278,10 +278,10 @@ func TestRefusedAndStuckBatchesComeBackToTheMember(t *testing.T) {
 	require.NoError(t, err)
 
 	w.as("beta", func(string) {
-		st := cli.DispatchStandOf(c, "acme", later)
+		st := localnode.DispatchStandOf(c, "acme", later)
 		assert.Equal(t, pass.ModeStandby, st.Mode)
 		assert.Equal(t, pass.WhyStuck, st.Why)
-		assert.Equal(t, pass.ModeMember, cli.DispatchStandOf(c, "acme", time.Now().Add(time.Minute)).Mode)
+		assert.Equal(t, pass.ModeMember, localnode.DispatchStandOf(c, "acme", time.Now().Add(time.Minute)).Mode)
 	})
 }
 
@@ -326,7 +326,7 @@ func TestACrewFileMidRewriteKeepsAnOwnDispatcherOwn(t *testing.T) {
 	c, err := a.LoadCrew()
 	require.NoError(t, err)
 
-	last := cli.DispatchStandOf(c, "acme", time.Now())
+	last := localnode.DispatchStandOf(c, "acme", time.Now())
 	require.Equal(t, pass.ModeOwn, last.Mode)
 
 	p := meshing.PassOrg{A: a, Dir: filepath.Join(dir, "pass"), Last: &last}
@@ -391,6 +391,6 @@ func TestNoOrganizationNoDispatchLine(t *testing.T) {
 
 	c, err := crew.LoadFor(w.fileA, "alpha")
 	require.NoError(t, err)
-	assert.Empty(t, cli.DispatchStandOf(c, "acme", time.Now()).Line(c.Location()))
-	assert.Equal(t, pass.ModeOwn, cli.DispatchStandOf(c, "acme", time.Now()).Mode)
+	assert.Empty(t, localnode.DispatchStandOf(c, "acme", time.Now()).Line(c.Location()))
+	assert.Equal(t, pass.ModeOwn, localnode.DispatchStandOf(c, "acme", time.Now()).Mode)
 }

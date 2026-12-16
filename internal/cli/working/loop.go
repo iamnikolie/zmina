@@ -10,19 +10,20 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/loophost"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/workops"
+	"github.com/spf13/cobra"
 )
 
 // loopBeat is the ticker's step of the merge loop: with no model and no wait, it spawns a pass (zmina _loop) when the crew has a
@@ -164,7 +165,7 @@ func (a *area) newLoop(c *crew.Crew) *loop.Loop {
 
 	return &loop.Loop{
 		Config: loop.Config{Repo: c.LoopRepo(), Record: c.Layout().Loop(), Same: sameRepo(c)},
-		Env:    cli.NewLoopEnv(c, tmux.CleanEnv(os.Environ(), c.DropEnv)),
+		Env:    loophost.New(c, tmux.CleanEnv(os.Environ(), c.DropEnv)),
 		Crew:   &loopCrew{a: a, c: c},
 	}
 }
@@ -217,7 +218,7 @@ func (lc *loopCrew) Put(t task.Task) error {
 		if err := s.Tasks.Put(cur); err != nil {
 			return err
 		}
-		return workops.GateFailed(s, cli.NodeHere(), lc.a.CrewKey(), cur)
+		return workops.GateFailed(s, localnode.NodeHere(), lc.a.CrewKey(), cur)
 	})
 }
 
@@ -272,7 +273,7 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 		if cur.State != task.Done || t.Loop == nil || !cur.Loop.Took(t.Loop.Head) || cur.Loop.Merge != "" {
 			return nil
 		}
-		if err := workops.GateFailed(s, cli.NodeHere(), lc.a.CrewKey(), cur); err != nil {
+		if err := workops.GateFailed(s, localnode.NodeHere(), lc.a.CrewKey(), cur); err != nil {
 			return err
 		}
 		t = cur

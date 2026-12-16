@@ -1,4 +1,5 @@
-package cli
+// Package screenview reads role screens using per-crew rules and records the choices made in dialogs.
+package screenview
 
 import (
 	"errors"

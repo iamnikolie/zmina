@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/fsx"
+	"github.com/iamnikolie/zmina/internal/serviceunit"
 )
 
 // TestMain runs the package's tests in the sandbox the command areas share (clitest.Main), with what cmd itself turns
@@ -34,7 +34,7 @@ func TestTheSandboxHoldsNoLiveCrew(t *testing.T) {
 	}
 
 	// What reads them falls back inside the sandbox.
-	if dir := cli.SystemdDir(); !strings.HasPrefix(dir, home+string(os.PathSeparator)) {
+	if dir := serviceunit.SystemdDir(); !strings.HasPrefix(dir, home+string(os.PathSeparator)) {
 		t.Errorf("systemd units go to %s, outside the sandbox", dir)
 	}
 

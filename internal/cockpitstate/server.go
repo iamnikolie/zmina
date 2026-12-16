@@ -1,4 +1,5 @@
-package cli
+// Package cockpitstate locates the running cockpit and checks its address and version.
+package cockpitstate
 
 import (
 	"encoding/json"
@@ -12,11 +13,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 )
 
-// The cockpit (zmina ui) this node runs: its record, its version, the addresses it serves.
+func Path() string { return crew.ExpandHome("~/.zmina/ui.json") }
 
-func CockpitStatePath() string { return crew.ExpandHome("~/.zmina/ui.json") }
-
-type Cockpit struct {
+type Server struct {
 	URL     string `json:"url"`
 	PID     int    `json:"pid"`
 	Handoff string `json:"handoff"`
@@ -24,24 +23,24 @@ type Cockpit struct {
 	Version string `json:"version,omitempty"`
 }
 
-func RecordedCockpit() (Cockpit, bool) {
-	var r Cockpit
+func Recorded() (Server, bool) {
+	var r Server
 
-	raw, err := os.ReadFile(CockpitStatePath())
+	raw, err := os.ReadFile(Path())
 	if err != nil || json.Unmarshal(raw, &r) != nil || r.URL == "" || r.Handoff == "" {
-		return Cockpit{}, false
+		return Server{}, false
 	}
 
 	// The handoff secret goes only to a cockpit still running, at an address of this machine.
 	if !Alive(r.PID) || !LocalURL(r.URL) {
-		return Cockpit{}, false
+		return Server{}, false
 	}
 
 	return r, true
 }
 
-// CockpitSkew is what to say of a running cockpit of another version than this zmina's (this).
-func CockpitSkew(r Cockpit, this string) string {
+// Skew is what to say of a running cockpit of another version than this zmina's (this).
+func Skew(r Server, this string) string {
 	was := r.Version
 	if was == "" {
 		was = "an earlier version"

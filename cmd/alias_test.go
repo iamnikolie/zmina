@@ -1,9 +1,6 @@
 package cmd
 
 import (
-	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/cli/meshing"
-
 	"bytes"
 	"errors"
 	"os"
@@ -15,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/meshing"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -280,7 +280,7 @@ func TestAliasNoticeKeepsOneFilePerName(t *testing.T) {
 // What a far zmina says on its error stream reaches the owner without its old-name notice: this zmina asked with the old
 // word on purpose, and the notice is never taken for the far side's reason.
 func TestDropOldNameNotices(t *testing.T) {
-	assert.Equal(t, "Error: no crew here\n", cli.DropOldNameNotices("Error: no crew here\nzmina space is now zmina org space\n"))
-	assert.Equal(t, "", cli.DropOldNameNotices("zmina connect is now zmina ui connect\n"))
-	assert.Equal(t, "zmina ui is not running\n", cli.DropOldNameNotices("zmina ui is not running\n"))
+	assert.Equal(t, "Error: no crew here\n", peercli.DropOldNameNotices("Error: no crew here\nzmina space is now zmina org space\n"))
+	assert.Equal(t, "", peercli.DropOldNameNotices("zmina connect is now zmina ui connect\n"))
+	assert.Equal(t, "zmina ui is not running\n", peercli.DropOldNameNotices("zmina ui is not running\n"))
 }

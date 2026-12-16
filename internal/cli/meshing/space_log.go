@@ -8,17 +8,20 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/crewname"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // spaceLog is the space's log, oldest first, this node's copy's when a member crew is read here, else the first far
 // place's that answers; notes name the places asked that did not.
-func spaceLog(o cli.OrgAt) ([]space.Revision, []string, error) {
+func spaceLog(o crewname.OrgAt) ([]space.Revision, []string, error) {
 	if slices.ContainsFunc(o.Places, func(p orgops.Place) bool { return p.File != "" }) {
-		revs, err := space.Open(cli.OrgStore().Dir, o.Name).Log()
+		revs, err := space.Open(localnode.OrgStore().Dir, o.Name).Log()
 
 		return revs, nil, err
 	}
@@ -52,5 +55,5 @@ func spaceLog(o cli.OrgAt) ([]space.Revision, []string, error) {
 // farAsk is how to ask p's node about p's crew: ask runs words in that crew there and reads its answer as JSON into v,
 // data, printed and never run; its error names the node.
 func farAsk(me *mesh.Node, p orgops.Place) (ask func(v any, words ...string) error, err error) {
-	return cli.FarAskCtx(context.Background(), me, p)
+	return peercli.FarAskCtx(context.Background(), me, p)
 }

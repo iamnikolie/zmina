@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/pluginhost"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -19,7 +20,7 @@ const pluginStuckMargin = 2 * time.Minute
 // checkPlugins is doctor's line for each plugin of the crew: where its program is (ok), that it is not found or is refused
 // (a program anyone could change is not run), or how its last run failed and when, with the events still waiting for a retry.
 func checkPlugins(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	rows, warns := cli.PluginRows(c)
+	rows, warns := pluginhost.Rows(c)
 
 	for _, w := range warns {
 		add("plugins", "warn", "%s", w)
@@ -59,7 +60,7 @@ func checkPlugins(c *crew.Crew, add func(name, level, format string, args ...any
 
 }
 
-func waitingWords(r cli.PluginRow) string {
+func waitingWords(r pluginhost.Row) string {
 	out := ""
 
 	if r.Waiting > 0 {

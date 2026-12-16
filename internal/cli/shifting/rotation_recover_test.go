@@ -6,10 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/roleproc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/cli"
 )
 
 // abort puts a role whose rotation was lost back on the conversation the rotation took it from; the closed record gets a line of
@@ -49,10 +48,10 @@ func TestRotationAbortRefuses(t *testing.T) {
 	require.ErrorContains(t, err, "no rotation of it to abort")
 
 	path := rotationRecord(t, file, "dev", rotLost)
-	keep := cli.HasTranscript
-	cli.HasTranscript = func(string, string) bool { return false }
+	keep := roleproc.HasTranscript
+	roleproc.HasTranscript = func(string, string) bool { return false }
 
-	t.Cleanup(func() { cli.HasTranscript = keep })
+	t.Cleanup(func() { roleproc.HasTranscript = keep })
 
 	_, _, err = zm(t, file, "rotation", "abort", "dev")
 	require.ErrorContains(t, err, "its old conversation sid-new is gone")
@@ -62,7 +61,7 @@ func TestRotationAbortRefuses(t *testing.T) {
 	require.NoError(t, perr)
 	assert.NotContains(t, out, "--resume", "nothing was put down")
 
-	cli.HasTranscript = func(string, string) bool { return true }
+	roleproc.HasTranscript = func(string, string) bool { return true }
 	rotationRecord(t, file, "dev", rotRebuilt)
 
 	_, _, err = zm(t, file, "rotation", "abort", "dev")

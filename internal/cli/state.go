@@ -17,8 +17,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/peer"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/roleproc"
 	"github.com/iamnikolie/zmina/internal/screenrules"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -29,7 +31,7 @@ import (
 // NoCrewFile says which crews exist here when the one asked for does not: on a node whose only crews are named, the
 // plain command finds no default crew.
 func NoCrewFile(none *crew.NoFileError) error {
-	crews := LocalCrews("")
+	crews := localnode.LocalCrews("")
 	if len(crews) == 0 {
 		return none
 	}
@@ -53,7 +55,7 @@ func (a *App) CrewKey() string {
 		path = abs
 	}
 
-	crews := LocalCrews("")
+	crews := localnode.LocalCrews("")
 	for _, c := range crews {
 		if c.Path == path {
 			return c.Key
@@ -154,17 +156,17 @@ func (a *App) NewShift() (*shift.Shift, error) {
 	s := &shift.Shift{
 		Rules:            rules,
 		Crew:             c,
-		Tmux:             &LazyTmux{Socket: c.Socket(), Drop: c.DropEnv, Owner: tmux.OwnerTag(c.Path)},
+		Tmux:             &roleproc.LazyTmux{Socket: c.Socket(), Drop: c.DropEnv, Owner: tmux.OwnerTag(c.Path)},
 		Reg:              &registry.Registry{Namespace: c.Namespace},
 		Peer:             peer.Inbox{},
 		CodexInbox:       codex.Inbox{},
 		AntigravityInbox: antigravity.Inbox{},
 		Self:             Self(),
 		Version:          a.Version,
-		ProcArgs:         ProcArgs,
+		ProcArgs:         roleproc.ProcArgs,
 		Parent:           a.ParentOf(),
-		Procs:            ProcList,
-		Cwds:             ProcCwds,
+		Procs:            roleproc.ProcList,
+		Cwds:             roleproc.ProcCwds,
 		State:            shift.NewState(),
 		Tasks:            TaskStore(c),
 		Later:            LaterStore(c),
@@ -177,7 +179,7 @@ func (a *App) NewShift() (*shift.Shift, error) {
 		By:               c.Canonical(By()),
 		Entered:          a.Entered(),
 		Warn:             func(err error) { fmt.Fprintln(a.Err, "zmina: warning:", err) },
-		HasTranscript:    HasTranscript,
+		HasTranscript:    roleproc.HasTranscript,
 	}
 	// A crew starts only from a crew file committed in git as it is; the shift reads the source once, when it first needs it.
 	if SourceOf != nil {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -32,5 +33,5 @@ func KnownNode(me *mesh.Node, to mesh.Address, what string) error {
 
 	return fmt.Errorf("%s to %s: no node %s in this node's address book, so the line would wait in the outbox and never leave; "+
 		"nothing is queued. Nodes: %s; crews here: %s. A node not met yet is added first: zmina node peer add", what, to, to.Node,
-		strings.Join(nodes, ", "), strings.Join(CrewKeys(), ", "))
+		strings.Join(nodes, ", "), strings.Join(localnode.CrewKeys(), ", "))
 }

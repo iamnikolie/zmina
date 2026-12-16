@@ -7,12 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/host"
+	"github.com/iamnikolie/zmina/internal/roleproc"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // hangingTools puts programs of these names first on PATH that never answer, and shortens the deadlines so a test
@@ -28,10 +27,10 @@ func hangingTools(t *testing.T, names ...string) {
 
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	keepPS, keepService := cli.PSTimeout, host.ServiceTimeout
-	cli.PSTimeout, host.ServiceTimeout = 150*time.Millisecond, 150*time.Millisecond
+	keepPS, keepService := roleproc.PSTimeout, host.ServiceTimeout
+	roleproc.PSTimeout, host.ServiceTimeout = 150*time.Millisecond, 150*time.Millisecond
 
-	t.Cleanup(func() { cli.PSTimeout, host.ServiceTimeout = keepPS, keepService })
+	t.Cleanup(func() { roleproc.PSTimeout, host.ServiceTimeout = keepPS, keepService })
 }
 
 // A program that does not answer is killed at its deadline, and the error says so.
@@ -61,11 +60,11 @@ func TestRunToolReturnsWhatTheProgramPrinted(t *testing.T) {
 func TestProcessReadsEndWhenPSDoesNotAnswer(t *testing.T) {
 	hangingTools(t, "ps")
 
-	_, err := cli.ProcArgs(os.Getpid())
+	_, err := roleproc.ProcArgs(os.Getpid())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no answer")
 
-	_, err = cli.ProcParent(os.Getpid())
+	_, err = roleproc.ProcParent(os.Getpid())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no answer")
 }

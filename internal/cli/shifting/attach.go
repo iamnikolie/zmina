@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/roleproc"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -189,7 +190,7 @@ func (a *area) attachProcess(name string, raw bool) (*exec.Cmd, error) {
 			process.Env = attachEnvironment(os.Environ(), s.Env(r))
 			return process.Err
 		}
-		client, err := s.Tmux.(*cli.LazyTmux).Client()
+		client, err := s.Tmux.(*roleproc.LazyTmux).Client()
 		if err != nil {
 			return err
 		}

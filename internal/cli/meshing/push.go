@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/pluginhost"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -78,7 +79,7 @@ func (a *area) pushTick(now time.Time) {
 	}
 
 	text := pushText(due)
-	sendErr := cli.Notify(c, event, strings.Join(ids, " "), text)
+	sendErr := pluginhost.Notify(c, event, strings.Join(ids, " "), text)
 
 	_ = a.WithState(func(s *shift.Shift) error {
 		if sendErr != nil {

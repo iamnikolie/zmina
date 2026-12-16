@@ -11,9 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/clitest"
@@ -21,7 +18,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/pluginhost"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // pluginCrew is a test crew with a plugins block (the YAML list, indented under `plugins:`).
@@ -600,7 +600,7 @@ func TestPluginsAPartialLookWithholdsOnlyItsOwn(t *testing.T) {
 	deliver(t, file, now.Add(2*time.Minute))
 	assert.Equal(t, []string{"ask A-1", "ask A-2", "answered A-1"}, toldIDs(t, log), "A-1's end goes; A-2 is not judged")
 
-	var rows []cli.PluginRow
+	var rows []pluginhost.Row
 
 	out, _, err := zm(t, file, "plugin", "ls", "--json")
 	require.NoError(t, err)

@@ -5,6 +5,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/rulework"
+	"github.com/iamnikolie/zmina/internal/taskproof"
 )
 
 // checkSelfJudged is zmina doctor's self-judged section: each place this crew's file and ledger let a role judge its own case, with
@@ -16,7 +17,7 @@ func checkSelfJudged(c *crew.Crew, add func(name, level, format string, args ...
 	}
 
 	// Who set what on a task written before zmina kept it is read from the log.
-	cli.WithSetByFromLog(c, tasks)
+	taskproof.WithSetByFromLog(c, tasks)
 
 	items, badAsks, _ := cli.AskStore(c).Scan()
 

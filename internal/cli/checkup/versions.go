@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cockpitstate"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -60,8 +60,8 @@ func joinStale(rs []staleRole) string {
 func checkVersions(c *crew.Crew, st *shift.State, this string, add func(name, level, format string, args ...any)) {
 	add("versions", "ok", "this zmina is %s", this)
 
-	if r, ok := cli.RecordedCockpit(); ok && r.Version != this {
-		add("versions", "warn", "%s", cli.CockpitSkew(r, this))
+	if r, ok := cockpitstate.Recorded(); ok && r.Version != this {
+		add("versions", "warn", "%s", cockpitstate.Skew(r, this))
 	}
 
 	if st == nil {

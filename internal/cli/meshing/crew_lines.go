@@ -12,6 +12,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/orgops"
@@ -142,7 +143,7 @@ func crewRecordNoun(t message.CrewLineOut) string {
 
 // crewLineWhere is the stage the record of a sent line holds now: a receipt may have come back in the same session.
 func (a *area) crewLineWhere(rec message.CrewLineOut) string {
-	c, err := cli.LocalCrew(mustAddr(rec.From).Crew)
+	c, err := localnode.LocalCrew(mustAddr(rec.From).Crew)
 	if err != nil {
 		return "no receipt yet"
 	}
@@ -200,7 +201,7 @@ func (a *area) crewLinesFrom() mesh.CrewDeliver {
 // on this node, and queues it for its role here, durably, under the crew's lock: the line, its marker and the record of
 // it go in one save, and a copy handed again is not queued twice.
 func (a *area) takeCrewLine(key string, from mesh.Address, id string, b mesh.CrewBody, sent time.Time) error {
-	c, err := cli.LocalCrew(key)
+	c, err := localnode.LocalCrew(key)
 
 	switch {
 	case err != nil && from.Crew != key:
@@ -405,7 +406,7 @@ func crewLineText(fromRole, node string, p mesh.CrewLine) string {
 // dropped; one that does not match its line is refused (a receipt gets no receipt back). A rejection is told to the
 // role that wrote the line, once.
 func (a *area) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) error {
-	c, err := cli.LocalCrew(key)
+	c, err := localnode.LocalCrew(key)
 	if err != nil {
 		return refusedf("no crew %s here", key)
 	}
@@ -418,7 +419,7 @@ func (a *area) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) e
 	return a.Aimed(c.Path).WithState(func(s *shift.Shift) error {
 		// A refusal of a batch for home's dispatcher is the pass's: what it held is acted on here, never dropped.
 		if from.Crew == key {
-			if me, err := cli.OpenNode(); err == nil {
+			if me, err := localnode.Open(); err == nil {
 				if mine, err := takeDispatchRefusal(s, me.Name, r); mine {
 					return err
 				}
@@ -532,7 +533,7 @@ func (a *area) reconcileCrewLines(s *shift.Shift) error {
 
 		if !done {
 			if me == nil {
-				if me, err = cli.OpenNode(); err != nil {
+				if me, err = localnode.Open(); err != nil {
 					return err
 				}
 			}
@@ -765,7 +766,7 @@ func (a *area) showCrewLine(t message.CrewLineOut) error {
 		}
 	}
 
-	if me, err := cli.OpenNode(); err == nil && Queued(me, t.Envelope) {
+	if me, err := localnode.Open(); err == nil && Queued(me, t.Envelope) {
 		problem, _ := me.PendingError(t.Envelope)
 		if problem == "" {
 			problem = "not handed over yet: it goes with the next sync"
@@ -857,7 +858,7 @@ func keptAt(name, orgName string) string {
 		return ""
 	}
 
-	if p, ok := space.Open(cli.OrgStore().Dir, refs[0].Org).Kept(refs[0]); ok {
+	if p, ok := space.Open(localnode.OrgStore().Dir, refs[0].Org).Kept(refs[0]); ok {
 		return " (kept here: " + p + ")"
 	}
 

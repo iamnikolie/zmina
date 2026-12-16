@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -92,7 +93,7 @@ func (a *area) workTrees(now time.Time, only string) []string {
 	defer cancel()
 
 	v := reached.NewView(tasks, items)
-	b := &work.Book{Node: cli.NodeHere(), Crew: a.CrewKey(), Works: due, Tasks: tasks}
+	b := &work.Book{Node: localnode.NodeHere(), Crew: a.CrewKey(), Works: due, Tasks: tasks}
 
 	var lines []string
 

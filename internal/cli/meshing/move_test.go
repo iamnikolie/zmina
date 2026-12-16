@@ -17,23 +17,24 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/cmd"
-	"github.com/iamnikolie/zmina/internal/cli/meshing"
-	"github.com/iamnikolie/zmina/internal/host"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/meshing"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/later"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/roleproc"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/taskproof"
 	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/testtmux"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // moveWorld is two nodes on one machine, each with a home of its own: alpha and beta hold one crew (the same crew.yaml, byte for byte),
@@ -116,9 +117,9 @@ func newMoveWorld(t *testing.T, owner string) *moveWorld {
 		}
 	})
 
-	keep := cli.HasTranscript
-	cli.HasTranscript = func(string, string) bool { return true }
-	t.Cleanup(func() { cli.HasTranscript = keep })
+	keep := roleproc.HasTranscript
+	roleproc.HasTranscript = func(string, string) bool { return true }
+	t.Cleanup(func() { roleproc.HasTranscript = keep })
 
 	keepFree := host.DiskFree
 	host.DiskFree = func(string) (host.DiskSpace, error) {
@@ -164,7 +165,7 @@ func newMoveWorld(t *testing.T, owner string) *moveWorld {
 	_, _, err := zm(t, w.file(owner), "node", "init", "--name", owner, "--owner")
 	require.NoError(t, err)
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	w.nodes[owner] = me
@@ -173,7 +174,7 @@ func newMoveWorld(t *testing.T, owner string) *moveWorld {
 	req, err := mesh.Init(pdir, peer)
 	require.NoError(t, err)
 
-	g, err := mesh.SignRequest(cli.MeshDir(), req, time.Now())
+	g, err := mesh.SignRequest(localnode.MeshDir(), req, time.Now())
 	require.NoError(t, err)
 	require.NoError(t, mesh.Accept(pdir, g))
 
@@ -533,7 +534,7 @@ func TestMoveCarriesARoleWithItsTaskToTheOtherNode(t *testing.T) {
 
 	w.as("alpha", func() {
 		c := mustCrew(t, w.file("alpha"))
-		shape := cli.RecordShape(c.HandoffFor(c.Roles["dev"]))
+		shape := taskproof.RecordShape(c.HandoffFor(c.Roles["dev"]))
 
 		values := map[string]string{}
 		for _, s := range shape.Sections {

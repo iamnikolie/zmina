@@ -7,16 +7,16 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
+	"github.com/spf13/cobra"
 )
 
 // A work is an outcome the owner receives; its steps are tasks that name it, its parts works that name it as their
@@ -141,14 +141,14 @@ func (a *area) checkDependency(s *shift.Shift, from, to string) error {
 	if err != nil {
 		return err
 	}
-	b := work.Book{Node: cli.NodeHere(), Crew: a.CrewKey(), Works: works}
+	b := work.Book{Node: localnode.NodeHere(), Crew: a.CrewKey(), Works: works}
 	return b.CheckDependency(from, to)
 }
 
 // checkParents checks the parents a work names: each reads, a local one exists and is not the work itself, and none
 // makes the work a part of itself.
 func (a *area) checkParents(s *shift.Shift, self string, parents []string) error {
-	node, key := cli.NodeHere(), a.CrewKey()
+	node, key := localnode.NodeHere(), a.CrewKey()
 
 	for _, p := range parents {
 		r, err := work.ParseRef(p)
@@ -419,7 +419,7 @@ func (a *area) workAddCommand() *cobra.Command {
 			}
 
 			return a.WithState(func(s *shift.Shift) error {
-				if ref.Local(cli.NodeHere(), a.CrewKey()) {
+				if ref.Local(localnode.NodeHere(), a.CrewKey()) {
 					if _, err := cli.WorkStore(s.Crew).Get(ref.ID); err != nil {
 						return err
 					}
@@ -739,7 +739,7 @@ func (a *area) workWaitCommand() *cobra.Command {
 					if err != nil {
 						return fmt.Errorf("--what: the work it waits on: %w", err)
 					}
-					if r.Local(cli.NodeHere(), a.CrewKey()) {
+					if r.Local(localnode.NodeHere(), a.CrewKey()) {
 						if err := a.checkDependency(s, w.ID, r.ID); err != nil {
 							return err
 						}

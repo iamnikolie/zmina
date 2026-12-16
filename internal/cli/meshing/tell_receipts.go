@@ -9,6 +9,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -31,7 +32,7 @@ func tells(s *shift.Shift) message.TellStore { return tellStore(s.Crew) }
 // come back for it apply to this record. It returns false when the sending crew is not one other crews can
 // answer (not registered here): no receipt could reach it.
 func recordTellOut(from, to mesh.Address, id, body string, now time.Time) (bool, error) {
-	c, err := cli.LocalCrew(from.Crew)
+	c, err := localnode.LocalCrew(from.Crew)
 	if err != nil {
 		return false, nil
 	}
@@ -91,7 +92,7 @@ func forgetTell(s *shift.Shift, marker string) { s.ForgetMessage(marker) }
 // authenticated tell_receipts in its last session with this one.
 func tellReceipts(me *mesh.Node, book []mesh.Peer, origin mesh.Address) bool {
 	if origin.Node == me.Name {
-		_, err := cli.LocalCrew(origin.Crew)
+		_, err := localnode.LocalCrew(origin.Crew)
 
 		return err == nil
 	}
@@ -121,7 +122,7 @@ func (a *area) reconcileTells(s *shift.Shift) error {
 	var errs []error
 
 	if len(all) > 0 {
-		me, err := cli.OpenNode()
+		me, err := localnode.Open()
 		if err != nil {
 			return err
 		}
@@ -245,7 +246,7 @@ func (a *area) reconcileTell(s *shift.Shift, store message.TellStore, me *mesh.N
 // applyTellReceipt records a receipt that came to crew c from from (verified): a receipt for a line this crew
 // holds no record of is taken and dropped, one that does not match the line is refused.
 func (a *area) applyTellReceipt(c usage.Crew, from mesh.Address, r message.TellReceipt) error {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return err
 	}
@@ -302,7 +303,7 @@ func tellSummary(t message.TellOut, peer mesh.Peer, node string) string {
 func (a *area) tellHint(from mesh.Address, id string) string {
 	now := "none yet"
 
-	if c, err := cli.LocalCrew(from.Crew); err == nil {
+	if c, err := localnode.LocalCrew(from.Crew); err == nil {
 		if cr, err := crew.Load(c.Path); err == nil {
 			if t, err := tellStore(cr).LoadOut(id); err == nil && t.Stage != "" {
 				now = tellStageWords[t.Stage]
@@ -356,7 +357,7 @@ func (a *area) showTell(t message.TellOut) error {
 
 // tellBook is this node's name and address book, empty when it is not a node.
 func (a *area) tellBook() (string, []mesh.Peer) {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return "", nil
 	}

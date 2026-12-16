@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/board"
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/lesson"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -123,7 +123,7 @@ func (a *area) talk(ctx context.Context, in board.TalkIn, s board.Snapshot, lang
 	out.Reply = said.Reply
 
 	paths := map[string]string{}
-	for _, c := range cli.LocalCrews(a.ExtraCrew()) {
+	for _, c := range localnode.LocalCrews(a.ExtraCrew()) {
 		paths[c.Key] = c.Path
 	}
 

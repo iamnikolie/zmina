@@ -6,12 +6,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/inbox"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // linesShowCommand is zmina lines show: a text stored in the crew's inbox (a doorbell's lines, a long line's rest) or a line
@@ -107,7 +107,7 @@ func showEntry(e inbox.Entry) string {
 	fmt.Fprintf(&b, "%s · %s · %s · %d chars\n", e.ID, e.From, e.At.Local().Format(time.DateTime), len([]rune(e.Body)))
 
 	if e.Remote {
-		b.WriteString(strings.TrimSpace(cli.RemoteWrap) + ":\n")
+		b.WriteString(strings.TrimSpace(peercli.RemoteWrap) + ":\n")
 	}
 
 	for _, line := range strings.Split(strings.TrimRight(entryShown(e, e.Body), "\n"), "\n") {

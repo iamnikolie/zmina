@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 )
 
 // The owner's language and the Claude namespace the cockpit's own model calls (Talk) run under.
@@ -13,7 +13,7 @@ import (
 // explainNamespace is the Claude namespace the cockpit's own model calls run under: the first crew here that names one, as its roles
 // are logged in; "" is the default one.
 func (a *area) explainNamespace() string {
-	for _, c := range cli.LocalCrews(a.ExtraCrew()) {
+	for _, c := range localnode.LocalCrews(a.ExtraCrew()) {
 		if cf, err := crew.Load(c.Path); err == nil && cf.Namespace != "" {
 			return crew.ExpandHome(cf.Namespace)
 		}

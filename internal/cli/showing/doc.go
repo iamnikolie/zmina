@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doc"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupOwner, build((*area).docCommand)) }
@@ -37,7 +37,7 @@ func (a *area) docURL(slug string) string {
 	key := "default"
 
 	path := a.CrewPath()
-	for _, c := range cli.LocalCrews(a.ExtraCrew()) {
+	for _, c := range localnode.LocalCrews(a.ExtraCrew()) {
 		if c.Path == path {
 			key = c.Key
 		}

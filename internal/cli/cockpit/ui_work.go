@@ -9,6 +9,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todolist"
@@ -31,7 +32,7 @@ func (a *area) workPage(key, id string, far []board.WorkItem) (board.WorkPage, e
 		}
 
 		tasks, _, _ := cli.TaskStore(s.Crew).Scan()
-		b := workops.Book(s.Crew, cli.NodeHere(), key, works, tasks)
+		b := workops.Book(s.Crew, localnode.NodeHere(), key, works, tasks)
 
 		w, ok := b.Get(id)
 		if !ok {

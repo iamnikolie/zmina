@@ -11,19 +11,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/crewname"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/learn"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/peer"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/roleproc"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupSetup, build((*area).doctorCommand)) }
@@ -37,7 +38,7 @@ func (a *area) doctorCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			checks := a.diagnose()
-			cli.CheckNames(cmd.Root(), func(name, level, format string, args ...any) {
+			crewname.CheckNames(cmd.Root(), func(name, level, format string, args ...any) {
 				checks = append(checks, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 			})
 
@@ -155,8 +156,8 @@ func (a *area) diagnose() []cli.DoctorCheck {
 		if hasClaude {
 			// Not newShift: it would say a refused screen-rules.yaml on stderr and in the log, which doctor says on its own line.
 			s := &shift.Shift{Crew: c, State: st, Reg: &registry.Registry{Namespace: c.Namespace},
-				Tmux: &cli.LazyTmux{Socket: c.Socket(), Drop: c.DropEnv, Owner: tmux.OwnerTag(c.Path)},
-				Peer: peer.Inbox{}, ProcArgs: cli.ProcArgs, Now: time.Now}
+				Tmux: &roleproc.LazyTmux{Socket: c.Socket(), Drop: c.DropEnv, Owner: tmux.OwnerTag(c.Path)},
+				Peer: peer.Inbox{}, ProcArgs: roleproc.ProcArgs, Now: time.Now}
 			doctor.CheckRunningModels(s, add)
 			doctor.CheckTagHolds(s.TagHolds(time.Now()), add)
 		}

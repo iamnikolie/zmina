@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/lesson"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,7 +26,7 @@ func TestTalkerDoesOnlyWhatItMay(t *testing.T) {
 
 	var prompt string
 
-	crews := cli.LocalCrews(file)
+	crews := localnode.LocalCrews(file)
 	require.NotEmpty(t, crews)
 	key := crews[0].Key
 

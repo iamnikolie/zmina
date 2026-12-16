@@ -6,8 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/screenview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/todoflow"
@@ -97,7 +97,7 @@ func (a *area) answerTurn(s *shift.Shift, via, dialog, role, text string) error 
 
 	// Given: what the owner said is in the ledger, as the answer to a todo item is, and no other card of the question answers it again.
 	s.Log(role, "answered", f.Task, fmt.Sprintf("its turn's question: «%s» (answered through plugin %s)", todoflow.Quoted(words, 200), via))
-	cli.NoteDecision(s, plugin.EventDialogID(role, fingerprint, mark), todoflow.AnsweredBy(nil, s.By, via), 0, todoflow.Quoted(words, plugin.AnswerMax))
+	screenview.NoteDecision(s, plugin.EventDialogID(role, fingerprint, mark), todoflow.AnsweredBy(nil, s.By, via), 0, todoflow.Quoted(words, plugin.AnswerMax))
 
 	for _, pl := range s.Crew.Plugins {
 		other := plugin.Armed{Path: s.Crew.Layout().PluginArmed(pl.Name), Lock: s.Crew.Layout().PluginArmedLock(pl.Name)}

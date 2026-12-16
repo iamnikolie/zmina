@@ -8,18 +8,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/loophost"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // An ask file that does not read demotes every kind that acts (it may hold the owner's redo): the why names the file to mend, a
@@ -100,7 +100,7 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 	var out bytes.Buffer
 
 	a := &app{App: &cli.App{CrewFile: file, Out: &out, Err: &out, ShiftSeams: func(s *shift.Shift) { s.Now = func() time.Time { return clock } }, RuleEnvFor: func(c *crew.Crew) loop.Env {
-		return &testLoopEnv{LoopEnv: &cli.LoopEnv{C: c, Env: os.Environ(), Tmp: t.TempDir()}}
+		return &testLoopEnv{Env: &loophost.Env{C: c, Env: os.Environ(), Tmp: t.TempDir()}}
 	}}}
 	todo := func(args ...string) error {
 		c := newRoot(a)

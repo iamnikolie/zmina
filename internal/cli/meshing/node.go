@@ -13,16 +13,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/inbox"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
+	"github.com/spf13/cobra"
 )
 
 const (
@@ -80,18 +81,18 @@ func (a *area) nodeInit() *cobra.Command {
 				name = defaultNodeName()
 			}
 
-			r, err := mesh.Init(cli.MeshDir(), name)
+			r, err := mesh.Init(localnode.MeshDir(), name)
 			if err != nil {
 				return err
 			}
 
 			if owner {
-				if err := mesh.MakeOwner(cli.MeshDir(), time.Now()); err != nil {
+				if err := mesh.MakeOwner(localnode.MeshDir(), time.Now()); err != nil {
 					return err
 				}
 
 				fmt.Fprintf(a.Out, "node %s · holds the owner key (%s): keep it on this machine only\n", name,
-					filepath.Join(cli.MeshDir(), "owner.key"))
+					filepath.Join(localnode.MeshDir(), "owner.key"))
 
 				return nil
 			}
@@ -100,7 +101,7 @@ func (a *area) nodeInit() *cobra.Command {
 				return json.NewEncoder(a.Out).Encode(r)
 			}
 
-			if _, err := cli.OpenNode(); err == nil {
+			if _, err := localnode.Open(); err == nil {
 				fmt.Fprintf(a.Out, "node %s · certified\n", name)
 
 				return nil
@@ -140,7 +141,7 @@ func (a *area) nodeSign() *cobra.Command {
 				return fmt.Errorf("request: %w", err)
 			}
 
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
@@ -149,7 +150,7 @@ func (a *area) nodeSign() *cobra.Command {
 				return err
 			}
 
-			g, err := mesh.SignRequestFor(cli.MeshDir(), r, time.Now(), life)
+			g, err := mesh.SignRequestFor(localnode.MeshDir(), r, time.Now(), life)
 			if err != nil {
 				return err
 			}
@@ -174,7 +175,7 @@ func (a *area) nodeAccept() *cobra.Command {
 				return fmt.Errorf("certificate: %w", err)
 			}
 
-			if err := mesh.Accept(cli.MeshDir(), g); err != nil {
+			if err := mesh.Accept(localnode.MeshDir(), g); err != nil {
 				return err
 			}
 
@@ -217,7 +218,7 @@ func (a *area) nodeEnroll() *cobra.Command {
 				return err
 			}
 
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
@@ -233,7 +234,7 @@ func (a *area) nodeEnroll() *cobra.Command {
 			ctx, cancel := context.WithTimeout(cmd.Context(), time.Minute)
 			defer cancel()
 
-			out, err := cli.RunPeer(ctx, addr, nil, "node", "init", "--name", name, "--json")
+			out, err := peercli.RunPeer(ctx, addr, nil, "node", "init", "--name", name, "--json")
 			if err != nil {
 				return err
 			}
@@ -243,13 +244,13 @@ func (a *area) nodeEnroll() *cobra.Command {
 				return fmt.Errorf("its zmina answered %q: is it new enough (zmina node)?", strings.TrimSpace(string(out)))
 			}
 
-			g, err := mesh.SignRequestFor(cli.MeshDir(), r, time.Now(), life)
+			g, err := mesh.SignRequestFor(localnode.MeshDir(), r, time.Now(), life)
 			if err != nil {
 				return err
 			}
 
 			raw, _ := json.Marshal(g)
-			if _, err := cli.RunPeer(ctx, addr, raw, "node", "accept"); err != nil {
+			if _, err := peercli.RunPeer(ctx, addr, raw, "node", "accept"); err != nil {
 				return err
 			}
 
@@ -353,7 +354,7 @@ func (a *area) nodePeer() *cobra.Command {
 				}
 			}
 
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
@@ -390,7 +391,7 @@ func (a *area) nodePeer() *cobra.Command {
 		Short: "Forget a peer (another node may tell of it again; its certificate still counts)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
@@ -456,12 +457,12 @@ func (a *area) nodeLs() *cobra.Command {
 		Short: "This node, its crews, the peers it knows and how the last try went, what waits to leave",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
 
-			v := nodeView{Name: me.Name, Owner: me.IsOwner(), Crews: cli.CrewKeys(), CrewFiles: crewFiles(), Dispatchers: crewDispatchers(), Health: cli.CrewHealth(),
+			v := nodeView{Name: me.Name, Owner: me.IsOwner(), Crews: localnode.CrewKeys(), CrewFiles: crewFiles(), Dispatchers: crewDispatchers(), Health: localnode.CrewHealth(),
 				StrictRequests: me.StrictRequests}
 			if v.Peers, err = me.Peers(); err != nil {
 				return err
@@ -530,7 +531,7 @@ func (a *area) nodeLs() *cobra.Command {
 
 			fmt.Fprintf(a.Out, "node %s%s · crews: %s\n", v.Name, owner, strings.Join(crews, ", "))
 
-			level, text := cli.CertLine(me.Cert, now)
+			level, text := peercli.CertLine(me.Cert, now)
 			fmt.Fprintf(a.Out, "  certificate%s: %s\n", map[string]string{"ok": "", "warn": " [warn]", "fail": " [fail]"}[level], text)
 
 			if v.Revoked != nil {
@@ -650,7 +651,7 @@ func peerLine(p mesh.Peer, now time.Time) string {
 			crews = append(crews, word)
 		}
 
-		parts = append(parts, "crews: "+strings.Join(crews, ", ")+cli.SeenAgo(p.CrewsAt, now))
+		parts = append(parts, "crews: "+strings.Join(crews, ", ")+localnode.SeenAgo(p.CrewsAt, now))
 	}
 
 	return strings.Join(parts, " · ")
@@ -683,7 +684,7 @@ func (a *area) nodeSync() *cobra.Command {
 		Short: "One round now: meet every peer that has an address, hand what is for it, take what it has (the ticker does this every minute)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
@@ -768,7 +769,7 @@ func (a *area) nodeServe() *cobra.Command {
 				return errors.New("only --stdio: a peer runs this over ssh")
 			}
 
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
@@ -845,7 +846,7 @@ func (a *area) tellCommand() *cobra.Command {
 // name. Any other address is a crew's, as before: a node not in the address book is refused as one.
 func (a *area) tellNamesRole(arg string) bool {
 	// Not a node: no node's name to tell a crew's address from, so only the three-part address is a role, as before.
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return strings.Count(arg, "/") >= 2
 	}
@@ -893,7 +894,7 @@ func (a *area) tellAsSend(cmd *cobra.Command, args []string, onPurpose bool) err
 // tellLine sends one line to the dispatcher of the crew to names, on this node or another: zmina send <node>/<crew> and its
 // old name zmina tell. what names the command for a refusal.
 func (a *area) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPurpose bool, what string) error {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return err
 	}
@@ -959,9 +960,9 @@ func (a *area) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onP
 	}
 
 	// What the far node takes, as it told in its last hello; an older zmina tells nothing and takes less.
-	peer := cli.PeerOf(me, to.Node)
+	peer := peercli.PeerOf(me, to.Node)
 	if len(body) > peer.Takes() {
-		return fmt.Errorf("%d bytes: %s takes at most %d%s", len(body), to.Node, peer.Takes(), cli.OlderPeer(peer))
+		return fmt.Errorf("%d bytes: %s takes at most %d%s", len(body), to.Node, peer.Takes(), peercli.OlderPeer(peer))
 	}
 
 	e, err := me.NewEnvelope(from.Crew, to, body, time.Now())
@@ -992,7 +993,7 @@ func (a *area) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onP
 	}
 
 	// The hello just now told what the peer is; a long line is stored whole only by a zmina that says so.
-	peer = cli.PeerOf(me, to.Node)
+	peer = peercli.PeerOf(me, to.Node)
 
 	tail := ""
 	if long {
@@ -1037,7 +1038,7 @@ func (a *area) nodeDrop() *cobra.Command {
 				return errors.New("name the envelopes (their ids are in zmina node ls) or --to <node>, not both")
 			}
 
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
@@ -1111,7 +1112,7 @@ func (a *area) nodeDrop() *cobra.Command {
 			}
 
 			fmt.Fprintf(a.Out, "kept under %s; a line dropped by mistake goes back by moving its file to outbox/. "+
-				"A round that was running may still have handed one over\n", filepath.Join(cli.MeshDir(), "dropped"))
+				"A round that was running may still have handed one over\n", filepath.Join(localnode.MeshDir(), "dropped"))
 
 			return nil
 		},
@@ -1134,7 +1135,7 @@ func (a *area) sayWaits(me *mesh.Node, to mesh.Address) {
 // localCrew takes.
 func crewFiles() map[string]string {
 	out := map[string]string{}
-	for _, c := range cli.LocalCrews("") {
+	for _, c := range localnode.LocalCrews("") {
 		if _, ok := out[c.Key]; !ok {
 			out[c.Key] = c.Path
 		}
@@ -1148,7 +1149,7 @@ func crewFiles() map[string]string {
 func crewDispatchers() map[string]string {
 	out := map[string]string{}
 
-	for _, c := range cli.LocalCrews("") {
+	for _, c := range localnode.LocalCrews("") {
 		cr, err := crew.Load(c.Path)
 		if err != nil {
 			continue
@@ -1166,7 +1167,7 @@ func crewDispatchers() map[string]string {
 // a line from another node, under id (a new inbox id when empty): the inbox id of a long body, and the line's
 // receipt id. It returns the inbox id the whole text went to, empty when it was short enough to type.
 func (a *area) deliverHere(key string, from mesh.Address, id, body string) (string, error) {
-	c, err := cli.LocalCrew(key)
+	c, err := localnode.LocalCrew(key)
 	if err != nil {
 		return "", err
 	}
@@ -1188,7 +1189,7 @@ func (a *area) noteRemote(c usage.Crew, from mesh.Address, id, tellID, body stri
 	text, long := remoteText(body, id)
 
 	// Not a node: nobody to send a receipt to.
-	me, _ := cli.OpenNode()
+	me, _ := localnode.Open()
 
 	err := a.Aimed(c.Path).WithState(func(s *shift.Shift) error {
 		if long {
@@ -1249,7 +1250,7 @@ func (a *area) deliverFrom() mesh.Deliver {
 			return fmt.Errorf("%w: %v", mesh.ErrRefused, err)
 		}
 
-		c, err := cli.LocalCrew(key)
+		c, err := localnode.LocalCrew(key)
 		if err != nil {
 			return fmt.Errorf("%w: %v", mesh.ErrRefused, err)
 		}
@@ -1271,21 +1272,21 @@ func remoteSource(from mesh.Address) string { return "remote " + from.String() }
 // quote — where the body cannot reach, quoteSafe having taken every quote mark out of it — where the whole text is.
 // long reports the second case: the caller stores the body under id.
 func remoteText(body, id string) (text string, long bool) {
-	safe := strings.Join(strings.Fields(cli.QuoteSafe(body)), " ")
+	safe := strings.Join(strings.Fields(peercli.QuoteSafe(body)), " ")
 	if !isLong(body) {
-		return cli.RemoteWrap + "«" + safe + "»", false
+		return peercli.RemoteWrap + "«" + safe + "»", false
 	}
 
 	r := []rune(safe)
 	head := remoteMax - remoteTail
 
-	return fmt.Sprintf("%s«%s…» (+%d chars, full: zmina lines show %s)", cli.RemoteWrap, string(r[:head]), len(r)-head, id),
+	return fmt.Sprintf("%s«%s…» (+%d chars, full: zmina lines show %s)", peercli.RemoteWrap, string(r[:head]), len(r)-head, id),
 		true
 }
 
 // isLong reports a body too long to type whole.
 func isLong(body string) bool {
-	return len([]rune(strings.Join(strings.Fields(cli.QuoteSafe(body)), " "))) > remoteMax
+	return len([]rune(strings.Join(strings.Fields(peercli.QuoteSafe(body)), " "))) > remoteMax
 }
 
 // remoteMax is the longest remote body typed, in characters: the wrapper and it stay under shift's note cap.
@@ -1298,7 +1299,7 @@ const (
 // meshTick is the ticker's part: a sync round at most every syncEvery, by whichever crew's ticker gets there first.
 // It prints what moved and a peer's failure when it is new.
 func (a *area) meshTick() {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if errors.Is(err, mesh.ErrNoNode) {
 		return
 	}
@@ -1367,7 +1368,7 @@ func peerCertNote(p mesh.Peer, now time.Time, revoked mesh.Revocations) string {
 
 	switch state, at := p.Cert.State(now); state {
 	case mesh.CertExpiring:
-		return " · certificate expires " + at.UTC().Format(time.DateOnly) + " (" + cli.InDays(at, now) + ")"
+		return " · certificate expires " + at.UTC().Format(time.DateOnly) + " (" + peercli.InDays(at, now) + ")"
 	case mesh.CertExpired:
 		return " · certificate expired (zmina node renew " + p.Name + ")"
 	}
@@ -1385,7 +1386,7 @@ var taskWaitRound = 10 * time.Second
 // own round, paced by that stamp, is neither skipped nor late for the wait. It fails when no session went through, with why.
 func (a *area) waitRound(ctx context.Context, me *mesh.Node, node string) error {
 	only := node
-	if len(cli.PeerOf(me, node).Addrs) == 0 {
+	if len(peercli.PeerOf(me, node).Addrs) == 0 {
 		only = ""
 	}
 
@@ -1420,7 +1421,7 @@ func (a *area) tellAlarm(to, line string) (string, error) {
 		return "", err
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return "", err
 	}

@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/iamnikolie/zmina/internal/board"
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/org"
 )
 
@@ -22,8 +22,8 @@ func uiOrgs() []board.MapOrg {
 	out := []board.MapOrg{}
 	seen := map[string]int{}
 
-	if me, err := cli.OpenNode(); err == nil {
-		store := cli.OrgStore()
+	if me, err := localnode.Open(); err == nil {
+		store := localnode.OrgStore()
 		names, _ := store.Names()
 
 		for _, n := range names {
@@ -42,8 +42,8 @@ func uiOrgs() []board.MapOrg {
 		}
 	}
 
-	for _, c := range cli.LocalCrews("") {
-		says := cli.CrewFileOrg(c.Path)
+	for _, c := range localnode.LocalCrews("") {
+		says := localnode.CrewFileOrg(c.Path)
 		if says == "" || !org.ValidName(says) {
 			continue
 		}

@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/iamnikolie/zmina/internal/execution"
-
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
@@ -26,7 +26,7 @@ func (a *App) WorkBook(s *shift.Shift) (*work.Book, error) {
 		return nil, err
 	}
 
-	b := workops.Book(s.Crew, NodeHere(), a.CrewKey(), works, tasks)
+	b := workops.Book(s.Crew, localnode.NodeHere(), a.CrewKey(), works, tasks)
 	b.Incomplete = b.Incomplete || len(problems) > 0 || len(taskProblems) > 0
 	return b, nil
 }

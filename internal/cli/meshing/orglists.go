@@ -9,13 +9,13 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/crewname"
 	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // The organization's lists, what zmina <org> tasks|asks|files prints: one table of the rows of every member crew, its
@@ -35,7 +35,7 @@ func (a *area) orgListCommands() []*cobra.Command {
 }
 
 func (a *area) orgTasks(name string) error {
-	o, err := cli.OpenOrg(name)
+	o, err := crewname.OpenOrg(name)
 	if err != nil {
 		return err
 	}
@@ -76,7 +76,7 @@ func (a *area) orgTasks(name string) error {
 
 // orgAsks lists the asks the overview counts.
 func (a *area) orgAsks(name string) error {
-	o, err := cli.OpenOrg(name)
+	o, err := crewname.OpenOrg(name)
 	if err != nil {
 		return err
 	}
@@ -109,7 +109,7 @@ type placeRows struct {
 
 // orgRows prints under head the rows got holds for each of o's places, the crew's short and the node first; a place not
 // read, or not read whole, is a line under the table.
-func (a *area) orgRows(o cli.OrgAt, head, none string, got []placeRows) error {
+func (a *area) orgRows(o crewname.OrgAt, head, none string, got []placeRows) error {
 	var rows [][]string
 
 	var notes []string
@@ -125,7 +125,7 @@ func (a *area) orgRows(o cli.OrgAt, head, none string, got []placeRows) error {
 		}
 
 		for _, r := range g.rows {
-			rows = append(rows, append([]string{cli.ShortOf(o.Name, p.Crew), p.Node}, r...))
+			rows = append(rows, append([]string{crewname.ShortOf(o.Name, p.Crew), p.Node}, r...))
 		}
 	}
 
@@ -167,7 +167,7 @@ func (a *area) printOrgRows(head, none string, rows [][]string, notes []string) 
 // last. Every node of a member crew keeps a full copy and reads its own; a node with none asks the first member crew on
 // another node that answers for the log there.
 func (a *area) orgFiles(name string) error {
-	o, err := cli.OpenOrg(name)
+	o, err := crewname.OpenOrg(name)
 	if err != nil {
 		return err
 	} else if o.Decl == nil {
@@ -186,7 +186,7 @@ func (a *area) orgFiles(name string) error {
 	for _, p := range slices.SortedFunc(maps.Keys(live), func(x, y string) int {
 		return cmp.Or(live[y].At.Compare(live[x].At), strings.Compare(x, y))
 	}) {
-		rows = append(rows, []string{cli.ShortOf(name, live[p].Crew), txt.Age(time.Since(live[p].At)), txt.Dash(live[p].Role), p})
+		rows = append(rows, []string{crewname.ShortOf(name, live[p].Crew), txt.Age(time.Since(live[p].At)), txt.Dash(live[p].Role), p})
 	}
 
 	return a.printOrgRows("CREW\tAGE\tROLE\tFILE", "no shared files yet", rows, notes)

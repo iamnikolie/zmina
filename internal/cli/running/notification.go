@@ -7,6 +7,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/inbox"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/plugin"
 )
 
@@ -42,7 +43,7 @@ func entryShown(e inbox.Entry, text string) string {
 	}, text)
 
 	if e.Remote {
-		return cli.QuoteSafe(text)
+		return peercli.QuoteSafe(text)
 	}
 
 	return text

@@ -1,4 +1,4 @@
-package cli
+package taskproof
 
 import "github.com/iamnikolie/zmina/internal/task"
 

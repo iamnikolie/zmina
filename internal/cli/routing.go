@@ -13,9 +13,11 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/crewname"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/limits"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -591,7 +593,9 @@ func InstancesOf(s *shift.Shift, name string) string {
 	return "?"
 }
 
-func (a *App) CoordHere() string { return txt.IfEmpty(NodeHere(), "here") + "/" + a.CrewKey() }
+func (a *App) CoordHere() string {
+	return txt.IfEmpty(localnode.NodeHere(), "here") + "/" + a.CrewKey()
+}
 
 // CoordPlaces follows only places the caller explicitly includes. Ledger
 // text never supplies a command, address, selection or file to read.
@@ -603,7 +607,7 @@ func (a *App) CoordPlaces(include []string, org string, local bool) ([]orgops.Pl
 		places[here] = orgops.Place{Node: node, Crew: key, File: a.CrewPath()}
 	}
 	if org != "" {
-		o, err := OpenOrg(org)
+		o, err := crewname.OpenOrg(org)
 		if err != nil {
 			return nil, err
 		}
@@ -625,7 +629,7 @@ func (a *App) CoordPlaces(include []string, org string, local bool) ([]orgops.Pl
 		n, k, _ := strings.Cut(name, "/")
 		p := orgops.Place{Node: n, Crew: k}
 		if n == node {
-			crewFile, err := LocalCrew(k)
+			crewFile, err := localnode.LocalCrew(k)
 			p.File, p.Err = crewFile.Path, err
 		}
 		places[name] = p

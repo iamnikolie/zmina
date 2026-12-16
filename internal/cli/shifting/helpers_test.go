@@ -4,10 +4,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/clitest"
+	"github.com/iamnikolie/zmina/internal/screenview"
+	"github.com/spf13/cobra"
 )
 
 func TestMain(m *testing.M) { os.Exit(clitest.Main(m, nil)) }
@@ -25,7 +25,7 @@ var (
 	contextLines = clitest.ContextLines
 )
 
-func compactScreen(text string, n int) string { return cli.ScreenReader{}.CompactScreen(text, n) }
+func compactScreen(text string, n int) string { return screenview.Reader{}.CompactScreen(text, n) }
 
 // zm runs one command line of this area against a crew file, as a fresh process would.
 func zm(t *testing.T, crewFile string, args ...string) (string, string, error) {

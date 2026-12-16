@@ -13,9 +13,12 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/taskproof"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -136,7 +139,7 @@ func (a *area) waitTask(parent context.Context, path, id string, span time.Durat
 		return waitStopped(err, later)
 	}
 
-	answer, aerr := cli.TaskAnswer(c.StateDir(), t)
+	answer, aerr := taskproof.TaskAnswer(c.StateDir(), t)
 
 	return a.saidClosed(id+" on this node", t.Role, string(t.State), answer, aerr, t.Closed)
 }
@@ -194,7 +197,7 @@ func (a *area) waitAcross(parent context.Context, path string, x *cli.AcrossLine
 	quiet.Out, quiet.Err = io.Discard, io.Discard
 
 	// handAcross has just run a round with a node it has an address for; a node reached only through others had none.
-	if len(cli.PeerOf(x.Me, x.Node).Addrs) == 0 {
+	if len(peercli.PeerOf(x.Me, x.Node).Addrs) == 0 {
 		synced = time.Time{}
 	}
 
@@ -231,7 +234,7 @@ func (a *area) waitAcross(parent context.Context, path string, x *cli.AcrossLine
 			return false, nil
 		}
 
-		if me, err := cli.OpenNode(); err != nil {
+		if me, err := localnode.Open(); err != nil {
 			failed(err)
 		} else if err := quiet.SyncNode(quiet.App, ctx, me, x.Node); err != nil {
 			failed(err)

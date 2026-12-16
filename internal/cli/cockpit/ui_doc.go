@@ -16,9 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/crewname"
 	"github.com/iamnikolie/zmina/internal/doc"
+	"github.com/iamnikolie/zmina/internal/localnode"
 )
 
 // docFontURL is where the cockpit serves the documents' fonts.
@@ -68,7 +69,7 @@ type uiDoc struct {
 func (a *area) uiDocIndex() []uiDoc {
 	out := []uiDoc{}
 
-	for _, c := range cli.LocalCrews(a.ExtraCrew()) {
+	for _, c := range localnode.LocalCrews(a.ExtraCrew()) {
 		org, say := "", c.Key
 		if cr, err := crew.Load(c.Path); err == nil {
 			org, say = cr.Org, crewSay(cr.Org, cr.Name)
@@ -166,7 +167,7 @@ func crewSay(o, c string) string {
 		return o
 	}
 
-	return o + " " + cli.ShortOf(o, c)
+	return o + " " + crewname.ShortOf(o, c)
 }
 
 // docLang is the language of the words zmina adds around a document.

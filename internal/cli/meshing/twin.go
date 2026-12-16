@@ -9,14 +9,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/twin"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // A twin role (twin: true) runs a copy on each node of its place, and its copies share a stream of their turns (internal/twin):
@@ -247,7 +248,7 @@ func (a *area) twinBeat() {
 
 	// A node with no address that calls in takes what waits for it on its call-in (callsFor): no push is started for it.
 	var book []mesh.Peer
-	if me, err := cli.OpenNode(); err == nil {
+	if me, err := localnode.Open(); err == nil {
 		book, _ = me.Peers()
 	}
 
@@ -285,7 +286,7 @@ func (a *area) twinPush(ctx context.Context, cr *crew.Crew, role string) error {
 		return nil
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return err
 	}
@@ -300,7 +301,7 @@ func (a *area) twinPush(ctx context.Context, cr *crew.Crew, role string) error {
 			continue
 		}
 
-		if why := cli.CrewSyncRefusal(cli.PeerOf(me, node)); why != "" {
+		if why := cli.CrewSyncRefusal(peercli.PeerOf(me, node)); why != "" {
 			errs = append(errs, errors.New(why))
 
 			continue

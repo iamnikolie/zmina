@@ -10,13 +10,14 @@ import (
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/chat"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cockpitstate"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // noteCockpitSkew tells a zmina ui that found the cockpit running when that one is of another version.
 func (a *area) noteCockpitSkew() {
-	if r, ok := cli.RecordedCockpit(); ok && r.Version != a.Version {
-		fmt.Fprintln(a.Err, "zmina:", cli.CockpitSkew(r, a.Version))
+	if r, ok := cockpitstate.Recorded(); ok && r.Version != a.Version {
+		fmt.Fprintln(a.Err, "zmina:", cockpitstate.Skew(r, a.Version))
 	}
 }
 

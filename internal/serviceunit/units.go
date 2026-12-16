@@ -1,4 +1,4 @@
-package cli
+package serviceunit
 
 import (
 	"os"
@@ -7,8 +7,6 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/crew"
 )
-
-// The ticker's and the courier's service units: launchd on macOS, systemd on Linux.
 
 // LaunchdUnits says whether the plists of the crew's ticker and courier are on disk.
 func LaunchdUnits(c *crew.Crew) (ticker, courier bool) {

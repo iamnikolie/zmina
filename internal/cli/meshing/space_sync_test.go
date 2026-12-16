@@ -10,13 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/space"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // homeOverPipes serves alpha, this test's node, to a caller over pipes as a node does: the shared space's home is meshing.SpaceHome.
@@ -47,7 +46,7 @@ func twoNodeSpace(t *testing.T) (web string, beta *mesh.Node, betaSpace space.Or
 	sayOrg(t, office, "acme")
 
 	// The copies are read-only: they go after the test like the rest.
-	t.Cleanup(func() { unlockTree(cli.OrgStore().Dir) })
+	t.Cleanup(func() { unlockTree(localnode.OrgStore().Dir) })
 
 	_, _, err := zm(t, web, "org", "set", "acme", "--home", "alpha", "--member", "web=alpha", "--member", "office=beta", "--space-max", "64M")
 	require.NoError(t, err)
@@ -58,7 +57,7 @@ func twoNodeSpace(t *testing.T) (web string, beta *mesh.Node, betaSpace space.Or
 	req, err := mesh.Init(bdir, "beta")
 	require.NoError(t, err)
 
-	g, err := mesh.SignRequest(cli.MeshDir(), req, time.Now())
+	g, err := mesh.SignRequest(localnode.MeshDir(), req, time.Now())
 	require.NoError(t, err)
 	require.NoError(t, mesh.Accept(bdir, g))
 
@@ -68,7 +67,7 @@ func twoNodeSpace(t *testing.T) (web string, beta *mesh.Node, betaSpace space.Or
 		return append(ps, mesh.Peer{Name: "alpha", Addrs: []mesh.Addr{{Cmd: "alpha"}}, Source: "hand"})
 	}))
 
-	alpha, err := mesh.Open(cli.MeshDir())
+	alpha, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	sdir := t.TempDir()

@@ -8,15 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // orgLinesWorld is orgWorld with a role analyst in both crews and, unless bare, organization acme declared over web and
@@ -84,7 +85,7 @@ func TestOrgLineBetweenCrewsAndItsAnswer(t *testing.T) {
 
 	in := crewInbox(t, office, "analyst")
 	require.Len(t, in, 1)
-	assert.True(t, strings.HasPrefix(in[0], "from dev@alpha/web: "+cli.RemoteWrap+"«q» — answer: zmina send web/dev \"<one line>\""), in[0])
+	assert.True(t, strings.HasPrefix(in[0], "from dev@alpha/web: "+peercli.RemoteWrap+"«q» — answer: zmina send web/dev \"<one line>\""), in[0])
 	ack := ackIDRe.FindString(in[0])
 	require.NotEmpty(t, ack, in[0])
 
@@ -95,7 +96,7 @@ func TestOrgLineBetweenCrewsAndItsAnswer(t *testing.T) {
 
 	back := crewInbox(t, web, "dev")
 	require.Len(t, back, 1)
-	assert.True(t, strings.HasPrefix(back[0], "from analyst@alpha/office: "+cli.RemoteWrap+"«a»"), back[0])
+	assert.True(t, strings.HasPrefix(back[0], "from analyst@alpha/office: "+peercli.RemoteWrap+"«a»"), back[0])
 
 	// analyst reads and acks the line: its receipts go back to web.
 	out, err = asRole(t, office, "analyst", "ack", ack)
@@ -226,7 +227,7 @@ func TestOrgLineRevokedBeforeDelivery(t *testing.T) {
 func forgeOrg(t *testing.T, fromFile, from, kind, fromRole, toRole string, payload any) string {
 	t.Helper()
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	require.NoError(t, err)
 
 	now := time.Now()
@@ -272,7 +273,7 @@ func TestOrgLineReceiverChecks(t *testing.T) {
 	assert.Contains(t, out, "dispatcher is crew office's dispatcher")
 
 	// A task is office's own ledger's: a typed task request from web's role is refused at office.
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	require.NoError(t, err)
 
 	rid, err := mesh.NewRequestID(me.Name, time.Now())

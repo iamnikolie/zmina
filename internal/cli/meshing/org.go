@@ -8,13 +8,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/space"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupSetup, build((*area).orgCommand)) }
@@ -56,7 +56,7 @@ func (a *area) orgSetCommand() *cobra.Command {
 				return fmt.Errorf("organization name %q: use letters, digits, '.', '_' and '-'", name)
 			}
 
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
@@ -65,7 +65,7 @@ func (a *area) orgSetCommand() *cobra.Command {
 				return errors.New("zmina org set is the owner's: the declaration is signed with owner.key, which only the owner's node holds")
 			}
 
-			store := cli.OrgStore()
+			store := localnode.OrgStore()
 
 			held, err := store.Load(name, me.Owner)
 
@@ -239,15 +239,15 @@ type orgCrewHere struct {
 
 // orgHere is every crew of this node, as the organization name sees it.
 func orgHere(me *mesh.Node, name string) []orgCrewHere {
-	store := cli.OrgStore()
+	store := localnode.OrgStore()
 	d, loadErr := store.Load(name, me.Owner)
 
 	var out []orgCrewHere
 
-	for _, c := range cli.LocalCrews("") {
+	for _, c := range localnode.LocalCrews("") {
 		// Whether the declaration lists the crew and what its file says are known before the file loads: a crew whose file is broken
 		// stays in the view, with why (its org: read alone when the rest does not load).
-		h := orgCrewHere{crew: c.Key, says: cli.CrewFileOrg(c.Path), listed: loadErr == nil && slices.Contains(d.CrewNames(), c.Key)}
+		h := orgCrewHere{crew: c.Key, says: localnode.CrewFileOrg(c.Path), listed: loadErr == nil && slices.Contains(d.CrewNames(), c.Key)}
 
 		cr, err := crew.Load(c.Path)
 		if err != nil {
@@ -305,19 +305,19 @@ func (a *area) orgShowCommand() *cobra.Command {
 		Short: "The organizations this node holds a declaration of (rev, home, crews and their nodes), and how each crew of this node stands in them",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
 
-			names, err := cli.OrgStore().Names()
+			names, err := localnode.OrgStore().Names()
 			if err != nil {
 				return err
 			}
 
 			// An organization a crew file here names counts too: its missing declaration is why nothing opens for that crew.
-			for _, c := range cli.LocalCrews("") {
-				if says := cli.CrewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
+			for _, c := range localnode.LocalCrews("") {
+				if says := localnode.CrewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
 					names = append(names, says)
 				}
 			}
@@ -363,7 +363,7 @@ func (a *area) orgShowCommand() *cobra.Command {
 func orgShow(me *mesh.Node, name string) orgShown {
 	s := orgShown{Name: name}
 
-	d, err := cli.OrgStore().Load(name, me.Owner)
+	d, err := localnode.OrgStore().Load(name, me.Owner)
 	if err != nil {
 		s.Error = err.Error()
 		if errors.Is(err, os.ErrNotExist) {

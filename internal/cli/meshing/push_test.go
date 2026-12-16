@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/pluginhost"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todolist"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // A blocking item goes once, and again after notify_again while it still blocks; a new ask goes once, one already
@@ -142,7 +142,7 @@ func TestNotifyArgvExpandsHome(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	require.NoError(t, cli.Notify(c, crew.NotifyReminder, "R-1", "~/not-a-path"))
+	require.NoError(t, pluginhost.Notify(c, crew.NotifyReminder, "R-1", "~/not-a-path"))
 	assert.Equal(t, filepath.Join(home, "title")+" ~/not-a-path\n", string(mustRead(t, pushed)))
 }
 

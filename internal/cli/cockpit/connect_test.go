@@ -1,8 +1,6 @@
 package cockpit
 
 import (
-	"github.com/iamnikolie/zmina/internal/cli"
-
 	"context"
 	"encoding/json"
 	"io"
@@ -17,6 +15,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cockpitstate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"rsc.io/qr"
@@ -110,7 +110,7 @@ func TestConnectPrintsACodeThatSignsInOnce(t *testing.T) {
 	assert.NotContains(t, logs.all(), code, "the code is never logged")
 	assert.Contains(t, logs.all(), "code made for zmina ui connect")
 
-	raw, err := os.ReadFile(cli.CockpitStatePath())
+	raw, err := os.ReadFile(cockpitstate.Path())
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), code, "the code is in no file")
 
@@ -299,10 +299,10 @@ func TestSigninWithNoNotifier(t *testing.T) {
 }
 
 func TestCockpitAddrs(t *testing.T) {
-	was := cli.InterfaceAddrs
-	t.Cleanup(func() { cli.InterfaceAddrs = was })
+	was := cockpitstate.InterfaceAddrs
+	t.Cleanup(func() { cockpitstate.InterfaceAddrs = was })
 
-	cli.InterfaceAddrs = func() ([]net.Addr, error) {
+	cockpitstate.InterfaceAddrs = func() ([]net.Addr, error) {
 		var out []net.Addr
 		for _, c := range []string{"127.0.0.1/8", "192.0.2.5/24", linkLocal + "/16", tailA + "/32", "fe80::1/64"} {
 			ip, n, err := net.ParseCIDR(c)
@@ -362,36 +362,36 @@ func TestQRBlockDrawsTheAddress(t *testing.T) {
 func TestRecordedCockpitMustBeHereAndAlive(t *testing.T) {
 	uiHome(t)
 
-	was := cli.InterfaceAddrs
-	t.Cleanup(func() { cli.InterfaceAddrs = was })
-	cli.InterfaceAddrs = func() ([]net.Addr, error) {
+	was := cockpitstate.InterfaceAddrs
+	t.Cleanup(func() { cockpitstate.InterfaceAddrs = was })
+	cockpitstate.InterfaceAddrs = func() ([]net.Addr, error) {
 		return []net.Addr{&net.IPNet{IP: net.ParseIP(tailA), Mask: net.CIDRMask(32, 32)}}, nil
 	}
 
 	write := func(url string, pid int) {
-		raw, err := json.Marshal(cli.Cockpit{URL: url, PID: pid, Handoff: "secret"})
+		raw, err := json.Marshal(cockpitstate.Server{URL: url, PID: pid, Handoff: "secret"})
 		require.NoError(t, err)
-		require.NoError(t, os.WriteFile(cli.CockpitStatePath(), raw, 0o600))
+		require.NoError(t, os.WriteFile(cockpitstate.Path(), raw, 0o600))
 	}
 
-	require.NoError(t, os.MkdirAll(filepath.Dir(cli.CockpitStatePath()), 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Dir(cockpitstate.Path()), 0o700))
 
 	write("http://"+tailA+":7517/", os.Getpid())
-	_, ok := cli.RecordedCockpit()
+	_, ok := cockpitstate.Recorded()
 	assert.True(t, ok, "this machine's tailnet address")
 
 	write("http://127.0.0.1:7517/", os.Getpid())
-	_, ok = cli.RecordedCockpit()
+	_, ok = cockpitstate.Recorded()
 	assert.True(t, ok)
 
 	write("http://192.0.2.40:7517/", os.Getpid())
-	_, ok = cli.RecordedCockpit()
+	_, ok = cockpitstate.Recorded()
 	assert.False(t, ok, "an address this machine no longer holds")
 
 	cmd := exec.Command("true")
 	require.NoError(t, cmd.Run())
 	write("http://127.0.0.1:7517/", cmd.Process.Pid)
-	_, ok = cli.RecordedCockpit()
+	_, ok = cockpitstate.Recorded()
 	assert.False(t, ok, "a cockpit no longer running")
 
 	_, _, err := runConnect(t)

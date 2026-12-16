@@ -13,7 +13,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
 )
@@ -93,11 +95,11 @@ func (a *area) readShare(ctx context.Context, place, id, probe string) (lesson.E
 	if p.File != "" {
 		return verifiedLesson(ctx, p.File, name, id, probe)
 	}
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	if err != nil {
 		return lesson.Export{}, err
 	}
-	ask, err := cli.FarAskCtx(ctx, me, p)
+	ask, err := peercli.FarAskCtx(ctx, me, p)
 	if err != nil {
 		return lesson.Export{}, err
 	}

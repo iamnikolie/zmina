@@ -18,20 +18,20 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/ui"
+	"github.com/spf13/cobra"
 )
 
 const (
@@ -719,7 +719,7 @@ func (a *area) uiSnapshot() board.Snapshot {
 		Later: []board.Later{}, Alarms: []board.Alarm{}, Tasks: []board.Task{}, Log: []board.Event{}, Tints: map[string]string{}}
 	pinned := map[string]string{}
 
-	for _, uc := range cli.LocalCrews(a.ExtraCrew()) {
+	for _, uc := range localnode.LocalCrews(a.ExtraCrew()) {
 		cv := board.CrewView{Key: uc.Key, Name: uc.Key, Roles: []board.Role{}}
 
 		err := a.forCrew(uc.Path).ReadState(func(s *shift.Shift) error {

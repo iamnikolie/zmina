@@ -8,6 +8,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/orgops"
@@ -31,13 +32,13 @@ func (a *area) orgTells(me *mesh.Node, cr *crew.Crew, who string, to mesh.Addres
 		return fmt.Errorf("%s names no crew: an organization opens the crews it lists, <node>/<crew>", to)
 	}
 
-	d, loadErr := cli.OrgStore().Load(cr.Org, me.Owner)
+	d, loadErr := localnode.OrgStore().Load(cr.Org, me.Owner)
 
 	from := org.Side{Crew: a.CrewKey(), Node: me.Name, Says: cr.Org, Read: true}
 	dest := org.Side{Crew: to.Crew, Node: to.Node}
 
 	if to.Node == me.Name {
-		c, err := cli.LocalCrew(to.Crew)
+		c, err := localnode.LocalCrew(to.Crew)
 		if err != nil {
 			return err
 		}
@@ -59,7 +60,7 @@ func (a *area) orgTells(me *mesh.Node, cr *crew.Crew, who string, to mesh.Addres
 func (a *area) tellNode(me *mesh.Node, crewKey string) (string, error) {
 	if me != nil {
 		if cr, err := crew.Load(a.CrewPath()); err == nil && cr.Org != "" {
-			if d, err := cli.OrgStore().Load(cr.Org, me.Owner); err == nil {
+			if d, err := localnode.OrgStore().Load(cr.Org, me.Owner); err == nil {
 				if c, ok := d.Crews[crewKey]; ok {
 					if len(c.Nodes) == 1 {
 						return c.Nodes[0], nil
@@ -76,7 +77,7 @@ func (a *area) tellNode(me *mesh.Node, crewKey string) (string, error) {
 			}
 		}
 
-		if _, err := cli.LocalCrew(crewKey); err == nil {
+		if _, err := localnode.LocalCrew(crewKey); err == nil {
 			return me.Name, nil
 		}
 	}
@@ -94,7 +95,7 @@ func (a *area) sendCrew(arg string) (mesh.Address, bool, error) {
 		return mesh.Address{}, false, nil
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return mesh.Address{}, false, nil
 	}

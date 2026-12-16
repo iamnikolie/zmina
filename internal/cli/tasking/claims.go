@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/taskproof"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -47,16 +48,16 @@ func (a *area) premark(id, kind string, values map[string]string) *premarked {
 	vals := maps.Clone(values)
 	delete(vals, "lessons") // filed as lessons, never part of the record
 
-	shape := cli.RecordShape(c.HandoffFor(r))
+	shape := taskproof.RecordShape(c.HandoffFor(r))
 
-	return &premarked{basis: marksBasis(t, shape), marks: cli.JudgeRecord(t, record.Document{Kind: kind, Shape: shape, Values: vals})}
+	return &premarked{basis: marksBasis(t, shape), marks: taskproof.JudgeRecord(t, record.Document{Kind: kind, Shape: shape, Values: vals})}
 }
 
 // marksBasis is what a record's marks depend on besides its text: where git and the file system are asked, the criteria and
 // the order of the sections.
 func marksBasis(t task.Task, shape crew.HandoffShape) string {
 	return strings.Join([]string{t.Repo, t.Worktree, t.Branch, t.Fork, strings.Join(t.Criteria, "\x00"),
-		strings.Join(cli.SectionNames(shape), "\x00")}, "\x01")
+		strings.Join(taskproof.SectionNames(shape), "\x00")}, "\x01")
 }
 
 // taskMarks are the marks of the task's current record of kind, with what its done check backs, worst first; nil when the
@@ -71,7 +72,7 @@ func taskMarks(t task.Task, kind, revision string) []claim.Mark {
 		return nil
 	}
 
-	return claim.Sorted(claim.Overlay(ref.Marks, t.Criteria, cli.CheckOf(t), kind == "result"))
+	return claim.Sorted(claim.Overlay(ref.Marks, t.Criteria, taskproof.CheckOf(t), kind == "result"))
 }
 
 // printMarks prints the marks of the task's record of kind at revision under its view: their tally and each in a line,

@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/host"
+	"github.com/iamnikolie/zmina/internal/serviceunit"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupSetup, build((*area).launchdCommand)) }
@@ -50,18 +50,18 @@ func launchdInstall(w io.Writer, c *crew.Crew, bin string) error {
 		return err
 	}
 
-	fmt.Fprintf(w, "ticker installed: %s · log %s\n", cli.PlistPath(label), cli.TickLog(c))
+	fmt.Fprintf(w, "ticker installed: %s · log %s\n", serviceunit.PlistPath(label), cli.TickLog(c))
 
 	return launchdCourier(w, c, bin)
 }
 
 // launchdLoad writes an agent's plist and loads it, in place of one that is loaded already.
 func launchdLoad(label string, plist []byte) error {
-	if err := fsx.MkdirAll(filepath.Dir(cli.PlistPath(label)), 0o755); err != nil {
+	if err := fsx.MkdirAll(filepath.Dir(serviceunit.PlistPath(label)), 0o755); err != nil {
 		return err
 	}
 
-	if err := fsx.WriteFile(cli.PlistPath(label), plist, 0o644); err != nil {
+	if err := fsx.WriteFile(serviceunit.PlistPath(label), plist, 0o644); err != nil {
 		return err
 	}
 
@@ -76,7 +76,7 @@ func launchdLoad(label string, plist []byte) error {
 			time.Sleep(bootstrapGap)
 		}
 
-		if err = launchctl("bootstrap", domain(), cli.PlistPath(label)); err == nil {
+		if err = launchctl("bootstrap", domain(), serviceunit.PlistPath(label)); err == nil {
 			return nil
 		}
 	}
@@ -94,7 +94,7 @@ const (
 func launchdUnload(label string) (removed bool, err error) {
 	_ = launchctl("bootout", domain()+"/"+label)
 
-	if err := os.Remove(cli.PlistPath(label)); err != nil {
+	if err := os.Remove(serviceunit.PlistPath(label)); err != nil {
 		if os.IsNotExist(err) {
 			return false, nil
 		}
@@ -121,11 +121,11 @@ func launchdCourier(w io.Writer, c *crew.Crew, bin string) error {
 		return nil
 	}
 
-	if err := launchdLoad(label, launchdCourierPlist(label, bin, c.Path, cli.CourierLog(c))); err != nil {
+	if err := launchdLoad(label, launchdCourierPlist(label, bin, c.Path, serviceunit.CourierLog(c))); err != nil {
 		return fmt.Errorf("courier: %w", err)
 	}
 
-	fmt.Fprintf(w, "courier installed: %s · log %s\n", cli.PlistPath(label), cli.CourierLog(c))
+	fmt.Fprintf(w, "courier installed: %s · log %s\n", serviceunit.PlistPath(label), serviceunit.CourierLog(c))
 
 	return nil
 }
@@ -170,7 +170,7 @@ func launchdStatus(w io.Writer, c *crew.Crew, _ string) error {
 func launchdCourierStatus(w io.Writer, c *crew.Crew) error {
 	out, err := host.RunTool(host.ServiceTimeout, true, "launchctl", "print", domain()+"/"+c.CourierLabel())
 	if err != nil {
-		fmt.Fprintln(w, courierNotLoaded(c, cli.FileExists(cli.PlistPath(c.CourierLabel()))))
+		fmt.Fprintln(w, courierNotLoaded(c, serviceunit.FileExists(serviceunit.PlistPath(c.CourierLabel()))))
 
 		return nil
 	}
@@ -210,7 +210,7 @@ func launchdCourierPlist(label, bin, crewFile, log string) []byte {
 	return launchdAgent(label, bin, "_courier", crewFile, log, fmt.Sprintf(`	<key>KeepAlive</key><true/>
 	<key>RunAtLoad</key><true/>
 	<key>ThrottleInterval</key><integer>%d</integer>
-`, cli.CourierRestartSeconds))
+`, serviceunit.CourierRestartSeconds))
 }
 
 // launchdAgent is the plist of an agent that runs 'zmina <verb> --crew <crewFile>' with this shell's PATH, HOME and

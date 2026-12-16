@@ -11,22 +11,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/loophost"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/turn"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // testLoopEnv is the loop's world with real git in the test's repository, and a fake make.
 type testLoopEnv struct {
-	*cli.LoopEnv
+	*loophost.Env
 	verify   error
 	onVerify func()
 	made     []string
@@ -103,7 +103,7 @@ func testLoop(t *testing.T, file string) (*app, *testLoopEnv, *bytes.Buffer) {
 	var out bytes.Buffer
 
 	c := mustCrew(t, file)
-	env := &testLoopEnv{LoopEnv: &cli.LoopEnv{C: c, Env: os.Environ(), Tmp: t.TempDir()}}
+	env := &testLoopEnv{Env: &loophost.Env{C: c, Env: os.Environ(), Tmp: t.TempDir()}}
 	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
 	a.LoopNew = func(c *crew.Crew) *loop.Loop { return working.LoopWith(a.wired(), c, env) }
 
@@ -295,7 +295,7 @@ func TestLoopMakeSaysWhatFailed(t *testing.T) {
 		"\t@for i in $$(seq 1 60); do echo ok acme/p$$i; done\n\t@exit 1\n"
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "Makefile"), []byte(mk), 0o600))
 
-	out, err := cli.NewLoopEnv(nil, os.Environ()).Make(context.Background(), dir, "verify")
+	out, err := loophost.New(nil, os.Environ()).Make(context.Background(), dir, "verify")
 	assert.NotContains(t, out, "TestOne", "the tail alone misses it")
 
 	var failed *loop.Failed
@@ -406,7 +406,7 @@ func TestLoopEnvResolvesTheTempDir(t *testing.T) {
 	cacheDir, err = filepath.EvalSymlinks(cacheDir)
 	require.NoError(t, err)
 
-	e := cli.NewLoopEnv(nil, []string{"HOME=/home/alex", "TMPDIR=" + link})
+	e := loophost.New(nil, []string{"HOME=/home/alex", "TMPDIR=" + link})
 	assert.Equal(t, []string{"HOME=/home/alex", "TMPDIR=" + real}, e.Env, "the checks' TMPDIR stays the temp dir")
 
 	repo := t.TempDir()
@@ -414,7 +414,7 @@ func TestLoopEnvResolvesTheTempDir(t *testing.T) {
 	require.NoError(t, err)
 	defer release()
 	assert.Equal(t, filepath.Join(cacheDir, "zmina", "gate"), filepath.Dir(dir), "the gate is in the user's cache dir, links resolved")
-	assert.Equal(t, filepath.Join(cacheDir, loop.GateDirName, cli.GateName(repo)), dir)
+	assert.Equal(t, filepath.Join(cacheDir, loop.GateDirName, loophost.GateName(repo)), dir)
 	assert.NoDirExists(t, filepath.Join(real, loop.TempGateDirName), "nothing of the gate in the temp dir")
 
 	// Held, the next gate gets a directory of its own in the temp dir, and takes it away.
@@ -441,22 +441,22 @@ func TestLoopGateDirFallsBackToTheTempDir(t *testing.T) {
 	_, err = os.UserCacheDir()
 	require.Error(t, err, "the case: no user cache dir")
 
-	e := cli.NewLoopEnv(nil, os.Environ())
+	e := loophost.New(nil, os.Environ())
 	assert.Empty(t, e.Cache)
 
 	dir, release, err := e.GateDir(repo)
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(realTmp, loop.TempGateDirName, cli.GateName(repo)), dir)
+	assert.Equal(t, filepath.Join(realTmp, loop.TempGateDirName, loophost.GateName(repo)), dir)
 	release()
 
 	// A cache dir that is a file: no folder is made in it.
 	file := filepath.Join(t.TempDir(), "cache")
 	require.NoError(t, os.WriteFile(file, []byte("x"), 0o600))
 
-	e = &cli.LoopEnv{Tmp: realTmp, Cache: file}
+	e = &loophost.Env{Tmp: realTmp, Cache: file}
 	dir, release, err = e.GateDir(repo)
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(realTmp, loop.TempGateDirName, cli.GateName(repo)), dir)
+	assert.Equal(t, filepath.Join(realTmp, loop.TempGateDirName, loophost.GateName(repo)), dir)
 	release()
 }
 
@@ -470,21 +470,21 @@ func TestLoopGateDirIsOnePerRepository(t *testing.T) {
 	link := filepath.Join(t.TempDir(), "to-acme")
 	require.NoError(t, os.Symlink(a, link))
 
-	assert.Regexp(t, `^acme-[0-9a-f]{8}$`, cli.GateName(a))
-	assert.Equal(t, cli.GateName(a), cli.GateName(a))
-	assert.Equal(t, cli.GateName(a), cli.GateName(link))
-	assert.NotEqual(t, cli.GateName(a), cli.GateName(b))
-	assert.Regexp(t, `^repo-[0-9a-f]{8}$`, cli.GateName("/"))
-	assert.Regexp(t, `^my_repo-[0-9a-f]{8}$`, cli.GateName("/srv/my repo"))
+	assert.Regexp(t, `^acme-[0-9a-f]{8}$`, loophost.GateName(a))
+	assert.Equal(t, loophost.GateName(a), loophost.GateName(a))
+	assert.Equal(t, loophost.GateName(a), loophost.GateName(link))
+	assert.NotEqual(t, loophost.GateName(a), loophost.GateName(b))
+	assert.Regexp(t, `^repo-[0-9a-f]{8}$`, loophost.GateName("/"))
+	assert.Regexp(t, `^my_repo-[0-9a-f]{8}$`, loophost.GateName("/srv/my repo"))
 
-	e := &cli.LoopEnv{Tmp: t.TempDir()}
+	e := &loophost.Env{Tmp: t.TempDir()}
 	dirA, relA, err := e.GateDir(a)
 	require.NoError(t, err)
 	dirB, relB, err := e.GateDir(b)
 	require.NoError(t, err)
 	assert.NotEqual(t, dirA, dirB, "two repositories do not hold each other's directory")
-	assert.Equal(t, cli.GateName(a), filepath.Base(dirA))
-	assert.Equal(t, cli.GateName(b), filepath.Base(dirB))
+	assert.Equal(t, loophost.GateName(a), filepath.Base(dirA))
+	assert.Equal(t, loophost.GateName(b), filepath.Base(dirB))
 	relA()
 	relB()
 
@@ -529,13 +529,13 @@ func TestLoopGateReusesItsWorktree(t *testing.T) {
 	base2 := git(repo, "rev-parse", "main")
 
 	cache := t.TempDir()
-	e := &cli.LoopEnv{Tmp: t.TempDir(), Cache: cache, Env: append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
+	e := &loophost.Env{Tmp: t.TempDir(), Cache: cache, Env: append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
 		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")}
 
 	real, err := filepath.EvalSymlinks(cache)
 	require.NoError(t, err)
 
-	dir := filepath.Join(real, loop.GateDirName, cli.GateName(repo))
+	dir := filepath.Join(real, loop.GateDirName, loophost.GateName(repo))
 	ctx := context.Background()
 
 	// Run one writes what a build leaves: an untracked file, an ignored one, a folder of them.
@@ -610,7 +610,7 @@ func TestLoopMakeThatGetsNoTurnIsTheEnvs(t *testing.T) {
 
 	holdSlot(t, prefix+".1")
 
-	e := cli.NewLoopEnv(nil, os.Environ())
+	e := loophost.New(nil, os.Environ())
 	e.TurnWait = 100 * time.Millisecond
 
 	started := time.Now()

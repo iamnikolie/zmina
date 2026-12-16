@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/roleproc"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -317,7 +318,7 @@ func TestOwnRestartGivesUp(t *testing.T) {
 
 // Inside walks real parents with ps.
 func TestProcParentReadsPS(t *testing.T) {
-	got, err := cli.ProcParent(os.Getpid())
+	got, err := roleproc.ProcParent(os.Getpid())
 	require.NoError(t, err)
 	assert.Equal(t, os.Getppid(), got)
 }

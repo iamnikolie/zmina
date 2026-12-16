@@ -1,11 +1,10 @@
-package cli
+package roleproc
 
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestParseProcs(t *testing.T) {

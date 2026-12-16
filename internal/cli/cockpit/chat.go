@@ -16,12 +16,13 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/chat"
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/inbox"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/screenview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -326,7 +327,7 @@ func (a *area) localChatAction(key, role, action string) (chat.Snapshot, error) 
 				return dismissChat(s, role, id, snapshot)
 			}
 			if pick, ok := strings.CutPrefix(action, "choose:"); ok {
-				return cli.ChooseDialog(s, role, pick)
+				return screenview.ChooseDialog(s, role, pick)
 			}
 			if raw, ok := strings.CutPrefix(action, "answer:"); ok {
 				return answerQuestion(s, role, raw, snapshot)
@@ -484,13 +485,13 @@ func answerQuestion(s *shift.Shift, role, raw string, snapshot chat.Snapshot) (e
 			}
 			stop := fmt.Errorf("stopped at step %d: the question on its screen is not the one answered; look at Terminal", i+1)
 			if len(step.Options) == 0 {
-				if !(cli.ScreenReader{Rules: s.ScreenRules()}).OnScreen(screen, step.Expect) {
+				if !(screenview.Reader{Rules: s.ScreenRules()}).OnScreen(screen, step.Expect) {
 					return stop
 				}
 			} else {
 				// The active dialog, at the bottom: this part's whole question and its options by number, in order.
-				rows, ok := cli.ScreenReader{Rules: s.ScreenRules()}.ActiveDialog(screen, step.Expect)
-				if !ok || !cli.DialogMatches(rows, step.Options) || step.Current > 0 && (len(rows) < step.Current || !rows[step.Current-1].Current) {
+				rows, ok := screenview.Reader{Rules: s.ScreenRules()}.ActiveDialog(screen, step.Expect)
+				if !ok || !screenview.DialogMatches(rows, step.Options) || step.Current > 0 && (len(rows) < step.Current || !rows[step.Current-1].Current) {
 					return stop
 				}
 				if step.Want != nil {
@@ -544,7 +545,7 @@ func dismissChat(s *shift.Shift, role, id string, snapshot chat.Snapshot) error 
 
 func (a *area) chatCall(ctx context.Context, node, op string, req mesh.TerminalRequest) (chat.Snapshot, error) {
 	if node != "" {
-		n, err := cli.OpenNode()
+		n, err := localnode.Open()
 		if err != nil {
 			return chat.Snapshot{}, err
 		}

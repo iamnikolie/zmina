@@ -10,12 +10,14 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/remotereq"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/taskproof"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -99,7 +101,7 @@ func resultSummary(stateDir string, t task.Task) string {
 		return ""
 	}
 
-	d, err := record.Load(stateDir, "result", cli.RecordTask(t, "result", t.Result.Revision), t.Result.Revision)
+	d, err := record.Load(stateDir, "result", taskproof.RecordTask(t, "result", t.Result.Revision), t.Result.Revision)
 	if err != nil {
 		return ""
 	}
@@ -141,7 +143,7 @@ func outcomeAnswer(s *shift.Shift, r remotereq.Record, t task.Task, track string
 		return ""
 	}
 
-	full, _ := cli.TaskAnswer(s.Crew.StateDir(), t)
+	full, _ := taskproof.TaskAnswer(s.Crew.StateDir(), t)
 
 	here := txt.IfEmpty(s.Crew.Here, s.Node)
 
@@ -203,7 +205,7 @@ func (a *area) reportOutcomes(s *shift.Shift, store *remotereq.Store) []string {
 		}
 
 		if me == nil {
-			if me, err = cli.OpenNode(); err != nil {
+			if me, err = localnode.Open(); err != nil {
 				return append(lines, "task outcomes: "+err.Error())
 			}
 		}
@@ -298,7 +300,7 @@ func (a *area) takeTaskOutcome(key string, from mesh.Address, b mesh.CrewBody, s
 		return refusedf("an outcome from crew %s to crew %s: a task is asked only of a role of the same crew", from.Crew, key)
 	}
 
-	c, err := cli.LocalCrew(key)
+	c, err := localnode.LocalCrew(key)
 	if err != nil {
 		return refusedf("no crew %s here", key)
 	}

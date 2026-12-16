@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/usage"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // roamLinesRoles: dev is alpha's, analyst roams over alpha and beta.
@@ -246,7 +246,7 @@ func TestACrewWithoutRoamIsAsItWas(t *testing.T) {
 	assert.NotContains(t, out, "on beta")
 	assert.Len(t, w.inbox("alpha", "analyst"), 1)
 
-	h, ok := cli.HealthOf(usage.Crew{Key: "acme", Path: w.fileA})
+	h, ok := localnode.HealthOf(usage.Crew{Key: "acme", Path: w.fileA})
 	require.True(t, ok)
 	assert.Empty(t, h.Roam)
 

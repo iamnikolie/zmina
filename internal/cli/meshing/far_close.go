@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -275,7 +276,7 @@ func (a *area) refuseFarClose(s *shift.Shift, t task.Task, f task.FarClose, why 
 
 // farRefusal queues the rejected receipt of close f, with reason, back to its filer's node.
 func farRefusal(f task.FarClose, reason string) error {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return err
 	}

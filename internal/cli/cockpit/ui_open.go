@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cockpitstate"
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
 
@@ -83,12 +83,12 @@ func (l *uiLogins) take(code string) bool {
 
 // writeUIState records the running cockpit; dropUIState removes it while it is still this process's.
 func writeUIState(url, version string, l *uiLogins) error {
-	raw, err := json.Marshal(cli.Cockpit{URL: url, PID: os.Getpid(), Handoff: l.handoff, Version: version})
+	raw, err := json.Marshal(cockpitstate.Server{URL: url, PID: os.Getpid(), Handoff: l.handoff, Version: version})
 	if err != nil {
 		return err
 	}
 
-	path := cli.CockpitStatePath()
+	path := cockpitstate.Path()
 	if err := fsx.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -97,18 +97,18 @@ func writeUIState(url, version string, l *uiLogins) error {
 }
 
 func dropUIState() {
-	var r cli.Cockpit
+	var r cockpitstate.Server
 
-	raw, err := os.ReadFile(cli.CockpitStatePath())
+	raw, err := os.ReadFile(cockpitstate.Path())
 	if err == nil && json.Unmarshal(raw, &r) == nil && r.PID == os.Getpid() {
-		_ = os.Remove(cli.CockpitStatePath())
+		_ = os.Remove(cockpitstate.Path())
 	}
 }
 
 // runningCockpit is the address to open when a cockpit already runs on this machine: its page with a one-time
 // login when it needs one. ok is false when none answers.
 func runningCockpit() (string, bool) {
-	r, ok := cli.RecordedCockpit()
+	r, ok := cockpitstate.Recorded()
 	if !ok {
 		return "", false
 	}
@@ -122,7 +122,7 @@ func runningCockpitAt(addr, token string) (string, bool) {
 	url := "http://" + addr + "/"
 
 	secret := ""
-	if r, ok := cli.RecordedCockpit(); ok && r.URL == url {
+	if r, ok := cockpitstate.Recorded(); ok && r.URL == url {
 		secret = r.Handoff
 	}
 

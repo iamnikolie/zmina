@@ -13,17 +13,17 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/lesson"
+	"github.com/iamnikolie/zmina/internal/screenview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // The role commands, and the group each is listed in (attach registers in its own file).
@@ -1029,7 +1029,7 @@ func (a *area) peekCommand() *cobra.Command {
 					}
 				}
 
-				fmt.Fprintln(a.Out, cli.ScreenReader{Rules: s.ScreenRules()}.CompactScreen(text, lines))
+				fmt.Fprintln(a.Out, screenview.Reader{Rules: s.ScreenRules()}.CompactScreen(text, lines))
 
 				return nil
 			})

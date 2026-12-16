@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/host"
+	"github.com/iamnikolie/zmina/internal/roleproc"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
 )
@@ -27,7 +28,7 @@ var errLookStale = errors.New("the tmux look went stale while the state lock was
 // another to be taken outside the lock, tries times; then one taken now, under the lock, as a last resort that is bounded
 // and rare (the lock was waited for past LookFresh each time). What another command changed in between is told by the
 // look's marks of the roles' state, whatever its age (shift.BeatLook.Roles).
-func lookedLock(s *shift.Shift, lt *cli.LazyTmux, look *shift.BeatLook, tries int) error {
+func lookedLock(s *shift.Shift, lt *roleproc.LazyTmux, look *shift.BeatLook, tries int) error {
 	if look != nil && look.Tmux != nil && time.Since(look.Tmux.At) <= shift.LookFresh {
 		s.Looked = look
 
@@ -81,7 +82,7 @@ func (a *area) tickCommand() *cobra.Command {
 						s.Limits = snap
 					}
 
-					if lt, ok := s.Tmux.(*cli.LazyTmux); ok && tries >= 0 {
+					if lt, ok := s.Tmux.(*roleproc.LazyTmux); ok && tries >= 0 {
 						if err := lookedLock(s, lt, look, tries); err != nil {
 							tries++
 

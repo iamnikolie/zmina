@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/serviceunit"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -17,7 +17,7 @@ type courierFacts struct {
 	// Ticker and Unit say whether the ticker's unit and the courier's unit are installed.
 	Ticker, Unit bool
 	// Lock is what a look at courier.lock found; LockErr that it could not be looked at.
-	Lock    cli.CourierLock
+	Lock    serviceunit.CourierLock
 	LockErr error
 	Now     time.Time
 	// Log is where the unit sends the courier's output; Install the command that installs the units.
@@ -46,7 +46,7 @@ func courierVerdict(f courierFacts) (level, detail string) {
 	case f.Unit:
 		return "warn", fmt.Sprintf("its unit is installed but no courier runs: the supervisor should have started one "+
 			"again (it waits %d s between starts); its output is %s, and 'zmina ticker status' shows what the "+
-			"supervisor knows", cli.CourierRestartSeconds, f.Log)
+			"supervisor knows", serviceunit.CourierRestartSeconds, f.Log)
 	case f.Lock.Held && f.Ticker:
 		return "warn", running + ", started by hand, and no unit keeps it running: when it ends (a new zmina, its " +
 			"6 h) nothing starts the next. " + f.Install + " adds the unit"
@@ -95,12 +95,12 @@ func zminaFor(c *crew.Crew) string {
 
 // checkCourier is doctor's courier line: whether the courier is expected, installed and running.
 func checkCourier(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	ticker, unit := cli.InstalledUnits(c)
-	lock, err := cli.ProbeCourierLock(c.Layout().CourierLock())
+	ticker, unit := serviceunit.InstalledUnits(c)
+	lock, err := serviceunit.ProbeCourierLock(c.Layout().CourierLock())
 
 	level, detail := courierVerdict(courierFacts{
 		Off: !c.CourierOn(), Ticker: ticker, Unit: unit, Lock: lock, LockErr: err, Now: time.Now(),
-		Log: cli.CourierLog(c), Install: zminaFor(c) + " ticker install",
+		Log: serviceunit.CourierLog(c), Install: zminaFor(c) + " ticker install",
 	})
 
 	add("courier", level, "%s", detail)

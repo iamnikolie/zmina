@@ -8,12 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 func (a *area) crewPullCommand() *cobra.Command {
@@ -44,7 +45,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return err
 			}
 
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
@@ -64,7 +65,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return fmt.Errorf("%s is not one of nodes: (%s)", target, strings.Join(cr.NodeNames(), ", "))
 			}
 
-			p := cli.PeerOf(me, target)
+			p := peercli.PeerOf(me, target)
 			if why := cli.CrewSyncRefusal(p); why != "" {
 				return errors.New(why)
 			}
@@ -83,7 +84,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return err
 			}
 
-			ctx, cancel := context.WithTimeout(cmd.Context(), cli.PeerActTimeout)
+			ctx, cancel := context.WithTimeout(cmd.Context(), peercli.PeerActTimeout)
 			defer cancel()
 
 			var transport mesh.Transport = mesh.Exec{}

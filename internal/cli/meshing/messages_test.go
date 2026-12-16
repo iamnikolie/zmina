@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -77,7 +78,7 @@ func TestTypedLocalReportReceiptsBodyAndLogicalDedup(t *testing.T) {
 	st, err := shift.Read(c.StateDir())
 	require.NoError(t, err)
 	assert.Empty(t, st.Signals, "explicit consumption clears only the report notice")
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	out, err := me.Outbox()
 	require.NoError(t, err)
@@ -137,7 +138,7 @@ func TestTypedReportReconcilesCrashBeforeOutboundIntentAndDestinationInbox(t *te
 	require.NoError(t, err)
 	origin := over(&cli.App{CrewFile: from, Out: io.Discard, Err: io.Discard})
 	require.NoError(t, origin.WithState(origin.ReconcileMessages))
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	out, err := me.Outbox()
 	require.NoError(t, err)
@@ -208,7 +209,7 @@ func TestTransportFailureClearsAfterReceiptWithoutReconciliation(t *testing.T) {
 	v.LastError = fmt.Sprintf("report %s pending: peer has no authenticated reports_v1 on this connection; update the peer and sync (plain notes remain compatible)", id)
 	require.NoError(t, store.Save(m))
 	// Capability restored: ACK removes the pending file and a valid receipt advances stage.
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	me.Unqueue([]string{id})
 	require.NoError(t, store.ApplyReceipt("local/ops", "local/default", message.Receipt{ID: m.ID, Revision: m.Latest, Sequence: v.Report.Sequence, Origin: "local/default", Recipient: "local/ops", Stage: "read", At: time.Now()}, time.Now()))
@@ -220,7 +221,7 @@ func TestTransportFailureClearsAfterReceiptWithoutReconciliation(t *testing.T) {
 
 func TestTellFailureRecoveryReceiptAndShowSeparatesHistoryFromPending(t *testing.T) {
 	from, _ := reportHome(t)
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	require.NoError(t, me.UpdatePeers(func(peers []mesh.Peer) []mesh.Peer {
 		// Previously negotiated support is cached, but this connection attempt is offline.

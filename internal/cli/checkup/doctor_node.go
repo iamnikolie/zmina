@@ -4,8 +4,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 )
 
 // checkNode is doctor's look at this machine's node: where its certificate stands (a warning from 30 days before it
@@ -13,7 +14,7 @@ import (
 // holds and, on the owner's node, the peers' certificates that need renewing. A machine that is not a node says
 // nothing.
 func (a *area) checkNode(add func(name, level, format string, args ...any)) {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 
 	switch {
 	case errors.Is(err, mesh.ErrNoNode):
@@ -26,7 +27,7 @@ func (a *area) checkNode(add func(name, level, format string, args ...any)) {
 
 	now := time.Now()
 
-	level, text := cli.CertLine(me.Cert, now)
+	level, text := peercli.CertLine(me.Cert, now)
 	add("node", level, "%s: certificate %s", me.Name, text)
 
 	list, err := me.Revocations()
@@ -51,7 +52,7 @@ func (a *area) checkNode(add func(name, level, format string, args ...any)) {
 		for _, h := range p.Crews {
 			if d := h.Silent(p.CrewsAt, now); d > 0 {
 				add("node", "warn", "%s/%s: %s%s (a ticker that died, or a node out of reach; zmina node ls)", p.Name, h.Crew,
-					mesh.SilentWords(d), cli.SeenAgo(p.CrewsAt, now))
+					mesh.SilentWords(d), localnode.SeenAgo(p.CrewsAt, now))
 			}
 		}
 	}
@@ -88,7 +89,7 @@ func (a *area) checkNode(add func(name, level, format string, args ...any)) {
 		}
 
 		if state, _ := p.Cert.State(now); state == mesh.CertExpiring || state == mesh.CertExpired {
-			level, text := cli.CertLine(*p.Cert, now)
+			level, text := peercli.CertLine(*p.Cert, now)
 			add("node", level, "%s: certificate %s", p.Name, text)
 		}
 	}

@@ -8,15 +8,16 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/pluginhost"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupOwner, build((*area).remindCommand)) }
@@ -61,7 +62,7 @@ func (a *area) remindCommand() *cobra.Command {
 				// A line to another crew at the time is a tell: the dispatcher's (or the owner's) to set.
 				if to != "" {
 					addr, _ := mesh.ParseAddress(to)
-					me, _ := cli.OpenNode()
+					me, _ := localnode.Open()
 
 					if me != nil {
 						if err := cli.KnownNode(me, addr, "zmina remind --to"); err != nil {
@@ -287,7 +288,7 @@ func (a *area) rang(r shift.Rung) (string, error) {
 
 	switch {
 	case r.Notify != "" && c.NotifiesOn(crew.NotifyReminder):
-		if err := cli.Notify(c, crew.NotifyReminder, r.ID, r.Notify); err != nil {
+		if err := pluginhost.Notify(c, crew.NotifyReminder, r.ID, r.Notify); err != nil {
 			return fail("notify", err)
 		}
 

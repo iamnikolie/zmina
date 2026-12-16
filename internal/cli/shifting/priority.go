@@ -6,6 +6,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -26,7 +27,7 @@ func PriorityFor(c *crew.Crew) *shift.Priority {
 // waiting task, and the crews whose state could not be read. A crew file that does not load runs no beat, so it holds no start and is
 // left out; so is a retired crew.
 func PriorityOthers(self string, now time.Time) (held []rule.PriorityCrew, unread []string) {
-	for _, uc := range cli.LocalCrews("") {
+	for _, uc := range localnode.LocalCrews("") {
 		if cli.SamePath(uc.Path, self) {
 			continue
 		}

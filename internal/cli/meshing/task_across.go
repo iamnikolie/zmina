@@ -9,6 +9,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/remotereq"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -38,7 +39,7 @@ func (a *area) takeTaskRequest(key string, from mesh.Address, id string, b mesh.
 		return refusedf("a task from crew %s to crew %s: a role asks only a role of its own crew", from.Crew, key)
 	}
 
-	c, err := cli.LocalCrew(key)
+	c, err := localnode.LocalCrew(key)
 	if err != nil {
 		return refusedf("no crew %s here", key)
 	}
@@ -151,7 +152,7 @@ func (a *area) takeUpRequests(s *shift.Shift, store *remotereq.Store, pending []
 		return nil, nil
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return nil, err
 	}

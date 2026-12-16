@@ -1,4 +1,5 @@
-package cli
+// Package pluginhost reads local plugin state and dispatches crew notifications.
+package pluginhost
 
 import (
 	"context"
@@ -13,8 +14,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-// PluginLast is how a plugin's newest run ended, for ls.
-type PluginLast struct {
+// Last is how a plugin's newest run ended, for ls.
+type Last struct {
 	At    time.Time `json:"at"`
 	Event string    `json:"event"`
 	ID    string    `json:"id"`
@@ -22,19 +23,19 @@ type PluginLast struct {
 	Error string    `json:"error,omitempty"`
 }
 
-// PluginRow is one plugin in ls.
-type PluginRow struct {
+// Row is one plugin in ls.
+type Row struct {
 	Name string `json:"name"`
 	// Program is where its program is, empty when it is not found (Problem says why, and where it is looked for).
-	Program         string      `json:"program"`
-	Found           bool        `json:"found"`
-	Via             string      `json:"via,omitempty"`
-	Problem         string      `json:"problem,omitempty"`
-	Events          []string    `json:"events"`
-	QuietWhenActive string      `json:"quiet_when_active"`
-	Timeout         string      `json:"timeout"`
-	DialogAfter     string      `json:"dialog_after"`
-	Last            *PluginLast `json:"last,omitempty"`
+	Program         string   `json:"program"`
+	Found           bool     `json:"found"`
+	Via             string   `json:"via,omitempty"`
+	Problem         string   `json:"problem,omitempty"`
+	Events          []string `json:"events"`
+	QuietWhenActive string   `json:"quiet_when_active"`
+	Timeout         string   `json:"timeout"`
+	DialogAfter     string   `json:"dialog_after"`
+	Last            *Last    `json:"last,omitempty"`
 	// Open is what it was told of that is still open, Waiting the events waiting for another try. Partial is what the last
 	// look could not read, empty when it read all.
 	Open    int    `json:"open"`
@@ -42,15 +43,15 @@ type PluginRow struct {
 	Partial string `json:"partial,omitempty"`
 }
 
-// PluginRows reads every plugin of the crew: where its program is, and what its told file says of its last run.
-func PluginRows(c *crew.Crew) ([]PluginRow, []string) {
+// Rows reads every plugin of the crew: where its program is, and what its told file says of its last run.
+func Rows(c *crew.Crew) ([]Row, []string) {
 	var (
-		rows  []PluginRow
+		rows  []Row
 		warns []string
 	)
 
 	for _, pl := range c.Plugins {
-		row := PluginRow{Name: pl.Name, Events: pl.Events(), QuietWhenActive: SpanOff(pl.QuietD()), Timeout: pl.TimeoutD().String(),
+		row := Row{Name: pl.Name, Events: pl.Events(), QuietWhenActive: SpanOff(pl.QuietD()), Timeout: pl.TimeoutD().String(),
 			DialogAfter: pl.DialogAfterD().String()}
 
 		if prog, err := plugin.Resolve(pl, c.Layout().Dir); err != nil {
@@ -66,7 +67,7 @@ func PluginRows(c *crew.Crew) ([]PluginRow, []string) {
 
 		// What the told file says is data once it is read: quoted as any quotation, however it came to say it.
 		if l := st.Last; l != nil {
-			row.Last = &PluginLast{At: l.At, Event: shift.QuoteN(l.Event, 40), ID: shift.QuoteN(l.ID, 80), OK: l.OK, Error: shift.QuoteN(l.Err, 200)}
+			row.Last = &Last{At: l.At, Event: shift.QuoteN(l.Event, 40), ID: shift.QuoteN(l.ID, 80), OK: l.OK, Error: shift.QuoteN(l.Err, 200)}
 		}
 
 		row.Open, row.Waiting, row.Partial = st.Open(), len(st.Queue), shift.QuoteN(st.Partial, 200)

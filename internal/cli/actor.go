@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/roleproc"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -141,7 +143,7 @@ func (a *App) OwnerHandAs(who, what string) error {
 // thread, or a seat whose record lags, cannot be told from the owner's own Codex); one that does not read is refused for what it may hold.
 // Each crew is only read (crew.Load, shift.Read), as sharedSeatsAt does.
 func (a *App) codexThreadOfNoCrew(what, thread string) error {
-	for _, uc := range LocalCrews(a.CrewPath()) {
+	for _, uc := range localnode.LocalCrews(a.CrewPath()) {
 		// A crew file given by --crew outside ~/.zmina is named by its directory, as crewKeyAt names it, not by its file's name.
 		uc.Key = CrewKeyAt(uc.Path)
 
@@ -229,7 +231,7 @@ func (a *App) codexSeatElsewhere(thread string) string {
 
 	var claims []string
 
-	for _, c := range LocalCrews("") {
+	for _, c := range localnode.LocalCrews("") {
 		if SamePath(c.Path, own) {
 			continue
 		}
@@ -269,7 +271,7 @@ func (a *App) SharedSeatsAt(path, thread string) []string {
 	s := &shift.Shift{
 		Crew:  c,
 		State: st,
-		Tmux:  &LazyTmux{Socket: c.Socket(), Drop: c.DropEnv, Owner: tmux.OwnerTag(c.Path)},
+		Tmux:  &roleproc.LazyTmux{Socket: c.Socket(), Drop: c.DropEnv, Owner: tmux.OwnerTag(c.Path)},
 		Reg:   &registry.Registry{Namespace: c.Namespace},
 		Now:   time.Now,
 	}
@@ -292,7 +294,7 @@ func SamePath(x, y string) bool {
 // CrewKeyAt is the key of the crew whose file is at path, as this node's crews are named (default, or its ~/.zmina/<name>/);
 // for a file no crew of this node has, its directory's name.
 func CrewKeyAt(path string) string {
-	for _, c := range LocalCrews("") {
+	for _, c := range localnode.LocalCrews("") {
 		if SamePath(c.Path, path) {
 			return c.Key
 		}

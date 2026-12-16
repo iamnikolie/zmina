@@ -7,12 +7,12 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/lesson"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/pass"
+	"github.com/spf13/cobra"
 )
 
 // passSeatTimeout is how long one dispatcher run may take.
@@ -66,7 +66,7 @@ func (a *area) passCommand() *cobra.Command {
 			if c, err := a.LoadCrew(); err == nil {
 				// A crew of an organization: home's dispatcher acts for it, or this one stands in (internal/pass, org.go).
 				if c.Org != "" {
-					last := cli.DispatchStandOf(c, a.CrewKey(), time.Now())
+					last := localnode.DispatchStandOf(c, a.CrewKey(), time.Now())
 					o.Org = passOrg{A: a, Dir: o.Dir, Last: &last}
 				}
 

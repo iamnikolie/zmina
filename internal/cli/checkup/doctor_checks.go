@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/screenrules"
@@ -65,12 +66,12 @@ func checkSource(c *crew.Crew, add func(name, level, format string, args ...any)
 // checkOrgDrift is doctor's look at the organizations of this crew: the one its file names and each one this node holds a
 // declaration of that lists it, and whether the nodes that should hold that declaration hold this node's rev.
 func checkOrgDrift(c *crew.Crew, key string, add func(name, level, format string, args ...any)) {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return
 	}
 
-	store := cli.OrgStore()
+	store := localnode.OrgStore()
 
 	var names []string
 	if c.Org != "" && org.ValidName(c.Org) {

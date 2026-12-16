@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -14,14 +13,12 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/board"
-	"github.com/iamnikolie/zmina/internal/events"
-
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // How the run shows things: JSON, the beat's lines, times, a line's head.
@@ -131,14 +128,6 @@ func ReaderClock(t, now time.Time) string {
 
 	return t.Format("2 Jan 15:04")
 }
-
-// OldNameNoticeLine is a line oldNameNotice writes.
-var OldNameNoticeLine = regexp.MustCompile(`(?m)^zmina [^\n]+ is now zmina [^\n]+(\n|$)`)
-
-// DropOldNameNotices takes out of what a far zmina wrote on its error stream the lines of its old-name notice: this zmina
-// asks a far node with an old word on purpose, so that an older zmina there answers too, and a newer one's notice is no
-// news for the owner here, nor the far side's reason when the run failed.
-func DropOldNameNotices(s string) string { return OldNameNoticeLine.ReplaceAllString(s, "") }
 
 func ReadAllStdin() ([]byte, error) {
 	var b strings.Builder

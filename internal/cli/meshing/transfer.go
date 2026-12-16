@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/transcript"
 )
 
@@ -32,7 +33,7 @@ func (a *area) SendTranscript(ctx context.Context, me *mesh.Node, cr *crew.Crew,
 		return mesh.TranscriptResult{}, errors.New(why)
 	}
 
-	if why := cli.CrewSyncRefusal(cli.PeerOf(me, node)); why != "" {
+	if why := cli.CrewSyncRefusal(peercli.PeerOf(me, node)); why != "" {
 		return mesh.TranscriptResult{}, errors.New(why)
 	}
 

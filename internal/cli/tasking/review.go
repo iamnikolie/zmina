@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/taskproof"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/workops"
 )
@@ -48,7 +49,7 @@ func (a *area) reviewStep(s *shift.Shift, id string) (said []string, err error) 
 	}
 
 	t, ok := byID[task.Normalize(id)]
-	if !ok || cli.BranchReviewOf(t) {
+	if !ok || taskproof.BranchReviewOf(t) {
 		// A review of a whole branch is of no task: its verdict is the lander's to read (branchReviewClosed).
 		return nil, nil
 	}
@@ -194,7 +195,7 @@ func (a *area) startReview(s *shift.Shift, root task.Task, byID map[string]task.
 		Project:  root.Project,
 		Review:   &task.Review{Of: root.ID, Round: round, Head: root.Closed.Review.Head, Depth: depth},
 		Works:    root.Works,
-		AskedFor: cli.ReviewAskedFor(s, root, byID, round, rounds, depth, planted.Copy()),
+		AskedFor: taskproof.ReviewAskedFor(s, root, byID, round, rounds, depth, planted.Copy()),
 	})
 
 	planted.Done(s, root, t)

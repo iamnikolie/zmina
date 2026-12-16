@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/crewname"
+	"github.com/spf13/cobra"
 )
 
 // byName is the command line a line that starts with a name runs: zmina acme office todo is zmina --config acme-office
@@ -16,7 +16,7 @@ import (
 // attaches to alex where the crew places it (attachLine). A line whose first word is a
 // command or names nothing is itself, so cobra runs it or suggests the command meant.
 func byName(root *cobra.Command, args []string) ([]string, error) {
-	n := cli.NameIndex{Commands: cli.CommandWords(root)}
+	n := crewname.Index{Commands: crewname.CommandWords(root)}
 	if len(args) == 0 || n.Command(args[0]) {
 		// After the crew flags, a word close to an old name is told the command it is now, as a first word is below.
 		if w := firstWord(root, args); w != "" && !n.Command(w) {
@@ -40,14 +40,14 @@ func byName(root *cobra.Command, args []string) ([]string, error) {
 		o := n.MemberOrg(args[0])
 
 		return nil, fmt.Errorf("%s is a crew of organization %s, named after it: zmina %s", args[0], o,
-			strings.Join(slices.Concat([]string{o, cli.ShortOf(o, args[0])}, args[1:]), " "))
+			strings.Join(slices.Concat([]string{o, crewname.ShortOf(o, args[0])}, args[1:]), " "))
 	case !ok:
 		if meant := oldNamesMeant(root, args[0]); len(meant) > 0 {
 			return nil, unknownFirst(root, args[0], meant)
 		}
 
 		return args, nil
-	case hit.Crew == "" && (len(hit.Rest) == 0 || cli.IsFlagWord(hit.Rest[0])):
+	case hit.Crew == "" && (len(hit.Rest) == 0 || crewname.IsFlagWord(hit.Rest[0])):
 		return append([]string{"org", "overview", hit.Org}, hit.Rest...), nil
 	case hit.Crew == "": // one of the organization's own lists, orgViews
 		return append([]string{"org", hit.Rest[0], hit.Org}, hit.Rest[1:]...), nil
@@ -63,10 +63,10 @@ func byName(root *cobra.Command, args []string) ([]string, error) {
 	case len(files) == 0:
 		return nil, fmt.Errorf("crew %s of organization %s is not on this node: run the command on the node it is on", hit.Crew, hit.Org)
 	case len(files) > 1:
-		return nil, cli.TwoCrews(hit.Crew, files)
+		return nil, crewname.TwoCrews(hit.Crew, files)
 	}
 
-	return append(cli.CrewWords(paths[hit.Crew][0], hit.Crew), hit.Rest...), nil
+	return append(crewname.CrewWords(paths[hit.Crew][0], hit.Crew), hit.Rest...), nil
 }
 
 // oldNamesMeant are the new commands of the old names close to word w, which cobra leaves out of the commands meant as
@@ -174,7 +174,7 @@ const (
 // roleLine is hit's command line with its role where the command takes one: zmina acme office alex peek is peek alex,
 // zmina acme office alex log is log --role alex. A flag before the command is refused; a first word that is no command
 // is left as it is, for cobra to name the command meant (it runs nothing then).
-func roleLine(root *cobra.Command, hit cli.NameHit) ([]string, error) {
+func roleLine(root *cobra.Command, hit crewname.Hit) ([]string, error) {
 	rest := hit.Rest
 
 	c, n := root, 0
@@ -188,11 +188,11 @@ func roleLine(root *cobra.Command, hit cli.NameHit) ([]string, error) {
 	}
 
 	switch {
-	case n == 0 && cli.IsFlagWord(rest[0]):
+	case n == 0 && crewname.IsFlagWord(rest[0]):
 		// Cobra would find the command after the flag and run it without the role, a whole crew's stop among them.
 		return nil, fmt.Errorf("zmina %s: the command goes right after the role, its flags after the command: zmina %s <command> %s",
-			strings.Join(slices.Concat(cli.NameWords(hit.Org, hit.Crew, hit.Role), rest), " "),
-			strings.Join(cli.NameWords(hit.Org, hit.Crew, hit.Role), " "), rest[0])
+			strings.Join(slices.Concat(crewname.NameWords(hit.Org, hit.Crew, hit.Role), rest), " "),
+			strings.Join(crewname.NameWords(hit.Org, hit.Crew, hit.Role), " "), rest[0])
 	case n == 0:
 		return rest, nil
 	}
@@ -211,7 +211,7 @@ func roleLine(root *cobra.Command, hit cli.NameHit) ([]string, error) {
 		return slices.Concat(rest[:end], []string{"--role", hit.Role}, rest[end:]), nil
 	}
 
-	return nil, fmt.Errorf("%s takes no role: zmina %s", path, strings.Join(cli.NameWords(hit.Org, hit.Crew, strings.Join(rest, " ")), " "))
+	return nil, fmt.Errorf("%s takes no role: zmina %s", path, strings.Join(crewname.NameWords(hit.Org, hit.Crew, strings.Join(rest, " ")), " "))
 }
 
 // subcommand is c's command that word w names, by its name or an alias; nil for none.
@@ -238,7 +238,7 @@ func commandPath(c *cobra.Command) string {
 // nameLine is the names to type that zmina --help shows first: each organization with its crews' shorts, a lone crew as
 // itself; "" when this node has none. A name a command shadows is not one to type: doctor says it.
 func nameLine(root *cobra.Command) string {
-	n := cli.NameIndex{Commands: cli.CommandWords(root)}
+	n := crewname.Index{Commands: crewname.CommandWords(root)}
 	n.Read()
 
 	orgs := n.OrgMembers()
@@ -250,7 +250,7 @@ func nameLine(root *cobra.Command) string {
 			continue
 		}
 
-		if s := cli.Shorts(o, orgs[o]); len(s) > 0 {
+		if s := crewname.Shorts(o, orgs[o]); len(s) > 0 {
 			o += " (" + strings.Join(s, ", ") + ")"
 		}
 

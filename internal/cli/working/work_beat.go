@@ -9,6 +9,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -43,7 +44,7 @@ func (a *area) workBeat(now time.Time) {
 			if err != nil {
 				return
 			}
-			checked = workops.CheckLandings(c, &work.Book{Node: cli.NodeHere(), Crew: a.CrewKey(), Works: works, Tasks: tasks}, now)
+			checked = workops.CheckLandings(c, &work.Book{Node: localnode.NodeHere(), Crew: a.CrewKey(), Works: works, Tasks: tasks}, now)
 		}
 		_ = a.WithState(func(s *shift.Shift) error {
 			a.settleParked(s)

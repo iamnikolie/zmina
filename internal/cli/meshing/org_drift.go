@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/orgops"
@@ -14,10 +14,10 @@ import (
 // orgDriftNames are the organizations whose drift this node says: the ones it holds a declaration of and the ones a crew file here
 // names, sorted.
 func orgDriftNames() []string {
-	names, _ := cli.OrgStore().Names()
+	names, _ := localnode.OrgStore().Names()
 
-	for _, c := range cli.LocalCrews("") {
-		if says := cli.CrewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
+	for _, c := range localnode.LocalCrews("") {
+		if says := localnode.CrewFileOrg(c.Path); says != "" && org.ValidName(says) && !slices.Contains(names, says) {
 			names = append(names, says)
 		}
 	}

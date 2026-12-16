@@ -9,14 +9,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/iamnikolie/zmina/internal/peercli"
+	"github.com/spf13/cobra"
 )
 
 func (a *area) orgPushCommand() *cobra.Command {
@@ -32,7 +33,7 @@ func (a *area) orgPushCommand() *cobra.Command {
 				return err
 			}
 
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			if err != nil {
 				return err
 			}
@@ -41,7 +42,7 @@ func (a *area) orgPushCommand() *cobra.Command {
 				return errors.New("zmina org push is the owner's: the request is signed with owner.key, which only the owner's node holds")
 			}
 
-			store := cli.OrgStore()
+			store := localnode.OrgStore()
 
 			if name == "" {
 				if name, err = orgops.OnlyOrg(store); err != nil {
@@ -126,7 +127,7 @@ func (a *area) orgPushTo(ctx context.Context, me *mesh.Node, store org.Store, bo
 		return "", errors.New(why)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, cli.PeerActTimeout)
+	ctx, cancel := context.WithTimeout(ctx, peercli.PeerActTimeout)
 	defer cancel()
 
 	var transport mesh.Transport = mesh.Exec{}
@@ -184,12 +185,12 @@ func (a *area) orgPushTo(ctx context.Context, me *mesh.Node, store org.Store, bo
 // localOrgPut keeps a declaration the owner pushed to this node (org/put), after the mesh checked the request is the owner's, bound
 // to this node and sent by the node that signed it (orgops.KeepOrg), and leaves an event in the log of each crew of this node it concerns.
 func (a *area) localOrgPut(name string, payload []byte, by string) (mesh.OrgPutResult, error) {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return mesh.OrgPutResult{}, err
 	}
 
-	res, d, err := orgops.KeepOrg(cli.OrgStore(), me.Owner, name, payload)
+	res, d, err := orgops.KeepOrg(localnode.OrgStore(), me.Owner, name, payload)
 	if err == nil && res.Status == mesh.OrgPutDone {
 		logOrgChanged(d, res.Was, by)
 	}
@@ -205,8 +206,8 @@ func logOrgChanged(d org.Declaration, was int64, by string) {
 		detail = d.Describe() + " (first held here)"
 	}
 
-	for _, c := range cli.LocalCrews("") {
-		if !slices.Contains(d.CrewNames(), c.Key) && cli.CrewFileOrg(c.Path) != d.Name {
+	for _, c := range localnode.LocalCrews("") {
+		if !slices.Contains(d.CrewNames(), c.Key) && localnode.CrewFileOrg(c.Path) != d.Name {
 			continue
 		}
 

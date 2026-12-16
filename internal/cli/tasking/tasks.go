@@ -10,8 +10,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
@@ -21,9 +19,11 @@ import (
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/taskproof"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/workops"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupDispatcher, build((*area).taskCommand)) }
@@ -682,7 +682,7 @@ func (a *area) taskShowCommand() *cobra.Command {
 				}
 
 				one := []task.Task{t}
-				cli.WithSetByFromLog(s.Crew, one)
+				taskproof.WithSetByFromLog(s.Crew, one)
 				t = one[0]
 				logged := func(was, now string) string {
 					if was == "" && now != "" {

@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cockpitstate"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // doctor names what another zmina started: a cockpit and a Codex bridge running its code warn, Claude roles whose
@@ -59,10 +59,10 @@ func TestDoctorVersions(t *testing.T) {
 	}
 
 	// A cockpit of an earlier zmina still serving.
-	raw, err := json.Marshal(cli.Cockpit{URL: "http://127.0.0.1:7517/", PID: os.Getpid(), Handoff: "h", Version: "v1.0.0"})
+	raw, err := json.Marshal(cockpitstate.Server{URL: "http://127.0.0.1:7517/", PID: os.Getpid(), Handoff: "h", Version: "v1.0.0"})
 	require.NoError(t, err)
-	require.NoError(t, os.MkdirAll(filepath.Dir(cli.CockpitStatePath()), 0o700))
-	require.NoError(t, os.WriteFile(cli.CockpitStatePath(), raw, 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Dir(cockpitstate.Path()), 0o700))
+	require.NoError(t, os.WriteFile(cockpitstate.Path(), raw, 0o600))
 
 	got = run(nil)
 	require.Len(t, got, 2)

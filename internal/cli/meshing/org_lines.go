@@ -10,10 +10,12 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
 )
@@ -53,14 +55,14 @@ func (a *area) lineOrg(s *shift.Shift, arg, text, taskID string) (*cli.AcrossLin
 			"($ZMINA_ROLE), and %q is none", arg, from)
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return nil, fmt.Errorf("send to %s: a line to another crew's role is signed by this node: %w", arg, err)
 	}
 
 	// Its answer and receipts come back to the crew of this name here: that has to be this crew file.
 	key := a.CrewKey()
-	if reg, err := cli.LocalCrew(key); err != nil || !cli.SameFile(reg.Path, s.Crew.Path) {
+	if reg, err := localnode.LocalCrew(key); err != nil || !cli.SameFile(reg.Path, s.Crew.Path) {
 		return nil, fmt.Errorf("send to %s: a line to another crew's role goes from a crew registered on this node, and %s is not one "+
 			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml", arg, s.Crew.Path)
 	}
@@ -69,7 +71,7 @@ func (a *area) lineOrg(s *shift.Shift, arg, text, taskID string) (*cli.AcrossLin
 		return nil, fmt.Errorf("send to %s: %s is this crew; its roles are reached by name: zmina send %s <text>", arg, key, t.Role)
 	}
 
-	d, err := cli.OrgStore().Standing(me.Owner, key, me.Name, s.Crew.Org)
+	d, err := localnode.OrgStore().Standing(me.Owner, key, me.Name, s.Crew.Org)
 	if err != nil {
 		return nil, fmt.Errorf("send to %s: another crew's role is reached only inside an organization both crews stand in: %w", arg, err)
 	}
@@ -133,8 +135,8 @@ func (a *area) lineOrg(s *shift.Shift, arg, text, taskID string) (*cli.AcrossLin
 		return nil, fmt.Errorf("send to %s: %d bytes: a line takes at most %d", arg, len(e.Body), mesh.BodyMax)
 	}
 
-	if peer := cli.PeerOf(me, node); node != me.Name && len(e.Body) > peer.Takes() {
-		return nil, fmt.Errorf("send to %s: %d bytes: %s takes at most %d%s", arg, len(e.Body), node, peer.Takes(), cli.OlderPeer(peer))
+	if peer := peercli.PeerOf(me, node); node != me.Name && len(e.Body) > peer.Takes() {
+		return nil, fmt.Errorf("send to %s: %d bytes: %s takes at most %d%s", arg, len(e.Body), node, peer.Takes(), peercli.OlderPeer(peer))
 	}
 
 	rec := message.CrewLineOut{RequestID: rid, Envelope: e.ID, From: mesh.Address{Node: me.Name, Crew: key}.String(),
@@ -191,7 +193,7 @@ func (a *area) handOrg(x *cli.AcrossLine) {
 // stands in the organization with the writer's, and the role is one of its own, not its dispatcher, placed here. "" when
 // a line would be taken.
 func orgReceiver(me *mesh.Node, d org.Declaration, key string, cr *crew.Crew, t orgops.Target) string {
-	lc, err := cli.LocalCrew(t.Crew)
+	lc, err := localnode.LocalCrew(t.Crew)
 	if err != nil {
 		return err.Error()
 	}
@@ -227,7 +229,7 @@ func orgReceiver(me *mesh.Node, d org.Declaration, key string, cr *crew.Crew, t 
 // It returns the declaration that admitted the line and this node's name; or why not, and whether the line waits (hold)
 // rather than being refused.
 func orgLineCheck(s *shift.Shift, key string, from mesh.Address, fromRole, name string, rev int64) (org.Declaration, string, string, bool) {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return org.Declaration{}, "", "this machine is no node, so it holds no organization: " + err.Error(), true
 	}
@@ -249,7 +251,7 @@ func orgLineCheck(s *shift.Shift, key string, from mesh.Address, fromRole, name 
 
 	var fc *crew.Crew
 
-	switch c, err := cli.LocalCrew(from.Crew); {
+	switch c, err := localnode.LocalCrew(from.Crew); {
 	case err == nil:
 		cr, err := crew.Load(c.Path)
 		if err != nil {
@@ -326,12 +328,12 @@ func orgLineRefusal(s *shift.Shift, key string, from mesh.Address, b mesh.CrewBo
 func orgLineText(fromRole string, from mesh.Address, answer string, p mesh.CrewLine) string {
 	head := "from " + fromRole + "@" + from.String()
 	if p.Task != "" {
-		head += " (about " + strings.Join(strings.Fields(cli.QuoteSafe(p.Task)), " ") + ")"
+		head += " (about " + strings.Join(strings.Fields(peercli.QuoteSafe(p.Task)), " ") + ")"
 	}
 
-	body := strings.Join(strings.Fields(cli.QuoteSafe(p.Text)), " ")
+	body := strings.Join(strings.Fields(peercli.QuoteSafe(p.Text)), " ")
 
-	return head + ": " + cli.RemoteWrap + "«" + body + "» — answer: zmina send " + answer + " \"<one line>\""
+	return head + ": " + peercli.RemoteWrap + "«" + body + "» — answer: zmina send " + answer + " \"<one line>\""
 }
 
 // orgLineAdmitted is shift.Admitted: a line taken from another crew's role goes only while orgLineCheck still admits it,
@@ -433,7 +435,7 @@ func orgSpaceText(name, text string) (string, []space.Ref, error) {
 		return text, nil, err
 	}
 
-	sp := space.Open(cli.OrgStore().Dir, name)
+	sp := space.Open(localnode.OrgStore().Dir, name)
 
 	out := make([]space.Ref, 0, len(refs))
 	for _, r := range refs {
@@ -478,7 +480,7 @@ func orgSpaceWait(t message.CrewLineIn, budget int64) (string, bool) {
 		}
 
 		r := refs[0]
-		sp := space.Open(cli.OrgStore().Dir, r.Org)
+		sp := space.Open(localnode.OrgStore().Dir, r.Org)
 
 		kept, err := sp.Pin(r, budget)
 		if errors.Is(err, space.ErrNoFile) {

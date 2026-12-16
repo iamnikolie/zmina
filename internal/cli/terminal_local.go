@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/roleproc"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/terminal"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -43,7 +45,7 @@ func (a *App) localTerminalHistory(key, role string, lines int) (string, error) 
 				}
 			}
 		}
-		t, err := s.Tmux.(*LazyTmux).Client()
+		t, err := s.Tmux.(*roleproc.LazyTmux).Client()
 		if err != nil {
 			return err
 		}
@@ -56,7 +58,7 @@ func (a *App) localTerminalHistory(key, role string, lines int) (string, error) 
 
 func (a *App) localTerminals() ([]mesh.TerminalTarget, error) {
 	out := []mesh.TerminalTarget{}
-	for _, c := range LocalCrews(a.ExtraCrew()) {
+	for _, c := range localnode.LocalCrews(a.ExtraCrew()) {
 		err := a.Aimed(c.Path).ReadState(func(s *shift.Shift) error {
 			for _, v := range s.Views() {
 				out = append(out, mesh.TerminalTarget{Crew: c.Key, Role: v.Role, State: string(v.State), Runtime: v.Runtime})
@@ -83,7 +85,7 @@ func (a *App) localTerminal(ctx context.Context, key, role string, cols, rows ui
 		if _, err := s.Role(role); err != nil {
 			return err
 		}
-		t, err := s.Tmux.(*LazyTmux).Client()
+		t, err := s.Tmux.(*roleproc.LazyTmux).Client()
 		if err != nil {
 			return err
 		}

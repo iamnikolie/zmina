@@ -8,8 +8,9 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/board"
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -80,11 +81,11 @@ func (a *area) uiItems(mux *http.ServeMux) {
 				return
 			}
 
-			ctx, cancel := context.WithTimeout(r.Context(), cli.PeerActTimeout)
+			ctx, cancel := context.WithTimeout(r.Context(), peercli.PeerActTimeout)
 			defer cancel()
 
 			var me *mesh.Node
-			if me, err = cli.OpenNode(); err == nil {
+			if me, err = localnode.Open(); err == nil {
 				data, err = me.ItemRead(ctx, mesh.Exec{}, node, q.Get("crew"), q.Get("ids"))
 			}
 		} else {
@@ -113,7 +114,7 @@ func (a *area) uiItems(mux *http.ServeMux) {
 
 // isSelf is true when node names this node: Chat names a local crew with the node's own name too.
 func (a *area) isSelf(node string) bool {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 
 	return err == nil && me.Name == node
 }
@@ -126,7 +127,7 @@ func ownCrewKey(key string) string {
 		return key
 	}
 
-	if me, err := cli.OpenNode(); err == nil && me.Name == node {
+	if me, err := localnode.Open(); err == nil && me.Name == node {
 		return crew
 	}
 

@@ -12,19 +12,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/taskproof"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // readyBundle stops a move of dev at the moment its work is ready on alpha and returns its id and the bundle alpha hands over.
@@ -957,7 +958,7 @@ func TestADriveStepStoppedOnTimeLeftOverIsNotCounted(t *testing.T) {
 				return w.hook(phase)
 			})
 
-			me, err := cli.OpenNode()
+			me, err := localnode.Open()
 			require.NoError(t, err)
 
 			d, ok, err := move.OpenDrive(w.layout("alpha"), "dev")
@@ -1012,7 +1013,7 @@ func (w *moveWorld) checkpoint() {
 
 	w.as("alpha", func() {
 		c := mustCrew(w.t, w.file("alpha"))
-		shape := cli.RecordShape(c.HandoffFor(c.Roles["dev"]))
+		shape := taskproof.RecordShape(c.HandoffFor(c.Roles["dev"]))
 
 		values := map[string]string{}
 		for _, s := range shape.Sections {

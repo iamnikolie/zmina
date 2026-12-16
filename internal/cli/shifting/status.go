@@ -7,6 +7,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -30,7 +31,7 @@ func sourceFooter(s *shift.Shift) []string {
 
 // dispatchLine is the line zmina ls shows of who dispatches the crew now, "" for a dispatcher of its own.
 func dispatchLine(c *crew.Crew, key string, now time.Time) string {
-	if line := cli.DispatchStandOf(c, key, now).Line(c.Location()); line != "" {
+	if line := localnode.DispatchStandOf(c, key, now).Line(c.Location()); line != "" {
 		return "dispatch: " + line
 	}
 

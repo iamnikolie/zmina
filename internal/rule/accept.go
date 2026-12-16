@@ -415,7 +415,7 @@ var protected = []struct{ path, why string }{
 	// from another node or a role's command, with who wrote it.
 	{"internal/cli/tasking/task_land.go", "batch facts: a landing"},
 	{"internal/cli/tasking/review_branch.go", "batch facts: a review bound to a branch"},
-	{"internal/cli/review_branch.go", "a review of a branch: what its close compares"},
+	{"internal/taskproof/binding.go", "a review of a branch: what its close compares"},
 	{"internal/worktree/land.go", "batch facts: a landing"},
 	{"internal/cli/crewing/crew_pull.go", "crew file in from a node: rules carried"},
 	{"internal/cli/crewing/crew_push.go", "crew file in from a node: a push put"},
@@ -427,7 +427,8 @@ var protected = []struct{ path, why string }{
 	// The gate: the merge it builds and takes, and the check it runs on it.
 	{"internal/loop/", "merge loop and its gate"},
 	{"internal/cli/working/loop.go", "merge loop and its gate's check"},
-	{"internal/cli/loop.go", "merge loop's git, make and gate check on this machine"},
+	{"internal/cli/loop.go", "after-merge check display"},
+	{"internal/loophost/", "merge loop's git, make and gate check on this machine"},
 	{"internal/donecheck/", "the check the gate runs"},
 	// What a check of this repository runs.
 	{"Makefile", "verify definition"},

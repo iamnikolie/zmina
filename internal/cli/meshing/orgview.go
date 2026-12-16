@@ -6,15 +6,15 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/crewname"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // recentShared is how many of the newest shared files the overview names.
@@ -42,7 +42,7 @@ type glance struct {
 // orgOverview prints the organization name names: a crew in none is an organization of one. A crew that does not
 // answer is a row saying why, never the end of the page.
 func (a *area) orgOverview(name string) error {
-	o, err := cli.OpenOrg(name)
+	o, err := crewname.OpenOrg(name)
 	if err != nil {
 		return err
 	}
@@ -61,7 +61,7 @@ func (a *area) orgOverview(name string) error {
 	var unread []string
 
 	for i, p := range o.Places {
-		g, short, label := glances[i], cli.ShortOf(name, p.Crew), labels[i]
+		g, short, label := glances[i], crewname.ShortOf(name, p.Crew), labels[i]
 
 		if g.err != nil {
 			fmt.Fprintf(w, "%s\t%s\tnot read\t-\n", short, p.Node)
@@ -102,7 +102,7 @@ func (a *area) orgOverview(name string) error {
 
 // glances reads every place, a glance each in the same order: the ones here one after another, the far ones at once, so
 // nodes that do not answer cost one wait, not one each.
-func (a *area) glances(o cli.OrgAt) []glance {
+func (a *area) glances(o crewname.OrgAt) []glance {
 	return orgops.AtPlaces(o.Places, func(p orgops.Place) glance {
 		switch {
 		case p.Err != nil:
@@ -177,7 +177,7 @@ func glanceFar(me *mesh.Node, p orgops.Place) glance {
 // far member crew's), so "recent" is by age, never by what anyone saw. A crew's task export is one line, its tasks/
 // folder with how many cards it holds, at the age of the newest card it still holds, and does not count among the
 // files, so the files the roles share are always there.
-func (a *area) printRecentShared(o cli.OrgAt) {
+func (a *area) printRecentShared(o crewname.OrgAt) {
 	revs, notes, err := spaceLog(o)
 	if err != nil {
 		fmt.Fprintf(a.Out, "shared files not read: %s\n", txt.Clip(cli.PrintableLine(err.Error()), 300))

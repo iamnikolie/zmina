@@ -15,11 +15,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cockpitstate"
+	"github.com/iamnikolie/zmina/internal/localnode"
+	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/spf13/cobra"
 	"rsc.io/qr"
-
-	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
 // zmina connect signs a phone or another browser in to this machine's cockpit with no notifier: it asks the running
@@ -75,7 +77,7 @@ func cockpitAddrs(bound string, allowHosts []string) []cockpitAddr {
 
 	switch ip := net.ParseIP(host); {
 	case ip != nil && ip.IsUnspecified():
-		addrs, _ := cli.InterfaceAddrs()
+		addrs, _ := cockpitstate.InterfaceAddrs()
 		for _, a := range addrs {
 			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil {
 				add(n.IP.To4())
@@ -232,7 +234,7 @@ func (a *area) connectCommand() *cobra.Command {
 
 // connectFar runs zmina connect on node; false when node is this one.
 func (a *area) connectFar(cmd *cobra.Command, node string, showQR bool) (bool, error) {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return false, fmt.Errorf("%s: this machine is no node (zmina node init): %w", node, err)
 	}
@@ -241,7 +243,7 @@ func (a *area) connectFar(cmd *cobra.Command, node string, showQR bool) (bool, e
 		return false, nil
 	}
 
-	addr, err := cli.PeerAddr(me, node)
+	addr, err := peercli.PeerAddr(me, node)
 	if err != nil {
 		return false, err
 	}
@@ -261,7 +263,7 @@ func (a *area) connectFar(cmd *cobra.Command, node string, showQR bool) (bool, e
 
 	c.Stdout, c.Stderr = a.Out, &errb
 	err = c.Run()
-	fmt.Fprint(a.Err, cli.DropOldNameNotices(errb.String()))
+	fmt.Fprint(a.Err, peercli.DropOldNameNotices(errb.String()))
 
 	if err != nil {
 		var ee *exec.ExitError
@@ -296,7 +298,7 @@ func startUIHint() string {
 }
 
 func (a *area) connectHere(showQR bool) error {
-	r, ok := cli.RecordedCockpit()
+	r, ok := cockpitstate.Recorded()
 	if !ok {
 		return errors.New("no zmina ui runs on this machine; " + startUIHint())
 	}
@@ -330,7 +332,7 @@ func (a *area) connectHere(showQR bool) error {
 			"printed last", got.Wait)
 	case resp.StatusCode == http.StatusForbidden:
 		return fmt.Errorf("zmina ui on %s refused the handoff secret of %s: it is not the cockpit that wrote it; "+
-			"restart zmina ui", r.URL, cli.CockpitStatePath())
+			"restart zmina ui", r.URL, cockpitstate.Path())
 	case resp.StatusCode != http.StatusOK || !parsed || len(got.Code) != 6:
 		return fmt.Errorf("zmina ui on %s makes no connect codes (an older zmina ui?): restart it with this zmina", r.URL)
 	}

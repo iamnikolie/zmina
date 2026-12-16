@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/crewing"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/rulework"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // pushWorld is the owner node alpha (this test's HOME) with a crew over alpha and beta, and beta, a node of its own that takes
@@ -82,7 +82,7 @@ func newPushWorld(t *testing.T) *pushWorld {
 	_, _, err = zm(t, crewPathOf(t, "default"), "node", "init", "--name", "alpha", "--owner")
 	require.NoError(t, err)
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	// beta: a node of the same owner, in a directory of its own.
@@ -90,7 +90,7 @@ func newPushWorld(t *testing.T) *pushWorld {
 	req, err := mesh.Init(bdir, "beta")
 	require.NoError(t, err)
 
-	g, err := mesh.SignRequest(cli.MeshDir(), req, time.Now())
+	g, err := mesh.SignRequest(localnode.MeshDir(), req, time.Now())
 	require.NoError(t, err)
 	require.NoError(t, mesh.Accept(bdir, g))
 
@@ -220,7 +220,7 @@ func TestCrewPushRefusedWhenTheNodeHoldsAnotherFileAndShowsTheDifference(t *test
 // forget drops this node's record of what it last sent to beta, as for a node that was never pushed to.
 func (w *pushWorld) forget() {
 	w.t.Helper()
-	require.NoError(w.t, os.Remove(filepath.Join(cli.MeshDir(), "pushed.json")))
+	require.NoError(w.t, os.Remove(filepath.Join(localnode.MeshDir(), "pushed.json")))
 }
 
 // A node this one has no record of pushing to (never pushed to, or the record is gone) has no file the push is based on: the refusal
@@ -231,7 +231,7 @@ func TestCrewPushToANodeWithNoRecordNeedsBase(t *testing.T) {
 	w.forget()
 
 	for _, told := range []string{w.betaSum(), ""} {
-		me, err := mesh.Open(cli.MeshDir())
+		me, err := mesh.Open(localnode.MeshDir())
 		require.NoError(t, err)
 		w.meet(me, true, told)
 
@@ -247,7 +247,7 @@ func TestCrewPushToANodeWithNoRecordNeedsBase(t *testing.T) {
 	_, errOut, err := w.push("beta", "--base", w.betaSum())
 	require.NoError(t, err, errOut)
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	local, err := os.ReadFile(w.file)
@@ -279,7 +279,7 @@ func TestCrewPushDoesNotOverwriteAnEditTheNodeAlreadyTold(t *testing.T) {
 
 	w.setBeta(pushCrewBody + "roles:\n  dispatcher: {}\n  hand-edited: {}\n")
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	w.meet(me, true, w.betaSum()) // the hello after the edit
 
@@ -296,7 +296,7 @@ func TestCrewPushDoesNotOverwriteAnEditTheNodeAlreadyTold(t *testing.T) {
 func TestCrewPushRecordsWhatItSentAndWhatItFoundThere(t *testing.T) {
 	w := newPushWorld(t)
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	local, err := os.ReadFile(w.file)
@@ -342,7 +342,7 @@ func TestCrewPushDoesNotRecordAnAnswerThatIsNotTheFileSent(t *testing.T) {
 	_, _, err := w.push("beta")
 	require.ErrorContains(t, err, "which is not the file sent")
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	assert.Equal(t, before, me.PushedSum("beta", w.key))
 }
@@ -351,7 +351,7 @@ func TestCrewPushDoesNotRecordAnAnswerThatIsNotTheFileSent(t *testing.T) {
 func TestCrewPushToAnOlderNodeIsRefusedBeforeAnythingIsSent(t *testing.T) {
 	w := newPushWorld(t)
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	w.meet(me, false, w.betaSum())
 
@@ -433,7 +433,7 @@ func TestCrewPushIsNotARolesCommand(t *testing.T) {
 // Only the owner's node can push: the request is signed with owner.key, which no other node holds.
 func TestCrewPushIsTheOwnersNodeOnly(t *testing.T) {
 	w := newPushWorld(t)
-	require.NoError(t, os.Remove(filepath.Join(cli.MeshDir(), "owner.key")))
+	require.NoError(t, os.Remove(filepath.Join(localnode.MeshDir(), "owner.key")))
 
 	_, _, err := w.push("beta")
 	require.ErrorContains(t, err, "owner.key")
@@ -545,7 +545,7 @@ func TestNodeLsSaysCrewSync(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "terminal_v2 · crew_sync")
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	w.meet(me, false, "")
 
@@ -570,7 +570,7 @@ func TestCrewPushPrintsNothingAPeerCouldDriveTheTerminalWith(t *testing.T) {
 
 	// The warnings of a push that was taken.
 	w.setBeta(pushCrewBody + "roles:\n  dispatcher: {}\n")
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	require.NoError(t, me.MarkPushed("beta", w.key, w.betaSum()))
 
@@ -704,7 +704,7 @@ func TestSeatEditOfACrewOverNodesWarnsAndTheWarningIsTrue(t *testing.T) {
 	// The same edit made on beta by hand: the push of the file with this node's edit does not overwrite it unseen.
 	w.setBeta(pushCrewBody + "roles:\n  dispatcher: {}\n  dev:\n    about: beta's own words\n")
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	w.meet(me, true, w.betaSum())
 

@@ -15,19 +15,20 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/learn"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
+	"github.com/spf13/cobra"
 )
 
 // learnCarrier is the crew of this node that carries learn: the first one, in the cockpit's order, whose crew file
 // turns it on. One is enough; a second one with it on counts nothing, so there is one history a node.
 func (a *area) learnCarrier() *crew.Crew {
-	for _, uc := range cli.LocalCrews(a.ExtraCrew()) {
+	for _, uc := range localnode.LocalCrews(a.ExtraCrew()) {
 		c, err := crew.Load(uc.Path)
 		if err == nil && c.Learn.On {
 			return c
@@ -42,7 +43,7 @@ func (a *area) learnCarrier() *crew.Crew {
 func (a *area) learnCrews() []learn.Crew {
 	var out []learn.Crew
 
-	for _, uc := range cli.LocalCrews(a.ExtraCrew()) {
+	for _, uc := range localnode.LocalCrews(a.ExtraCrew()) {
 		lc := learn.Crew{Key: uc.Key, Events: crew.Layout{Dir: filepath.Dir(uc.Path)}.Events(), Loc: time.Local}
 
 		if c, err := crew.Load(uc.Path); err == nil {
@@ -231,7 +232,7 @@ func (a *area) learnRows(first, last string) ([]learn.Row, []string) {
 // peersLearn asks every peer with an address for its crews' rows, all at once; a peer that does not answer is
 // missing, with why.
 func peersLearn(ctx context.Context, weeks int) learn.Cells {
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return learn.Cells{}
 	}
@@ -282,13 +283,13 @@ func peersLearn(ctx context.Context, weeks int) learn.Cells {
 }
 
 func peerLearn(ctx context.Context, p mesh.Peer, weeks int) (learn.Cells, error) {
-	ctx, cancel := context.WithTimeout(ctx, cli.PeerUsageTimeout)
+	ctx, cancel := context.WithTimeout(ctx, peercli.PeerUsageTimeout)
 	defer cancel()
 
 	var errs []error
 
 	for _, addr := range p.Addrs {
-		raw, err := cli.RunPeer(ctx, addr, nil, "learn", "counts", "--cells", "--weeks", strconv.Itoa(weeks))
+		raw, err := peercli.RunPeer(ctx, addr, nil, "learn", "counts", "--cells", "--weeks", strconv.Itoa(weeks))
 		if err != nil {
 			errs = append(errs, err)
 
@@ -308,7 +309,7 @@ func peerLearn(ctx context.Context, p mesh.Peer, weeks int) (learn.Cells, error)
 		return lc, nil
 	}
 
-	return learn.Cells{}, cli.FirstLine(errors.Join(errs...))
+	return learn.Cells{}, peercli.FirstLine(errors.Join(errs...))
 }
 
 func init() { commands.Add(cli.GroupOwner, build((*area).learnCommand)) }

@@ -7,14 +7,15 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupDispatcher, build((*area).coordCommand)) }
@@ -98,7 +99,7 @@ func coordScope(ctx context.Context, places []orgops.Place, terms bool) coord.Sc
 		snap coord.Snapshot
 		err  error
 	}
-	me, nodeErr := mesh.Open(cli.MeshDir())
+	me, nodeErr := mesh.Open(localnode.MeshDir())
 	probe := rand.Text()
 	reads := orgops.AtPlaces(places, func(p orgops.Place) result {
 		if p.Err != nil {
@@ -111,7 +112,7 @@ func coordScope(ctx context.Context, places []orgops.Place, terms bool) coord.Sc
 		if nodeErr != nil {
 			return result{err: nodeErr}
 		}
-		ask, err := cli.FarAskCtx(ctx, me, p)
+		ask, err := peercli.FarAskCtx(ctx, me, p)
 		if err != nil {
 			return result{err: err}
 		}

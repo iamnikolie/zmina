@@ -9,15 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli/meshing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/meshing"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // The one rule of a line between crews (org_lines.go): every decision to hand one over, take it or deliver it reads
@@ -34,7 +33,7 @@ func orgDeclHere() string {
 func orgLineEnvelope(t *testing.T, from, name string, rev int64) mesh.Envelope {
 	t.Helper()
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	now := time.Now()
@@ -54,7 +53,7 @@ func orgLineEnvelope(t *testing.T, from, name string, rev int64) mesh.Envelope {
 func takeHere(t *testing.T, office string, e mesh.Envelope) error {
 	t.Helper()
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	a := over(&cli.App{CrewFile: office, Out: io.Discard, Err: io.Discard})
@@ -70,7 +69,7 @@ func takeHere(t *testing.T, office string, e mesh.Envelope) error {
 func handHere(t *testing.T, web string, e mesh.Envelope) string {
 	t.Helper()
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	require.NoError(t, me.Queue(e))
 
@@ -120,7 +119,7 @@ func TestOrgRuleSendUnknownDeclaration(t *testing.T) {
 	require.Error(t, err)
 	assert.Empty(t, crewInbox(t, office, "analyst"))
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	out, err := me.Outbox()
@@ -201,7 +200,7 @@ func TestOrgRuleTakeUnknown(t *testing.T) {
 	away := filepath.Join(filepath.Dir(filepath.Dir(office)), "office-away")
 	require.NoError(t, os.Rename(filepath.Dir(office), away))
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	a := over(&cli.App{CrewFile: web, Out: io.Discard, Err: io.Discard})

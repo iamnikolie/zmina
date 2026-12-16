@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/roleproc"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // A resumed claude that exits at once (it found no such conversation) is reported as ended, never as up; a resume
@@ -19,7 +19,7 @@ import (
 func TestUpResumeThatEndsAtOnce(t *testing.T) {
 	settleSlowly(t)
 	file := testCrew(t, "  dev: {}\n")
-	cli.HasTranscript = realHasTranscript
+	roleproc.HasTranscript = realHasTranscript
 	dir := filepath.Dir(file)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\necho 'No conversation found with session ID: abc-1'\nexit 1\n"), 0o700))
 
@@ -45,7 +45,7 @@ func settleSlowly(t *testing.T) {
 }
 
 // realHasTranscript is the check as zmina runs it, kept before any test swaps it.
-var realHasTranscript = cli.HasTranscript
+var realHasTranscript = roleproc.HasTranscript
 
 // A namespace with no projects yet holds no conversation: one recorded elsewhere is not there.
 func TestHasTranscriptOfAFreshNamespace(t *testing.T) {

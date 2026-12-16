@@ -15,14 +15,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/remotereq"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // waitOn runs a command line on node as role over clk, as a command that waits is run: the real clock would sleep. A pause may
@@ -287,13 +287,13 @@ func TestTaskNewWaitAcrossNodesLeavesTheTickersRoundItsOwn(t *testing.T) {
 
 	everyLookSyncs(t)
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	me.MarkSync()
 
 	old := time.Now().Add(-10 * time.Minute)
-	require.NoError(t, os.Chtimes(filepath.Join(cli.MeshDir(), "synced"), old, old))
+	require.NoError(t, os.Chtimes(filepath.Join(localnode.MeshDir(), "synced"), old, old))
 
 	clk := newWaitClock()
 	clk.OnPause = func(n int) {
@@ -344,7 +344,7 @@ func (s *spyTransport) addrs() []string {
 func (w *linesWorld) peers(betaAddrs []mesh.Addr, through []string) {
 	w.t.Helper()
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(w.t, err)
 
 	require.NoError(w.t, me.UpdatePeers(func(ps []mesh.Peer) []mesh.Peer {

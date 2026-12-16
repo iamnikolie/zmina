@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
+	"github.com/spf13/cobra"
 )
 
 func (a *area) spaceCommand() *cobra.Command {
@@ -60,12 +60,12 @@ func (a *area) spaceAt() (spaceHere, error) {
 		return spaceHere{}, fmt.Errorf("crew %s's file says no org:, so it is in no organization and has no shared space", h.key)
 	}
 
-	if h.me, err = cli.OpenNode(); err != nil {
+	if h.me, err = localnode.Open(); err != nil {
 		return spaceHere{}, err
 	}
 
-	h.sp = space.Open(cli.OrgStore().Dir, cr.Org)
-	h.decl, h.open = cli.OrgStore().Standing(h.me.Owner, h.key, h.me.Name, cr.Org)
+	h.sp = space.Open(localnode.OrgStore().Dir, cr.Org)
+	h.decl, h.open = localnode.OrgStore().Standing(h.me.Owner, h.key, h.me.Name, cr.Org)
 
 	return h, nil
 }

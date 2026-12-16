@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -14,7 +15,7 @@ func (a *App) OwnCrew(me *mesh.Node, to mesh.Address) bool {
 		return false
 	}
 
-	c, err := LocalCrew(to.Crew)
+	c, err := localnode.LocalCrew(to.Crew)
 	if err != nil {
 		return false
 	}

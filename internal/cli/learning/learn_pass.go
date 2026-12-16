@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cost"
@@ -19,8 +17,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/learn"
 	"github.com/iamnikolie/zmina/internal/lesson"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/usage"
+	"github.com/spf13/cobra"
 )
 
 // learnSeat replaces the Claude seat in tests.
@@ -434,7 +434,7 @@ func (a *area) learnExamples(in *learn.Input, first, last string) map[string]map
 		tasks[r.Signal] = map[string]bool{}
 	}
 
-	for _, uc := range cli.LocalCrews(a.ExtraCrew()) {
+	for _, uc := range localnode.LocalCrews(a.ExtraCrew()) {
 		c, err := crew.Load(uc.Path)
 		if err != nil {
 			continue
@@ -488,7 +488,7 @@ func (a *area) learnCost(tasks map[string]map[string]bool, since time.Time) []le
 		return nil
 	}
 
-	cells, _ := usage.Cells(cli.LocalCrews(a.ExtraCrew()), "", since, prices)
+	cells, _ := usage.Cells(localnode.LocalCrews(a.ExtraCrew()), "", since, prices)
 
 	byTask := map[string]float64{}
 	for _, cl := range cells {

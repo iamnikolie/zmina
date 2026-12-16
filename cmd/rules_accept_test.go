@@ -9,9 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
@@ -19,10 +16,13 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/loophost"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // ruleCrew is a crew with rules: {accept: <mode>}, auto_review and a done_check (make check, run by the tests' fake), and T-1 for dev done in api with a commit and its check passed at
@@ -43,7 +43,7 @@ func ruleCrew(t *testing.T, mode, review string) string {
 	require.NoError(t, os.WriteFile(file, append(raw, []byte(extra)...), 0o600))
 
 	tk := afterMergeTask(t, file, "T-1")
-	env := &cli.LoopEnv{Env: os.Environ()}
+	env := &loophost.Env{Env: os.Environ()}
 	head, err := env.Git(context.Background(), tk.Worktree, "rev-parse", "HEAD")
 	require.NoError(t, err)
 
@@ -79,7 +79,7 @@ func rulesPassWith(t *testing.T, file string, env *testLoopEnv) {
 	var out bytes.Buffer
 
 	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, RuleEnvFor: func(c *crew.Crew) loop.Env {
-		env.LoopEnv = &cli.LoopEnv{C: c, Env: os.Environ(), Tmp: t.TempDir()}
+		env.Env = &loophost.Env{C: c, Env: os.Environ(), Tmp: t.TempDir()}
 
 		return env
 	}}}

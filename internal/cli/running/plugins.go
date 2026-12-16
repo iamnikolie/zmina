@@ -10,15 +10,16 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/pluginhost"
+	"github.com/iamnikolie/zmina/internal/screenview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/todoflow"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupSetup, build((*area).pluginCommand)) }
@@ -47,14 +48,14 @@ func (a *area) pluginLsCommand() *cobra.Command {
 				return err
 			}
 
-			rows, warns := cli.PluginRows(c)
+			rows, warns := pluginhost.Rows(c)
 			for _, w := range warns {
 				fmt.Fprintln(a.Err, "zmina: warning:", w)
 			}
 
 			if asJSON {
 				if rows == nil {
-					rows = []cli.PluginRow{}
+					rows = []pluginhost.Row{}
 				}
 
 				return a.PrintJSON(rows)
@@ -99,7 +100,7 @@ func (a *area) pluginLsCommand() *cobra.Command {
 }
 
 // lastWords is a plugin's last run in a few words: what it was about, how it ended, when; and what waits.
-func lastWords(c *crew.Crew, r cli.PluginRow) string {
+func lastWords(c *crew.Crew, r pluginhost.Row) string {
 	out := "never run"
 
 	if l := r.Last; l != nil {
@@ -328,7 +329,7 @@ func (a *area) choose(role string, n int, dialog, voice string) error {
 			}
 		}
 
-		d, since, err := cli.PressChoice(s, role, n, fingerprint, dialog != "", before)
+		d, since, err := screenview.PressChoice(s, role, n, fingerprint, dialog != "", before)
 		if err != nil {
 			if rearm != nil {
 				rearm(err)
@@ -339,7 +340,7 @@ func (a *area) choose(role string, n int, dialog, voice string) error {
 
 		// A press has gone into this wait, whoever made it: no other card of it, a plugin's or the same one's, follows it
 		// while the question is still on the screen.
-		cli.SpendMarks(s, role, d, since)
+		screenview.SpendMarks(s, role, d, since)
 
 		label := ""
 		for _, o := range d.Options {
@@ -361,7 +362,7 @@ func (a *area) choose(role string, n int, dialog, voice string) error {
 			key = plugin.EventDialogID(role, d.ID, nonce)
 		}
 
-		cli.NoteChosen(s, role, key, todoflow.AnsweredBy(nil, s.By, via), n, label)
+		screenview.NoteChosen(s, role, key, todoflow.AnsweredBy(nil, s.By, via), n, label)
 
 		fmt.Fprintf(a.Out, "%s · chose %d: %s\n", role, n, label)
 

@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/stretchr/testify/assert"
@@ -110,7 +111,7 @@ func TestPeerWithAnotherFileIsFetchedForAgainWhileItLasts(t *testing.T) {
 
 	clitest.OwnerNode(t, "alpha")
 
-	me, err := mesh.Open(cli.MeshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	tell := func(sum string) {

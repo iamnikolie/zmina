@@ -11,17 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/screenview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // A permission prompt as Claude Code draws it, with a choice that asks for words.
@@ -436,11 +436,11 @@ func TestChooseRecordsWhoChose(t *testing.T) {
 	var id string
 
 	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
-		id = cli.ViewOf(s, "dev").Dialog.ID
+		id = screenview.ViewOf(s, "dev").Dialog.ID
 
 		return nil
 	}))
-	require.NoError(t, a.WithState(func(s *shift.Shift) error { return cli.ChooseDialog(s, "dev", "3:"+id) }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { return screenview.ChooseDialog(s, "dev", "3:"+id) }))
 
 	o = plugin.ReadOwner(owner)
 	assert.WithinDuration(t, time.Now(), o.Active, time.Minute)

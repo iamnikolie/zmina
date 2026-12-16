@@ -10,14 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // It hangs under zmina seat, which the crew area builds.
@@ -79,7 +80,7 @@ func (a *area) moveEndOf(me *mesh.Node, node string) (moveEnd, error) {
 		return moveEnd{node: node, self: a}, nil
 	}
 
-	if why := cli.CrewSyncRefusal(cli.PeerOf(me, node)); why != "" {
+	if why := cli.CrewSyncRefusal(peercli.PeerOf(me, node)); why != "" {
 		return moveEnd{}, errors.New(why)
 	}
 
@@ -221,7 +222,7 @@ func (a *area) runMove(ctx context.Context, role, target string, wait time.Durat
 		return a.abortStray(ctx, cr, role, abort)
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return err
 	}
@@ -810,7 +811,7 @@ func (a *area) moveBeat() {
 		return
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil || !me.HoldsOwnerKey() {
 		return
 	}

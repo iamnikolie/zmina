@@ -11,16 +11,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/twin"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // It hangs under zmina seat, which the crew area builds.
@@ -153,13 +154,13 @@ func (a *area) hopAsk(role, node, by string) error {
 		return errors.New(why)
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return err
 	}
 
 	// The two nodes talk node to node for a hop: an older zmina on the other one is refused now, not at the idle moment.
-	if why := cli.CrewSyncRefusal(cli.PeerOf(me, node)); why != "" {
+	if why := cli.CrewSyncRefusal(peercli.PeerOf(me, node)); why != "" {
 		return errors.New(why)
 	}
 
@@ -258,7 +259,7 @@ func (a *area) hopBeat() {
 // beside the ticker: the move's lock keeps the two from stepping into one hop together, and a twin's cursor only goes forward.
 func (a *area) callsFor(peer string) func(context.Context, mesh.Transport) {
 	// A node this one reaches by itself is reached so by the ticker: its call-in carries nothing.
-	if me, err := cli.OpenNode(); err != nil || me.Reaches(a.MeshTransport(), peer) {
+	if me, err := localnode.Open(); err != nil || me.Reaches(a.MeshTransport(), peer) {
 		return nil
 	}
 
@@ -266,7 +267,7 @@ func (a *area) callsFor(peer string) func(context.Context, mesh.Transport) {
 
 	var hops, twins []waiting
 
-	for _, c := range cli.LocalCrews(a.ExtraCrew()) {
+	for _, c := range localnode.LocalCrews(a.ExtraCrew()) {
 		cr, err := crew.Load(c.Path)
 		if err != nil || !cr.Spread() {
 			continue
@@ -329,7 +330,7 @@ func (a *area) callsFor(peer string) func(context.Context, mesh.Transport) {
 				continue
 			}
 
-			if me, err := cli.OpenNode(); err == nil {
+			if me, err := localnode.Open(); err == nil {
 				_ = c.twinPushTo(ctx, me, cr, tw.role, peer)
 			}
 		}
@@ -581,7 +582,7 @@ func (a *area) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 		return "", err
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return "", err
 	}
@@ -660,7 +661,7 @@ const hopCallInWait = 30 * time.Minute
 // callInRefusal is why a live call to node cannot wait for it to call in, "" when it can or need not: a node this node has no route
 // to (no address, no relay) whose zmina did not say call_back in its last session is never reached.
 func callInRefusal(me *mesh.Node, t mesh.Transport, node string) string {
-	if me.Reaches(t, node) || cli.PeerOf(me, node).CallBack {
+	if me.Reaches(t, node) || peercli.PeerOf(me, node).CallBack {
 		return ""
 	}
 
@@ -1015,7 +1016,7 @@ func (a *area) hopAbortCommand(ctx context.Context, role, id, by string, force b
 	why := "called off by " + by
 
 	if j.Hop.TakeSent && !force {
-		me, err := cli.OpenNode()
+		me, err := localnode.Open()
 		if err != nil {
 			return err
 		}

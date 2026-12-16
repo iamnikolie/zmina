@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -48,7 +49,7 @@ func remoteTerminalNode(node string) (*mesh.Node, error) {
 	if node == "" {
 		return nil, nil
 	}
-	n, err := OpenNode()
+	n, err := localnode.Open()
 	if err != nil {
 		return nil, err
 	}

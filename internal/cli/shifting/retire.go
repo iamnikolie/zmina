@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/spf13/cobra"
 )
 
 // retireCommand marks this crew as no longer the live one. The mark is the owner's word and sits in the crew file, so
@@ -135,7 +135,7 @@ func (a *area) checkMovedTo(movedTo string) error {
 		return err
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return nil //nolint:nilerr // a crew may be retired on a machine that is no node yet
 	}

@@ -10,12 +10,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/localnode"
+	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
-
-	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
 // remoteWord is what a word sent to another node's command line may be: role names, flags and numbers, never
@@ -27,7 +28,7 @@ var remoteWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._#=,:+-]*$|^--?[A-Za
 // (the command line `zmina node peer add` stored) with the same arguments and flags, and returns true. interactive
 // runs it on this terminal (ssh -t), for attach.
 func (a *area) remote(cmd *cobra.Command, args []string, interactive bool) (bool, []string, error) {
-	ad, rest, ok, err := cli.SplitAddress(args)
+	ad, rest, ok, err := peercli.SplitAddress(args)
 	if err != nil || !ok {
 		return false, rest, err
 	}
@@ -66,13 +67,13 @@ func (a *area) remote(cmd *cobra.Command, args []string, interactive bool) (bool
 		}
 	}
 
-	me, err := cli.OpenNode()
+	me, err := localnode.Open()
 	if err != nil {
 		return false, nil, fmt.Errorf("%s: this machine is no node (zmina node init): %w", ad, err)
 	}
 
 	if ad.Node == me.Name {
-		c, err := cli.LocalCrew(ad.Crew)
+		c, err := localnode.LocalCrew(ad.Crew)
 		if err != nil {
 			return false, nil, fmt.Errorf("%s: %w", ad, err)
 		}
@@ -82,7 +83,7 @@ func (a *area) remote(cmd *cobra.Command, args []string, interactive bool) (bool
 		return false, rest, nil
 	}
 
-	addr, err := cli.PeerAddr(me, ad.Node)
+	addr, err := peercli.PeerAddr(me, ad.Node)
 	if err != nil {
 		return false, nil, err
 	}
@@ -172,5 +173,5 @@ func (a *area) remote(cmd *cobra.Command, args []string, interactive bool) (bool
 // ~/.zmina/<crew>. A far zmina that names no files cannot be told its default crew apart from its $ZMINA_CREW or a
 // crew dir named default, so <node>/default is refused there, never guessed.
 func farCrew(addr mesh.Addr, ad mesh.Address) ([]string, error) {
-	return cli.FarCrewCtx(context.Background(), addr, ad)
+	return peercli.FarCrewCtx(context.Background(), addr, ad)
 }

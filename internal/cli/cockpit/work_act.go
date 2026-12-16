@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/workops"
@@ -22,7 +22,7 @@ func (a *area) localWorkAct(call mesh.WorkCall) (mesh.WorkActResult, error) {
 	path, keys := "", []string{}
 
 	// By exact key among this node's own crews, as a push finds them: "" is no crew, and no name names the default by leaving it out.
-	for _, c := range cli.LocalCrews("") {
+	for _, c := range localnode.LocalCrews("") {
 		keys = append(keys, c.Key)
 
 		if c.Key == call.Crew {

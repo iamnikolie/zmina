@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -79,18 +80,18 @@ func (c *Composition) Services(run *App) *mesh.TerminalServices {
 func (c *Composition) compose(a *App, s *shift.Shift) {
 	cr := s.Crew
 
-	if n, err := OpenNode(); err == nil {
+	if n, err := localnode.Open(); err == nil {
 		s.Node = n.Name
 	}
 
-	s.OtherCrews = func() []string { return OtherCrews(a.CrewKey(), mesh.Address{}) }
+	s.OtherCrews = func() []string { return localnode.OtherCrews(a.CrewKey(), mesh.Address{}) }
 
 	// What the crews of this machine share (a clone, a login, the node's certificates) is put on the owner's todo by one of them.
 	s.Duties = MachineDuties{Crew: cr, Now: s.Now, Log: s.LogEvent}
 
 	// A crew over nodes asks the address book which other nodes lately told its roles up (the backstop against one role on two).
 	if cr.Spread() {
-		s.PeerHeld = func() map[string][]string { return PeersHeld(a.CrewKey(), time.Now()) }
+		s.PeerHeld = func() map[string][]string { return localnode.PeersHeld(a.CrewKey(), time.Now()) }
 	}
 
 	for _, part := range c.composes {
