@@ -483,7 +483,7 @@ func tellRefusals(s *shift.Shift, store message.CrewLineStore) {
 		}
 
 		dest := crewLineDest(t)
-		why := rejectedWhy(t.Rejected.Reason)
+		why := cli.RejectedWhy(t.Rejected.Reason)
 
 		said, event := fmt.Sprintf("your line %s to %s was refused there: %s", t.RequestID, dest, why), "line-refused-across"
 		switch {
@@ -665,7 +665,7 @@ var crewLineStageWords = map[string]string{
 func crewLineSummary(t message.CrewLineOut) string {
 	switch {
 	case t.Rejected != nil:
-		return "refused: " + rejectedWhy(t.Rejected.Reason)
+		return "refused: " + cli.RejectedWhy(t.Rejected.Reason)
 	case t.Closure != nil || t.Result != nil:
 		o := t.Closure
 		if o == nil {
@@ -687,11 +687,6 @@ func crewLineSummary(t message.CrewLineOut) string {
 	}
 
 	return "no receipt yet"
-}
-
-// rejectedWhy is a refusal's reason without the word refused it starts with.
-func rejectedWhy(reason string) string {
-	return strings.TrimPrefix(reason, mesh.ErrRefused.Error()+": ")
 }
 
 // listCrewLines prints the lines and task requests this crew's roles sent to roles on other nodes, oldest first.
@@ -742,7 +737,7 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 
 	if t.Rejected != nil {
 		fmt.Fprintf(a.Out, "rejected by destination: %s (receipt here %s): %s\n", t.Rejected.At.Format(time.RFC3339),
-			t.Rejected.Seen.Format(time.RFC3339), rejectedWhy(t.Rejected.Reason))
+			t.Rejected.Seen.Format(time.RFC3339), cli.RejectedWhy(t.Rejected.Reason))
 	}
 
 	for _, track := range outcomeTracks {

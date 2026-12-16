@@ -139,7 +139,7 @@ func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 	if err == nil && plan != nil {
 		ctx, stop := cli.SignalContext(cli.CheckSignals...)
 
-		release, terr := a.checkTurn(ctx, l, plan, crewPath)
+		release, terr := a.CheckTurn(ctx, l, plan, crewPath)
 		if terr == nil {
 			checked, err = l.RunCheck(ctx, plan)
 

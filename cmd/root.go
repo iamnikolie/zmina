@@ -40,7 +40,7 @@ type app struct {
 	// step there (nil: never).
 	moveFault func(phase string) error
 	// clock is the time a command that waits tells and spends (nil: the real one; tests set a fake that waits for nothing).
-	clock *pollClock
+	clock *cli.PollClock
 }
 
 // copy is a with a run of its own: a command that runs another one quietly changes the copy's writers, never a's.
@@ -124,7 +124,7 @@ func (a *app) composeShift(s *shift.Shift) {
 	s.ScoutTask = a.scoutTask
 
 	// What the crews of this machine share (a clone, a login, the node's certificates) is put on the owner's todo by one of them.
-	s.Duties = machineDuties{crew: c, now: s.Now, log: s.LogEvent}
+	s.Duties = cli.MachineDuties{Crew: c, Now: s.Now, Log: s.LogEvent}
 
 	// A crew over nodes asks the address book which other nodes lately told its roles up (the backstop against one role on two).
 	if c.Spread() {

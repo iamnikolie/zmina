@@ -11,7 +11,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/orgops"
-	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // orgTells says whether who, a role of the crew cr this command runs for, may tell the crew at to because both stand in the
@@ -52,41 +51,6 @@ func (a *app) orgTells(me *mesh.Node, cr *crew.Crew, who string, to mesh.Address
 	}
 
 	return org.Reaches(cr.Org, d, loadErr, from, dest)
-}
-
-// taskForAnotherCrew refuses task new <crew>/<role> or <node>/<crew>/<role> for another crew's role: a task is its own crew's
-// ledger's, and none is carried between crews. The role itself is reached by a line, which zmina carries to its node: the refusal
-// names that send, never a dispatcher to pass the task on. Nil when arg names no other crew: a role of this crew (with its crew,
-// or its node and crew, too: createTaskNew reads it as the role or its copy on that node).
-func (a *app) taskForAnotherCrew(arg, asked string) error {
-	if !strings.Contains(arg, "/") {
-		return nil
-	}
-
-	text := txt.QuoteArg(asked)
-	if strings.TrimSpace(asked) == "" {
-		text = `"<text>"`
-	}
-
-	parts := strings.Split(arg, "/")
-
-	var crewKey string
-
-	switch len(parts) {
-	case 2:
-		crewKey = parts[0]
-	case 3:
-		crewKey = parts[1]
-	default:
-		return fmt.Errorf("task new %s: a role is <role>, <crew>/<role> or <node>/<crew>/<role>", arg)
-	}
-
-	if crewKey == a.CrewKey() {
-		return nil
-	}
-
-	return fmt.Errorf("task new %s: a task is its own crew's ledger's, and none is carried between crews; the role is reached by "+
-		"a line, which zmina carries to its node: zmina send %s %s", arg, cli.ShellWord(arg), text)
 }
 
 // tellNode is the node whose crewKey the refusal of task new names: the one node the declaration of this crew's organization lists

@@ -29,10 +29,10 @@ func newWaitClock() *waitClock {
 	return &waitClock{now: time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)}
 }
 
-func (w *waitClock) clock() *pollClock {
-	return &pollClock{
-		now: func() time.Time { return w.now },
-		sleep: func(d time.Duration) {
+func (w *waitClock) clock() *cli.PollClock {
+	return &cli.PollClock{
+		NowFunc: func() time.Time { return w.now },
+		SleepFunc: func(d time.Duration) {
 			w.pauses = append(w.pauses, d)
 			w.now = w.now.Add(d)
 

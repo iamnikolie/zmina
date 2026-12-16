@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -8,6 +9,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/turn"
+	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/claim"
 	"github.com/iamnikolie/zmina/internal/crew"
@@ -386,4 +391,211 @@ func GuardedPlace(p, home string) string {
 	}
 
 	return ""
+}
+
+// PollClock is the time a command that waits tells and spends: the real one when nil, a fake in the tests.
+type PollClock struct {
+	NowFunc   func() time.Time
+	SleepFunc func(time.Duration)
+}
+
+// Now is the clock's time.
+func (c *PollClock) Now() time.Time {
+	if c == nil || c.NowFunc == nil {
+		return time.Now()
+	}
+
+	return c.NowFunc()
+}
+
+// Sleep waits d on the clock.
+func (c *PollClock) Sleep(d time.Duration) {
+	if c == nil || c.SleepFunc == nil {
+		time.Sleep(d)
+
+		return
+	}
+
+	c.SleepFunc(d)
+}
+
+// Wait waits d on the clock, or until ctx is done: the fake clock of a test spends no time, and answers ctx.Err() after.
+func (c *PollClock) Wait(ctx context.Context, d time.Duration) error {
+	if c != nil && c.SleepFunc != nil {
+		c.SleepFunc(d)
+
+		return ctx.Err()
+	}
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+		return nil
+	}
+}
+
+// CheckTurnSayEvery is how often closing a task says again that its check still waits for the machine's turn.
+var CheckTurnSayEvery = 5 * time.Minute
+
+// CheckTurn takes the machine's test turn for a check that asks for it (done_check turn: true) before the check runs, in
+// order of arrival, for up to its wait; the check's own timeout starts after it. The turn is passed down to the check in
+// ZMINA_TEST_TURN (l.Env), so a make test or make verify inside it does not wait for itself. A wait that runs out is an
+// *ledger.EnvFault: the check did not run, and the task stays open. release gives the turn back; it is never nil.
+//
+// This zmina holds the turn for the whole check and the check gets no descriptor of it: a lock a check's child inherited
+// would stay held by anything the check left running (a test's tmux server that outlived its test), and every later
+// run would wait for it. A zmina killed while its check runs frees the turn, and the check runs on without it.
+func (a *App) CheckTurn(ctx context.Context, l *ledger.Ledger, plan *ledger.CheckPlan, crewPath string) (release func(), err error) {
+	release = func() {}
+
+	if !plan.Spec.Turn {
+		return release, nil
+	}
+
+	// A zmina run where the turn is held already (by whoever runs it) does not wait for itself.
+	if held := os.Getenv(turn.EnvTurn); held != "" && turn.Held(held) {
+		return release, nil
+	}
+
+	m, err := turn.FromEnv(os.Getenv)
+	if err != nil {
+		return release, fmt.Errorf("%s: %w", plan.Task.ID, err)
+	}
+
+	wait, start := plan.Spec.WaitLimit(), time.Now()
+
+	var said time.Time
+
+	who := turn.Who{Crew: crewPath, Task: plan.Task.ID, Dir: plan.Task.Worktree, Cmd: donecheck.Line(plan.Spec.Run)}
+
+	t, err := m.Take(ctx, who, wait, func(st turn.Status) {
+		if !said.IsZero() && time.Since(said) < CheckTurnSayEvery {
+			return
+		}
+
+		fmt.Fprintf(a.Err, "zmina: %s: waiting for the machine's test turn, %d ahead, %s of %s: %s\n", plan.Task.ID, st.Ahead,
+			donecheck.Span(time.Since(start).Round(time.Second)), donecheck.Span(wait), st)
+
+		said = time.Now()
+	})
+
+	switch {
+	case errors.Is(err, turn.ErrNoTurn):
+		return release, l.NoTurn(plan, time.Since(start), err.Error())
+	case ctx.Err() != nil:
+		return release, fmt.Errorf("%s: %w: it was stopped while it waited for the machine's test turn, before it ran: the task "+
+			"is not closed; run it again", plan.Task.ID, ledger.ErrCheckInterrupted)
+	case err != nil:
+		return release, fmt.Errorf("%s: the machine's test turn: %w", plan.Task.ID, err)
+	}
+
+	if !said.IsZero() {
+		fmt.Fprintf(a.Err, "zmina: %s: got the machine's test turn after %s\n", plan.Task.ID,
+			donecheck.Span(time.Since(start).Round(time.Second)))
+	}
+
+	env := l.Env
+	if env == nil {
+		env = os.Environ()
+	}
+
+	l.Env = turn.Env(env, t.Path)
+
+	return func() { _ = t.Release() }, nil
+}
+
+// TaskChange is the flags of set, done and drop.
+type TaskChange struct {
+	Note, Role, On      string
+	Title, Project, URL string
+	// Refs and Unrefs are --ref and --unref: Refs added to the task, Refs taken from it (set only).
+	Refs, Unrefs []string
+	Budget       string
+	// Class is --class: the task's class, - its default (set only).
+	Class string
+	// Handoff is the packet --handoff names: the hand-out the caller reports for.
+	Handoff string
+	Force   bool
+	// Verdict is --verdict: what a review task is closed with (done only).
+	Verdict string
+	// NoReview is --no-review: the dispatcher closes a role's worktree task with no review (done only).
+	NoReview bool
+	// Findings is --findings read: the verifier's verdicts a verify task is closed with (done only).
+	Findings []byte
+	// Criteria is the values of --criteria; SetCriteria the list they make when the flag was given (set only).
+	Criteria    []string
+	SetCriteria *[]string
+	// Check is the check --check gave, ClearCheck says --check - (set only).
+	Check      *donecheck.Spec
+	ClearCheck bool
+}
+
+func (o *TaskChange) Flags(c *cobra.Command, withRole bool) {
+	HandoffFlag(c, &o.Handoff)
+	c.Flags().StringVar(&o.Note, "note", "", "a note on the task")
+	c.Flags().BoolVar(&o.Force, "force", false, "close it although its worktree has uncommitted changes, or (done) "+
+		"it has criteria and no result, or (the owner and the dispatcher) its check was not run or failed: it is then "+
+		"recorded as unchecked")
+
+	if withRole {
+		c.Flags().StringVar(&o.Role, "role", "", "hand the task to another role")
+		c.Flags().StringVar(&o.Title, "title", "", "the work in one short plain sentence (- clears it)")
+		c.Flags().StringVar(&o.Project, "project", "", "the project or product it is for (- clears it)")
+		c.Flags().StringVar(&o.URL, "url", "", "the live thing to look at (- clears it)")
+		c.Flags().StringArrayVar(&o.Refs, "ref", nil, "add the key of a thing the work is about, one word; repeatable (one "+
+			"held already changes nothing)")
+		c.Flags().StringArrayVar(&o.Unrefs, "unref", nil, "take a ref away; repeatable")
+		c.Flags().StringVar(&o.Budget, "budget", "", "what the task may cost, API-equivalent dollars (- clears it)")
+		c.Flags().StringVar(&o.Class, "class", "", "what the work is worth against its plan's pace: urgent, normal or "+
+			"background (- its default)")
+		c.Flags().StringArrayVar(&o.Criteria, "criteria", nil, "what must be true for the task to count as finished, "+
+			"one line, the flag repeated for each; it replaces the list (an empty value alone clears it)")
+		c.Flags().StringVar(&o.On, "on", "", "with waiting: a task ([[node/]crew/]T-n), a role or a person "+
+			"(- the owner again); it stays off the owner's todo")
+	}
+}
+
+// AfterDrop is what a drop does to the seat a task was handed to (shift.TaskDropped): its packet that still waits is taken out,
+// a seat that has it is told once. was is the task before the change, t after it; any other change does nothing. What could
+// not be told is a warning: the drop stands.
+func (a *App) AfterDrop(s *shift.Shift, was, t task.Task) {
+	told, err := s.TaskDropped(was, t)
+	if err != nil {
+		fmt.Fprintln(a.Err, "zmina: warning:", err)
+	}
+
+	if told != "" {
+		fmt.Fprintf(a.Err, "zmina: %s is told %s is dropped, to stop work on it\n", told, t.ID)
+	}
+}
+
+// TaskAnswer is what a closed task answers: the sections of its result that say something, each named and whole, else the note it
+// was closed with; "" when it has neither. A result that does not read is err, and the note answers in its place.
+func TaskAnswer(stateDir string, t task.Task) (answer string, err error) {
+	if t.Result != nil && t.Result.Revision != "" {
+		d, lerr := record.Load(stateDir, "result", RecordTask(t, "result", t.Result.Revision), t.Result.Revision)
+
+		var parts []string
+
+		if lerr == nil {
+			for _, sec := range d.Shape.Sections {
+				if v := strings.TrimSpace(d.Values[sec.Name]); v != "" {
+					parts = append(parts, sec.Name+":\n"+v)
+				}
+			}
+		} else {
+			err = fmt.Errorf("the result of %s does not read: %w", t.ID, lerr)
+		}
+
+		if len(parts) > 0 {
+			return strings.Join(parts, "\n\n"), nil
+		}
+	}
+
+	if t.Closed != nil {
+		return strings.TrimSpace(t.Closed.Note), err
+	}
+
+	return "", err
 }

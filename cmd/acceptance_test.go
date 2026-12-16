@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -96,9 +97,9 @@ func (r *acceptRace) accept() (string, string, error) {
 	var out, errb bytes.Buffer
 
 	a := r.n.app(&out, &errb)
-	a.clock = &pollClock{
-		now: func() time.Time { return r.now },
-		sleep: func(d time.Duration) {
+	a.clock = &cli.PollClock{
+		NowFunc: func() time.Time { return r.now },
+		SleepFunc: func(d time.Duration) {
 			r.now = r.now.Add(d)
 			r.sleeps++
 

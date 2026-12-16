@@ -15,7 +15,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
-	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -48,22 +47,6 @@ var (
 	taskWaitRound = 10 * time.Second
 )
 
-// Wait waits d on the clock, or until ctx is done: the fake clock of a test spends no time, and answers ctx.Err() after.
-func (c *pollClock) Wait(ctx context.Context, d time.Duration) error {
-	if c != nil && c.sleep != nil {
-		c.sleep(d)
-
-		return ctx.Err()
-	}
-
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(d):
-		return nil
-	}
-}
-
 // parseTaskWait checks --wait before anything is made: a duration of at most taskWaitMax, and nothing that has no task to wait on.
 func parseTaskWait(o *taskNewOpts) error {
 	switch {
@@ -80,36 +63,6 @@ func parseTaskWait(o *taskNewOpts) error {
 	}
 
 	return nil
-}
-
-// taskAnswer is what a closed task answers: the sections of its result that say something, each named and whole, else the note it
-// was closed with; "" when it has neither. A result that does not read is err, and the note answers in its place.
-func taskAnswer(stateDir string, t task.Task) (answer string, err error) {
-	if t.Result != nil && t.Result.Revision != "" {
-		d, lerr := record.Load(stateDir, "result", cli.RecordTask(t, "result", t.Result.Revision), t.Result.Revision)
-
-		var parts []string
-
-		if lerr == nil {
-			for _, sec := range d.Shape.Sections {
-				if v := strings.TrimSpace(d.Values[sec.Name]); v != "" {
-					parts = append(parts, sec.Name+":\n"+v)
-				}
-			}
-		} else {
-			err = fmt.Errorf("the result of %s does not read: %w", t.ID, lerr)
-		}
-
-		if len(parts) > 0 {
-			return strings.Join(parts, "\n\n"), nil
-		}
-	}
-
-	if t.Closed != nil {
-		return strings.TrimSpace(t.Closed.Note), err
-	}
-
-	return "", err
 }
 
 // waitSignals are what stops a wait: the task stays as it is.
@@ -185,7 +138,7 @@ func (a *app) waitTask(parent context.Context, path, id string, span time.Durati
 		return waitStopped(err, later)
 	}
 
-	answer, aerr := taskAnswer(c.StateDir(), t)
+	answer, aerr := cli.TaskAnswer(c.StateDir(), t)
 
 	return a.saidClosed(id+" on this node", t.Role, string(t.State), answer, aerr, t.Closed)
 }
@@ -314,7 +267,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *cli.AcrossLine,
 	case err != nil:
 		return waitStopped(err, later)
 	case rec.Rejected != nil:
-		return fmt.Errorf("%s on %s refused the task, so none is made: %s", x.Rec.ToRole, x.Node, rejectedWhy(rec.Rejected.Reason))
+		return fmt.Errorf("%s on %s refused the task, so none is made: %s", x.Rec.ToRole, x.Node, cli.RejectedWhy(rec.Rejected.Reason))
 	}
 
 	o := rec.Closure

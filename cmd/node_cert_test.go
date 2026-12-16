@@ -567,7 +567,7 @@ func TestCertBeatOfSeveralCrewsOfOneNodeMakesOneItem(t *testing.T) {
 func ageDuties(t *testing.T, by time.Duration) {
 	t.Helper()
 
-	path := filepath.Join(zminaHome(), "claims.json")
+	path := filepath.Join(cli.ZminaHome(), "claims.json")
 
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -605,7 +605,7 @@ func TestCertBeatOfTheCrewThatTakesTheDutyClosesTheLastHoldersItem(t *testing.T)
 	require.Empty(t, zminaItems(t, def), "ops holds it")
 
 	// ops stops; its hold is old.
-	ageDuties(t, claimTTL+time.Minute)
+	ageDuties(t, cli.ClaimTTL+time.Minute)
 	second.certBeat(me, now.Add(time.Minute))
 
 	require.Len(t, zminaItems(t, def), 1, "def has its own")
@@ -620,7 +620,7 @@ func TestCertBeatOfTheCrewThatTakesTheDutyClosesTheLastHoldersItem(t *testing.T)
 	assert.Len(t, zminaItems(t, def), 1)
 
 	// And once more, def stops and ops takes it over, while def's state is locked by another zmina: nothing waits for it.
-	ageDuties(t, claimTTL+time.Minute)
+	ageDuties(t, cli.ClaimTTL+time.Minute)
 
 	l, err := shift.Lock(mustCrew(t, def).StateDir())
 	require.NoError(t, err)
@@ -658,7 +658,7 @@ func TestCertBeatKeepsTheOwnersCloseWhenTheDutyChangesHands(t *testing.T) {
 	first.certBeat(me, now.Add(time.Minute))
 
 	// ops stops; def takes the duty over and makes nothing.
-	ageDuties(t, claimTTL+time.Minute)
+	ageDuties(t, cli.ClaimTTL+time.Minute)
 	second.certBeat(me, now.Add(2*time.Minute))
 	second.certBeat(me, now.Add(3*time.Minute))
 	assert.Empty(t, zminaItems(t, def), "the owner said later")

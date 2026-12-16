@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -29,32 +28,6 @@ import (
 // reaches its lead on another node as a line, kept on the worker's node addressed to the lead, whose answer or lift (todo
 // yes|done|answer|ignore|lift <node>/A-n) goes back as a typed reply (mesh.KindAskReply) that node takes only from the ask's
 // addressee. Each is applied as the node takes it, and a read receipt says so; a refusal goes back with why.
-
-// farTaskRe is a task's id as a far id may write it: T-14, t14 (an address <node>/<crew> is not one).
-var farTaskRe = regexp.MustCompile(`^(?i)t-?[0-9]{1,9}$`)
-
-// closeAcross sends a close, drop or reopen of task ref.id kept on ref.node, from the calling role: only --note goes with it;
-// the node there checks the caller filed it.
-func (a *app) closeAcross(ref cli.FarRef, st task.State, o taskChange) error {
-	if st != task.Done && st != task.Dropped && st != task.Open {
-		return fmt.Errorf("%s/%s is kept on %s: from here it is closed (done, dropped) or opened again (open), nothing else",
-			ref.Node, ref.ID, ref.Node)
-	}
-
-	if o.role != "" || o.on != "" || o.title != "" || o.project != "" || o.url != "" ||
-		len(o.refs) > 0 || len(o.unrefs) > 0 || o.budget != "" || o.force ||
-		o.verdict != "" || o.noReview || o.findings != nil || o.setCriteria != nil || o.check != nil || o.clearCheck ||
-		o.handoff != "" {
-		return fmt.Errorf("%s/%s is kept on %s: a close of it from here carries only --note", ref.Node, ref.ID, ref.Node)
-	}
-
-	head := string(st) + " " + ref.ID
-	if o.note != "" {
-		head += ": " + o.note
-	}
-
-	return a.farSend(ref, "a close of it", mesh.KindTaskClose, mesh.TaskClose{TaskID: ref.ID, State: string(st), Note: o.note}, head)
-}
 
 // farSend queues a typed body of kind for ref's node from the calling role, under the crew's lock, then hands it over at once
 // when that node is reachable.
@@ -199,7 +172,7 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 
 		// A drop from the filer's node does to the seat here what a drop made here does: its packet that waits is taken out, a
 		// seat that has it is told once; a dropped task reopened is handed to it again.
-		a.afterDrop(s, was, t)
+		a.AfterDrop(s, was, t)
 
 		if was.State == task.Dropped && t.State == task.Open && !a.QueuesBehind(s, t) {
 			if _, err := s.HandTask(t.Role, t); err != nil {

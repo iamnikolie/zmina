@@ -5,15 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
-
-	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
-	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/remotereq"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -29,100 +24,6 @@ import (
 // after, one step at a time (reserved id, task, worktree, receipt), each step re-entrant after a crash, and sends back the
 // task's id as a created receipt, or why it was refused as a rejected one. The request never acts as the owner's hand, the
 // ticker or the dispatcher there: the task is by <role>@<node>, and a role that is down is not started for it.
-
-// taskAcrossFlags are the flags a task for a role on another node carries; any other is set on that node, where the task is made.
-var taskAcrossFlags = []string{"title", "project", "repo", "worktree", "criteria", "note", "wait"}
-
-// routePickFlags are the flags task new --route reads to pick the seat; a review's own (--of, --branch, --rereview) are not among
-// them: a review is filed on the node that holds what it reviews.
-var routePickFlags = []string{"route", "kind", "after"}
-
-// taskAcross checks and queues a task for role's copy on node ("" for the node the crew file places it on, another
-// one), from the calling role: the flags it may carry, its repo named as the crew there names it, then the record and the
-// envelope. nil, nil when the task is not one that crosses (acrossOf): the caller refuses it as before. away is the line
-// that refuses it here (PlacedAway's, or AwayCopy's for role@node).
-func (a *app) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, away string, n ledger.NewTask) (*cli.AcrossLine, error) {
-	x, err := a.AcrossOf(s, role, node, "a task for it")
-
-	// The owner's hand, or a role not placed here: the way it had, its dispatcher there, is said with why this one is not.
-	if fr, rerr := s.Role(s.By); err != nil && (rerr != nil || !s.Crew.PlacedHere(fr)) {
-		return nil, fmt.Errorf("%s; a task for it from here goes from a role of this crew placed here, as itself ($ZMINA_ROLE), "+
-			"and %q is none", away, s.By)
-	}
-
-	if x == nil || err != nil {
-		return nil, err
-	}
-
-	var others []string
-
-	// With --route the routes picked the seat: the flags they read are spent on the pick, and carry nothing there.
-	routed, _ := cmd.Flags().GetBool("route")
-
-	// The command's own flags set on its line; the root's (--crew) say where it runs, not what the task is.
-	cmd.LocalFlags().VisitAll(func(f *pflag.Flag) {
-		if routed && slices.Contains(routePickFlags, f.Name) {
-			return
-		}
-
-		if f.Changed && !slices.Contains(taskAcrossFlags, f.Name) {
-			others = append(others, "--"+f.Name)
-		}
-	})
-
-	if len(others) > 0 {
-		return nil, fmt.Errorf("%s is placed on %s: a task for it carries only --%s; drop %s here, or set them where the task is "+
-			"made, on %s (zmina task new %s … %s, run there)", role, x.Node, strings.Join(taskAcrossFlags, ", --"),
-			strings.Join(others, ", "), x.Node, role, strings.Join(others, " "))
-	}
-
-	// --wait: the closure's outcome carries the answer, which this node's command is holding for.
-	wait, _ := cmd.Flags().GetDuration("wait")
-
-	p := mesh.TaskRequest{Asked: asked, Title: n.Title, Project: n.Project, Repo: n.Repo, Worktree: n.Worktree, Note: n.Note, Wait: wait > 0}
-	if err := checkTaskRequest(&p, n.Criteria); err != nil {
-		return nil, fmt.Errorf("%s is placed on %s: %w", role, x.Node, err)
-	}
-
-	head := asked
-	if p.Title != "" {
-		head = p.Title
-	}
-
-	line, err := a.QueueAcross(s, x, role, mesh.KindTaskRequest, p, head, "")
-	if err != nil {
-		return nil, err
-	}
-
-	s.Log(x.From, "task-across", "", fmt.Sprintf("%s for %s on %s: %s", line.Rec.RequestID, role, x.Node, line.Rec.Head))
-
-	return line, nil
-}
-
-// checkTaskRequest checks a task request as both ends do: something asked, criteria that clean, a worktree only with a repo,
-// and the repo named as the crew there names it, never a path. criteria are set on p cleaned.
-func checkTaskRequest(p *mesh.TaskRequest, criteria []string) error {
-	if strings.TrimSpace(p.Asked) == "" {
-		return errors.New("nothing asked")
-	}
-
-	clean, err := task.CleanCriteria(criteria)
-	if err != nil {
-		return err
-	}
-
-	p.Criteria = clean
-
-	if p.Worktree && p.Repo == "" {
-		return errors.New("a worktree needs a repo")
-	}
-
-	if p.Repo != "" {
-		return ledger.RepoName(p.Repo)
-	}
-
-	return nil
-}
 
 // remoteRequests is the crew's store of task requests from its roles on other nodes.
 func remoteRequests(c *crew.Crew) *remotereq.Store {
@@ -147,7 +48,7 @@ func (a *app) takeTaskRequest(key string, from mesh.Address, id string, b mesh.C
 		return cli.Refusedf("task-request payload: %v", err)
 	}
 
-	if err := checkTaskRequest(&p, slices.Clone(p.Criteria)); err != nil {
+	if err := cli.CheckTaskRequest(&p, slices.Clone(p.Criteria)); err != nil {
 		return cli.Refusedf("task request: %v", err)
 	}
 
@@ -368,7 +269,7 @@ func (a *app) takeUpRequest(s *shift.Shift, store *remotereq.Store, me *mesh.Nod
 // requestedTask is the task a request asks for, as this node's ledger would record it, or why it is refused: its repo is one
 // under this crew's dir, its worktree's base the repo's current branch.
 func (a *app) requestedTask(s *shift.Shift, r remotereq.Record, p mesh.TaskRequest) (task.Task, string) {
-	if err := checkTaskRequest(&p, slices.Clone(p.Criteria)); err != nil {
+	if err := cli.CheckTaskRequest(&p, slices.Clone(p.Criteria)); err != nil {
 		return task.Task{}, "task request: " + err.Error()
 	}
 

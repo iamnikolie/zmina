@@ -65,7 +65,7 @@ func (a *app) reviewVerify(s *shift.Shift, root, rev task.Task, byID map[string]
 			return nil, err
 		}
 
-		a.afterDrop(s, v, dropped)
+		a.AfterDrop(s, v, dropped)
 
 		return a.verifyRecord(s, root, rev, byID, rounds, task.ReviewVerify{Task: v.ID, Outcome: task.VerifyUnverified, Why: why, Findings: n,
 			Family: v.Verify.Family})

@@ -225,7 +225,7 @@ func TestLoginBeatRaisesAtOnceWhenTheDutyComesToACrewInItsSkippedBeat(t *testing
 	require.Equal(t, 2, asked)
 
 	// The first stops. A few minutes on, the second's beat is inside its recheck: it still finds the duty come to it.
-	ageDuties(t, claimTTL+time.Minute)
+	ageDuties(t, cli.ClaimTTL+time.Minute)
 	two.loginBeat(now.Add(5 * time.Minute))
 
 	assert.Equal(t, 3, asked, "asked again, not left for the quarter hour")

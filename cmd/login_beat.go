@@ -67,7 +67,7 @@ func (a *app) loginBeat(now time.Time) {
 			return
 		}
 
-		if got, err := duty.Hold(zminaHome(), loginKey+c.Namespace, c.StateDir(), now, claimTTL); err != nil || !got.Kept || !got.Took {
+		if got, err := duty.Hold(cli.ZminaHome(), loginKey+c.Namespace, c.StateDir(), now, cli.ClaimTTL); err != nil || !got.Kept || !got.Took {
 			return
 		}
 	}

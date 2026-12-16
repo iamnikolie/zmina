@@ -35,39 +35,6 @@ import (
 // isOrgTarget reports an address of another crew's role rather than a role of this crew: a role's name has no slash.
 func isOrgTarget(arg string) bool { return strings.Contains(arg, "/") }
 
-// ownRoleTarget reads <crew>/<role> or <node>/<crew>/<role> that names this crew: the role when no node is named, or the node
-// named is this one and the role is placed here; else <role>@<node>, which send and task new carry to that node's copy, and CopyAt
-// refuses when the role is not placed there. A node named is never dropped: a line for this node's copy of a role placed only
-// elsewhere is refused, not sent to the other node. ok is false for any other address.
-func (a *app) ownRoleTarget(s *shift.Shift, arg string) (string, bool) {
-	t, err := orgops.ParseTarget(arg)
-	if err != nil || t.Crew != a.CrewKey() {
-		return "", false
-	}
-
-	if t.Node == "" {
-		return t.Role, true
-	}
-
-	here := t.Node == s.Crew.Here
-	if me, err := cli.OpenNode(); err == nil && t.Node == me.Name {
-		here = true
-	}
-
-	// This node, by its name in the crew file or the mesh's: the bare role only while the file places it here.
-	if here {
-		if r, err := s.Role(t.Role); err == nil && s.Crew.PlacedHere(r) {
-			return t.Role, true
-		}
-
-		if s.Crew.Here != "" {
-			return t.Role + "@" + s.Crew.Here, true
-		}
-	}
-
-	return t.Role + "@" + t.Node, true
-}
-
 // lineOrg writes and queues a line from the calling role to a role of another member crew of this crew's organization:
 // the record first, then the envelope. On this node it is checked first as the receiving crew checks it, so a line that
 // would be refused there is refused here, with why; on another node the receiving crew's file is out of reach, and the

@@ -141,7 +141,7 @@ func outcomeAnswer(s *shift.Shift, r remotereq.Record, t task.Task, track string
 		return ""
 	}
 
-	full, _ := taskAnswer(s.Crew.StateDir(), t)
+	full, _ := cli.TaskAnswer(s.Crew.StateDir(), t)
 
 	here := txt.IfEmpty(s.Crew.Here, s.Node)
 

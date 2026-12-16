@@ -1005,7 +1005,7 @@ func (a *app) cleanupTake(s *shift.Shift, m move.Taking) error {
 		}
 
 		s.Log(m.Role, "move", t.ID, "dropped: "+note)
-		a.afterDrop(s, was, t)
+		a.AfterDrop(s, was, t)
 	}
 
 	for _, repo := range m.Repos {

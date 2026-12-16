@@ -141,7 +141,7 @@ func (a *app) parseTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) er
 	}
 
 	if !o.routed {
-		if err := a.taskForAnotherCrew(args[0], strings.Join(args[1:], " ")); err != nil {
+		if err := a.TaskForAnotherCrew(args[0], strings.Join(args[1:], " ")); err != nil {
 			cmd.SilenceUsage = true
 
 			return err
@@ -219,7 +219,7 @@ func (a *app) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*c
 
 		if !o.routed {
 			// A role of this crew named with its crew, or with its node and crew: the role, or its copy on that node.
-			if own, ok := a.ownRoleTarget(s, args[0]); ok {
+			if own, ok := a.OwnRoleTarget(s, args[0]); ok {
 				args[0] = own
 			}
 
@@ -246,7 +246,7 @@ func (a *app) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*c
 		if o.routed && o.ask.Branch == "" && errors.As(err, &tell) && tell.Decision.AwaySeat != "" {
 			seat := tell.Decision.AwaySeat
 
-			x, xerr := a.taskAcross(s, cmd, seat, "", strings.Join(args, " "), s.PlacedAway(seat), o.n)
+			x, xerr := a.TaskAcross(s, cmd, seat, "", strings.Join(args, " "), s.PlacedAway(seat), o.n)
 			if xerr != nil {
 				return fmt.Errorf("the routes pick %s (%s): %w", seat, tell.Decision.Headline(), xerr)
 			}
@@ -281,7 +281,7 @@ func (a *app) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o *
 	}
 
 	if at != "" {
-		x, err := a.taskAcross(s, cmd, role, at, strings.Join(args[1:], " "), s.AwayCopy(role, at), o.n)
+		x, err := a.TaskAcross(s, cmd, role, at, strings.Join(args[1:], " "), s.AwayCopy(role, at), o.n)
 		if err != nil {
 			return nil, err
 		}
@@ -300,7 +300,7 @@ func (a *app) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o *
 			return nil, fmt.Errorf("a review of a branch is filed on the node that has the branch: %s", line)
 		}
 
-		x, err := a.taskAcross(s, cmd, args[0], "", strings.Join(args[1:], " "), line, o.n)
+		x, err := a.TaskAcross(s, cmd, args[0], "", strings.Join(args[1:], " "), line, o.n)
 		if err != nil {
 			return nil, err
 		}
@@ -646,7 +646,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// <node>/T-n: a task of this crew kept on another of its nodes (a lead's worker's), read there as task show
 			// <node>/<crew> T-n reads it; this node's own is read here.
-			if m := cli.FarIDRe.FindStringSubmatch(strings.TrimSpace(args[0])); len(args) == 1 && m != nil && farTaskRe.MatchString(m[2]) {
+			if m := cli.FarIDRe.FindStringSubmatch(strings.TrimSpace(args[0])); len(args) == 1 && m != nil && cli.FarTaskRe.MatchString(m[2]) {
 				ref, far, err := a.FarID(args[0], "T-")
 				switch {
 				case err != nil:
@@ -978,60 +978,9 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogg
 	}
 }
 
-// taskChange is the flags of set, done and drop.
-type taskChange struct {
-	note, role, on      string
-	title, project, url string
-	// refs and unrefs are --ref and --unref: refs added to the task, refs taken from it (set only).
-	refs, unrefs []string
-	budget       string
-	// class is --class: the task's class, - its default (set only).
-	class string
-	// handoff is the packet --handoff names: the hand-out the caller reports for.
-	handoff string
-	force   bool
-	// verdict is --verdict: what a review task is closed with (done only).
-	verdict string
-	// noReview is --no-review: the dispatcher closes a role's worktree task with no review (done only).
-	noReview bool
-	// findings is --findings read: the verifier's verdicts a verify task is closed with (done only).
-	findings []byte
-	// criteria is the values of --criteria; setCriteria the list they make when the flag was given (set only).
-	criteria    []string
-	setCriteria *[]string
-	// check is the check --check gave, clearCheck says --check - (set only).
-	check      *donecheck.Spec
-	clearCheck bool
-}
-
-func (o *taskChange) flags(c *cobra.Command, withRole bool) {
-	cli.HandoffFlag(c, &o.handoff)
-	c.Flags().StringVar(&o.note, "note", "", "a note on the task")
-	c.Flags().BoolVar(&o.force, "force", false, "close it although its worktree has uncommitted changes, or (done) "+
-		"it has criteria and no result, or (the owner and the dispatcher) its check was not run or failed: it is then "+
-		"recorded as unchecked")
-
-	if withRole {
-		c.Flags().StringVar(&o.role, "role", "", "hand the task to another role")
-		c.Flags().StringVar(&o.title, "title", "", "the work in one short plain sentence (- clears it)")
-		c.Flags().StringVar(&o.project, "project", "", "the project or product it is for (- clears it)")
-		c.Flags().StringVar(&o.url, "url", "", "the live thing to look at (- clears it)")
-		c.Flags().StringArrayVar(&o.refs, "ref", nil, "add the key of a thing the work is about, one word; repeatable (one "+
-			"held already changes nothing)")
-		c.Flags().StringArrayVar(&o.unrefs, "unref", nil, "take a ref away; repeatable")
-		c.Flags().StringVar(&o.budget, "budget", "", "what the task may cost, API-equivalent dollars (- clears it)")
-		c.Flags().StringVar(&o.class, "class", "", "what the work is worth against its plan's pace: urgent, normal or "+
-			"background (- its default)")
-		c.Flags().StringArrayVar(&o.criteria, "criteria", nil, "what must be true for the task to count as finished, "+
-			"one line, the flag repeated for each; it replaces the list (an empty value alone clears it)")
-		c.Flags().StringVar(&o.on, "on", "", "with waiting: a task ([[node/]crew/]T-n), a role or a person "+
-			"(- the owner again); it stays off the owner's todo")
-	}
-}
-
 func (a *app) taskSetCommand() *cobra.Command {
 	var (
-		o     taskChange
+		o     cli.TaskChange
 		check checkFlags
 	)
 
@@ -1048,17 +997,17 @@ func (a *app) taskSetCommand() *cobra.Command {
 			var st task.State
 
 			var err error
-			if o.check, o.clearCheck, err = check.spec(cmd); err != nil {
+			if o.Check, o.ClearCheck, err = check.spec(cmd); err != nil {
 				return err
 			}
 
 			if cmd.Flags().Changed("criteria") {
-				list, err := replacementCriteria(o.criteria)
+				list, err := replacementCriteria(o.Criteria)
 				if err != nil {
 					return err
 				}
 
-				o.setCriteria = &list
+				o.SetCriteria = &list
 			}
 
 			if len(args) == 2 {
@@ -1071,14 +1020,14 @@ func (a *app) taskSetCommand() *cobra.Command {
 		},
 	}
 
-	o.flags(c, true)
+	o.Flags(c, true)
 	check.flags(c)
 
 	return c
 }
 
 func (a *app) taskCloseCommand(use string, st task.State) *cobra.Command {
-	var o taskChange
+	var o cli.TaskChange
 	var resultFile, findingsFile string
 
 	c := &cobra.Command{
@@ -1092,13 +1041,13 @@ func (a *app) taskCloseCommand(use string, st task.State) *cobra.Command {
 					return fmt.Errorf("--findings: %w", err)
 				}
 
-				o.findings = raw
+				o.Findings = raw
 			}
 			if resultFile != "" && strings.Contains(args[0], "/") {
 				return fmt.Errorf("%s: a result is saved on the task's own node, by its role (zmina task result there)", args[0])
 			}
 			if resultFile != "" {
-				if err := a.saveRecordFile(args[0], "result", resultFile, o.handoff, cmd); err != nil {
+				if err := a.saveRecordFile(args[0], "result", resultFile, o.Handoff, cmd); err != nil {
 					return err
 				}
 			}
@@ -1112,15 +1061,15 @@ func (a *app) taskCloseCommand(use string, st task.State) *cobra.Command {
   zmina task done T-2 --verdict accept       # only a review task zmina made (auto_review): accept or reject`
 
 		c.Flags().StringVar(&resultFile, "result", "", "save a role-shaped JSON result before closing (file or -)")
-		c.Flags().StringVar(&o.verdict, "verdict", "", "accept or reject: how a review task zmina made (auto_review) is closed; "+
+		c.Flags().StringVar(&o.Verdict, "verdict", "", "accept or reject: how a review task zmina made (auto_review) is closed; "+
 			"closing one without it is refused")
-		c.Flags().BoolVar(&o.noReview, "no-review", false, "the dispatcher closes a role's worktree task with no review made of "+
+		c.Flags().BoolVar(&o.NoReview, "no-review", false, "the dispatcher closes a role's worktree task with no review made of "+
 			"it (auto_review): it was reviewed already, or it is no code")
 		c.Flags().StringVar(&findingsFile, "findings", "", "a verify task zmina made (auto_review verify) is closed with a JSON verdict on each "+
 			`finding, [{"id":"F1","verdict":"confirmed|unconfirmed|cosmetic|fixed","why":"…"}] (file or -)`)
 	}
 
-	o.flags(c, false)
+	o.Flags(c, false)
 
 	return c
 }
@@ -1215,8 +1164,8 @@ const exitCheckEnv = 6
 // the close would refuse anyway (a change that is no good, a task already done aside), reads the task and its worktree,
 // runs the command, and hands the result to the close, which writes it only if the task, its commit and its check are
 // still the ones it ran against. nil: nothing to run (not a close as done, no check, a task that is done, or --force).
-func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked, error) {
-	if st != task.Done || o.force {
+func (a *app) doneCheck(id string, st task.State, o cli.TaskChange) (*ledger.Checked, error) {
+	if st != task.Done || o.Force {
 		return nil, nil //nolint:nilnil // no check to run is not an error
 	}
 
@@ -1232,8 +1181,8 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 	)
 
 	err := quiet.ReadState(func(s *shift.Shift) error {
-		if o.role != "" {
-			if _, err := s.Role(o.role); err != nil {
+		if o.Role != "" {
+			if _, err := s.Role(o.Role); err != nil {
 				return err
 			}
 		}
@@ -1255,7 +1204,7 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 	defer stop()
 
 	// The wait for the machine's turn comes first, so the check's timeout is all its own.
-	release, err := a.checkTurn(ctx, l, plan, crewPath)
+	release, err := a.CheckTurn(ctx, l, plan, crewPath)
 	if err != nil {
 		return nil, checkExit(err)
 	}
@@ -1320,27 +1269,13 @@ func checkExit(err error) error {
 
 // changeOf is the ledger's change that a close or set of a task with these flags is, made by whoever runs this command: it
 // is held to the task's current hand-out (ledger.Current).
-func (a *app) changeOf(s *shift.Shift, st task.State, o taskChange) ledger.Change {
-	if o.on != "" {
-		o.on = a.CoordWait(o.on)
+func (a *app) changeOf(s *shift.Shift, st task.State, o cli.TaskChange) ledger.Change {
+	if o.On != "" {
+		o.On = a.CoordWait(o.On)
 	}
-	return ledger.Change{State: st, On: o.on, Note: o.note, Role: o.role, Force: o.force, Title: o.title,
-		Project: o.project, URL: o.url, Refs: o.refs, Unrefs: o.unrefs, Budget: o.budget, Class: o.class, Criteria: o.setCriteria, By: s.By, Check: o.check,
-		ClearCheck: o.clearCheck, Verdict: o.verdict, Findings: o.findings, NoReview: o.noReview, Caller: a.closer(s, o.handoff, st)}
-}
-
-// afterDrop is what a drop does to the seat a task was handed to (shift.TaskDropped): its packet that still waits is taken out,
-// a seat that has it is told once. was is the task before the change, t after it; any other change does nothing. What could
-// not be told is a warning: the drop stands.
-func (a *app) afterDrop(s *shift.Shift, was, t task.Task) {
-	told, err := s.TaskDropped(was, t)
-	if err != nil {
-		fmt.Fprintln(a.Err, "zmina: warning:", err)
-	}
-
-	if told != "" {
-		fmt.Fprintf(a.Err, "zmina: %s is told %s is dropped, to stop work on it\n", told, t.ID)
-	}
+	return ledger.Change{State: st, On: o.On, Note: o.Note, Role: o.Role, Force: o.Force, Title: o.Title,
+		Project: o.Project, URL: o.URL, Refs: o.Refs, Unrefs: o.Unrefs, Budget: o.Budget, Class: o.Class, Criteria: o.SetCriteria, By: s.By, Check: o.Check,
+		ClearCheck: o.ClearCheck, Verdict: o.Verdict, Findings: o.Findings, NoReview: o.NoReview, Caller: a.closer(s, o.Handoff, st)}
 }
 
 // alreadyDone says a task closed as done again, with nothing new, is done already: no event, no line for the
@@ -1364,12 +1299,12 @@ func (a *app) alreadyDone(id string) error {
 	})
 }
 
-func (a *app) setTask(id string, st task.State, o taskChange) error {
+func (a *app) setTask(id string, st task.State, o cli.TaskChange) error {
 	// A worker's task its lead filed on another node is closed or reopened there (lead_across.go).
 	if ref, far, err := a.FarID(id, "T-"); err != nil {
 		return err
 	} else if far && !ref.Here {
-		return a.closeAcross(ref, st, o)
+		return a.CloseAcross(ref, st, o)
 	} else if far {
 		id = ref.ID
 	}
@@ -1399,15 +1334,15 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 	}
 
 	err = a.WithState(func(s *shift.Shift) error {
-		if o.role != "" {
-			if _, err := s.Role(o.role); err != nil {
+		if o.Role != "" {
+			if _, err := s.Role(o.Role); err != nil {
 				return err
 			}
 
 			// A role's old name (was:) is the role.
-			o.role = s.Crew.Canonical(o.role)
+			o.Role = s.Crew.Canonical(o.Role)
 
-			if err := landedRole(s, id, o.role); err != nil {
+			if err := landedRole(s, id, o.Role); err != nil {
 				return err
 			}
 		}
@@ -1415,10 +1350,10 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 		// A closed task reopened for an instance of a role with instances: that is busy with another task goes to a free one.
 		var full, kept bool
 
-		if held, gerr := s.Tasks.Get(id); gerr == nil && st == task.Open && o.role == "" && !held.State.Active() {
+		if held, gerr := s.Tasks.Get(id); gerr == nil && st == task.Open && o.Role == "" && !held.State.Active() {
 			role, f := a.ReopenSeat(s, held)
 			if role != held.Role {
-				o.role, full = role, f
+				o.Role, full = role, f
 			}
 
 			kept = role == held.Role
@@ -1432,7 +1367,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 
 		// A session that is the role's live one holds the hand-out, whatever conversation it was submitted to: moved to it.
 		if held, err := s.Tasks.Get(id); err == nil {
-			if was, _, err = a.HoldDelivery(s, held, o.handoff, change.Caller.Work); err != nil {
+			if was, _, err = a.HoldDelivery(s, held, o.Handoff, change.Caller.Work); err != nil {
 				return err
 			}
 		}
@@ -1469,7 +1404,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 
 		a.TellFull(s, cli.RolePick{Full: full}, t)
 
-		a.afterDrop(s, was, t)
+		a.AfterDrop(s, was, t)
 
 		// Reopened for its own instance, which runs another conversation now: it waits for that one to go down (said once).
 		waits := kept && t.State == task.Open && s.Spent()[t.Role] == t.ID
@@ -1488,7 +1423,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 			notStartedW string
 		)
 
-		if (o.role != "" || rehand) && t.State.Active() {
+		if (o.Role != "" || rehand) && t.State.Active() {
 			if t.State == task.Open && cli.AssignStart(s, t.Role) {
 				if pane, perr := s.Tmux.Probe(t.Role); perr == nil {
 					startedOn, notStartedW = a.AssignTo(s, t, pane)

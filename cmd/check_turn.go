@@ -1,86 +1,12 @@
 package cmd
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"os"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/donecheck"
-	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/turn"
 )
-
-// checkTurnSayEvery is how often closing a task says again that its check still waits for the machine's turn.
-var checkTurnSayEvery = 5 * time.Minute
-
-// checkTurn takes the machine's test turn for a check that asks for it (done_check turn: true) before the check runs, in
-// order of arrival, for up to its wait; the check's own timeout starts after it. The turn is passed down to the check in
-// ZMINA_TEST_TURN (l.Env), so a make test or make verify inside it does not wait for itself. A wait that runs out is an
-// *ledger.EnvFault: the check did not run, and the task stays open. release gives the turn back; it is never nil.
-//
-// This zmina holds the turn for the whole check and the check gets no descriptor of it: a lock a check's child inherited
-// would stay held by anything the check left running (a test's tmux server that outlived its test), and every later
-// run would wait for it. A zmina killed while its check runs frees the turn, and the check runs on without it.
-func (a *app) checkTurn(ctx context.Context, l *ledger.Ledger, plan *ledger.CheckPlan, crewPath string) (release func(), err error) {
-	release = func() {}
-
-	if !plan.Spec.Turn {
-		return release, nil
-	}
-
-	// A zmina run where the turn is held already (by whoever runs it) does not wait for itself.
-	if held := os.Getenv(turn.EnvTurn); held != "" && turn.Held(held) {
-		return release, nil
-	}
-
-	m, err := turn.FromEnv(os.Getenv)
-	if err != nil {
-		return release, fmt.Errorf("%s: %w", plan.Task.ID, err)
-	}
-
-	wait, start := plan.Spec.WaitLimit(), time.Now()
-
-	var said time.Time
-
-	who := turn.Who{Crew: crewPath, Task: plan.Task.ID, Dir: plan.Task.Worktree, Cmd: donecheck.Line(plan.Spec.Run)}
-
-	t, err := m.Take(ctx, who, wait, func(st turn.Status) {
-		if !said.IsZero() && time.Since(said) < checkTurnSayEvery {
-			return
-		}
-
-		fmt.Fprintf(a.Err, "zmina: %s: waiting for the machine's test turn, %d ahead, %s of %s: %s\n", plan.Task.ID, st.Ahead,
-			donecheck.Span(time.Since(start).Round(time.Second)), donecheck.Span(wait), st)
-
-		said = time.Now()
-	})
-
-	switch {
-	case errors.Is(err, turn.ErrNoTurn):
-		return release, l.NoTurn(plan, time.Since(start), err.Error())
-	case ctx.Err() != nil:
-		return release, fmt.Errorf("%s: %w: it was stopped while it waited for the machine's test turn, before it ran: the task "+
-			"is not closed; run it again", plan.Task.ID, ledger.ErrCheckInterrupted)
-	case err != nil:
-		return release, fmt.Errorf("%s: the machine's test turn: %w", plan.Task.ID, err)
-	}
-
-	if !said.IsZero() {
-		fmt.Fprintf(a.Err, "zmina: %s: got the machine's test turn after %s\n", plan.Task.ID,
-			donecheck.Span(time.Since(start).Round(time.Second)))
-	}
-
-	env := l.Env
-	if env == nil {
-		env = os.Environ()
-	}
-
-	l.Env = turn.Env(env, t.Path)
-
-	return func() { _ = t.Release() }, nil
-}
 
 // checkTurnWords is what task show says of a check of task id in the crew at crewPath that waits for the machine's turn
 // or holds it; empty when it does neither.

@@ -18,30 +18,6 @@ const (
 	acceptStep = time.Second
 )
 
-// pollClock is the time a command that waits tells and spends: the real one when nil, a fake in the tests.
-type pollClock struct {
-	now   func() time.Time
-	sleep func(time.Duration)
-}
-
-func (c *pollClock) Now() time.Time {
-	if c == nil || c.now == nil {
-		return time.Now()
-	}
-
-	return c.now()
-}
-
-func (c *pollClock) Sleep(d time.Duration) {
-	if c == nil || c.sleep == nil {
-		time.Sleep(d)
-
-		return
-	}
-
-	c.sleep(d)
-}
-
 // acceptWaiting runs try (one acceptance, under the state lock it takes itself) and, while its only refusal is that the
 // submission is not recorded yet, runs it again every acceptStep for up to acceptWait. The later tries say nothing on the error
 // stream that the first did not (crew file warnings), and the last refusal carries how long it waited.

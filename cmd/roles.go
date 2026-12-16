@@ -1251,7 +1251,7 @@ func (a *app) sendCommand() *cobra.Command {
 				}
 
 				// A role of this crew named with its crew, or with its node and crew: the role, or its copy on that node, as below.
-				if own, ok := a.ownRoleTarget(s, args[0]); ok {
+				if own, ok := a.OwnRoleTarget(s, args[0]); ok {
 					args[0] = own
 				}
 

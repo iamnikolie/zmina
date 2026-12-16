@@ -491,3 +491,8 @@ func LikeLine(l word.Said, loc *time.Location) string {
 	return fmt.Sprintf("he answered a question like this on %s: «%s» (%s in %s)", l.At.In(loc).Format("2006-01-02"),
 		todoflow.Quoted(l.Words, 600), l.Ref, where)
 }
+
+// RejectedWhy is a refusal's reason without the word refused it starts with.
+func RejectedWhy(reason string) string {
+	return strings.TrimPrefix(reason, mesh.ErrRefused.Error()+": ")
+}
