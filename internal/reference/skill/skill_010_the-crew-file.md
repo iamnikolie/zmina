@@ -1042,9 +1042,13 @@ m, h, d, w). A clock time with no date that has passed today is tomorrow's, by t
 the record (`resets 2am` recorded at 23:00 is a real reset 3 hours ahead; `resets 11:59am` at noon would be a day off); a date that
 is none (Feb 31) and a time over a month off are no time. `account`: a pair that belongs together (401 with `authentication_error`; 402, `billing_error` or a credit balance too
 low; 403 with `permission_error`; 404 with a `not_found_error` that names a model), or words that say it outright (an
-invalid or expired API key or OAuth token, `please run /login`, Codex's `has reached its spend limit` and `Quota exceeded.
-Check your plan`), or Claude Code's codes `billing_error`,
-`authentication_failed`, `model_not_found`. Bare words (billing, forbidden, unauthorized) and a status alone are none.
+invalid or expired API key or OAuth token, `please run /login`), or Claude Code's codes `billing_error`,
+`authentication_failed`, `model_not_found`. Codex reports include `has reached its spend limit`,
+`Quota exceeded. Check your plan`, `workspace is out of credits`, `hit your spend cap`,
+`access token could not be refreshed` and `authentication session could not be refreshed`. A rejected request
+quoting a workspace notice or a login error stays transient. Bare words (billing, forbidden, unauthorized)
+and a status alone do not identify an account problem. The Codex bridge uses this classification for
+the dispatcher's notice. Only a current Claude Code `StopFailure` record can hold a queue.
 
 The queue of a held role waits a time, always: a transient error 5 minutes; an account error 30 minutes (a slow probe, not for
 ever); a limit until its reset time, never under 5 minutes nor over 6 hours, and 5 minutes when the record has no reset. Then

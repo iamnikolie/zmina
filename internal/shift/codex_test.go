@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -103,4 +104,35 @@ func TestCodexBusyWithoutInputIsNotBlockedAndWaitingNoticesRevalidate(t *testing
 	assert.Empty(t, s.currentNotes(), "an answered approval cannot leave a stale blocked alert")
 	assert.Empty(t, s.watchScreen("designer", now.Add(4*time.Hour)))
 	assert.True(t, s.State.Role("designer").NoPrompt.IsZero())
+}
+
+func TestCodexAccountNoteDoesNotClaimAHookHold(t *testing.T) {
+	s, _, _, _ := fixture(t)
+	r := s.Crew.Roles["designer"]
+	r.Runtime = "codex"
+	require.NoError(t, s.Up("designer"))
+	pane, err := s.probe("designer")
+	require.NoError(t, err)
+	reg := &codex.Registry{Dir: filepath.Join(s.Crew.StateDir(), "codex")}
+	rec := codex.Record{Session: registry.Session{
+		PID: pane.PID, Name: r.Session, SessionID: "thread", Status: "idle", StatusUpdatedAt: s.Now().UnixMilli(),
+	}}
+	rs := s.State.Role("designer")
+	for _, tc := range []struct {
+		id, message string
+		account     bool
+	}{
+		{"cap", "You hit your spend cap set in your workspace.", true},
+		{"login", "Your authentication session could not be refreshed.", true},
+		{"quote", "API Error: 400 invalid_request_error: example: You hit your spend cap.", false},
+	} {
+		rec.Turn = registry.Turn{Ended: true, At: s.Now(), ErrorID: tc.id, Error: tc.message}
+		require.NoError(t, reg.Save(rec))
+		note := s.apiErrorNote("designer", rs)
+		assert.Contains(t, note, tc.message)
+		assert.Equal(t, tc.account, strings.Contains(note, "needs the owner"), tc.id)
+		assert.NotContains(t, note, "queued lines wait")
+		assert.False(t, s.failureHeld("designer", s.Now()))
+		assert.Empty(t, s.apiErrorNote("designer", rs), "once per failed turn")
+	}
 }
