@@ -5,9 +5,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/transcript"
 )
@@ -37,11 +37,11 @@ func (a *area) localTranscript(call mesh.TranscriptCall) (mesh.TranscriptResult,
 	}
 
 	r := cr.Roles[call.Role]
-	if why := cli.TranscriptRefusal(cr, r, call.Role, call.Node, cr.Here); why != "" {
+	if why := peercli.TranscriptRefusal(cr, r, call.Role, call.Node, cr.Here); why != "" {
 		return mesh.TranscriptResult{}, errors.New(why)
 	}
 
-	st := cli.TranscriptStage(cr)
+	st := peercli.TranscriptStage(cr)
 	t := transcript.Transfer{ID: call.Transfer, Session: call.Session, Sum: call.SHA256, Size: call.Size, From: call.Node, Role: call.Role}
 
 	have, done, err := st.Put(t, call.Offset, call.Data)

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -76,7 +77,7 @@ func TestCoordCoverageAndStopPreview(t *testing.T) {
 	seat.Up = true
 	seat.Inbox = []string{"private request"}
 	l.Acks = map[string]*shift.Ack{"S-1": {ID: "S-1", Role: "designer", First: now, Text: "private answer"}}
-	_, err = cli.WorkStore(c).Add(work.Work{Title: "design"}, now)
+	_, err = worklist.WorkStore(c).Add(work.Work{Title: "design"}, now)
 	require.NoError(t, err)
 	_, err = ts.Add(task.Task{Role: "designer", Asked: "private text", Works: []string{"W-1"}}, now)
 	require.NoError(t, err)

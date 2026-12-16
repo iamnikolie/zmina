@@ -15,10 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-	"gopkg.in/yaml.v3"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/host"
@@ -26,6 +24,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/sim"
 	"github.com/iamnikolie/zmina/internal/watch"
+	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 )
 
 // DefaultRoles is the crew zmina sim runs when none is given: a dispatcher, a dev of three instances whose conversations fill
@@ -619,7 +619,7 @@ func (d *simDriver) Beat(mark func(phase, detail string)) (died bool, out []stri
 		}
 	}
 
-	snap := a.LimitsSnapshot(now)
+	snap := budget.LimitsSnapshot(a, now)
 
 	locked := func(fn func(s *shift.Shift) error) error {
 		return a.WithState(func(s *shift.Shift) error {

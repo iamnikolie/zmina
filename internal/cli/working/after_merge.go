@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -23,6 +23,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/worktree"
+	"github.com/spf13/cobra"
 )
 
 const (
@@ -108,13 +109,13 @@ func (a *area) taskAfterMergeCommand() *cobra.Command {
 				}
 
 				// The role's session that holds the task's hand-out sets it, as it closes it: an earlier one is late.
-				t, st, err := a.HoldDelivery(s, t, handoff, true)
+				t, st, err := delivery.HoldDelivery(a.App, s, t, handoff, true)
 				if err != nil {
 					return err
 				}
 
 				if st.Late {
-					return a.LateReport(s, t, "set", "", st)
+					return delivery.LateReport(s, t, "set", "", st)
 				}
 
 				if clear {
@@ -184,7 +185,7 @@ func (a *area) taskAfterMergeCommand() *cobra.Command {
 		"down): no new task is made for it")
 	c.Flags().BoolVar(&clear, "clear", false, "take the check away")
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output (without a command)")
-	cli.HandoffFlag(c, &handoff)
+	delivery.HandoffFlag(c, &handoff)
 
 	return c
 }
@@ -665,9 +666,9 @@ func (a *area) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerg
 		asked += "\n\nWhat it printed (the end):\n" + tail
 	}
 
-	role, asked = cli.ThroughLead(s, role, asked)
+	role, asked = assign.ThroughLead(s, role, asked)
 
-	pick, err := a.PickRole(s, cli.RouteAsk{}, false, "check after merge of "+t.ID, []string{role, asked})
+	pick, err := assign.PickRole(a.Err, s, assign.RouteAsk{}, false, "check after merge of "+t.ID, []string{role, asked})
 	if err != nil {
 		return task.Task{}, err
 	}
@@ -677,7 +678,7 @@ func (a *area) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerg
 		title += ": " + t.Title
 	}
 
-	made, pane, err := a.OpenTask(s, pick, ledger.NewTask{
+	made, pane, err := assign.OpenTask(a.App, s, pick, ledger.NewTask{
 		Asked: asked, Title: title, Project: t.Project, URL: t.URL, Refs: t.Refs, Repo: t.Repo, Worktree: t.Worktree != "", Base: t.Base,
 		Note: "check after merge of " + t.ID + " failed", AfterMergeOf: t.ID, Works: t.Works,
 	})
@@ -686,14 +687,14 @@ func (a *area) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerg
 	}
 
 	if pane.State == tmux.Up {
-		if made, err = a.HandOut(s, made); err != nil {
+		if made, err = assign.HandOut(a.Err, s, made); err != nil {
 			return made, err
 		}
 
 		return made, nil
 	}
 
-	a.AssignTo(s, made, pane)
+	assign.AssignTo(a.Err, s, made, pane)
 
 	return made, nil
 }

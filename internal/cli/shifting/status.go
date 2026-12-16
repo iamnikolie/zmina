@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -84,7 +84,7 @@ func crewMoment(s *shift.Shift, at time.Time, ageSeconds int) string {
 
 // flowLine carries today's measures in ls. It stays empty when nothing landed today or the log is unavailable.
 func flowLine(c *crew.Crew, now time.Time) string {
-	days, err := cli.FlowDays(c, now, now)
+	days, err := budget.FlowDays(c, now, now)
 	if err != nil {
 		return ""
 	}
@@ -106,10 +106,10 @@ func holdFooter(s *shift.Shift) []string {
 	var out []string
 
 	for _, h := range s.PlanHolds(now) {
-		out = append(out, "hold: "+cli.HoldWords(h, now)+"; the owner's own line passes (zmina limits)")
+		out = append(out, "hold: "+budget.HoldWords(h, now)+"; the owner's own line passes (zmina limits)")
 	}
 
-	for _, line := range cli.WaitLines(s.PlanWaits(now), now) {
+	for _, line := range budget.WaitLines(s.PlanWaits(now), now) {
 		out = append(out, "release: "+line)
 	}
 

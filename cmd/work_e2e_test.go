@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func readTaskIn(t *testing.T, c *crew.Crew, id string) task.Task {
@@ -50,7 +50,7 @@ func TestWorksEndToEnd(t *testing.T) {
 	state := func(id string) work.State {
 		t.Helper()
 
-		w, err := cli.WorkStore(c).Get(id)
+		w, err := worklist.WorkStore(c).Get(id)
 		require.NoError(t, err)
 
 		return w.State
@@ -114,7 +114,7 @@ func TestWorksEndToEnd(t *testing.T) {
 
 	beat(time.Now().Add(3 * 24 * time.Hour))
 
-	w, err := cli.WorkStore(c).Get("W-7")
+	w, err := worklist.WorkStore(c).Get("W-7")
 	require.NoError(t, err)
 	assert.Equal(t, 1, w.Wait.Reminders)
 	assert.Len(t, w.Out, 1)

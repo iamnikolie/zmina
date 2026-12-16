@@ -8,6 +8,8 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewpush"
+	"github.com/iamnikolie/zmina/internal/cli/ops/verdict"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/peercli"
@@ -49,7 +51,7 @@ func (a *area) todoAddAction(ctx context.Context, kind string, args []string, as
 
 	target := args[0]
 
-	set, err := a.ActionSetup(target)
+	set, err := crewpush.ActionSetup(a.App, target)
 	if err != nil {
 		return err
 	}
@@ -58,7 +60,7 @@ func (a *area) todoAddAction(ctx context.Context, kind string, args []string, as
 	defer cancel()
 
 	// A request based on no file: the node writes nothing and answers with the file it holds.
-	res, err := set.Me.CrewPut(ctx, a.MeshTransport(), target, mesh.TerminalRequest{Crew: set.Key, Payload: set.Raw, Base: cli.PullBase})
+	res, err := set.Me.CrewPut(ctx, a.MeshTransport(), target, mesh.TerminalRequest{Crew: set.Key, Payload: set.Raw, Base: crewpush.PullBase})
 
 	var conflict *mesh.CrewConflict
 
@@ -143,10 +145,10 @@ func (a *area) todoAddAction(ctx context.Context, kind string, args []string, as
 // checked against every field of it, and the push is tried once, outside the state lock, based on the file there the owner
 // saw replaced; then the result is written on the ask, in the event log and to the dispatcher.
 func (a *area) actionYes(ctx context.Context, id, voice, sum string) error {
-	var run *cli.ActionRun
+	var run *crewpush.ActionRun
 
 	err := a.WithState(func(s *shift.Shift) error {
-		via, err := a.PluginVoice(s, voice)
+		via, err := verdict.PluginVoice(a.App, s, voice)
 		if err != nil {
 			return err
 		}
@@ -197,9 +199,9 @@ func (a *area) actionYes(ctx context.Context, id, voice, sum string) error {
 
 		// From here the yes is this ask's: it is spent, whatever the files say.
 		act := *ask.Action
-		run = &cli.ActionRun{ID: ask.ID, Via: via, Task: ask.Task, Act: act}
+		run = &crewpush.ActionRun{ID: ask.ID, Via: via, Task: ask.Task, Act: act}
 
-		set, why := a.ActionWhy(act)
+		set, why := crewpush.ActionWhy(a.App, act)
 		run.Set = set
 
 		state, by := asks.ActionPushing, "plugin "+via
@@ -245,7 +247,7 @@ func (a *area) actionYes(ctx context.Context, id, voice, sum string) error {
 	}
 
 	// The one try, outside the lock: the file checked above, based on the file there the owner saw replaced.
-	result, diff := a.ActionPush(ctx, run)
+	result, diff := crewpush.ActionPush(a.App, ctx, run)
 	if diff != "" {
 		fmt.Fprint(a.Out, diff)
 	}

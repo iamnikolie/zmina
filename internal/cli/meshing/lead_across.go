@@ -12,9 +12,14 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
+	"github.com/iamnikolie/zmina/internal/cli/ops/verdict"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todoanswer"
@@ -32,16 +37,16 @@ import (
 
 // farSend queues a typed body of kind for ref's node from the calling role, under the crew's lock, then hands it over at once
 // when that node is reachable.
-func (a *area) farSend(ref cli.FarRef, what, kind string, payload any, head string) error {
-	var line *cli.AcrossLine
+func (a *area) farSend(ref peercli.FarRef, what, kind string, payload any, head string) error {
+	var line *peercli.AcrossLine
 
 	err := a.WithState(func(s *shift.Shift) error {
-		x, err := a.AcrossFromHere(s, ref.Node, ref.Node+"/"+ref.ID+" is kept on "+ref.Node, what)
+		x, err := crewline.AcrossFromHere(a.CrewKey(), s, ref.Node, ref.Node+"/"+ref.ID+" is kept on "+ref.Node, what)
 		if err != nil {
 			return err
 		}
 
-		if line, err = a.QueueAcross(s, x, "", kind, payload, head, ref.ID); err != nil {
+		if line, err = crewline.QueueAcross(s, x, "", kind, payload, head, ref.ID); err != nil {
 			return err
 		}
 
@@ -173,9 +178,9 @@ func (a *area) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cr
 
 		// A drop from the filer's node does to the seat here what a drop made here does: its packet that waits is taken out, a
 		// seat that has it is told once; a dropped task reopened is handed to it again.
-		a.AfterDrop(s, was, t)
+		delivery.AfterDrop(a.Err, s, was, t)
 
-		if was.State == task.Dropped && t.State == task.Open && !a.QueuesBehind(s, t) {
+		if was.State == task.Dropped && t.State == task.Open && !assign.QueuesBehind(a.Err, s, t) {
 			if _, err := s.HandTask(t.Role, t); err != nil {
 				s.Log(t.Role, "task-close-across", t.ID, "reopened, not handed: "+err.Error())
 			} else {
@@ -319,7 +324,7 @@ func (a *area) takeAskReply(key string, from mesh.Address, id string, b mesh.Cre
 		defer func() { s.By = prev }()
 
 		if p.Action == "lift" {
-			_, err = a.LiftAsk(s, ask.ID)
+			_, err = verdict.LiftAsk(a.App, s, ask.ID)
 		} else {
 			_, err = todoanswer.FarLeadAnswer(s, by, p.Action, ask, p.Answer)
 		}

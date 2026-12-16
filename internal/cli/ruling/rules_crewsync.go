@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/asks"
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewpush"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -77,7 +77,7 @@ func (a *area) targetNow(ctx context.Context, act asks.Action, raw []byte) strin
 	ctx, cancel := context.WithTimeout(ctx, peercli.PeerActTimeout)
 	defer cancel()
 
-	res, err := me.CrewPut(ctx, a.MeshTransport(), act.Node, mesh.TerminalRequest{Crew: act.Crew, Payload: raw, Base: cli.PullBase})
+	res, err := me.CrewPut(ctx, a.MeshTransport(), act.Node, mesh.TerminalRequest{Crew: act.Crew, Payload: raw, Base: crewpush.PullBase})
 
 	var conflict *mesh.CrewConflict
 

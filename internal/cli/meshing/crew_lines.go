@@ -10,12 +10,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
+	"github.com/iamnikolie/zmina/internal/cli/ops/roleops"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -32,8 +34,8 @@ import (
 
 // lineAcross writes and queues a line from the calling role to role's copy on node ("" for the node the crew file places
 // it on, another one): the record first, then the envelope. nil, nil when the line is not one that crosses (acrossOf).
-func (a *area) lineAcross(s *shift.Shift, role, node, text, taskID string) (*cli.AcrossLine, error) {
-	x, err := a.AcrossOf(s, role, node, "a line to it")
+func (a *area) lineAcross(s *shift.Shift, role, node, text, taskID string) (*peercli.AcrossLine, error) {
+	x, err := crewline.AcrossOf(a.CrewKey(), s, role, node, "a line to it")
 	if x == nil || err != nil {
 		return nil, err
 	}
@@ -50,7 +52,7 @@ func (a *area) lineAcross(s *shift.Shift, role, node, text, taskID string) (*cli
 		about = x.Me.Name + " " + t.ID
 	}
 
-	line, err := a.QueueAcross(s, x, role, mesh.KindCrewLine, mesh.CrewLine{Text: text, Task: about}, text, about)
+	line, err := crewline.QueueAcross(s, x, role, mesh.KindCrewLine, mesh.CrewLine{Text: text, Task: about}, text, about)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +64,7 @@ func (a *area) lineAcross(s *shift.Shift, role, node, text, taskID string) (*cli
 
 // handAcross says the line or task request is queued, then hands it to its node now when that node is reachable (the ticker tries
 // within a minute otherwise), and says where it is.
-func (a *area) handAcross(ctx context.Context, x *cli.AcrossLine) {
+func (a *area) handAcross(ctx context.Context, x *peercli.AcrossLine) {
 	fmt.Fprintf(a.Out, "queued %s: a %s for %s on %s\n", x.Rec.RequestID, crewRecordNoun(x.Rec), crewLineTarget(x.Rec), x.Node)
 	a.sayNames(x)
 
@@ -153,7 +155,7 @@ func (a *area) crewLineWhere(rec message.CrewLineOut) string {
 		return "no receipt yet"
 	}
 
-	if t, err := cli.CrewLineStore(cr).LoadOut(rec.RequestID); err == nil {
+	if t, err := crewline.CrewLineStore(cr).LoadOut(rec.RequestID); err == nil {
 		return crewLineSummary(t)
 	}
 
@@ -248,7 +250,7 @@ func (a *area) takeCrewLine(key string, from mesh.Address, id string, b mesh.Cre
 		}
 
 		marker := shift.CrewPrefix + id
-		store := cli.CrewLineStore(s.Crew)
+		store := crewline.CrewLineStore(s.Crew)
 
 		// The files of the shared space a line between crews names: it goes to its role once this node's copy has them.
 		var files []string
@@ -426,7 +428,7 @@ func (a *area) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) e
 			}
 		}
 
-		store := cli.CrewLineStore(s.Crew)
+		store := crewline.CrewLineStore(s.Crew)
 
 		err := store.ApplyReceipt(from.String(), b, r, s.Now())
 
@@ -484,7 +486,7 @@ func tellRefusals(s *shift.Shift, store message.CrewLineStore) {
 		}
 
 		dest := crewLineDest(t)
-		why := cli.RejectedWhy(t.Rejected.Reason)
+		why := roleops.RejectedWhy(t.Rejected.Reason)
 
 		said, event := fmt.Sprintf("your line %s to %s was refused there: %s", t.RequestID, dest, why), "line-refused-across"
 		switch {
@@ -514,7 +516,7 @@ func tellRefusals(s *shift.Shift, store message.CrewLineStore) {
 // record stays until CrewLineKeep so a late copy is not queued again. Receipts are reconciled whatever a record's age;
 // past CrewLineKeep it goes only once nothing is owed on it.
 func (a *area) reconcileCrewLines(s *shift.Shift) error {
-	store := cli.CrewLineStore(s.Crew)
+	store := crewline.CrewLineStore(s.Crew)
 
 	all, err := store.AllIn()
 	if err != nil {
@@ -666,7 +668,7 @@ var crewLineStageWords = map[string]string{
 func crewLineSummary(t message.CrewLineOut) string {
 	switch {
 	case t.Rejected != nil:
-		return "refused: " + cli.RejectedWhy(t.Rejected.Reason)
+		return "refused: " + roleops.RejectedWhy(t.Rejected.Reason)
 	case t.Closure != nil || t.Result != nil:
 		o := t.Closure
 		if o == nil {
@@ -692,7 +694,7 @@ func crewLineSummary(t message.CrewLineOut) string {
 
 // listCrewLines prints the lines and task requests this crew's roles sent to roles on other nodes, oldest first.
 func (a *area) listCrewLines(s *shift.Shift) error {
-	all, err := cli.CrewLineStore(s.Crew).AllOut()
+	all, err := crewline.CrewLineStore(s.Crew).AllOut()
 	if err != nil {
 		return err
 	}
@@ -738,7 +740,7 @@ func (a *area) showCrewLine(t message.CrewLineOut) error {
 
 	if t.Rejected != nil {
 		fmt.Fprintf(a.Out, "rejected by destination: %s (receipt here %s): %s\n", t.Rejected.At.Format(time.RFC3339),
-			t.Rejected.Seen.Format(time.RFC3339), cli.RejectedWhy(t.Rejected.Reason))
+			t.Rejected.Seen.Format(time.RFC3339), roleops.RejectedWhy(t.Rejected.Reason))
 	}
 
 	for _, track := range outcomeTracks {
@@ -806,7 +808,7 @@ func (a *area) showCrewLineIn(t message.CrewLineIn) error {
 
 // loadCrewLineIn is the record of a line taken, by its envelope id, or by its request id.
 func loadCrewLineIn(s *shift.Shift, id string) (message.CrewLineIn, error) {
-	store := cli.CrewLineStore(s.Crew)
+	store := crewline.CrewLineStore(s.Crew)
 
 	if mesh.ValidEnvelopeID(id) {
 		if t, err := store.LoadIn(id); err == nil {
@@ -830,7 +832,7 @@ func loadCrewLineIn(s *shift.Shift, id string) (message.CrewLineIn, error) {
 
 // loadCrewLineOut is the record of a line sent by request id, or by its envelope id.
 func loadCrewLineOut(s *shift.Shift, id string) (message.CrewLineOut, error) {
-	store := cli.CrewLineStore(s.Crew)
+	store := crewline.CrewLineStore(s.Crew)
 
 	t, err := store.LoadOut(id)
 	if err == nil || !errors.Is(err, os.ErrNotExist) {

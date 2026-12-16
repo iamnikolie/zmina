@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/orgview"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
@@ -42,7 +44,7 @@ func coordRead(c *crew.Crew, st *shift.State, place, probe string, terms bool) (
 	if err != nil {
 		return coord.Snapshot{}, err
 	}
-	works, other, err := cli.WorkStore(c).Scan()
+	works, other, err := worklist.WorkStore(c).Scan()
 	if err != nil {
 		return coord.Snapshot{}, err
 	}
@@ -83,7 +85,7 @@ func (a *area) coordSnapshot() *cobra.Command {
 		if !mesh.ValidName(probe) {
 			return errors.New("need --probe")
 		}
-		snap, err := coordLocal(a.CrewPath(), a.CoordHere(), probe, terms)
+		snap, err := coordLocal(a.CrewPath(), orgview.CoordHere(a.CrewKey()), probe, terms)
 		if err != nil {
 			return err
 		}

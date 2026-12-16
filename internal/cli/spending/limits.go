@@ -10,12 +10,12 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupOwner, build((*area).limitsCommand)) }
@@ -50,7 +50,7 @@ func (a *area) limitsCommand() *cobra.Command {
 			r.Thresholds = &marks
 
 			st, _ := shift.Read(c.StateDir())
-			r.Holds = cli.PlanHolds(c, st, now)
+			r.Holds = budget.PlanHolds(c, st, now)
 
 			r = r.In(c.Location())
 
@@ -230,7 +230,7 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 	}
 
 	for _, h := range r.Holds {
-		fmt.Fprintf(w, "hold\t%s; the owner's own line passes\n", cli.HoldWords(h, now))
+		fmt.Fprintf(w, "hold\t%s; the owner's own line passes\n", budget.HoldWords(h, now))
 	}
 
 	return w.Flush()

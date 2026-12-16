@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/lesson"
@@ -66,7 +67,7 @@ func (a *area) taskRecordCommand(kind string) *cobra.Command {
 	c.Flags().StringVar(&revision, "revision", "", "read a specific immutable revision")
 	c.Flags().BoolVar(&asJSON, "json", false, "read JSON with shape, content and provenance")
 	c.Flags().BoolVar(&full, "full", false, "every section whole (default: the summary whole, the rest clipped to a line)")
-	cli.HandoffFlag(c, &handoff)
+	delivery.HandoffFlag(c, &handoff)
 	return c
 }
 
@@ -135,7 +136,7 @@ func (a *area) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command
 		if err != nil {
 			return err
 		}
-		t, standing, err := a.HoldDelivery(s, t, handoff, true)
+		t, standing, err := delivery.HoldDelivery(a.App, s, t, handoff, true)
 		if err != nil {
 			return err
 		}
@@ -155,7 +156,7 @@ func (a *area) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command
 			return err
 		}
 		if standing.Late {
-			return a.LateReport(s, t, kind, ref.Revision, standing)
+			return delivery.LateReport(s, t, kind, ref.Revision, standing)
 		}
 		ref.Gen = standing.Gen
 		// What zmina can check of the text it checks now, and keeps with the reference: the same text saved again after a

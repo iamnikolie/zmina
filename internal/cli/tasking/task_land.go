@@ -8,9 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/loop"
@@ -19,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/workops"
 	"github.com/iamnikolie/zmina/internal/worktree"
+	"github.com/spf13/cobra"
 )
 
 // landGit bounds the git calls of a landing, run under the state lock.
@@ -75,7 +74,7 @@ func (a *area) taskLandCommand() *cobra.Command {
 						"answered by its lander by hand, and more work lands as a new task", t.ID, landedWords(*w))
 				}
 
-				t, st, err := a.HoldDelivery(s, t, handoff, true)
+				t, st, err := delivery.HoldDelivery(a.App, s, t, handoff, true)
 				if err != nil {
 					return err
 				}
@@ -136,7 +135,7 @@ func (a *area) taskLandCommand() *cobra.Command {
 	}
 
 	c.Flags().StringVar(&into, "into", "", "the integration branch to move to this worktree's HEAD (next)")
-	cli.HandoffFlag(c, &handoff)
+	delivery.HandoffFlag(c, &handoff)
 
 	return c
 }

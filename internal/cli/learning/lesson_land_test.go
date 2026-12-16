@@ -7,15 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/learning"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // landSeat: LS-1 is an edit the checker passes and finds widening nothing (widens says so unless widen), LS-2 written.
@@ -74,7 +74,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 	var landed asks.Ask
 
 	require.NoError(t, (over(&cli.App{CrewFile: file})).ReadState(func(s *shift.Shift) error {
-		l, err := cli.LessonStore(s.Crew).Get("LS-1")
+		l, err := itemview.LessonStore(s.Crew).Get("LS-1")
 		require.NoError(t, err)
 		assert.Equal(t, testgit.Run(t, origin, "rev-parse", "main"), l.Commit)
 
@@ -89,7 +89,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 			}
 		}
 
-		st, _ := lesson.LoadState(cli.LessonDir(s.Crew))
+		st, _ := lesson.LoadState(itemview.LessonDir(s.Crew))
 		assert.Nil(t, st.Open)
 
 		return nil
@@ -109,7 +109,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 	assert.Contains(t, todo, "Lesson did not hold: LS-1")
 
 	require.NoError(t, (over(&cli.App{CrewFile: file})).ReadState(func(s *shift.Shift) error {
-		l, err := cli.LessonStore(s.Crew).Get("LS-1")
+		l, err := itemview.LessonStore(s.Crew).Get("LS-1")
 		require.NoError(t, err)
 		assert.True(t, l.Relapsed)
 

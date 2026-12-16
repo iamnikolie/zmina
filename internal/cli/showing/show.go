@@ -6,12 +6,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // Every id zmina prints is one of six families. zmina show reads any of them as a few plain lines — what it is in
@@ -36,7 +37,7 @@ func (a *area) showCommand() *cobra.Command {
 			ids := make([]string, 0, len(args))
 
 			for _, arg := range args {
-				if m := cli.FarIDRe.FindStringSubmatch(strings.TrimSpace(arg)); m != nil {
+				if m := crewline.FarIDRe.FindStringSubmatch(strings.TrimSpace(arg)); m != nil {
 					return fmt.Errorf("%s is kept on %s, and show reads this node's only: a question of a worker there came "+
 						"to its lead whole in its line, and a task there comes back as its outcomes (result, closure)", arg, m[1])
 				}
@@ -247,21 +248,21 @@ func itemState(c board.ItemCard) string {
 
 // lineText is a line that waits, or waited, for its reader's ack.
 func (a *area) lineText(s *shift.Shift, id string) string {
-	c, _ := cli.LineCard(s, id)
+	c, _ := itemview.LineCard(s, id)
 
 	return c.String()
 }
 
 // alarmText is a reminder or alarm.
 func alarmText(s *shift.Shift, id string) string {
-	c, _ := cli.AlarmCard(s, id)
+	c, _ := itemview.AlarmCard(s, id)
 
 	return c.String()
 }
 
 // lessonText is a lesson.
 func lessonText(s *shift.Shift, id string) string {
-	c, _ := cli.LessonCard(s, id)
+	c, _ := itemview.LessonCard(s, id)
 
 	return c.String()
 }

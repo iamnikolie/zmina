@@ -67,7 +67,7 @@ func (c *Composition) Wire(a *App) {
 
 // Services are what this node answers its terminals and the mesh's peers over run: every area's part.
 func (c *Composition) Services(run *App) *mesh.TerminalServices {
-	svc := run.LocalTerminals()
+	svc := &mesh.TerminalServices{}
 	for _, part := range c.services {
 		part(run, svc)
 	}

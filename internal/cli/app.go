@@ -6,14 +6,14 @@ import (
 	"slices"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/spf13/cobra"
 )
 
 // App is one run of the command line: where it writes and which crew file it reads. Every command is built on one,
@@ -90,14 +90,14 @@ type App struct {
 	AnswerTurn func(a *App, s *shift.Shift, via, dialog, role, text string) error
 
 	// FarSend sends a line about a far id to the node it is kept on, through the crew lines (set by cmd from the mesh).
-	FarSend func(a *App, ref FarRef, what, kind string, payload any, head string) error
+	FarSend func(a *App, ref peercli.FarRef, what, kind string, payload any, head string) error
 
 	// SyncNode is one round of the mesh's sync with a node, as task wait takes it to bring a far task's news (set by cmd
 	// from the mesh).
 	SyncNode func(a *App, ctx context.Context, me *mesh.Node, node string) error
 
 	// HandAcross hands a line for another crew to the mesh once the crew lock is let go (set by cmd from the mesh).
-	HandAcross func(a *App, ctx context.Context, x *AcrossLine)
+	HandAcross func(a *App, ctx context.Context, x *peercli.AcrossLine)
 
 	// TellCrew queues a line for the dispatcher of the crew at the address to, as zmina tell does, and says what became of
 	// it (set by cmd from the mesh; an alarm's tell: rings it).

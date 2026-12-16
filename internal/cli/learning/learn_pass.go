@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doc"
@@ -483,7 +484,7 @@ func (a *area) learnExamples(in *learn.Input, first, last string) map[string]map
 
 // learnCost is what the tasks each signal fell on cost, from this node's transcripts since then.
 func (a *area) learnCost(tasks map[string]map[string]bool, since time.Time) []learn.SigCost {
-	prices, err := cost.Load(cli.PricesPath())
+	prices, err := cost.Load(budget.PricesPath())
 	if err != nil {
 		return nil
 	}

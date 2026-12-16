@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/iamnikolie/zmina/internal/cli/ops/roleterm"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
@@ -22,7 +23,7 @@ func (a *area) uiTerminals(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/terminal/history", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
-		text, err := a.TerminalHistory(ctx, r.URL.Query().Get("node"), r.URL.Query().Get("crew"), r.URL.Query().Get("role"), 10000)
+		text, err := roleterm.For(a.App).History(ctx, r.URL.Query().Get("node"), r.URL.Query().Get("crew"), r.URL.Query().Get("role"), 10000)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
@@ -45,7 +46,7 @@ func (a *area) uiTerminals(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/terminal/targets", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
-		targets, err := a.TerminalList(ctx, r.URL.Query().Get("node"))
+		targets, err := roleterm.For(a.App).List(ctx, r.URL.Query().Get("node"))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
@@ -53,7 +54,7 @@ func (a *area) uiTerminals(mux *http.ServeMux) {
 		writeJSON(w, targets)
 	})
 	mux.HandleFunc("GET /api/terminal/connect", func(w http.ResponseWriter, r *http.Request) {
-		serveBrowserTerminal(w, r, a.OpenTerminal)
+		serveBrowserTerminal(w, r, roleterm.For(a.App).Open)
 	})
 }
 

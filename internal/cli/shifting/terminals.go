@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli/ops/roleterm"
 	"golang.org/x/term"
 )
 
@@ -19,7 +20,7 @@ import (
 func (a *area) printTerminals(ctx context.Context, node string, asJSON bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	targets, err := a.TerminalList(ctx, node)
+	targets, err := roleterm.For(a.App).List(ctx, node)
 	if err != nil {
 		return err
 	}
@@ -45,7 +46,7 @@ func (a *area) meshAttach(ctx context.Context, node, crew, role string) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	tty, err := a.OpenTerminal(ctx, node, crew, role, uint16(cols), uint16(rows))
+	tty, err := roleterm.For(a.App).Open(ctx, node, crew, role, uint16(cols), uint16(rows))
 	if err != nil {
 		return err
 	}

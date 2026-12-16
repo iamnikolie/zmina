@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/learning"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // lessonsCrew is a crew with lessons on, its agentic-os with an origin, and two lessons waiting; the seat answers
@@ -96,14 +96,14 @@ func notesOf(t *testing.T, c *crew.Crew) []string {
 // A lesson that cannot be saved is not dropped silently: the run still records its MR, and says what failed, as an
 // event, a note for the dispatcher and an error for the one who ran it.
 func TestLessonTriageSaysWhenALessonCannotBeSaved(t *testing.T) {
-	file, _, c := lessonsCrew(t, func(c *crew.Crew) { readOnly(t, cli.LessonStore(c).Dir) })
+	file, _, c := lessonsCrew(t, func(c *crew.Crew) { readOnly(t, itemview.LessonStore(c).Dir) })
 
 	out, _, err := zm(t, file, "lesson", "triage")
 	require.Error(t, err, "the run did not save what it meant to")
 	assert.ErrorContains(t, err, "lesson LS-1")
 	assert.Contains(t, out, "LS-1 -> CLAUDE.md", "the plan is still printed")
 
-	st, err := lesson.LoadState(cli.LessonDir(c))
+	st, err := lesson.LoadState(itemview.LessonDir(c))
 	require.NoError(t, err)
 	require.NotNil(t, st.Open, "the MR is pushed: it is recorded as open, or the next day's run opens another")
 	assert.Contains(t, st.LastError, "lesson LS-1")
@@ -118,7 +118,7 @@ func TestLessonTriageSaysWhenALessonCannotBeSaved(t *testing.T) {
 	assert.Contains(t, notes[0], "lessons: 2 records could not be saved")
 
 	// Both stayed as they were: waiting, to be offered again.
-	items, err := cli.LessonStore(c).All()
+	items, err := itemview.LessonStore(c).All()
 	require.NoError(t, err)
 
 	for _, l := range items {
@@ -138,12 +138,12 @@ func TestLessonTriageRecordsThePushedMRWhenItsTodoFails(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "the owner's todo for the MR")
 
-	st, err := lesson.LoadState(cli.LessonDir(c))
+	st, err := lesson.LoadState(itemview.LessonDir(c))
 	require.NoError(t, err)
 	require.NotNil(t, st.Open, "recorded without its todo")
 	assert.Empty(t, st.Open.Todo)
 
-	items, err := cli.LessonStore(c).All()
+	items, err := itemview.LessonStore(c).All()
 	require.NoError(t, err)
 
 	for _, l := range items {
@@ -164,7 +164,7 @@ func TestLessonsFollowSaysWhenAMergedLessonCannotBeSaved(t *testing.T) {
 	_, _, err := zm(t, file, "lesson", "triage")
 	require.NoError(t, err)
 
-	st, err := lesson.LoadState(cli.LessonDir(c))
+	st, err := lesson.LoadState(itemview.LessonDir(c))
 	require.NoError(t, err)
 	require.NotNil(t, st.Open)
 
@@ -178,7 +178,7 @@ func TestLessonsFollowSaysWhenAMergedLessonCannotBeSaved(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "done", st.Open.Todo)
 	require.NoError(t, err)
 
-	readOnly(t, cli.LessonStore(c).Dir)
+	readOnly(t, itemview.LessonStore(c).Dir)
 
 	var out bytes.Buffer
 
@@ -197,7 +197,7 @@ func TestLessonsFollowSaysWhenAMergedLessonCannotBeSaved(t *testing.T) {
 	require.Len(t, notes, 1)
 	assert.Contains(t, notes[0], "could not be saved")
 
-	st, err = lesson.LoadState(cli.LessonDir(c))
+	st, err = lesson.LoadState(itemview.LessonDir(c))
 	require.NoError(t, err)
 	assert.Nil(t, st.Open)
 }

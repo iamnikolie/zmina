@@ -11,10 +11,15 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -45,7 +50,7 @@ func (a *area) taskCommand() *cobra.Command {
 // task's check and class, and createTaskNew makes the task from it.
 type taskNewOpts struct {
 	n       ledger.NewTask
-	ask     cli.RouteAsk
+	ask     assign.RouteAsk
 	asJSON  bool
 	routed  bool
 	loop    bool
@@ -204,15 +209,15 @@ func (a *area) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) 
 
 // makeTaskNew makes the task, under the crew lock: on this node, or the request for the node the role is placed on, which it
 // returns to be handed over once the lock is let go.
-func (a *area) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*cli.AcrossLine, error) {
-	var across *cli.AcrossLine
+func (a *area) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*peercli.AcrossLine, error) {
+	var across *peercli.AcrossLine
 
 	err := a.WithState(func(s *shift.Shift) error {
 		o.crewPath = s.Crew.Path
 
 		if !o.routed {
 			// A role of this crew named with its crew, or with its node and crew: the role, or its copy on that node.
-			if own, ok := a.OwnRoleTarget(s, args[0]); ok {
+			if own, ok := crewline.OwnRoleTarget(a.CrewKey(), s, args[0]); ok {
 				args[0] = own
 			}
 
@@ -235,7 +240,7 @@ func (a *area) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*
 
 		// The routes picked a seat the crew file places on another node: the task is asked of that node, as task new <role> asks
 		// it, never told to a dispatcher to pass on.
-		var tell *cli.RouteTellError
+		var tell *assign.RouteTellError
 		if o.routed && o.ask.Branch == "" && errors.As(err, &tell) && tell.Decision.AwaySeat != "" {
 			seat := tell.Decision.AwaySeat
 
@@ -260,7 +265,7 @@ func (a *area) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*
 // taskNewAway asks the task of another node's ledger when the crew file places the role there (a copy of it, or the whole
 // role): it returns what to hand over once the lock is let go. It returns nil for a role on this node, and sets args[0] to the
 // role without its node.
-func (a *area) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o *taskNewOpts) (*cli.AcrossLine, error) {
+func (a *area) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o *taskNewOpts) (*peercli.AcrossLine, error) {
 	// A role the crew file places on another node of the crew: the task is asked of that node's ledger, signed,
 	// from the calling role, and made there by its ticker; its id comes back as a receipt.
 	// role@node: one node's copy of a role. Another node's is asked as below; this node's is the bare name.
@@ -333,27 +338,27 @@ func (a *area) taskNewHere(s *shift.Shift, args []string, o *taskNewOpts) error 
 }
 
 // taskNewPick picks the role for the task: the review of a branch is read first, and the routes or the name given pick.
-func (a *area) taskNewPick(s *shift.Shift, args []string, o *taskNewOpts) (cli.RolePick, error) {
+func (a *area) taskNewPick(s *shift.Shift, args []string, o *taskNewOpts) (assign.RolePick, error) {
 	o.ask.Repo, o.ask.Project = o.n.Repo, o.n.Project
 
 	if err := a.refuseHandReview(s, o.ask); err != nil {
-		return cli.RolePick{}, err
+		return assign.RolePick{}, err
 	}
 
 	// A review of a whole branch is of its head now, read by zmina, never named by the filer.
 	if o.ask.Branch != "" {
 		if err := branchReview(s, &o.n, o.ask.Branch); err != nil {
-			return cli.RolePick{}, err
+			return assign.RolePick{}, err
 		}
 
 		o.ask.Repo = o.n.Repo
 	}
 
-	return a.PickRole(s, o.ask, o.routed, o.because, args)
+	return assign.PickRole(a.Err, s, o.ask, o.routed, o.because, args)
 }
 
 // taskNewPaced settles the task's pace for the role picked. It says stop when the loop work is not made, the reason said.
-func (a *area) taskNewPaced(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (stop bool, err error) {
+func (a *area) taskNewPaced(s *shift.Shift, pick assign.RolePick, o *taskNewOpts) (stop bool, err error) {
 	// Loop work (a cron's, a script's) is made only while its class goes at its role's plan's pace; other work whose class
 	// waits is made waiting for the pace (task.Paced), and not handed.
 	cl := task.Task{Class: o.n.Class, By: s.By}.ClassOf()
@@ -368,7 +373,7 @@ func (a *area) taskNewPaced(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (
 			return true, nil
 		}
 	} else {
-		o.n.Paced = a.PacedFor(s, pick.Role, cl)
+		o.n.Paced = budget.PacedFor(a.Err, s, pick.Role, cl)
 	}
 
 	return false, nil
@@ -376,14 +381,14 @@ func (a *area) taskNewPaced(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (
 
 // taskNewOpen records the task for the role picked, in the work it is a step of. It says stop when the task waits for the pace,
 // said as the answer.
-func (a *area) taskNewOpen(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (t task.Task, pane tmux.Pane, stop bool, err error) {
+func (a *area) taskNewOpen(s *shift.Shift, pick assign.RolePick, o *taskNewOpts) (t task.Task, pane tmux.Pane, stop bool, err error) {
 	inheritedFrom := ""
 
 	if o.n.Works, inheritedFrom, err = a.taskWorks(s, o.works); err != nil {
 		return task.Task{}, tmux.Pane{}, false, err
 	}
 
-	t, pane, err = a.OpenTask(s, pick, o.n)
+	t, pane, err = assign.OpenTask(a.App, s, pick, o.n)
 	if err != nil {
 		return task.Task{}, tmux.Pane{}, false, err
 	}
@@ -429,17 +434,17 @@ func (a *area) taskNewOpen(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (t
 
 // taskNewHandOut hands the recorded task to its role when it is up, starts a role that is down when the crew file says so,
 // and prints the answer.
-func (a *area) taskNewHandOut(s *shift.Shift, pick cli.RolePick, o *taskNewOpts, t task.Task, pane tmux.Pane) error {
+func (a *area) taskNewHandOut(s *shift.Shift, pick assign.RolePick, o *taskNewOpts, t task.Task, pane tmux.Pane) error {
 	var err error
 
 	if pane.State == tmux.Up {
-		if t, err = a.HandOut(s, t); err != nil {
+		if t, err = assign.HandOut(a.Err, s, t); err != nil {
 			return err
 		}
 	}
 
 	// A role that is down is started on the task when the crew file says reconcile: assign; else it is only recorded.
-	started, notStarted := a.AssignTo(s, t, pane)
+	started, notStarted := assign.AssignTo(a.Err, s, t, pane)
 	if started {
 		if again, gerr := s.Tasks.Get(t.ID); gerr == nil {
 			t = again
@@ -494,7 +499,7 @@ func (a *area) saidAssigned(s *shift.Shift, t task.Task, pane tmux.Pane, started
 	case asJSON && why == "":
 		return
 	default:
-		fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task%s\n", t.Role, a.UpTaskLine(s, t), notStartedWhy(why))
+		fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task%s\n", t.Role, assign.UpTaskLine(s, t), notStartedWhy(why))
 	}
 }
 
@@ -639,8 +644,8 @@ func (a *area) taskShowCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// <node>/T-n: a task of this crew kept on another of its nodes (a lead's worker's), read there as task show
 			// <node>/<crew> T-n reads it; this node's own is read here.
-			if m := cli.FarIDRe.FindStringSubmatch(strings.TrimSpace(args[0])); len(args) == 1 && m != nil && farTaskRe.MatchString(m[2]) {
-				ref, far, err := a.FarID(args[0], "T-")
+			if m := crewline.FarIDRe.FindStringSubmatch(strings.TrimSpace(args[0])); len(args) == 1 && m != nil && farTaskRe.MatchString(m[2]) {
+				ref, far, err := crewline.FarID(a.CrewPath(), args[0], "T-")
 				switch {
 				case err != nil:
 					return err
@@ -834,7 +839,7 @@ func (a *area) taskShowCommand() *cobra.Command {
 					}
 				}
 
-				fmt.Fprintln(a.Out, a.TaskCost(t, s))
+				fmt.Fprintln(a.Out, budget.TaskCost(a.CrewKey(), t, s))
 
 				last := 20
 				if !full {
@@ -1108,13 +1113,13 @@ func (a *area) taskParkCommand() *cobra.Command {
 				}
 
 				// A session that does not hold the task does not park it.
-				t, st, err := a.HoldDelivery(s, t, handoff, true)
+				t, st, err := delivery.HoldDelivery(a.App, s, t, handoff, true)
 				if err != nil {
 					return err
 				}
 
 				if st.Late {
-					return a.LateReport(s, t, "park", "", st)
+					return delivery.LateReport(s, t, "park", "", st)
 				}
 
 				it, err := s.Park(t, note)
@@ -1138,7 +1143,7 @@ func (a *area) taskParkCommand() *cobra.Command {
 	}
 
 	c.Flags().StringVar(&note, "note", "", "what remains, in one or two lines (default: the task's title)")
-	cli.HandoffFlag(c, &handoff)
+	delivery.HandoffFlag(c, &handoff)
 
 	return c
 }
@@ -1197,7 +1202,7 @@ func (a *area) doneCheck(id string, st task.State, o taskChange) (*ledger.Checke
 	defer stop()
 
 	// The wait for the machine's turn comes first, so the check's timeout is all its own.
-	release, err := a.CheckTurn(ctx, l, plan, crewPath)
+	release, err := delivery.CheckTurn(a.Err, ctx, l, plan, crewPath)
 	if err != nil {
 		return nil, checkExit(err)
 	}
@@ -1294,7 +1299,7 @@ func (a *area) alreadyDone(id string) error {
 
 func (a *area) setTask(id string, st task.State, o taskChange) error {
 	// A worker's task its lead filed on another node is closed or reopened there (lead_across.go).
-	if ref, far, err := a.FarID(id, "T-"); err != nil {
+	if ref, far, err := crewline.FarID(a.CrewPath(), id, "T-"); err != nil {
 		return err
 	} else if far && !ref.Here {
 		return a.closeAcross(ref, st, o)
@@ -1360,7 +1365,7 @@ func (a *area) setTask(id string, st task.State, o taskChange) error {
 
 		// A session that is the role's live one holds the hand-out, whatever conversation it was submitted to: moved to it.
 		if held, err := s.Tasks.Get(id); err == nil {
-			if was, _, err = a.HoldDelivery(s, held, o.Handoff, change.Caller.Work); err != nil {
+			if was, _, err = delivery.HoldDelivery(a.App, s, held, o.Handoff, change.Caller.Work); err != nil {
 				return err
 			}
 		}
@@ -1388,21 +1393,21 @@ func (a *area) setTask(id string, st task.State, o taskChange) error {
 				return gerr
 			}
 
-			return a.LateReport(s, held, closeWhat(st), "", late.Standing)
+			return delivery.LateReport(s, held, closeWhat(st), "", late.Standing)
 		}
 
 		if err != nil {
 			return err
 		}
 
-		a.TellFull(s, cli.RolePick{Full: full}, t)
+		assign.TellFull(a.Err, s, assign.RolePick{Full: full}, t)
 
-		a.AfterDrop(s, was, t)
+		delivery.AfterDrop(a.Err, s, was, t)
 
 		// Reopened for its own instance, which runs another conversation now: it waits for that one to go down (said once).
 		waits := kept && t.State == task.Open && s.Spent()[t.Role] == t.ID
 		if waits {
-			a.QueuesBehind(s, t)
+			assign.QueuesBehind(a.Err, s, t)
 		}
 
 		// A dropped task reopened is handed to its seat again as a task given to it is: its packet was taken out of the queues,
@@ -1417,13 +1422,13 @@ func (a *area) setTask(id string, st task.State, o taskChange) error {
 		)
 
 		if (o.Role != "" || rehand) && t.State.Active() {
-			if t.State == task.Open && cli.AssignStart(s, t.Role) {
+			if t.State == task.Open && assign.AssignStart(s, t.Role) {
 				if pane, perr := s.Tmux.Probe(t.Role); perr == nil {
-					startedOn, notStartedW = a.AssignTo(s, t, pane)
+					startedOn, notStartedW = assign.AssignTo(a.Err, s, t, pane)
 				}
 			}
 
-			if !startedOn && !a.QueuesBehind(s, t) {
+			if !startedOn && !assign.QueuesBehind(a.Err, s, t) {
 				if _, err := s.HandTask(t.Role, t); err != nil {
 					return err
 				}
@@ -1440,7 +1445,7 @@ func (a *area) setTask(id string, st task.State, o taskChange) error {
 				fmt.Fprintf(a.Err, "zmina: %s is up, but its packet was not handed: %s (zmina task handoff %s --queue hands it)\n", t.Role, notStartedW, t.ID)
 			}
 		} else if notStartedW != "" {
-			fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task%s\n", t.Role, a.UpTaskLine(s, t), notStartedWhy(notStartedW))
+			fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task%s\n", t.Role, assign.UpTaskLine(s, t), notStartedWhy(notStartedW))
 		}
 
 		if st != "" && !st.Active() {

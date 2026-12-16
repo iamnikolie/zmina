@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/flow"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupOwner, build((*area).flowCommand)) }
@@ -36,7 +36,7 @@ func (a *area) flowCommand() *cobra.Command {
 
 			now := time.Now()
 
-			days, err := cli.FlowDays(c, now, now.Add(-d))
+			days, err := budget.FlowDays(c, now, now.Add(-d))
 			if err != nil {
 				return err
 			}
@@ -58,7 +58,7 @@ func (a *area) flowCommand() *cobra.Command {
 			}
 
 			if len(days) == 0 {
-				fmt.Fprintf(a.Out, "no task landed since %s\n", cli.DayStart(now.Add(-d), c.Location()).Format(time.DateOnly))
+				fmt.Fprintf(a.Out, "no task landed since %s\n", budget.DayStart(now.Add(-d), c.Location()).Format(time.DateOnly))
 
 				return nil
 			}

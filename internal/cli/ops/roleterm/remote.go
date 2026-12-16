@@ -1,4 +1,4 @@
-package cli
+package roleterm
 
 import (
 	"context"
@@ -7,39 +7,39 @@ import (
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
-// TerminalHistory is a role's screen history on node: this machine's own when node is "" or this node, through the mesh
+// History is a role's screen history on node: this machine's own when node is "" or this node, through the mesh
 // otherwise.
-func (a *App) TerminalHistory(ctx context.Context, node, key, role string, lines int) (string, error) {
+func (a Terminals) History(ctx context.Context, node, key, role string, lines int) (string, error) {
 	n, err := remoteTerminalNode(node)
 	if err != nil {
 		return "", err
 	}
 	if n == nil {
-		return a.localTerminalHistory(key, role, lines)
+		return a.history(key, role, lines)
 	}
 	return n.TerminalHistory(ctx, mesh.Exec{}, node, key, role, lines)
 }
 
-// TerminalList is the roles whose terminals node serves, as TerminalHistory reaches it.
-func (a *App) TerminalList(ctx context.Context, node string) ([]mesh.TerminalTarget, error) {
+// List is the roles whose terminals node serves, using the same node resolution as History.
+func (a Terminals) List(ctx context.Context, node string) ([]mesh.TerminalTarget, error) {
 	n, err := remoteTerminalNode(node)
 	if err != nil {
 		return nil, err
 	}
 	if n == nil {
-		return a.localTerminals()
+		return a.list()
 	}
 	return n.TerminalList(ctx, mesh.Exec{}, node)
 }
 
-// OpenTerminal opens a role's terminal on node, as TerminalHistory reaches it.
-func (a *App) OpenTerminal(ctx context.Context, node, crew, role string, cols, rows uint16) (mesh.Terminal, error) {
+// Open opens a role's terminal on node, using the same node resolution as History.
+func (a Terminals) Open(ctx context.Context, node, crew, role string, cols, rows uint16) (mesh.Terminal, error) {
 	n, err := remoteTerminalNode(node)
 	if err != nil {
 		return nil, err
 	}
 	if n == nil {
-		return a.localTerminal(ctx, crew, role, cols, rows)
+		return a.open(ctx, crew, role, cols, rows)
 	}
 	return n.OpenTerminal(ctx, mesh.Exec{}, node, crew, role, cols, rows)
 }

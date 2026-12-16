@@ -14,10 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/lesson"
@@ -25,6 +24,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // memorySeat replaces the Claude seat in tests.
@@ -168,7 +168,7 @@ func (a *area) memoryBeat(now time.Time) {
 		return
 	}
 
-	if len(memoryDue(c, st, now)) == 0 || a.ClaudePlanHeld(now) {
+	if len(memoryDue(c, st, now)) == 0 || budget.ClaudePlanHeld(a.App, now) {
 		return
 	}
 

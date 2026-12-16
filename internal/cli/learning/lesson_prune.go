@@ -7,15 +7,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // The prune pass: once a week (lessons.prune on), a verdict on each rule lessons added to the instruction files and
@@ -145,8 +145,8 @@ func (a *area) pruneBeat(now time.Time) {
 
 	_ = a.ReadState(func(s *shift.Shift) error {
 		c = s.Crew
-		pst, _ = lesson.LoadPruneState(cli.LessonDir(c))
-		lst, _ := lesson.LoadState(cli.LessonDir(c))
+		pst, _ = lesson.LoadPruneState(itemview.LessonDir(c))
+		lst, _ := lesson.LoadState(itemview.LessonDir(c))
 		due = lesson.PruneDue(c, pst, lst, now) && !s.PlanHeldFor(limits.PlanClaude, now)
 
 		return nil
@@ -201,7 +201,7 @@ func (a *area) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 	}
 
 	err := a.WithState(func(s *shift.Shift) error {
-		cur, err := lesson.LoadPruneState(cli.LessonDir(c))
+		cur, err := lesson.LoadPruneState(itemview.LessonDir(c))
 		if err != nil || cur.Open == nil || cur.Open.Branch != open.Branch {
 			return err
 		}
@@ -209,7 +209,7 @@ func (a *area) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 		cur.Checked = now
 
 		if !done {
-			return lesson.SavePruneState(cli.LessonDir(c), cur)
+			return lesson.SavePruneState(itemview.LessonDir(c), cur)
 		}
 
 		var problems lesson.Problems
@@ -236,7 +236,7 @@ func (a *area) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 		s.Log("ticker", "prune-"+what, "", txt.IfEmpty(cur.Open.URL, cur.Open.Branch))
 		cur.Open, cur.Catchup = nil, catchupCmd
 
-		return shift.Partial(errors.Join(problems.Report(s), lesson.SavePruneState(cli.LessonDir(c), cur)))
+		return shift.Partial(errors.Join(problems.Report(s), lesson.SavePruneState(itemview.LessonDir(c), cur)))
 	})
 	if err != nil {
 		a.PrintTick([]string{"lessons prune: " + strings.ReplaceAll(err.Error(), "\n", "; ")})

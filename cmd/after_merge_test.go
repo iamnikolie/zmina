@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // afterMergeCrew is a crew with a role dev and a repository api under the crew's dir, one commit on main, and a task T-1 for dev with
@@ -85,7 +85,7 @@ func TestAfterMergeIsRefusedToAStaleSession(t *testing.T) {
 
 	_, _, err := zm(t, file, "task", "after-merge", "T-1", "true")
 	require.Error(t, err)
-	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
+	assert.Equal(t, delivery.ExitLate, exitCodeOf(t, err))
 	assert.Nil(t, afterMergeTask(t, file, "T-1").AfterMerge)
 
 	asSession(t, "dev", "new-session")
@@ -97,7 +97,7 @@ func TestAfterMergeIsRefusedToAStaleSession(t *testing.T) {
 
 	_, _, err = zm(t, file, "task", "after-merge", "T-1", "--clear")
 	require.Error(t, err)
-	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
+	assert.Equal(t, delivery.ExitLate, exitCodeOf(t, err))
 	assert.NotNil(t, afterMergeTask(t, file, "T-1").AfterMerge)
 
 	asSession(t, "dev#2", "other-session")

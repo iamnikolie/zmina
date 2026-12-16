@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -72,7 +72,7 @@ func (a *area) morningTick(now time.Time) {
 		return
 	}
 
-	prices, err := cost.Load(cli.PricesPath())
+	prices, err := cost.Load(budget.PricesPath())
 	if err != nil {
 		return
 	}

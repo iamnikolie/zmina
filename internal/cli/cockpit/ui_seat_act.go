@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/roleops"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -196,12 +197,12 @@ func (c *area) seatUp(base string, n int) (SeatDone, error) {
 	// A resumed conversation can end at once (claude finds no such conversation): said so, never «started». The wait is outside
 	// the state lock.
 	if resumed {
-		time.Sleep(cli.UpSettle)
+		time.Sleep(roleops.UpSettle)
 
 		var why string
 
 		if err := c.ReadState(func(s *shift.Shift) error {
-			why = cli.DeadWhy(s, seat)
+			why = roleops.DeadWhy(s, seat)
 
 			return nil
 		}); err != nil {
@@ -222,7 +223,7 @@ func (c *area) seatUp(base string, n int) (SeatDone, error) {
 
 // seatDown ends the seat as zmina down does: its /exit, then the state is finished.
 func (c *area) seatDown(seat string) (SeatDone, error) {
-	err := c.DownRoles(func(*shift.Shift) ([]string, error) { return []string{seat}, nil }, shift.DownOptions{}, false, true)
+	err := roleops.DownRoles(c.App, func(*shift.Shift) ([]string, error) { return []string{seat}, nil }, shift.DownOptions{}, false, true)
 	if errors.Is(err, shift.ErrNotUp) {
 		return SeatDone{}, refuseSeat(http.StatusConflict, "%s is not up", seat)
 	}
@@ -255,7 +256,7 @@ func (c *area) seatRestart(seat string) (SeatDone, error) {
 		return SeatDone{}, err
 	}
 
-	if err := c.Restart(seat, opts, false); err != nil {
+	if err := roleops.Restart(c.App, seat, opts, false); err != nil {
 		return SeatDone{}, err
 	}
 

@@ -29,7 +29,7 @@ func NewTransfer() string {
 // target placed it.
 func (a *area) SendTranscript(ctx context.Context, me *mesh.Node, cr *crew.Crew, name, node, session, transfer, dir string) (mesh.TranscriptResult, error) {
 	r := cr.Roles[name]
-	if why := cli.TranscriptRefusal(cr, r, name, me.Name, node); why != "" {
+	if why := peercli.TranscriptRefusal(cr, r, name, me.Name, node); why != "" {
 		return mesh.TranscriptResult{}, errors.New(why)
 	}
 

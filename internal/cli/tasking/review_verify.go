@@ -5,6 +5,8 @@ import (
 	"slices"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/findings"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -66,7 +68,7 @@ func (a *area) reviewVerify(s *shift.Shift, root, rev task.Task, byID map[string
 			return nil, err
 		}
 
-		a.AfterDrop(s, v, dropped)
+		delivery.AfterDrop(a.Err, s, v, dropped)
 
 		return a.verifyRecord(s, root, rev, byID, rounds, task.ReviewVerify{Task: v.ID, Outcome: task.VerifyUnverified, Why: why, Findings: n,
 			Family: v.Verify.Family})
@@ -129,7 +131,7 @@ func (a *area) startVerify(s *shift.Shift, root, rev task.Task, found []task.Fin
 		return a.verifyRecord(s, root, rev, byID, rounds, task.ReviewVerify{Outcome: task.VerifyUnverified, Why: why, Findings: len(found)})
 	}
 
-	seat, same, why, ok := route.Verifier(s.Crew.RouteTable(), route.Env{Seats: a.RouteSeats(s, s.Now()), Dispatcher: s.Crew.Dispatcher,
+	seat, same, why, ok := route.Verifier(s.Crew.RouteTable(), route.Env{Seats: assign.RouteSeats(s, s.Now()), Dispatcher: s.Crew.Dispatcher,
 		MaxCopy: crew.MaxInstance}, root.Role, rev.Role)
 	if !ok {
 		return unverified("no seat verifies: " + why)
@@ -143,7 +145,7 @@ func (a *area) startVerify(s *shift.Shift, root, rev task.Task, found []task.Fin
 	ask := task.Verify{Of: rev.ID, Task: root.ID, Round: rev.Review.Round, Head: rev.Review.Head, Findings: found, Family: family}
 	crewCmd := review.Zmina(s)
 
-	t, pane, err := a.OpenTask(s, cli.RolePick{Role: seat.Name}, ledger.NewTask{
+	t, pane, err := assign.OpenTask(a.App, s, assign.RolePick{Role: seat.Name}, ledger.NewTask{
 		Title:    fmt.Sprintf("Verify the findings of review %s of %s", rev.ID, root.ID),
 		Note:     fmt.Sprintf("verify of review %s of %s, round %d of %d", rev.ID, root.ID, rev.Review.Round, rounds),
 		Repo:     root.Repo,
@@ -170,7 +172,7 @@ func (a *area) startVerify(s *shift.Shift, root, rev task.Task, found []task.Fin
 		return []string{said}, err
 	}
 
-	if why, started := a.HandTo(s, t, pane, true); why != "" {
+	if why, started := assign.HandTo(a.Err, s, t, pane, true); why != "" {
 		said += "; " + t.Role + review.NotHandedWords(started, why)
 	}
 

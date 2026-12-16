@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -66,7 +66,7 @@ func (a *area) tellReport(cmd *cobra.Command, args []string, key, taskID, file s
 	if err != nil {
 		return err
 	}
-	if err := cli.KnownNode(me, to, "zmina tell"); err != nil {
+	if err := crewline.KnownNode(me, to, "zmina tell"); err != nil {
 		cmd.SilenceUsage = true
 		return err
 	}

@@ -9,23 +9,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func adoptWork(t *testing.T, file, id string) work.Work {
 	t.Helper()
 
-	w, err := cli.WorkStore(mustCrew(t, file)).Get(id)
+	w, err := worklist.WorkStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 
 	return w

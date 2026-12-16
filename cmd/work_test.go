@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -148,7 +149,7 @@ func TestWorkWaitAndClose(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	w, err := cli.WorkStore(c).Get("W-1")
+	w, err := worklist.WorkStore(c).Get("W-1")
 	require.NoError(t, err)
 	assert.Equal(t, work.Going, w.State)
 	assert.Nil(t, w.Closed)

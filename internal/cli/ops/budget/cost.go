@@ -1,17 +1,18 @@
-package cli
+package budget
 
 import (
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/flow"
 	"github.com/iamnikolie/zmina/internal/limits"
-
-	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -21,13 +22,13 @@ import (
 const NoTurns = "no turns of its own found"
 
 // TaskCost is one task's cost line: its own turns, and the ones it shares with other tasks held at the same time.
-func (a *App) TaskCost(t task.Task, s *shift.Shift) string {
+func TaskCost(crewKey string, t task.Task, s *shift.Shift) string {
 	prices, err := cost.Load(PricesPath())
 	if err != nil {
 		return "cost: " + err.Error()
 	}
 
-	cells, _ := usage.Cells([]usage.Crew{{Key: a.CrewKey(), Path: s.Crew.Path}}, "", t.Created.Add(-time.Minute), prices)
+	cells, _ := usage.Cells([]usage.Crew{{Key: crewKey, Path: s.Crew.Path}}, "", t.Created.Add(-time.Minute), prices)
 
 	var own, shared []cost.Cell
 
@@ -72,7 +73,7 @@ func (a *App) TaskCost(t task.Task, s *shift.Shift) string {
 
 // ClassWaits reports whether work of a class for a role waits now for its plan's pace (shift.ClassWaits), with the pace it read. A
 // role the crew does not know is left to the command that makes the task, which says so.
-func (a *App) ClassWaits(s *shift.Shift, role string, class task.Class) (limits.Pace, bool) {
+func ClassWaits(errw io.Writer, s *shift.Shift, role string, class task.Class) (limits.Pace, bool) {
 	r, err := s.Role(role)
 	if err != nil {
 		return limits.Pace{}, false
@@ -80,7 +81,7 @@ func (a *App) ClassWaits(s *shift.Shift, role string, class task.Class) (limits.
 
 	rep, err := limits.Collect(s.Crew.Layout().Limits(), s.Crew.CodexHomes(), s.Crew.LimitsPolicy(), s.Now())
 	if err != nil {
-		fmt.Fprintln(a.Err, "zmina: warning:", err)
+		fmt.Fprintln(errw, "zmina: warning:", err)
 	}
 
 	return shift.ClassWaits(r, &rep, class)
@@ -88,8 +89,8 @@ func (a *App) ClassWaits(s *shift.Shift, role string, class task.Class) (limits.
 
 // PacedFor is the wait a task of a class for a role is made with while its class waits for the plan's pace (ledger.NewTask.Paced);
 // nil when it goes now.
-func (a *App) PacedFor(s *shift.Shift, role string, class task.Class) *task.Paced {
-	p, waits := a.ClassWaits(s, role, class)
+func PacedFor(errw io.Writer, s *shift.Shift, role string, class task.Class) *task.Paced {
+	p, waits := ClassWaits(errw, s, role, class)
 	if !waits {
 		return nil
 	}
@@ -106,7 +107,7 @@ func FlowDays(c *crew.Crew, now, from time.Time) ([]flow.Day, error) {
 	from = DayStart(from, loc)
 	end := DayStart(now, loc).AddDate(0, 0, 1)
 
-	evs, err := EventLog(c).Read(events.Filter{Since: from.Add(-FlowLookback)})
+	evs, err := cli.EventLog(c).Read(events.Filter{Since: from.Add(-FlowLookback)})
 	if err != nil {
 		return nil, err
 	}

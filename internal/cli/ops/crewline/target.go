@@ -1,9 +1,8 @@
-package cli
+package crewline
 
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -12,50 +11,29 @@ import (
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
-	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
-// This node in the mesh: its directory, its crews by the names other nodes use, its peers, the transport and the lines that cross.
-
-// CrewLineStore is where the crew keeps the lines that cross to other crews.
-func CrewLineStore(c *crew.Crew) message.CrewLineStore {
-	return message.CrewLineStore{Dir: filepath.Join(c.StateDir(), "crewlines")}
-}
-
-// AcrossFrom is where a line or a task request to a role on another node goes from: this node, the role's node, the
-// crew's name (here and there alike) and the calling role.
-type AcrossFrom struct {
-	Me              *mesh.Node
-	Node, Key, From string
-}
-
 // FarIDRe is <node>/<id>: a node's name, a slash, and the rest.
 var FarIDRe = regexp.MustCompile(`^([^/\s]+)/(\S+)$`)
-
-// FarRef is a task or an ask named on another node of the crew: <node>/T-<n>, <node>/A-<n>. here says the node is this one: id is
-// then the local one.
-type FarRef struct {
-	Node, ID string
-	Here     bool
-}
 
 // FarNumRe is the number of a far id.
 var FarNumRe = regexp.MustCompile(`^[0-9]{1,9}$`)
 
 // FarID reads id as <node>/<prefix><n> (T- or A-): ok is false for an id with no node, which is this node's as before. A node the
 // crew file does not list is refused.
-func (a *App) FarID(id, prefix string) (FarRef, bool, error) {
+func FarID(crewPath string, id, prefix string) (peercli.FarRef, bool, error) {
 	m := FarIDRe.FindStringSubmatch(strings.TrimSpace(id))
 	if m == nil {
-		return FarRef{}, false, nil
+		return peercli.FarRef{}, false, nil
 	}
 
-	c, err := crew.Load(a.CrewPath())
+	c, err := crew.Load(crewPath)
 	if err != nil {
-		return FarRef{}, false, err
+		return peercli.FarRef{}, false, err
 	}
 
 	local := task.Normalize(m[2])
@@ -64,26 +42,26 @@ func (a *App) FarID(id, prefix string) (FarRef, bool, error) {
 	}
 
 	if !strings.HasPrefix(local, prefix) || !FarNumRe.MatchString(strings.TrimPrefix(local, prefix)) {
-		return FarRef{}, false, fmt.Errorf("%s: an id on another node is <node>/%s<n>", id, prefix)
+		return peercli.FarRef{}, false, fmt.Errorf("%s: an id on another node is <node>/%s<n>", id, prefix)
 	}
 
 	switch {
 	case !c.Spread():
-		return FarRef{}, false, fmt.Errorf("%s: this crew file declares no nodes:, so nothing of it is kept on another node", id)
+		return peercli.FarRef{}, false, fmt.Errorf("%s: this crew file declares no nodes:, so nothing of it is kept on another node", id)
 	case !c.HasNode(m[1]):
-		return FarRef{}, false, fmt.Errorf("%s: %s is not one of nodes: (%s)", id, m[1], strings.Join(c.NodeNames(), ", "))
+		return peercli.FarRef{}, false, fmt.Errorf("%s: %s is not one of nodes: (%s)", id, m[1], strings.Join(c.NodeNames(), ", "))
 	}
 
-	return FarRef{Node: m[1], ID: local, Here: m[1] == c.Here}, true, nil
+	return peercli.FarRef{Node: m[1], ID: local, Here: m[1] == c.Here}, true, nil
 }
 
 // OwnRoleTarget reads <crew>/<role> or <node>/<crew>/<role> that names this crew: the role when no node is named, or the node
 // named is this one and the role is placed here; else <role>@<node>, which send and task new carry to that node's copy, and CopyAt
 // refuses when the role is not placed there. A node named is never dropped: a line for this node's copy of a role placed only
 // elsewhere is refused, not sent to the other node. ok is false for any other address.
-func (a *App) OwnRoleTarget(s *shift.Shift, arg string) (string, bool) {
+func OwnRoleTarget(crewKey string, s *shift.Shift, arg string) (string, bool) {
 	t, err := orgops.ParseTarget(arg)
-	if err != nil || t.Crew != a.CrewKey() {
+	if err != nil || t.Crew != crewKey {
 		return "", false
 	}
 
@@ -133,4 +111,32 @@ func CheckTaskRequest(p *mesh.TaskRequest, criteria []string) error {
 	}
 
 	return nil
+}
+
+// KnownNode refuses a line for a node that is neither this one nor in its address book: no round would ever hand it to
+// anyone, so it would wait in the outbox for good. The refusal names the nodes and this node's crews; what names the
+// command.
+func KnownNode(me *mesh.Node, to mesh.Address, what string) error {
+	if to.Node == me.Name {
+		return nil
+	}
+
+	book, err := me.Peers()
+	if err != nil {
+		return err
+	}
+
+	nodes := []string{me.Name + " (this node)"}
+
+	for _, p := range book {
+		if p.Name == to.Node {
+			return nil
+		}
+
+		nodes = append(nodes, p.Name)
+	}
+
+	return fmt.Errorf("%s to %s: no node %s in this node's address book, so the line would wait in the outbox and never leave; "+
+		"nothing is queued. Nodes: %s; crews here: %s. A node not met yet is added first: zmina node peer add", what, to, to.Node,
+		strings.Join(nodes, ", "), strings.Join(localnode.CrewKeys(), ", "))
 }

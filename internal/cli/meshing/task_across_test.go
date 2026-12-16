@@ -11,11 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
@@ -23,6 +21,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 var taskQueuedRe = regexp.MustCompile(`(?m)^queued (\S+): a task for (\S+) on (\S+)$`)
@@ -295,7 +295,7 @@ func (w *linesWorld) forgeTask(payload string) string {
 
 	c, err := crew.Load(w.fileA)
 	require.NoError(w.t, err)
-	require.NoError(w.t, cli.CrewLineStore(c).SaveOut(message.CrewLineOut{RequestID: rid, Kind: mesh.KindTaskRequest, Envelope: e.ID,
+	require.NoError(w.t, crewline.CrewLineStore(c).SaveOut(message.CrewLineOut{RequestID: rid, Kind: mesh.KindTaskRequest, Envelope: e.ID,
 		From: mesh.Address{Node: "alpha", Crew: "acme"}.String(), FromRole: "dev", To: to.String(), ToRole: "analyst", Head: "forged",
 		Sent: now}))
 	require.NoError(w.t, me.Queue(e))

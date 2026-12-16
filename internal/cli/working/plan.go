@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/planning"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -82,7 +83,7 @@ func (a *area) planCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		works, wp, err := cli.WorkStore(crew).Scan()
+		works, wp, err := worklist.WorkStore(crew).Scan()
 		if err != nil {
 			return err
 		}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/stretchr/testify/require"
@@ -86,7 +87,7 @@ func FlowCrew(t *testing.T) string {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	mid := cli.DayStart(time.Now(), c.Location())
+	mid := budget.DayStart(time.Now(), c.Location())
 	at := func(m int) time.Time { return mid.Add(time.Duration(m) * time.Minute) }
 
 	log := cli.EventLog(c)

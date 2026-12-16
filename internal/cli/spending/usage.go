@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -51,7 +52,7 @@ func (a *area) usageCommand() *cobra.Command {
 				return fmt.Errorf("--by %q: one of %s, %s", by, strings.Join(cost.Views, ", "), toolView)
 			}
 
-			prices, err := cost.Load(cli.PricesPath())
+			prices, err := cost.Load(budget.PricesPath())
 			if err != nil {
 				return err
 			}
@@ -454,12 +455,12 @@ func printUsageNotes(out io.Writer, prices cost.Table, total cost.Row, problems 
 
 	if age := prices.Age(time.Now()); age > staleAfter {
 		fmt.Fprintf(out, "The prices are %d days old: check them, newer ones go in %s.\n", int(age.Hours()/24),
-			cli.PricesPath())
+			budget.PricesPath())
 	}
 
 	if total.Unpriced > 0 {
 		fmt.Fprintf(out, "%d turns unpriced, models %s: add them to %s.\n", total.Unpriced,
-			strings.Join(total.Unknowns, ", "), cli.PricesPath())
+			strings.Join(total.Unknowns, ", "), budget.PricesPath())
 	}
 
 	for _, p := range problems {

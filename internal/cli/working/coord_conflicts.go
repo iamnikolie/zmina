@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/orgview"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -25,7 +26,7 @@ func (a *area) coordConflicts() *cobra.Command {
 				return err
 			}
 		}
-		places, err := a.CoordPlaces(include, "", true)
+		places, err := orgview.CoordPlaces(a.App, include, "", true)
 		if err != nil {
 			return err
 		}

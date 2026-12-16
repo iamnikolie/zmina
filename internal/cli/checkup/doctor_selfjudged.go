@@ -2,6 +2,7 @@ package checkup
 
 import (
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -30,7 +31,7 @@ func checkSelfJudged(c *crew.Crew, add func(name, level, format string, args ...
 
 		add("self-judged", "warn", "counts partial: %d %s did not read (%s)", len(unread), files, doctor.ClipList(unread))
 	}
-	lessons, _ := cli.LessonStore(c).All()
+	lessons, _ := itemview.LessonStore(c).All()
 
 	for _, p := range doctor.SelfJudged(c, tasks, items, lessons) {
 		level, detail := "ok", p.Detail()

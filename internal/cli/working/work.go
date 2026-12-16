@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -84,7 +86,7 @@ func (a *area) workNewCommand() *cobra.Command {
 					w.Lang = s.Crew.OwnerLang
 				}
 
-				made, err := cli.WorkStore(s.Crew).Add(w, s.Now())
+				made, err := worklist.WorkStore(s.Crew).Add(w, s.Now())
 				if err != nil {
 					return err
 				}
@@ -137,7 +139,7 @@ func (a *area) workNewCommand() *cobra.Command {
 
 // checkDependency reads the local graph under the same state lock as the write.
 func (a *area) checkDependency(s *shift.Shift, from, to string) error {
-	works, _, err := cli.WorkStore(s.Crew).Scan()
+	works, _, err := worklist.WorkStore(s.Crew).Scan()
 	if err != nil {
 		return err
 	}
@@ -164,7 +166,7 @@ func (a *area) checkParents(s *shift.Shift, self string, parents []string) error
 			return fmt.Errorf("%s cannot be a part of itself", self)
 		}
 
-		if _, err := cli.WorkStore(s.Crew).Get(r.ID); err != nil {
+		if _, err := worklist.WorkStore(s.Crew).Get(r.ID); err != nil {
 			return err
 		}
 
@@ -204,7 +206,7 @@ func (a *area) workLsCommand() *cobra.Command {
 			}
 
 			return a.ReadState(func(s *shift.Shift) error {
-				b, err := a.WorkBook(s)
+				b, err := worklist.WorkBook(a.App, s)
 				if err != nil {
 					return err
 				}
@@ -277,7 +279,7 @@ func (a *area) workShowCommand() *cobra.Command {
 			}
 
 			return a.ReadState(func(s *shift.Shift) error {
-				b, err := a.WorkBook(s)
+				b, err := worklist.WorkBook(a.App, s)
 				if err != nil {
 					return err
 				}
@@ -420,7 +422,7 @@ func (a *area) workAddCommand() *cobra.Command {
 
 			return a.WithState(func(s *shift.Shift) error {
 				if ref.Local(localnode.NodeHere(), a.CrewKey()) {
-					if _, err := cli.WorkStore(s.Crew).Get(ref.ID); err != nil {
+					if _, err := worklist.WorkStore(s.Crew).Get(ref.ID); err != nil {
 						return err
 					}
 				}
@@ -494,7 +496,7 @@ func (a *area) workPartCommand() *cobra.Command {
 			}
 
 			return a.WithState(func(s *shift.Shift) error {
-				store := cli.WorkStore(s.Crew)
+				store := worklist.WorkStore(s.Crew)
 
 				w, err := store.Get(args[0])
 				if err != nil {
@@ -563,7 +565,7 @@ func (a *area) workSetCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.WithState(func(s *shift.Shift) error {
-				store := cli.WorkStore(s.Crew)
+				store := worklist.WorkStore(s.Crew)
 
 				w, err := store.Get(args[0])
 				if err != nil {
@@ -697,7 +699,7 @@ func (a *area) workWaitCommand() *cobra.Command {
 			}
 
 			return a.WithState(func(s *shift.Shift) error {
-				store := cli.WorkStore(s.Crew)
+				store := worklist.WorkStore(s.Crew)
 
 				w, err := store.Get(args[0])
 				if err != nil {
@@ -804,7 +806,7 @@ func (a *area) workCloseCommand(use string, st work.State) *cobra.Command {
 			closed := ""
 
 			err = a.WithState(func(s *shift.Shift) error {
-				w, err := cli.WorkStore(s.Crew).Get(ref.ID)
+				w, err := worklist.WorkStore(s.Crew).Get(ref.ID)
 				if err != nil {
 					return err
 				}
@@ -819,7 +821,7 @@ func (a *area) workCloseCommand(use string, st work.State) *cobra.Command {
 					return fmt.Errorf("%s is %s: reopen it first", w.ID, w.State)
 				}
 
-				w, err = cli.WorkStore(s.Crew).Close(w.ID, st, s.By, strings.TrimSpace(note), s.Now())
+				w, err = worklist.WorkStore(s.Crew).Close(w.ID, st, s.By, strings.TrimSpace(note), s.Now())
 				if err != nil {
 					return err
 				}
@@ -870,7 +872,7 @@ func (a *area) workReopenCommand() *cobra.Command {
 			}
 
 			return a.WithState(func(s *shift.Shift) error {
-				store := cli.WorkStore(s.Crew)
+				store := worklist.WorkStore(s.Crew)
 
 				w, err := store.Get(ref.ID)
 				if err != nil {
@@ -906,13 +908,13 @@ func (a *area) workStep(s *shift.Shift, w work.Work, role, text string) (task.Ta
 		return task.Task{}, err
 	}
 
-	t, pane, err := a.OpenTask(s, cli.RolePick{Role: role, Asked: text}, ledger.NewTask{By: s.By, Project: w.Project,
+	t, pane, err := assign.OpenTask(a.App, s, assign.RolePick{Role: role, Asked: text}, ledger.NewTask{By: s.By, Project: w.Project,
 		Works: []string{w.ID}})
 	if err != nil {
 		return t, err
 	}
 
-	a.AssignTo(s, t, pane)
+	assign.AssignTo(a.Err, s, t, pane)
 
 	return t, nil
 }
@@ -931,7 +933,7 @@ func (a *area) workOutCommand() *cobra.Command {
 			}
 
 			return a.WithState(func(s *shift.Shift) error {
-				store := cli.WorkStore(s.Crew)
+				store := worklist.WorkStore(s.Crew)
 
 				w, err := store.Get(args[0])
 				if err != nil {

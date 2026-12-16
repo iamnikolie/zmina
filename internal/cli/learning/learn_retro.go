@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/orgview"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/crewname"
@@ -42,7 +44,7 @@ func (a *area) learnRetroCommand() *cobra.Command {
 				if org != "" || !mesh.ValidName(probe) {
 					return errors.New("invalid request for one retrospective")
 				}
-				summary, err := retroLocal(a.CrewPath(), a.CoordHere(), probe, w, now)
+				summary, err := retroLocal(a.CrewPath(), orgview.CoordHere(a.CrewKey()), probe, w, now)
 				if err != nil {
 					return err
 				}
@@ -82,7 +84,7 @@ func retroLedgers(c *crew.Crew, place string) (in retro.Input, bad int, err erro
 		return in, 0, err
 	}
 	bad += len(problems)
-	in.Works, problems, err = cli.WorkStore(c).Scan()
+	in.Works, problems, err = worklist.WorkStore(c).Scan()
 	if err != nil {
 		return in, 0, err
 	}
@@ -130,7 +132,7 @@ func retroLocal(path, place, probe string, w retro.Window, now time.Time) (retro
 
 func (a *area) retroReport(ctx context.Context, org string, w retro.Window, now time.Time, peers bool) (retro.Report, error) {
 	if org == "" {
-		c, err := retroLocal(a.CrewPath(), a.CoordHere(), "", w, now)
+		c, err := retroLocal(a.CrewPath(), orgview.CoordHere(a.CrewKey()), "", w, now)
 		if err != nil {
 			return retro.Report{}, err
 		}

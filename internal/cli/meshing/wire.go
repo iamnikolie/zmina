@@ -5,12 +5,12 @@ import (
 	"io"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/spf13/cobra"
 )
 
 // The mesh's work for the beat, each run in the order the beat gives (zmina tick), and its doctor check and old names.
@@ -47,7 +47,7 @@ func Wire(run *cli.App) {
 	}
 
 	if run.FarSend == nil {
-		run.FarSend = func(a *cli.App, ref cli.FarRef, what, kind string, payload any, head string) error {
+		run.FarSend = func(a *cli.App, ref peercli.FarRef, what, kind string, payload any, head string) error {
 			return (&area{App: a}).farSend(ref, what, kind, payload, head)
 		}
 	}
@@ -59,7 +59,7 @@ func Wire(run *cli.App) {
 	}
 
 	if run.HandAcross == nil {
-		run.HandAcross = func(a *cli.App, ctx context.Context, x *cli.AcrossLine) { (&area{App: a}).handAcross(ctx, x) }
+		run.HandAcross = func(a *cli.App, ctx context.Context, x *peercli.AcrossLine) { (&area{App: a}).handAcross(ctx, x) }
 	}
 
 	if run.TellCrew == nil {

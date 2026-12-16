@@ -10,6 +10,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -215,7 +216,7 @@ func TestOrgLineRevokedBeforeDelivery(t *testing.T) {
 	c, err := crew.Load(office)
 	require.NoError(t, err)
 
-	all, err := cli.CrewLineStore(c).AllIn()
+	all, err := crewline.CrewLineStore(c).AllIn()
 	require.NoError(t, err)
 	require.Len(t, all, 1)
 	assert.NotEmpty(t, all[0].Refused)
@@ -243,7 +244,7 @@ func forgeOrg(t *testing.T, fromFile, from, kind, fromRole, toRole string, paylo
 
 	c, err := crew.Load(fromFile)
 	require.NoError(t, err)
-	require.NoError(t, cli.CrewLineStore(c).SaveOut(message.CrewLineOut{RequestID: rid, Envelope: e.ID,
+	require.NoError(t, crewline.CrewLineStore(c).SaveOut(message.CrewLineOut{RequestID: rid, Envelope: e.ID,
 		From: mesh.Address{Node: "alpha", Crew: from}.String(), FromRole: fromRole, To: to.String(), ToRole: toRole,
 		Head: "forged", Sent: now}))
 	require.NoError(t, me.Queue(e))
@@ -305,7 +306,7 @@ func queueOrgLine(t *testing.T, web, office string) message.CrewLineIn {
 	c, err := crew.Load(office)
 	require.NoError(t, err)
 
-	all, err := cli.CrewLineStore(c).AllIn()
+	all, err := crewline.CrewLineStore(c).AllIn()
 	require.NoError(t, err)
 	require.Len(t, all, 1)
 
@@ -343,7 +344,7 @@ func TestOrgLineRecordOutlivesItsKeepWhileTheLineWaits(t *testing.T) {
 
 	c, err := crew.Load(office)
 	require.NoError(t, err)
-	_, err = cli.CrewLineStore(c).LoadIn(rec.Envelope)
+	_, err = crewline.CrewLineStore(c).LoadIn(rec.Envelope)
 	require.NoError(t, err, "the record stays while its line waits")
 
 	deliverTo(t, office, "analyst")
@@ -364,7 +365,7 @@ func TestOrgLineWithNoRecordDoesNotGo(t *testing.T) {
 
 	c, err := crew.Load(office)
 	require.NoError(t, err)
-	require.NoError(t, cli.CrewLineStore(c).RemoveIn(rec.Envelope))
+	require.NoError(t, crewline.CrewLineStore(c).RemoveIn(rec.Envelope))
 
 	deliverTo(t, office, "analyst")
 	assert.Empty(t, crewInbox(t, office, "analyst"))
@@ -419,7 +420,7 @@ func agedOrgLine(t *testing.T, web, office string) message.CrewLineIn {
 	require.NoError(t, err)
 
 	rec.At = time.Now().Add(-message.CrewLineKeep - time.Hour)
-	require.NoError(t, cli.CrewLineStore(c).SaveIn(rec))
+	require.NoError(t, crewline.CrewLineStore(c).SaveIn(rec))
 
 	return rec
 }
@@ -435,7 +436,7 @@ func requireOrgLineToldAndGone(t *testing.T, web, office string, rec message.Cre
 
 	c, err := crew.Load(office)
 	require.NoError(t, err)
-	_, err = cli.CrewLineStore(c).LoadIn(rec.Envelope)
+	_, err = crewline.CrewLineStore(c).LoadIn(rec.Envelope)
 	require.ErrorIs(t, err, os.ErrNotExist, "past its keep the record goes once its receipt is queued")
 
 	deliverTo(t, office, "analyst")

@@ -9,7 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
+	"github.com/iamnikolie/zmina/internal/cli/ops/orgview"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
@@ -26,7 +27,7 @@ func readShareSource(c *crew.Crew, id string) (lesson.Lesson, error) {
 		return lesson.Lesson{}, err
 	}
 	defer l.Release()
-	return cli.LessonStore(c).Get(id)
+	return itemview.LessonStore(c).Get(id)
 }
 
 func verifiedLesson(ctx context.Context, path, place, id, probe string) (lesson.Export, error) {
@@ -59,7 +60,7 @@ func (a *area) learnExportCommand() *cobra.Command {
 			if !mesh.ValidName(probe) {
 				return errors.New("need --probe")
 			}
-			export, err := verifiedLesson(cmd.Context(), a.CrewPath(), a.CoordHere(), args[0], probe)
+			export, err := verifiedLesson(cmd.Context(), a.CrewPath(), orgview.CoordHere(a.CrewKey()), args[0], probe)
 			if err != nil {
 				return err
 			}
@@ -80,7 +81,7 @@ type ShareResult struct {
 }
 
 func (a *area) readShare(ctx context.Context, place, id, probe string) (lesson.Export, error) {
-	places, err := a.CoordPlaces([]string{place}, "", false)
+	places, err := orgview.CoordPlaces(a.App, []string{place}, "", false)
 	if err != nil {
 		return lesson.Export{}, err
 	}
@@ -89,7 +90,7 @@ func (a *area) readShare(ctx context.Context, place, id, probe string) (lesson.E
 		return lesson.Export{}, p.Err
 	}
 	name := p.Node + "/" + p.Crew
-	if name == a.CoordHere() {
+	if name == orgview.CoordHere(a.CrewKey()) {
 		return lesson.Export{}, errors.New("select a different source crew")
 	}
 	if p.File != "" {
@@ -137,12 +138,12 @@ func (a *area) receiveShare(x lesson.Export, place, id, probe, role, approve str
 		return ShareResult{}, err
 	}
 	x.Probe = ""
-	to := a.CoordHere()
+	to := orgview.CoordHere(a.CrewKey())
 	r := ShareResult{Source: x, To: to, Role: role, Receipt: x.Receipt(to, role)}
 	if approve == "" {
 		return r, nil
 	}
-	saved, added, err := cli.LessonStore(s.Crew).Receive(x, to, role, approve, now)
+	saved, added, err := itemview.LessonStore(s.Crew).Receive(x, to, role, approve, now)
 	if err != nil {
 		return ShareResult{}, err
 	}
@@ -161,7 +162,7 @@ func (a *area) learnShareCommand() *cobra.Command {
 			if role == "" {
 				return errors.New("name the destination role with --as")
 			}
-			node, _, _ := strings.Cut(a.CoordHere(), "/")
+			node, _, _ := strings.Cut(orgview.CoordHere(a.CrewKey()), "/")
 			place, err := coord.Place(args[0], node)
 			if err != nil {
 				return err

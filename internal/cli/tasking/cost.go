@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -13,7 +13,7 @@ import (
 // closedCost prints a closed task's cost line, nothing when no turn is found for it.
 func (a *area) closedCost(t task.Task) {
 	_ = a.ReadState(func(s *shift.Shift) error {
-		if line := a.TaskCost(t, s); !strings.HasSuffix(line, cli.NoTurns) {
+		if line := budget.TaskCost(a.CrewKey(), t, s); !strings.HasSuffix(line, budget.NoTurns) {
 			fmt.Fprintln(a.Out, line)
 		}
 
@@ -24,7 +24,7 @@ func (a *area) closedCost(t task.Task) {
 // loopWaits reports whether loop work of a class (background unless --class says otherwise) for a role waits now, and why in words:
 // its plan is spent ahead of the weekly pace (zmina task new --loop).
 func (a *area) loopWaits(s *shift.Shift, role string, class task.Class) (string, bool) {
-	p, waits := a.ClassWaits(s, role, class)
+	p, waits := budget.ClassWaits(a.Err, s, role, class)
 	if !waits {
 		return "", false
 	}

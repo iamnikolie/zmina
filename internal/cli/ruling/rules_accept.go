@@ -7,10 +7,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewpush"
+	"github.com/iamnikolie/zmina/internal/cli/ops/verdict"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/loop"
@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/spf13/cobra"
 )
 
 // Decisions by rules, in shadow (see Rules in the skill reference). A role asks a typed question (zmina todo add --rule accept --task T-n);
@@ -105,7 +106,7 @@ func (a *area) rulesPass(ctx context.Context) ([]string, error) {
 
 	defer unlock()
 
-	env := a.RuleEnv(c)
+	env := verdict.RuleEnv(a.App, c)
 
 	var lines []string
 
@@ -281,7 +282,7 @@ func (a *area) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id st
 	var (
 		line  string
 		taken bool
-		push  *cli.ActionRun
+		push  *crewpush.ActionRun
 	)
 
 	err = a.WithState(func(s *shift.Shift) error {
@@ -365,7 +366,7 @@ func (a *area) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id st
 
 	if err == nil && push != nil {
 		// The one try, outside the lock, as the owner's yes runs it.
-		result, _ := a.ActionPush(ctx, push)
+		result, _ := crewpush.ActionPush(a.App, ctx, push)
 
 		err = a.WithState(func(s *shift.Shift) error { return crewSyncTaken(s, push, result) })
 		line = "rules " + id + ": " + v.By() + " ran the push: " + result

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli/ops/roleops"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
-
-	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // stopShift stops the shift (zmina down --shift): the ticker starts nothing, then every role goes down, the dispatcher too.
@@ -25,7 +25,7 @@ func (a *area) stopShift(clear bool) error {
 
 // downEveryRole puts every role that is up or dead down, the dispatcher too.
 func (a *area) downEveryRole(clear bool) error {
-	return a.DownRoles(func(s *shift.Shift) ([]string, error) {
+	return roleops.DownRoles(a.App, func(s *shift.Shift) ([]string, error) {
 		var names []string
 
 		for _, v := range s.Views() {

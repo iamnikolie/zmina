@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/execution"
@@ -187,12 +188,12 @@ func TestExecutionPreflightAndDurableInputs(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	a := &app{App: &cli.App{CrewFile: file}}
 	require.NoError(t, a.WithState(func(s *shift.Shift) error {
-		store := cli.WorkStore(s.Crew)
+		store := worklist.WorkStore(s.Crew)
 		w, err := store.Add(work.Work{Title: "Publish guide", Why: "reader", DoneWhen: "guide is available"}, time.Now())
 		require.NoError(t, err)
 		item, err := s.Tasks.Add(task.Task{Role: "dev", Asked: "Prepare a guide", Works: []string{w.ID}, Check: &donecheck.Spec{}}, s.Now())
 		require.NoError(t, err)
-		in := cli.ExecInputs(s)
+		in := worklist.ExecInputs(s)
 		cp, err := in.Capture(item, "draft", "proof", nil)
 		require.NoError(t, err)
 		st, err := working.RecordExec(s, item.ID, execution.Event{Kind: execution.Save, Checkpoint: cp})

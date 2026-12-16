@@ -1,16 +1,17 @@
-package cli
+package crewline
 
 import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
 // OwnCrew reports whether to is the crew this command runs for: a tell to it stays inside the crew.
-func (a *App) OwnCrew(me *mesh.Node, to mesh.Address) bool {
+func OwnCrew(crewPath string, me *mesh.Node, to mesh.Address) bool {
 	if me == nil || to.Node != me.Name {
 		return false
 	}
@@ -20,7 +21,7 @@ func (a *App) OwnCrew(me *mesh.Node, to mesh.Address) bool {
 		return false
 	}
 
-	path := a.CrewPath()
+	path := crewPath
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}
@@ -45,7 +46,7 @@ func CrossCrewSender(cr *crew.Crew, who, what string, to mesh.Address) error {
 
 	if disp == "" {
 		return fmt.Errorf("%s to %s: across crews only the dispatcher sends, and this crew has none; a role (%s) does not%s",
-			what, to, who, CodexThreadWords(who))
+			what, to, who, cli.CodexThreadWords(who))
 	}
 
 	named := disp
@@ -54,5 +55,5 @@ func CrossCrewSender(cr *crew.Crew, who, what string, to mesh.Address) error {
 	}
 
 	return fmt.Errorf("%s to %s: across crews only the dispatcher sends, to the other crew's dispatcher; this crew's is %s, and a role "+
-		"(%s) does not%s. Ask it: zmina send %s --when-idle \"<what to tell %s>\"", what, to, named, who, CodexThreadWords(who), disp, to)
+		"(%s) does not%s. Ask it: zmina send %s --when-idle \"<what to tell %s>\"", what, to, named, who, cli.CodexThreadWords(who), disp, to)
 }

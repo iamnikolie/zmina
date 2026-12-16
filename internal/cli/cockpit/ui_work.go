@@ -9,6 +9,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -26,7 +27,7 @@ func (a *area) workPage(key, id string, far []board.WorkItem) (board.WorkPage, e
 	p := board.WorkPage{Crew: key, Needs: []todolist.Item{}, Parts: []board.WorkPart{}, Steps: []board.WorkStep{}, Branches: []workops.WorkBranch{}, Met: []int{}, Links: []string{}}
 
 	err := a.ReadState(func(s *shift.Shift) error {
-		works, _, err := cli.WorkStore(s.Crew).Scan()
+		works, _, err := worklist.WorkStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}

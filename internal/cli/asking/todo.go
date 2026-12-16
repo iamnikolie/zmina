@@ -8,11 +8,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
+	"github.com/iamnikolie/zmina/internal/cli/ops/verdict"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -25,6 +24,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/word"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // recommendIsRec lets --recommend stand for --rec.
@@ -212,7 +213,7 @@ func (a *area) todoAddCommand() *cobra.Command {
 				// the lead told. A lead on another node is sent the question as a line; it stays here, addressed to it.
 				lead := todoflow.LeadOf(s, ask.Role)
 
-				var far *cli.AcrossFrom
+				var far *crewline.AcrossFrom
 				if lead == "" {
 					lead, far = a.farLead(s, ask.Role)
 				}
@@ -370,7 +371,7 @@ func (a *area) todoDecidedCommand() *cobra.Command {
 
 				if r := ask.Rule; r != nil && r.Branch != "" {
 					var why string
-					if r.Snapshot, why = rulework.SnapshotBatch(cmd.Context(), s, a.RuleEnv(s.Crew), *r, filedFrom); r.Snapshot == nil {
+					if r.Snapshot, why = rulework.SnapshotBatch(cmd.Context(), s, verdict.RuleEnv(a.App, s.Crew), *r, filedFrom); r.Snapshot == nil {
 						unstored = "nothing stored: the rule will say owner (" + why + ")"
 					}
 				}
@@ -776,7 +777,7 @@ func (a *area) todoAnswerCommand(action string) *cobra.Command {
 			}
 
 			// A worker's question kept on another node is answered there, by the lead it is addressed to (lead_across.go).
-			ref, far, err := a.FarID(args[0], "A-")
+			ref, far, err := crewline.FarID(a.CrewPath(), args[0], "A-")
 
 			switch {
 			case err != nil:
@@ -796,7 +797,7 @@ func (a *area) todoAnswerCommand(action string) *cobra.Command {
 				}
 
 				// A plugin's answer is the owner's own, given through it: it is recorded as his, and as through the plugin.
-				via, err := a.PluginVoice(s, voice)
+				via, err := verdict.PluginVoice(a.App, s, voice)
 				if err != nil {
 					return err
 				}

@@ -1,7 +1,7 @@
 package tasking
 
 import (
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/spf13/cobra"
 )
@@ -33,7 +33,7 @@ type taskChange struct {
 }
 
 func (o *taskChange) flags(c *cobra.Command, withRole bool) {
-	cli.HandoffFlag(c, &o.Handoff)
+	delivery.HandoffFlag(c, &o.Handoff)
 	c.Flags().StringVar(&o.Note, "note", "", "a note on the task")
 	c.Flags().BoolVar(&o.Force, "force", false, "close it although its worktree has uncommitted changes, or (done) "+
 		"it has criteria and no result, or (the owner and the dispatcher) its check was not run or failed: it is then "+

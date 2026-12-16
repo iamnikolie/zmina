@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/verdict"
 	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
@@ -350,7 +351,7 @@ func TestRuleGateDoneCheckReadsNoReplaceObjects(t *testing.T) {
 		`done_check: 'test "$GIT_NO_REPLACE_OBJECTS" = 1'`, 1)), 0o600))
 
 	c := mustCrew(t, file)
-	check := rulework.AcceptCheck(c, (&app{App: &cli.App{}}).RuleEnv(c))
+	check := rulework.AcceptCheck(c, verdict.RuleEnv(&cli.App{}, c))
 	require.NotNil(t, check.Run)
 
 	out, err := check.Run(context.Background(), t.TempDir())

@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/orgview"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/decisions"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/recovery"
@@ -15,6 +15,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/todoanswer"
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/word"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupOwner, build((*area).decisionsCommand)) }
@@ -123,13 +124,13 @@ func (a *area) readDecisions(s *shift.Shift, op string, args []string, five, mar
 	}
 	switch op {
 	case "groups":
-		works, err := cli.WorkStore(s.Crew).All()
+		works, err := worklist.WorkStore(s.Crew).All()
 		if err != nil {
 			return err
 		}
 		return a.PrintJSON(decisions.Groups(s.Crew, all, works, now))
 	case "conflicts":
-		words, bad, err := cli.SaidStore(s.Crew).Scan()
+		words, bad, err := orgview.SaidStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}
@@ -147,7 +148,7 @@ func (a *area) readDecisions(s *shift.Shift, op string, args []string, five, mar
 		}
 		return a.PrintJSON(decisions.Conflicts(said))
 	}
-	b, err := a.WorkBook(s)
+	b, err := worklist.WorkBook(a.App, s)
 	if err != nil {
 		return err
 	}
@@ -195,7 +196,7 @@ func (a *area) answerDecisionGroup(token, option string) error {
 		if len(bad) > 0 {
 			return errors.New("incomplete asks, no answer attempted")
 		}
-		works, err := cli.WorkStore(s.Crew).All()
+		works, err := worklist.WorkStore(s.Crew).All()
 		if err != nil {
 			return err
 		}

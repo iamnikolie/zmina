@@ -3,9 +3,10 @@ package asking
 import (
 	"fmt"
 
-	"github.com/spf13/cobra"
-
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
+	"github.com/iamnikolie/zmina/internal/cli/ops/verdict"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/spf13/cobra"
 )
 
 func (a *area) todoLiftCommand() *cobra.Command {
@@ -15,7 +16,7 @@ func (a *area) todoLiftCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// A worker's question kept on another node is lifted there, to the owner's list of that node (lead_across.go).
-			ref, far, err := a.FarID(args[0], "A-")
+			ref, far, err := crewline.FarID(a.CrewPath(), args[0], "A-")
 
 			switch {
 			case err != nil:
@@ -27,7 +28,7 @@ func (a *area) todoLiftCommand() *cobra.Command {
 			}
 
 			return a.WithState(func(s *shift.Shift) error {
-				out, err := a.LiftAsk(s, args[0])
+				out, err := verdict.LiftAsk(a.App, s, args[0])
 				if err != nil {
 					return err
 				}

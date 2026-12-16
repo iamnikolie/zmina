@@ -7,8 +7,10 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -21,7 +23,7 @@ var farTaskRe = regexp.MustCompile(`^(?i)t-?[0-9]{1,9}$`)
 
 // closeAcross sends a close, drop or reopen of task ref.id kept on ref.node, from the calling role: only --note goes with it;
 // the node there checks the caller filed it.
-func (a *area) closeAcross(ref cli.FarRef, st task.State, o taskChange) error {
+func (a *area) closeAcross(ref peercli.FarRef, st task.State, o taskChange) error {
 	if st != task.Done && st != task.Dropped && st != task.Open {
 		return fmt.Errorf("%s/%s is kept on %s: from here it is closed (done, dropped) or opened again (open), nothing else",
 			ref.Node, ref.ID, ref.Node)
@@ -88,8 +90,8 @@ var routePickFlags = []string{"route", "kind", "after"}
 // one), from the calling role: the flags it may carry, its repo named as the crew there names it, then the record and the
 // envelope. nil, nil when the task is not one that crosses (acrossOf): the caller refuses it as before. away is the line
 // that refuses it here (PlacedAway's, or AwayCopy's for role@node).
-func (a *area) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, away string, n ledger.NewTask) (*cli.AcrossLine, error) {
-	x, err := a.AcrossOf(s, role, node, "a task for it")
+func (a *area) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, away string, n ledger.NewTask) (*peercli.AcrossLine, error) {
+	x, err := crewline.AcrossOf(a.CrewKey(), s, role, node, "a task for it")
 
 	// The owner's hand, or a role not placed here: the way it had, its dispatcher there, is said with why this one is not.
 	if fr, rerr := s.Role(s.By); err != nil && (rerr != nil || !s.Crew.PlacedHere(fr)) {
@@ -127,7 +129,7 @@ func (a *area) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked,
 	wait, _ := cmd.Flags().GetDuration("wait")
 
 	p := mesh.TaskRequest{Asked: asked, Title: n.Title, Project: n.Project, Repo: n.Repo, Worktree: n.Worktree, Note: n.Note, Wait: wait > 0}
-	if err := cli.CheckTaskRequest(&p, n.Criteria); err != nil {
+	if err := crewline.CheckTaskRequest(&p, n.Criteria); err != nil {
 		return nil, fmt.Errorf("%s is placed on %s: %w", role, x.Node, err)
 	}
 
@@ -136,7 +138,7 @@ func (a *area) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked,
 		head = p.Title
 	}
 
-	line, err := a.QueueAcross(s, x, role, mesh.KindTaskRequest, p, head, "")
+	line, err := crewline.QueueAcross(s, x, role, mesh.KindTaskRequest, p, head, "")
 	if err != nil {
 		return nil, err
 	}

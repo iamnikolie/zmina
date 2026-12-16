@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -30,11 +30,11 @@ func CheckPlanHolds(c *crew.Crew, st *shift.State, now time.Time, add func(name,
 		st = shift.NewState()
 	}
 
-	for _, line := range cli.WaitLines((&shift.Shift{Crew: c, State: st}).PlanWaits(now), now) {
+	for _, line := range budget.WaitLines((&shift.Shift{Crew: c, State: st}).PlanWaits(now), now) {
 		add("holds", "ok", "release: %s", line)
 	}
 
-	for _, h := range cli.PlanHolds(c, st, now) {
+	for _, h := range budget.PlanHolds(c, st, now) {
 		words := fmt.Sprintf("%s: nothing is delivered to %s until %s; %d %s wait, the owner's own line passes (zmina limits)",
 			h.Label(), strings.Join(h.Roles, ", "), h.Reset.Format("Mon 15:04 MST"), h.Lines, txt.Plural(h.Lines, "line", "lines"))
 

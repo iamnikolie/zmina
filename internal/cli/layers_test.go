@@ -23,6 +23,7 @@ const module = "github.com/iamnikolie/zmina"
 const (
 	entry   = "entry"   // main.go and cmd: the root and the composition of the areas
 	area    = "area"    // internal/cli/<area>: one area of commands
+	ops     = "ops"     // reusable operations shared by command areas
 	run     = "run"     // internal/cli: one run's App and the area registry
 	domain  = "domain"  // internal/<subject>: the logic, and the *ops siblings that do its work with effects
 	base    = "base"    // small shared tools
@@ -44,6 +45,8 @@ func layerOf(pkg string) string {
 		return entry
 	case pkg == "internal/cli":
 		return run
+	case strings.HasPrefix(pkg, "internal/cli/ops/"):
+		return ops
 	case pkg == "internal/cli/clitest":
 		return fixture
 	case strings.HasPrefix(pkg, "internal/cli/"):
@@ -76,12 +79,13 @@ func areaOf(pkg string) string {
 // allowed is what a layer may import, besides its own layer where that is allowed.
 var allowed = map[string][]string{
 	entry:   {entry, area, run, texts},
-	area:    {area, run, domain, base, texts},
+	area:    {area, ops, run, domain, base, texts},
+	ops:     {run, domain, base, texts},
 	run:     {domain, base, texts},
 	domain:  {domain, base, texts},
 	base:    {base},
 	texts:   {},
-	fixture: {run, domain, base, fixture},
+	fixture: {ops, run, domain, base, fixture},
 	tool:    {domain, base, texts},
 }
 
@@ -150,6 +154,13 @@ func TestEdgeRules(t *testing.T) {
 		{"internal/cli/task", "internal/cli", false, true},
 		{"internal/cli/task", "internal/cli/task/store", false, true},
 		{"internal/cli/task", "internal/cli/ui", false, false},
+		{"internal/cli/tasking", "internal/cli/ops/assign", false, true},
+		{"internal/cli", "internal/cli/ops/assign", false, false},
+		{"internal/cli/ops/assign", "internal/cli", false, true},
+		{"internal/cli/ops/assign", "internal/cli/tasking", false, false},
+		{"internal/cli/ops/assign", "internal/cli/ops/budget", false, false},
+		{"internal/cli/ops/assign", "cmd", false, false},
+		{"cmd", "internal/crewname", false, true},
 		{"internal/cli/task", "internal/workops", false, true},
 		{"internal/cli/task", "cmd", false, false},
 		{"internal/cli", "internal/cli/task", false, false},

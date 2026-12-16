@@ -8,16 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
+	"github.com/stretchr/testify/require"
 )
 
 func deliveryRun(t *testing.T, file string, args ...string) string {
@@ -98,7 +98,7 @@ func TestWorkDeliveryAuthorAndReview(t *testing.T) {
 		_, err = cli.AskStore(c).CloseBy(all[0].ID, asks.Done, "", "owner", time.Now())
 		require.NoError(t, err)
 		w.Closed.Notice = ""
-		require.NoError(t, cli.WorkStore(c).Put(w))
+		require.NoError(t, worklist.WorkStore(c).Put(w))
 		workBeatRun(t, file, time.Now())
 		require.Equal(t, all[0].ID, getWork(t, file, "W-1").Closed.Notice)
 		all, _, err = cli.AskStore(c).Scan()
@@ -166,7 +166,7 @@ func TestWorkDeliveryGateCorrectsOnlyAutomaticClosures(t *testing.T) {
 	deliveryRun(t, file, "work", "add", "W-3", "T-1")
 	deliveryRun(t, file, "work", "done", "W-3", "--note", "the owner accepted the draft")
 	for _, id := range []string{"W-1", "W-2"} {
-		_, err := cli.WorkStore(c).Close(id, work.Done, "zmina", "every step and part is done", time.Now())
+		_, err := worklist.WorkStore(c).Close(id, work.Done, "zmina", "every step and part is done", time.Now())
 		require.NoError(t, err)
 	}
 	it, err := cli.AskStore(c).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work", Work: "W-2", Quiet: true}, time.Now())
@@ -219,7 +219,7 @@ func TestWorkDeliveryBudgetBeforeParent(t *testing.T) {
 	}
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.WithState(func(s *shift.Shift) error {
-		b, err := a.WorkBook(s)
+		b, err := worklist.WorkBook(a.App, s)
 		if err != nil {
 			return err
 		}
@@ -251,7 +251,7 @@ func TestWorkDeliveryRetryCannotDuplicateAnUnreadableReceipt(t *testing.T) {
 	data := mustRead(t, path)
 	// A crash between saving the ask and recording its ID, then a broken file.
 	w.Closed.Notice = ""
-	require.NoError(t, cli.WorkStore(c).Put(w))
+	require.NoError(t, worklist.WorkStore(c).Put(w))
 	require.NoError(t, os.WriteFile(path, []byte("{"), 0600))
 	workBeatRun(t, file, now)
 	require.Empty(t, getWork(t, file, "W-1").Closed.Notice)

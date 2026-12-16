@@ -5,12 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/usage"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // The days of usage are the crew's: a reply at 05:00 in Tokyo on the 11th is the 11th though it is still the 10th
@@ -50,7 +49,7 @@ func TestUsageDaysOfSeveralCrewsAreEachOwn(t *testing.T) {
 	tokyo := usageZoneCrew(t, time.UTC, "timezone: Asia/Tokyo\n", replied)
 	local := usageZoneCrew(t, time.UTC, "", replied)
 
-	prices, err := cost.Load(cli.PricesPath())
+	prices, err := cost.Load(budget.PricesPath())
 	require.NoError(t, err)
 
 	cells, problems := usage.Cells([]usage.Crew{{Key: "tokyo", Path: tokyo}, {Key: "local", Path: local}}, "", time.Time{}, prices)

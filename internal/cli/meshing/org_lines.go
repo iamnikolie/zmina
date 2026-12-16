@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -41,7 +42,7 @@ func isOrgTarget(arg string) bool { return strings.Contains(arg, "/") }
 // the record first, then the envelope. On this node it is checked first as the receiving crew checks it, so a line that
 // would be refused there is refused here, with why; on another node the receiving crew's file is out of reach, and the
 // declaration's binding of its node is what this side checks.
-func (a *area) lineOrg(s *shift.Shift, arg, text, taskID string) (*cli.AcrossLine, error) {
+func (a *area) lineOrg(s *shift.Shift, arg, text, taskID string) (*peercli.AcrossLine, error) {
 	t, err := orgops.ParseTarget(arg)
 	if err != nil {
 		return nil, err
@@ -62,7 +63,7 @@ func (a *area) lineOrg(s *shift.Shift, arg, text, taskID string) (*cli.AcrossLin
 
 	// Its answer and receipts come back to the crew of this name here: that has to be this crew file.
 	key := a.CrewKey()
-	if reg, err := localnode.LocalCrew(key); err != nil || !cli.SameFile(reg.Path, s.Crew.Path) {
+	if reg, err := localnode.LocalCrew(key); err != nil || !crewline.SameFile(reg.Path, s.Crew.Path) {
 		return nil, fmt.Errorf("send to %s: a line to another crew's role goes from a crew registered on this node, and %s is not one "+
 			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml", arg, s.Crew.Path)
 	}
@@ -147,7 +148,7 @@ func (a *area) lineOrg(s *shift.Shift, arg, text, taskID string) (*cli.AcrossLin
 	}
 
 	// Kept before it goes, so its receipts have a record to land on.
-	store := cli.CrewLineStore(s.Crew)
+	store := crewline.CrewLineStore(s.Crew)
 	if err := store.PruneOut(now, message.CrewLineKeep); err != nil {
 		return nil, err
 	}
@@ -162,12 +163,12 @@ func (a *area) lineOrg(s *shift.Shift, arg, text, taskID string) (*cli.AcrossLin
 
 	s.Log(from, "line-org", taskID, fmt.Sprintf("%s to %s on %s (organization %s rev %d): %s", rid, t, node, d.Name, d.Rev, rec.Head))
 
-	return &cli.AcrossLine{Me: me, Env: e, Rec: rec, Node: node, Space: refs}, nil
+	return &peercli.AcrossLine{Me: me, Env: e, Rec: rec, Node: node, Space: refs}, nil
 }
 
 // handOrg says the line is queued, then hands it to its crew on this node at once (the ticker tries within a minute
 // otherwise), and says where it is.
-func (a *area) handOrg(x *cli.AcrossLine) {
+func (a *area) handOrg(x *peercli.AcrossLine) {
 	to := mustAddr(x.Rec.To)
 	fmt.Fprintf(a.Out, "queued %s: a line for %s/%s on %s\n", x.Rec.RequestID, to.Crew, x.Rec.ToRole, x.Node)
 
@@ -348,7 +349,7 @@ func orgLineAdmitted(s *shift.Shift, marker string) (string, bool) {
 		return fmt.Sprintf("its marker %s names no envelope, so where it came from is not known", marker), false
 	}
 
-	store := cli.CrewLineStore(s.Crew)
+	store := crewline.CrewLineStore(s.Crew)
 
 	t, err := store.LoadIn(env)
 	if err != nil {
@@ -419,7 +420,7 @@ func crewLineDest(t message.CrewLineOut) string {
 // line's, and the revisions are those on the text it carries.
 
 // sayNames says, for each file of the space a line names, that it waits on its node for the revision named.
-func (a *area) sayNames(x *cli.AcrossLine) {
+func (a *area) sayNames(x *peercli.AcrossLine) {
 	for _, r := range x.Space {
 		fmt.Fprintf(a.Out, "it names %s: on %s it goes to %s once that node's copy of the space has revision %s\n", r, x.Node,
 			x.Rec.ToRole, shortID(r.Rev))

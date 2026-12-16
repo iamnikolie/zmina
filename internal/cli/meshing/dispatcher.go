@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -48,7 +49,7 @@ func (a *area) sendDispatcher(words []string, o dispatcherLine) (to string, hand
 
 	return cr.Dispatcher, true, a.WithState(func(s *shift.Shift) error {
 		if o.Key != "" {
-			return a.ReportLine(s, o.Key, text)
+			return crewline.ReportLine(a.Out, s, o.Key, text)
 		}
 
 		return a.noteLine(s, o.From, text, o.IfUp)

@@ -8,7 +8,9 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todoflow"
 	"github.com/iamnikolie/zmina/internal/todolist"
@@ -17,7 +19,7 @@ import (
 
 // replyAcross sends an answer to, or a lift of, ask ref.id kept on ref.node, from the calling role: the node there checks the
 // ask is addressed to it. A park is the owner's list's: a lead lifts what it cannot settle.
-func (a *area) replyAcross(ref cli.FarRef, action, words string) error {
+func (a *area) replyAcross(ref peercli.FarRef, action, words string) error {
 	switch {
 	case action == "park":
 		return fmt.Errorf("%s/%s waits on you, not on the owner: answer it, or lift it to him (zmina todo lift %s/%s)",
@@ -37,7 +39,7 @@ func (a *area) replyAcross(ref cli.FarRef, action, words string) error {
 // farLead is the lead role works under when that lead runs on another node of the crew, with the way a line to it goes from here:
 // "" and nil when role has no lead, its lead runs here or is moving, the caller is not role itself, or no line to it can go from
 // here (the question then goes to the owner, as it did before).
-func (a *area) farLead(s *shift.Shift, role string) (string, *cli.AcrossFrom) {
+func (a *area) farLead(s *shift.Shift, role string) (string, *crewline.AcrossFrom) {
 	r, err := s.Role(role)
 	if err != nil || r.Lead == "" || todoflow.BaseRole(s.By) != todoflow.BaseRole(role) {
 		return "", nil
@@ -48,7 +50,7 @@ func (a *area) farLead(s *shift.Shift, role string) (string, *cli.AcrossFrom) {
 		return "", nil
 	}
 
-	x, err := a.AcrossOf(s, r.Lead, "", "a question to it")
+	x, err := crewline.AcrossOf(a.CrewKey(), s, r.Lead, "", "a question to it")
 	if err != nil || x == nil {
 		return "", nil
 	}
@@ -59,7 +61,7 @@ func (a *area) farLead(s *shift.Shift, role string) (string, *cli.AcrossFrom) {
 // tellFarLead sends a worker's lead on another node a line of the question ask (on its list, or on the owner's for security), as
 // tellLead says it to a lead here, with the ask named <node>/A-n. A line that cannot be queued leaves the question on the owner's
 // list. It returns what the asker is told on stderr.
-func (a *area) tellFarLead(s *shift.Shift, x *cli.AcrossFrom, lead string, ask asks.Ask) string {
+func (a *area) tellFarLead(s *shift.Shift, x *crewline.AcrossFrom, lead string, ask asks.Ask) string {
 	ref := txt.IfEmpty(s.Crew.Here, s.Node) + "/" + ask.ID
 
 	var text string
@@ -82,7 +84,7 @@ func (a *area) tellFarLead(s *shift.Shift, x *cli.AcrossFrom, lead string, ask a
 		where = ask.ID + " is on the owner's list (security), and your lead " + lead + " on " + x.Node
 	}
 
-	line, err := a.QueueAcross(s, x, lead, mesh.KindCrewLine, mesh.CrewLine{Text: text, Task: about}, text, about)
+	line, err := crewline.QueueAcross(s, x, lead, mesh.KindCrewLine, mesh.CrewLine{Text: text, Task: about}, text, about)
 	if err != nil {
 		if ask.ForOwner() {
 			return where + " could not be told: " + err.Error()

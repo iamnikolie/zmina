@@ -3,7 +3,7 @@ package meshing
 import (
 	"fmt"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/peernote"
@@ -16,7 +16,7 @@ import (
 // tellAllowed is crossCrewSender for zmina tell: nothing is refused for this crew itself, and a role of a crew in an organization
 // tells the dispatcher of another crew of it (orgTells).
 func (a *area) tellAllowed(me *mesh.Node, to mesh.Address, what string) error {
-	if a.OwnCrew(me, to) {
+	if crewline.OwnCrew(a.CrewPath(), me, to) {
 		return nil
 	}
 
@@ -30,7 +30,7 @@ func (a *area) tellAllowed(me *mesh.Node, to mesh.Address, what string) error {
 		return fmt.Errorf("%s to %s: the crew file does not load, so its dispatcher is not known: %w", what, to, err)
 	}
 
-	refused := cli.CrossCrewSender(cr, who, what, to)
+	refused := crewline.CrossCrewSender(cr, who, what, to)
 	if refused == nil || cr.Org == "" {
 		return refused
 	}

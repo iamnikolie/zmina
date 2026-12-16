@@ -7,6 +7,10 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
+	"github.com/iamnikolie/zmina/internal/cli/ops/verdict"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/spf13/cobra"
@@ -62,7 +66,7 @@ func (a *area) startForLine(s *shift.Shift, role, text string, went bool) string
 		return ""
 	}
 
-	if !cli.StartsSeats(s) {
+	if !assign.StartsSeats(s) {
 		return ""
 	}
 
@@ -150,11 +154,11 @@ func (a *area) sendCommand() *cobra.Command {
 				return errors.New("--by answers a question a role of this crew ended its turn on, never another crew's role")
 			}
 
-			var across, inOrg *cli.AcrossLine
+			var across, inOrg *peercli.AcrossLine
 
 			err := a.WithState(func(s *shift.Shift) error {
 				if via != "" {
-					plug, err := a.PluginVoice(s, via)
+					plug, err := verdict.PluginVoice(a.App, s, via)
 					if err != nil {
 						return err
 					}
@@ -163,7 +167,7 @@ func (a *area) sendCommand() *cobra.Command {
 				}
 
 				// A role of this crew named with its crew, or with its node and crew: the role, or its copy on that node, as below.
-				if own, ok := a.OwnRoleTarget(s, args[0]); ok {
+				if own, ok := crewline.OwnRoleTarget(a.CrewKey(), s, args[0]); ok {
 					args[0] = own
 				}
 

@@ -1,10 +1,12 @@
-package cli
+// Package roleterm serves local role terminals and reaches the same operations on another node.
+package roleterm
 
 import (
 	"context"
 	"errors"
 	"fmt"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/registry"
@@ -14,12 +16,18 @@ import (
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
-// LocalTerminals serves this machine's terminals to both attach and the mesh.
-func (a *App) LocalTerminals() *mesh.TerminalServices {
-	return &mesh.TerminalServices{List: a.localTerminals, Open: a.localTerminal, History: a.localTerminalHistory}
+// Bind adds the local terminal handlers to a node's services.
+func (t Terminals) Bind(svc *mesh.TerminalServices) {
+	svc.List, svc.Open, svc.History = t.list, t.open, t.history
 }
 
-func (a *App) localTerminalHistory(key, role string, lines int) (string, error) {
+// Terminals serves local roles and connects to the same service on peers.
+type Terminals struct{ *cli.App }
+
+// For binds the service to one command run.
+func For(a *cli.App) Terminals { return Terminals{a} }
+
+func (a Terminals) history(key, role string, lines int) (string, error) {
 	if lines < 1 || lines > 10000 {
 		return "", errors.New("history lines: 1–10000")
 	}
@@ -56,7 +64,7 @@ func (a *App) localTerminalHistory(key, role string, lines int) (string, error) 
 	return mesh.HistoryText(shift.MaskTags(text)), err
 }
 
-func (a *App) localTerminals() ([]mesh.TerminalTarget, error) {
+func (a Terminals) list() ([]mesh.TerminalTarget, error) {
 	out := []mesh.TerminalTarget{}
 	for _, c := range localnode.LocalCrews(a.ExtraCrew()) {
 		err := a.Aimed(c.Path).ReadState(func(s *shift.Shift) error {
@@ -72,7 +80,7 @@ func (a *App) localTerminals() ([]mesh.TerminalTarget, error) {
 	return out, nil
 }
 
-func (a *App) localTerminal(ctx context.Context, key, role string, cols, rows uint16) (mesh.Terminal, error) {
+func (a Terminals) open(ctx context.Context, key, role string, cols, rows uint16) (mesh.Terminal, error) {
 	if cols < 2 || cols > 500 || rows < 2 || rows > 300 {
 		return nil, errors.New("invalid terminal size")
 	}

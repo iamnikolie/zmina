@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -94,7 +95,7 @@ func takenRecord(t *testing.T, office string) message.CrewLineIn {
 	c, err := crew.Load(office)
 	require.NoError(t, err)
 
-	all, err := cli.CrewLineStore(c).AllIn()
+	all, err := crewline.CrewLineStore(c).AllIn()
 	require.NoError(t, err)
 	require.Len(t, all, 1)
 
@@ -106,7 +107,7 @@ func saveTaken(t *testing.T, office string, rec message.CrewLineIn) {
 
 	c, err := crew.Load(office)
 	require.NoError(t, err)
-	require.NoError(t, cli.CrewLineStore(c).SaveIn(rec))
+	require.NoError(t, crewline.CrewLineStore(c).SaveIn(rec))
 }
 
 // Point 1, send (lineOrg), unknown: a declaration that does not read opens nothing, and nothing is queued. The stale case

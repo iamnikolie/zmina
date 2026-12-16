@@ -11,10 +11,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/doc"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
-	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
-	"github.com/iamnikolie/zmina/internal/work"
 )
 
 // ReserveUnit charges one unit of the crew's autonomy budget, refused past it.
@@ -64,17 +62,6 @@ func TaskStore(c *crew.Crew) *task.Store {
 // EventLog is the crew's event log.
 func EventLog(c *crew.Crew) *events.Log {
 	return &events.Log{Path: c.Layout().Events()}
-}
-
-// WorkStore is the crew's works.
-func WorkStore(c *crew.Crew) *work.Store { return &work.Store{Dir: c.Layout().Works()} }
-
-// LessonDir is where the crew keeps its lessons.
-func LessonDir(c *crew.Crew) string { return filepath.Join(c.StateDir(), "lessons") }
-
-// LessonStore is the crew's lessons.
-func LessonStore(c *crew.Crew) *lesson.Store {
-	return &lesson.Store{Dir: filepath.Join(LessonDir(c), "items")}
 }
 
 // DocStore is the crew's documents, next to its crew file.

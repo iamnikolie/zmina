@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
+	"github.com/iamnikolie/zmina/internal/cli/ops/orgview"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/spf13/cobra"
 )
 
 func (a *area) coordView(view, desc string) *cobra.Command {
@@ -23,7 +23,7 @@ func (a *area) coordView(view, desc string) *cobra.Command {
 				return err
 			}
 		}
-		places, err := a.CoordPlaces(include, org, true)
+		places, err := orgview.CoordPlaces(a.App, include, org, true)
 		if err != nil {
 			return err
 		}
@@ -73,7 +73,7 @@ func (a *area) coordView(view, desc string) *cobra.Command {
 				fmt.Fprintf(a.Out, "%s · %s · %s · %s\n", row.Status, row.Place, row.Name, strings.Join(row.Evidence, ", "))
 			}
 		case "impact":
-			r, err := scope.Impact(a.CoordHere(), role, node, now)
+			r, err := scope.Impact(orgview.CoordHere(a.CrewKey()), role, node, now)
 			if err != nil {
 				return err
 			}
@@ -151,7 +151,7 @@ func (a *area) coordWrite(kind string) *cobra.Command {
 		if err := a.OwnerHand("coord " + kind); err != nil {
 			return err
 		}
-		action.Kind, action.Key, action.Local = kind, args[0], a.CoordHere()
+		action.Kind, action.Key, action.Local = kind, args[0], orgview.CoordHere(a.CrewKey())
 		if kind == "offer" {
 			action.Source = args[1]
 			d, err := time.Parse(time.RFC3339, by)
@@ -160,7 +160,7 @@ func (a *area) coordWrite(kind string) *cobra.Command {
 			}
 			action.By = d
 		}
-		places, err := a.CoordPlaces([]string{other}, "", false)
+		places, err := orgview.CoordPlaces(a.App, []string{other}, "", false)
 		if err != nil {
 			return err
 		}
@@ -213,7 +213,7 @@ func (a *area) recordAgreement(scope coord.Scope, action coord.Action) (coord.En
 		return coord.Entry{}, false, err
 	}
 	defer l.Release()
-	if action.Local != a.CoordHere() {
+	if action.Local != orgview.CoordHere(a.CrewKey()) {
 		return coord.Entry{}, false, fmt.Errorf("crew address changed, retry")
 	}
 	local, err := coordRead(c, l.State, action.Local, "local", true)

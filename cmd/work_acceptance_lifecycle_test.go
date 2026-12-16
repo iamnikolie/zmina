@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/acceptance"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -70,7 +71,7 @@ func TestAcceptanceOriginalAuthorCannotJudgeAfterReassignment(t *testing.T) {
 			// Simulate an approval persisted by a build without this check.
 			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 			require.NoError(t, a.WithState(func(s *shift.Shift) error {
-				store := cli.WorkStore(s.Crew)
+				store := worklist.WorkStore(s.Crew)
 				w, err := store.Get("W-1")
 				if err != nil {
 					return err

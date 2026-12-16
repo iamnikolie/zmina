@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -262,7 +262,7 @@ func hopBundleRefusal(cr *crew.Crew, b move.Bundle, call mesh.HopCall, here stri
 // hopTranscriptPlaced checks that the conversation the hop resumes the role on was placed here by the hop's transfer: the same
 // conversation, from the node the hop comes from, of the role.
 func hopTranscriptPlaced(cr *crew.Crew, b move.Bundle, from string) error {
-	done, err := cli.TranscriptStage(cr).Receipt(b.Hop.Transfer)
+	done, err := peercli.TranscriptStage(cr).Receipt(b.Hop.Transfer)
 	if err != nil {
 		return err
 	}

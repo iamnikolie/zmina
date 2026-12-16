@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/localnode"
@@ -34,7 +36,7 @@ func (a *area) workBeat(now time.Time) {
 		return
 	}
 
-	works, _, _ := cli.WorkStore(c).Scan()
+	works, _, _ := worklist.WorkStore(c).Scan()
 	open := work.HasOpenWork(works)
 	measure := workops.FollowUpsDue(c.StateDir(), works, now)
 	if open || measure || slices.ContainsFunc(works, func(w work.Work) bool { return workops.ReceiptDue(w) || w.Retract != nil }) {
@@ -50,7 +52,7 @@ func (a *area) workBeat(now time.Time) {
 			a.settleParked(s)
 			a.moveWorks(s, now, checked)
 			if measure {
-				current, _, err := cli.WorkStore(s.Crew).Scan()
+				current, _, err := worklist.WorkStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}
@@ -71,7 +73,7 @@ func (a *area) workBeat(now time.Time) {
 
 // settleParked lets the works go on whose step waits on a parked item that is closed (workops.SettleParked), under the state lock.
 func (a *area) settleParked(s *shift.Shift) {
-	b, err := a.WorkBook(s)
+	b, err := worklist.WorkBook(a.App, s)
 	if err != nil {
 		return
 	}
@@ -88,13 +90,13 @@ func (a *area) settleParked(s *shift.Shift) {
 
 // moveWorks is one pass of the work beat, under the state lock.
 func (a *area) moveWorks(s *shift.Shift, now time.Time, checked workops.Landings) {
-	b, err := a.WorkBook(s)
+	b, err := worklist.WorkBook(a.App, s)
 	if err != nil {
 		return
 	}
 
 	workops.ApplyLandings(s, b, checked)
-	store := cli.WorkStore(s.Crew)
+	store := worklist.WorkStore(s.Crew)
 
 	if slices.ContainsFunc(b.Works, func(w work.Work) bool { return w.State.Open() && w.Budget > 0 && !w.WasTold("budget") }) {
 		workops.CheckBudgets(s, b, workops.Costs(s, b, now, a.CrewKey))
@@ -191,7 +193,7 @@ func (a *area) tellStuck(s *shift.Shift, stuck []workops.Stuck) {
 		}
 	}
 
-	store := cli.WorkStore(s.Crew)
+	store := worklist.WorkStore(s.Crew)
 
 	for _, x := range stuck {
 		// Read again: the pass may have written it since.
@@ -236,7 +238,7 @@ func (a *area) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Tim
 		"with zmina work out %s --what \"the reminder\" --to \"<whom>\" --yes <A-n>. Close this step with your handoff.", what, w.Title,
 		w.ID, cli.AlarmTime(s, wt.Since), w.ID, w.ID)
 
-	t, pane, err := a.OpenTask(s, cli.RolePick{Role: role, Asked: asked}, ledger.NewTask{
+	t, pane, err := assign.OpenTask(a.App, s, assign.RolePick{Role: role, Asked: asked}, ledger.NewTask{
 		Title: "Reminder: " + what, Project: w.Project, Works: []string{w.ID}})
 	if err != nil {
 		s.Log("", "work-failed", w.ID, "reminder step not made: "+err.Error())
@@ -244,7 +246,7 @@ func (a *area) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Tim
 		return
 	}
 
-	a.AssignTo(s, t, pane)
+	assign.AssignTo(a.Err, s, t, pane)
 
 	every := wt.Every
 	if every < 24*time.Hour {

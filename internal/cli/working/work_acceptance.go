@@ -8,6 +8,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/acceptance"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -76,7 +77,7 @@ type acceptanceView struct {
 
 func (a *area) acceptanceView(s *shift.Shift, id string) (acceptanceView, error) {
 	var v acceptanceView
-	w, err := cli.WorkStore(s.Crew).Get(id)
+	w, err := worklist.WorkStore(s.Crew).Get(id)
 	if err != nil {
 		return v, err
 	}
@@ -100,7 +101,7 @@ func (a *area) writeAcceptance(s *shift.Shift, v acceptanceView, verb string) er
 	if err := acceptance.Save(s.Crew.StateDir(), &v.w, v.r); err != nil {
 		return err
 	}
-	if err := cli.WorkStore(s.Crew).Put(v.w); err != nil {
+	if err := worklist.WorkStore(s.Crew).Put(v.w); err != nil {
 		return err
 	}
 	s.Log("", "work-acceptance", v.w.ID, verb+" "+v.w.Acceptance)
@@ -115,7 +116,7 @@ func (a *area) beginAcceptanceTrial(id, attempt string) error {
 		if err := a.OwnerHandIn(s, "acceptance observations"); err != nil {
 			return err
 		}
-		w, err := cli.WorkStore(s.Crew).Get(id)
+		w, err := worklist.WorkStore(s.Crew).Get(id)
 		if err != nil {
 			return err
 		}
@@ -315,7 +316,7 @@ func (a *area) acceptanceWrite(id, file string, review bool) error {
 			if err = a.writeAcceptance(s, view, "measure"); err != nil {
 				return err
 			}
-			view.w, err = cli.WorkStore(s.Crew).Get(view.w.ID)
+			view.w, err = worklist.WorkStore(s.Crew).Get(view.w.ID)
 			if err != nil {
 				return err
 			}
@@ -385,7 +386,7 @@ func (a *area) acceptanceRead(id, op, artifact string) error {
 
 func (a *area) acceptanceReport(due bool) error {
 	return a.ReadState(func(s *shift.Shift) error {
-		works, bad, err := cli.WorkStore(s.Crew).Scan()
+		works, bad, err := worklist.WorkStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}

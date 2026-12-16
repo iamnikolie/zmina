@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // In a crew that has a seat on the shared Codex daemon, a command with no $ZMINA_ROLE and a Codex thread no seat runs acts as codex-thread,
@@ -51,7 +51,7 @@ func TestACodexThreadOfNoSeatSignsAsCodexThreadWhereSeatsAreShared(t *testing.T)
 
 	assert.Equal(t, map[string]string{"a seat's own thread": "dev", "a thread of no seat": "codex-thread", "the plain shell": "hand", "a role": "dev2"}, by)
 
-	lessons, err := cli.LessonStore(mustCrew(t, file)).All()
+	lessons, err := itemview.LessonStore(mustCrew(t, file)).All()
 	require.NoError(t, err)
 
 	got := map[string]string{}

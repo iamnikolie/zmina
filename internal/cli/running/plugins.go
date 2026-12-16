@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/verdict"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/pluginhost"
@@ -279,7 +280,7 @@ func (a *area) chooseCommand() *cobra.Command {
 // dialog is the question's id, refused when the screen shows another; voice a plugin answering in the owner's voice.
 func (a *area) choose(role string, n int, dialog, voice string) error {
 	return a.WithState(func(s *shift.Shift) error {
-		via, err := a.PluginVoice(s, voice)
+		via, err := verdict.PluginVoice(a.App, s, voice)
 		if err != nil {
 			return err
 		}

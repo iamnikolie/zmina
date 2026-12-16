@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/learn"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -197,7 +198,7 @@ func (a *area) learnTask(c *crew.Crew, st *learn.State, cd learn.Candidate, now 
 	err := a.Aimed(c.Path).WithState(func(s *shift.Shift) error {
 		s.By = "zmina"
 
-		pick, err := a.PickRole(s, cli.RouteAsk{Project: "zmina"}, true, "", []string{text})
+		pick, err := assign.PickRole(a.Err, s, assign.RouteAsk{Project: "zmina"}, true, "", []string{text})
 		if err != nil {
 			_, nerr := s.Note("zmina", "learn: the owner picked "+cd.ID+" on "+open.Ask+" and no route gives project zmina a seat ("+
 				err.Error()+"): make it a task — "+text, false)
@@ -205,7 +206,7 @@ func (a *area) learnTask(c *crew.Crew, st *learn.State, cd learn.Candidate, now 
 			return nerr
 		}
 
-		t, _, err := a.OpenTask(s, pick, ledger.NewTask{Title: "zmina learn: " + cd.Title, Project: "zmina",
+		t, _, err := assign.OpenTask(a.App, s, pick, ledger.NewTask{Title: "zmina learn: " + cd.Title, Project: "zmina",
 			Repo: c.Learn.Repo, Worktree: c.Learn.Repo != "", Base: "main",
 			Criteria: []string{"the change named in the candidate, or a smaller one that moves the same number",
 				"internal/reference/skill/skill_*.md updated if a command or the crew file changes"}})

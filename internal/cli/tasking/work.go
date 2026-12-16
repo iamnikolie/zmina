@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/orgview"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/coord"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
@@ -34,7 +36,7 @@ func (a *area) taskWorks(s *shift.Shift, given []string) ([]string, string, erro
 			}
 
 			if r.Local(node, key) {
-				w, err := cli.WorkStore(s.Crew).Get(r.ID)
+				w, err := worklist.WorkStore(s.Crew).Get(r.ID)
 				if err != nil {
 					return nil, "", err
 				}
@@ -74,7 +76,7 @@ func (a *area) taskWorks(s *shift.Shift, given []string) ([]string, string, erro
 // Canonicalize an explicit name for this ledger to the same T-ID the
 // existing local waiter and the cycle guard recognize. Leave people alone.
 func (a *area) coordWait(on string) string {
-	here := a.CoordHere()
+	here := orgview.CoordHere(a.CrewKey())
 	ref, ok := coord.Ref(here, on)
 	if ok && strings.HasPrefix(ref, here+"/") && task.ValidID(strings.TrimPrefix(ref, here+"/")) {
 		return strings.TrimPrefix(ref, here+"/")
@@ -91,7 +93,7 @@ func (a *area) workLimitAsk(s *shift.Shift, t task.Task, kind, title, text strin
 			continue
 		}
 
-		w, err := cli.WorkStore(s.Crew).Get(r.ID)
+		w, err := worklist.WorkStore(s.Crew).Get(r.ID)
 		if err != nil || !w.State.Open() {
 			continue
 		}

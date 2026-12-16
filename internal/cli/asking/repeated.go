@@ -7,6 +7,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/orgview"
 	"github.com/iamnikolie/zmina/internal/todoflow"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/word"
@@ -24,7 +25,7 @@ func (a *area) repeatOf(ctx context.Context, ask asks.Ask, now time.Time) (like 
 	ctx, cancel := context.WithTimeout(ctx, repeatWait)
 	defer cancel()
 
-	all, _ := a.SaidOrg(ctx)
+	all, _ := orgview.SaidOrg(a.App, ctx)
 
 	if l, ok := word.Like(ask.Text, all); ok {
 		like = &l

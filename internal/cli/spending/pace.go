@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -90,7 +90,7 @@ func (a *area) unpace(s *shift.Shift) error {
 // may not be started now (shift.StartBlock).
 func (a *area) startBlocked(s *shift.Shift, role string) bool {
 	pane, err := s.Tmux.Probe(role)
-	if err != nil || pane.State == tmux.Up || !cli.AssignStart(s, role) {
+	if err != nil || pane.State == tmux.Up || !assign.AssignStart(s, role) {
 		return false
 	}
 
@@ -113,12 +113,12 @@ func (a *area) letGo(s *shift.Shift, t task.Task) error {
 	// A role that is no seat here (gone from the file, placed away) is not handed it: the open task waits for the dispatcher.
 	if pane, perr := s.Tmux.Probe(open.Role); perr == nil {
 		if pane.State == tmux.Up {
-			_, err = a.HandOut(s, open)
+			_, err = assign.HandOut(a.Err, s, open)
 
 			return err
 		}
 
-		a.AssignTo(s, open, pane)
+		assign.AssignTo(a.Err, s, open, pane)
 	}
 
 	return nil

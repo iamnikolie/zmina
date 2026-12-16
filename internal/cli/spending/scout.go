@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/spf13/cobra"
-
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -14,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/watch"
+	"github.com/spf13/cobra"
 )
 
 // scoutTitleMax bounds the title a scout's task gets from its news.
@@ -38,11 +38,11 @@ func (a *area) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Tas
 
 	args, byRoute := []string{asked}, wt.Role == ""
 	if !byRoute {
-		role, through := cli.ThroughLead(s, wt.Role, asked)
+		role, through := assign.ThroughLead(s, wt.Role, asked)
 		args = []string{role, through}
 	}
 
-	pick, err := a.PickRole(s, cli.RouteAsk{Repo: wt.Repo, Project: wt.Project, Kind: wt.Kind}, byRoute, "", args)
+	pick, err := assign.PickRole(a.Err, s, assign.RouteAsk{Repo: wt.Repo, Project: wt.Project, Kind: wt.Kind}, byRoute, "", args)
 	if err != nil {
 		return task.Task{}, err
 	}
@@ -60,19 +60,19 @@ func (a *area) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Tas
 
 	// A scout's task is background work unless its task: block says otherwise: while its class waits for the plan's pace it is
 	// made waiting (task.Paced), not handed; the ticker hands it once its class goes again.
-	n.Paced = a.PacedFor(s, pick.Role, task.Task{Class: n.Class, Scout: n.Scout}.ClassOf())
+	n.Paced = budget.PacedFor(a.Err, s, pick.Role, task.Task{Class: n.Class, Scout: n.Scout}.ClassOf())
 
-	t, pane, err := a.OpenTask(s, pick, n)
+	t, pane, err := assign.OpenTask(a.App, s, pick, n)
 	if err != nil || t.WaitsForPace() {
 		return t, err
 	}
 
 	if pane.State == tmux.Up {
-		return a.HandOut(s, t)
+		return assign.HandOut(a.Err, s, t)
 	}
 
 	// A seat that is down is started on it with reconcile: assign; else the task waits for it, as any task does.
-	if started, _ := a.AssignTo(s, t, pane); started {
+	if started, _ := assign.AssignTo(a.Err, s, t, pane); started {
 		if again, gerr := s.Tasks.Get(t.ID); gerr == nil {
 			t = again
 		}

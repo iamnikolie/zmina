@@ -9,10 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/registry"
@@ -20,6 +19,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
+	"github.com/spf13/cobra"
 )
 
 // simTurnGap is the longest pause within one turn: replies further apart are two turns. simWaitCap is the longest wait
@@ -77,7 +77,7 @@ func (a *area) simProfile(from, to time.Time) (*sim.Profile, error) {
 		return nil, err
 	}
 
-	prices, err := cost.Load(cli.PricesPath())
+	prices, err := cost.Load(budget.PricesPath())
 	if err != nil {
 		return nil, err
 	}

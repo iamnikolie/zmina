@@ -11,15 +11,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/learning"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // pruneCrew is a crew with lessons and pruning per top, its agentic-os carrying two merged lessons on origin.
@@ -114,13 +114,13 @@ func TestLessonPruneEndToEnd(t *testing.T) {
 	assert.Contains(t, testgit.Run(t, origin, "show", "main:CLAUDE.md"), "old.sh", "nothing merged")
 
 	c := mustCrew(t, file)
-	pst, err := lesson.LoadPruneState(cli.LessonDir(c))
+	pst, err := lesson.LoadPruneState(itemview.LessonDir(c))
 	require.NoError(t, err)
 	require.NotNil(t, pst.Open)
 	assert.Equal(t, []string{"LS-1"}, pst.Open.Applied)
 	assert.Contains(t, pst.Reviewed, "LS-2", "a kept rule is read again last")
 
-	lst, err := lesson.LoadState(cli.LessonDir(c))
+	lst, err := lesson.LoadState(itemview.LessonDir(c))
 	require.NoError(t, err)
 	assert.Nil(t, lst.Open, "the lessons' own record never holds the prune MR")
 
@@ -161,7 +161,7 @@ func TestLessonPruneEndToEnd(t *testing.T) {
 
 	a.PruneBeat(time.Now().Add(lesson.CheckEvery))
 
-	pst, err = lesson.LoadPruneState(cli.LessonDir(c))
+	pst, err = lesson.LoadPruneState(itemview.LessonDir(c))
 	require.NoError(t, err)
 	assert.Nil(t, pst.Open)
 
@@ -233,7 +233,7 @@ func TestLessonPruneFailedWorktreeKeepsTheBranchItFound(t *testing.T) {
 	testgit.Run(t, checkout, "branch", theirs, "main")
 	tip := testgit.Run(t, checkout, "rev-parse", theirs)
 
-	work := filepath.Join(cli.LessonDir(mustCrew(t, file)), "work")
+	work := filepath.Join(itemview.LessonDir(mustCrew(t, file)), "work")
 	require.NoError(t, os.MkdirAll(work, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(work, strings.ReplaceAll(theirs, "/", "-")+"-2"), []byte("x"), 0o644))
 
@@ -303,13 +303,13 @@ func TestLessonPruneLeavesARuleOnProbationAndRevertWaitsForAPass(t *testing.T) {
 	landed := testgit.Run(t, checkout, "log", "-1", "--format=%H", "--grep=^Lesson: LS-1$", "origin/main")
 	require.NotEmpty(t, landed)
 
-	l, err := cli.LessonStore(c).Add(lesson.Lesson{Rule: "Run tools/old.sh before a release", Why: "once", Applies: lesson.Every},
+	l, err := itemview.LessonStore(c).Add(lesson.Lesson{Rule: "Run tools/old.sh before a release", Why: "once", Applies: lesson.Every},
 		time.Now())
 	require.NoError(t, err)
 	require.Equal(t, "LS-1", l.ID)
 
 	l.State, l.Commit, l.Landed = lesson.Merged, landed, time.Now()
-	require.NoError(t, cli.LessonStore(c).Put(l))
+	require.NoError(t, itemview.LessonStore(c).Put(l))
 
 	out, _, err := zm(t, file, "lesson", "prune")
 	require.NoError(t, err)
@@ -319,12 +319,12 @@ func TestLessonPruneLeavesARuleOnProbationAndRevertWaitsForAPass(t *testing.T) {
 	assert.Empty(t, testgit.Run(t, origin, "for-each-ref", "refs/heads/lessons/"), "nothing to put to the owner")
 	assert.Contains(t, testgit.Run(t, origin, "show", "main:CLAUDE.md"), "old.sh")
 
-	pst, err := lesson.LoadPruneState(cli.LessonDir(c))
+	pst, err := lesson.LoadPruneState(itemview.LessonDir(c))
 	require.NoError(t, err)
 	assert.NotContains(t, pst.Reviewed, "LS-1", "read once its probation is over")
 
 	pst.Running = time.Now()
-	require.NoError(t, lesson.SavePruneState(cli.LessonDir(c), pst))
+	require.NoError(t, lesson.SavePruneState(itemview.LessonDir(c), pst))
 
 	tip := testgit.Run(t, origin, "rev-parse", "main")
 
@@ -332,13 +332,13 @@ func TestLessonPruneLeavesARuleOnProbationAndRevertWaitsForAPass(t *testing.T) {
 	require.ErrorContains(t, err, "a prune pass is going since")
 	assert.Equal(t, tip, testgit.Run(t, origin, "rev-parse", "main"), "nothing pushed")
 
-	got, err := cli.LessonStore(c).Get("LS-1")
+	got, err := itemview.LessonStore(c).Get("LS-1")
 	require.NoError(t, err)
 	assert.Equal(t, lesson.Merged, got.State)
 
 	// Once the pass is over the revert goes.
 	pst.Running = time.Time{}
-	require.NoError(t, lesson.SavePruneState(cli.LessonDir(c), pst))
+	require.NoError(t, lesson.SavePruneState(itemview.LessonDir(c), pst))
 
 	out, _, err = zm(t, file, "lesson", "revert", "LS-1")
 	require.NoError(t, err)

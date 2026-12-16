@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -1006,7 +1007,7 @@ func (a *area) cleanupTake(s *shift.Shift, m move.Taking) error {
 		}
 
 		s.Log(m.Role, "move", t.ID, "dropped: "+note)
-		a.AfterDrop(s, was, t)
+		delivery.AfterDrop(a.Err, s, was, t)
 	}
 
 	for _, repo := range m.Repos {

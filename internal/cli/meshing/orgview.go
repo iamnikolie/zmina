@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/verdict"
 	"github.com/iamnikolie/zmina/internal/crewname"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/orgops"
@@ -127,7 +128,7 @@ func (a *area) glanceHere(file string) glance {
 		items, problems := todolist.Todo(s.Crew, s.Now(), views)
 
 		g.up, g.partial = orgops.RolesUp(views), problems
-		g.asks = cli.OpenAsks(items)
+		g.asks = verdict.OpenAsks(items)
 
 		return nil
 	})
@@ -161,7 +162,7 @@ func glanceFar(me *mesh.Node, p orgops.Place) glance {
 		return g
 	}
 
-	g.up, g.asks = orgops.RolesUp(views), cli.OpenAsks(list.Items)
+	g.up, g.asks = orgops.RolesUp(views), verdict.OpenAsks(list.Items)
 	if list.Complete != nil && !*list.Complete {
 		g.partial = list.Problems
 		if len(g.partial) == 0 {

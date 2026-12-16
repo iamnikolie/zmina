@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/localnode"
@@ -140,7 +141,7 @@ func (a *area) farCloseRun(id string, f task.FarClose) os.Signal {
 	if err == nil && plan != nil {
 		ctx, stop := cli.SignalContext(cli.CheckSignals...)
 
-		release, terr := a.CheckTurn(ctx, l, plan, crewPath)
+		release, terr := delivery.CheckTurn(a.Err, ctx, l, plan, crewPath)
 		if terr == nil {
 			checked, err = l.RunCheck(ctx, plan)
 

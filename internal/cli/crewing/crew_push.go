@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewpush"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -83,7 +84,7 @@ func (a *area) crewPushCommand() *cobra.Command {
 				return fmt.Errorf("the crew file is %d bytes: a push carries at most %d", len(raw), mesh.CrewFileMax)
 			}
 
-			key, err := a.PushKey()
+			key, err := crewpush.PushKey(a.CrewPath())
 			if err != nil {
 				return err
 			}
@@ -142,7 +143,7 @@ func (a *area) crewPushCommand() *cobra.Command {
 				fmt.Fprintf(a.Err, "zmina: warning: the sum of the file now on %s could not be kept (%v): the next push to it asks for --base\n", target, err)
 			}
 
-			fmt.Fprintln(a.Out, cli.PushedLine(target, key, res))
+			fmt.Fprintln(a.Out, crewpush.PushedLine(target, key, res))
 
 			if create {
 				fmt.Fprintf(a.Out, "no ticker is installed on %s for %s: there, run %s (a crew with no ticker runs nothing there until it is)\n", target, key,

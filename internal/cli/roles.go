@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -33,17 +32,4 @@ func (a *App) PrintTick(lines []string) {
 	for _, line := range FoldTickLines(filepath.Dir(a.CrewPath()), lines) {
 		fmt.Fprintln(a.Out, time.Now().Format(time.DateTime), line)
 	}
-}
-
-// ClaudePlanHeld says whether the Claude plan is held for the crew now: no learning or plain pass then.
-func (a *App) ClaudePlanHeld(now time.Time) bool {
-	held := false
-
-	_ = a.ReadState(func(s *shift.Shift) error {
-		held = s.PlanHeldFor(limits.PlanClaude, now)
-
-		return nil
-	})
-
-	return held
 }

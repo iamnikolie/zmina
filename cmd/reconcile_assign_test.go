@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -496,7 +496,7 @@ func TestStartsSeatsNamesWhoMay(t *testing.T) {
 	for by, want := range map[string]bool{"hand": true, "ui": true, "ticker": true, "dispatcher": true, "dev": false, "dev2#2": false,
 		"codex-thread": false, "": false} {
 		s.By = by
-		assert.Equal(t, want, cli.StartsSeats(s), "%q", by)
+		assert.Equal(t, want, assign.StartsSeats(s), "%q", by)
 	}
 }
 

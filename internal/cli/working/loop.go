@@ -12,6 +12,8 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/localnode"
@@ -278,7 +280,7 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 		}
 		t = cur
 		if t.ClassOf() != task.Urgent {
-			if p := lc.a.PacedFor(s, t.Role, task.Background); p != nil {
+			if p := budget.PacedFor(lc.a.Err, s, t.Role, task.Background); p != nil {
 				return lc.paceBack(s, t, why, *p)
 			}
 		}
@@ -295,12 +297,12 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 		if pane, err := s.Tmux.Probe(back.Role); err != nil {
 			notHanded = cli.RefusalReason(err)
 		} else {
-			notHanded, _ = lc.a.HandTo(s, back, pane, true)
+			notHanded, _ = assign.HandTo(lc.a.Err, s, back, pane, true)
 		}
 
 		if notHanded != "" {
 			s.AddNotes([]string{fmt.Sprintf("%s reopened by the merge loop for %s, not handed: %s; %s", back.ID, back.Role, notHanded,
-				lc.a.UpTaskLine(s, back))})
+				assign.UpTaskLine(s, back))})
 		}
 
 		return nil
@@ -371,14 +373,14 @@ func (lc *loopCrew) File(t task.Task, title, asked string) (string, error) {
 
 	err := lc.a.WithState(func(s *shift.Shift) error {
 		s.By = "zmina"
-		role, text := cli.ThroughLead(s, route.Base(t.Role), asked)
+		role, text := assign.ThroughLead(s, route.Base(t.Role), asked)
 
-		pick, err := lc.a.PickRole(s, cli.RouteAsk{}, false, "the merge loop: "+title, []string{role, text})
+		pick, err := assign.PickRole(lc.a.Err, s, assign.RouteAsk{}, false, "the merge loop: "+title, []string{role, text})
 		if err != nil {
 			return err
 		}
 
-		made, pane, err := lc.a.OpenTask(s, pick, ledger.NewTask{
+		made, pane, err := assign.OpenTask(lc.a.App, s, pick, ledger.NewTask{
 			Asked: text, Title: title, Project: t.Project, Repo: t.Repo, Worktree: t.Worktree != "", Base: loop.Main,
 			Note: "filed by the merge loop", Works: t.Works, Class: task.Urgent,
 		})
@@ -389,12 +391,12 @@ func (lc *loopCrew) File(t task.Task, title, asked string) (string, error) {
 		}
 
 		if pane.State == tmux.Up {
-			_, err = lc.a.HandOut(s, made)
+			_, err = assign.HandOut(lc.a.Err, s, made)
 
 			return err
 		}
 
-		lc.a.AssignTo(s, made, pane)
+		assign.AssignTo(lc.a.Err, s, made, pane)
 
 		return nil
 	})

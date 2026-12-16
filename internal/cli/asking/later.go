@@ -10,6 +10,8 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/execution"
 	"github.com/iamnikolie/zmina/internal/later"
@@ -284,7 +286,7 @@ func (a *area) laterTakeCommand() *cobra.Command {
 							if source.State != task.Parked || source.Later != it.ID {
 								return fmt.Errorf("%s is no longer parked as %s", source.ID, it.ID)
 							}
-							if err := cli.ExecInputs(s).Check(source, st); err != nil {
+							if err := worklist.ExecInputs(s).Check(source, st); err != nil {
 								return err
 							}
 							n.Execution, n.TakenFrom = st.Task, it.ID
@@ -375,9 +377,9 @@ func (a *area) laterTakeCommand() *cobra.Command {
 					notWhy    string
 				)
 
-				if !resume && cli.AssignStart(s, role) {
+				if !resume && assign.AssignStart(s, role) {
 					if pane, perr := s.Tmux.Probe(role); perr == nil {
-						startedOn, notWhy = a.AssignTo(s, t, pane)
+						startedOn, notWhy = assign.AssignTo(a.Err, s, t, pane)
 					}
 				}
 
@@ -392,7 +394,7 @@ func (a *area) laterTakeCommand() *cobra.Command {
 					if notWhy != "" {
 						fmt.Fprintf(a.Out, " · its packet was not handed: %s", notWhy)
 					}
-				} else if !a.QueuesBehind(s, t) {
+				} else if !assign.QueuesBehind(a.Err, s, t) {
 					if _, err := s.HandTask(role, t); err != nil {
 						return err
 					}
@@ -467,7 +469,7 @@ func (a *area) parkedWorks(s *shift.Shift, id string) []string {
 			}
 
 			if r, err := work.ParseRef(ref); err == nil && r.Local(localnode.NodeHere(), a.CrewKey()) {
-				if w, err := cli.WorkStore(s.Crew).Get(r.ID); err != nil || !w.State.Open() {
+				if w, err := worklist.WorkStore(s.Crew).Get(r.ID); err != nil || !w.State.Open() {
 					continue
 				}
 			}

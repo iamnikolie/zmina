@@ -1,9 +1,11 @@
-package cli
+// Package budget reports costs and applies crew limits when scheduling work.
+package budget
 
 import (
 	"fmt"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -15,7 +17,7 @@ import (
 // crew with no Codex seat never walks ~/.codex, one with no antigravity seat never runs agy). A crew whose thresholds are all off and that paces no scheduled run reads nothing, and the report is
 // empty: the beat still ends a hold that is on the book (the share was turned off, or its reset time passed). Nil: the beat judges none, because the crew
 // file does not load; the holds already on the book still hold until their reset time.
-func (a *App) LimitsSnapshot(now time.Time) *limits.Report {
+func LimitsSnapshot(a *cli.App, now time.Time) *limits.Report {
 	c, err := a.LoadCrew()
 	if err != nil {
 		return nil

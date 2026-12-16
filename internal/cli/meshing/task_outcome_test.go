@@ -8,16 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
 	"github.com/iamnikolie/zmina/internal/remotereq"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // askedOfBeta is a world where dev on alpha asked analyst on beta for a task, beta made it as T-1, and alpha took the receipt:
@@ -174,7 +173,7 @@ func (w *linesWorld) sent(id string) message.CrewLineOut {
 	c, err := crew.Load(w.fileA)
 	require.NoError(w.t, err)
 
-	t, err := cli.CrewLineStore(c).LoadOut(id)
+	t, err := crewline.CrewLineStore(c).LoadOut(id)
 	require.NoError(w.t, err)
 
 	return t
@@ -336,7 +335,7 @@ func TestTaskOutcomeAfterAReopenSurvivesBothEndsKeep(t *testing.T) {
 
 	c, err := crew.Load(w.fileA)
 	require.NoError(t, err)
-	require.NoError(t, cli.CrewLineStore(c).PruneOut(later, message.CrewLineKeep))
+	require.NoError(t, crewline.CrewLineStore(c).PruneOut(later, message.CrewLineKeep))
 
 	_, err = w.on("beta", "", "task", "done", "T-1", "--note", "second close")
 	require.NoError(t, err)
@@ -379,7 +378,7 @@ func pruneAlpha(t *testing.T, w *linesWorld, id string) {
 	c, err := crew.Load(w.fileA)
 	require.NoError(t, err)
 
-	store := cli.CrewLineStore(c)
+	store := crewline.CrewLineStore(c)
 	require.NoError(t, store.PruneOut(time.Now().Add(message.CrewTaskKeep+24*time.Hour), message.CrewLineKeep))
 
 	_, err = store.LoadOut(id)
@@ -406,7 +405,7 @@ func TestTaskOutcomeIsNeverItsOwnProof(t *testing.T) {
 	c, err := crew.Load(w.fileA)
 	require.NoError(t, err)
 
-	_, err = cli.CrewLineStore(c).LoadOut(never)
+	_, err = crewline.CrewLineStore(c).LoadOut(never)
 	require.ErrorIs(t, err, os.ErrNotExist)
 
 	out, err := w.on("alpha", "", "log")
@@ -438,7 +437,7 @@ func TestTaskOutcomeAfterPruningIsCheckedAgainstItsRequest(t *testing.T) {
 	c, err := crew.Load(w.fileA)
 	require.NoError(t, err)
 
-	_, err = cli.CrewLineStore(c).LoadOut(id)
+	_, err = crewline.CrewLineStore(c).LoadOut(id)
 	require.ErrorIs(t, err, os.ErrNotExist, "nothing newer, nothing back")
 }
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/route"
@@ -146,9 +147,9 @@ func (a *area) startReview(s *shift.Shift, root task.Task, byID map[string]task.
 
 	// The routes are asked for a review, not for the work's repo or project: a project's owner or another crew's repo would
 	// answer before the review rule.
-	pick, err := a.PickRole(s, cli.RouteAsk{Kind: route.ReviewKind, Of: root.ID, Rereview: round > 1}, true, "", []string{"review of " + root.ID})
+	pick, err := assign.PickRole(a.Err, s, assign.RouteAsk{Kind: route.ReviewKind, Of: root.ID, Rereview: round > 1}, true, "", []string{"review of " + root.ID})
 
-	var tell *cli.RouteTellError
+	var tell *assign.RouteTellError
 
 	switch {
 	case errors.As(err, &tell) && tell.Decision.AwaySeat != "":
@@ -188,7 +189,7 @@ func (a *area) startReview(s *shift.Shift, root task.Task, byID map[string]task.
 	// One round-1 review in every auto_review plant reads a copy of the work with a defect planted in it (review_plant.go).
 	planted := a.plantPrepare(s, root, round)
 
-	t, pane, err := a.OpenTask(s, pick, ledger.NewTask{
+	t, pane, err := assign.OpenTask(a.App, s, pick, ledger.NewTask{
 		Title:    review.Title(root),
 		Note:     fmt.Sprintf("review of %s, round %d of %d", root.ID, round, rounds),
 		Repo:     root.Repo,
@@ -225,7 +226,7 @@ func (a *area) startReview(s *shift.Shift, root task.Task, byID map[string]task.
 	}
 
 	// A seat that is not started has the task on the ledger: the ticker tells the dispatcher of a task a down role never took.
-	if why, started := a.HandTo(s, t, pane, true); why != "" {
+	if why, started := assign.HandTo(a.Err, s, t, pane, true); why != "" {
 		said += "; " + t.Role + review.NotHandedWords(started, why)
 	}
 
@@ -296,7 +297,7 @@ func (a *area) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *
 		return nil, err
 	}
 
-	a.TellFull(s, cli.RolePick{Full: full}, back)
+	assign.TellFull(a.Err, s, assign.RolePick{Full: full}, back)
 
 	// The reject is dealt with: a verdict said again, by the reviewer, is not news.
 	s.MarkNoted(review.ToldKey(rev))
@@ -318,7 +319,7 @@ func (a *area) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *
 	if pane, err := s.Tmux.Probe(back.Role); err != nil {
 		notStarted = cli.RefusalReason(err)
 	} else {
-		notStarted, started = a.HandTo(s, back, pane, true)
+		notStarted, started = assign.HandTo(a.Err, s, back, pane, true)
 	}
 
 	if notStarted == "" {
@@ -334,7 +335,7 @@ func (a *area) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *
 		state = "up, its packet not handed"
 	}
 
-	text := fmt.Sprintf("%s reopened after a reject in review %s, %s %s: %s; %s", root.ID, rev.ID, back.Role, state, notStarted, a.UpTaskLine(s, back))
+	text := fmt.Sprintf("%s reopened after a reject in review %s, %s %s: %s; %s", root.ID, rev.ID, back.Role, state, notStarted, assign.UpTaskLine(s, back))
 
 	_, err = s.NoteOnce("review-reopened/"+root.ID+"/"+strconv.Itoa(round), "zmina", text, false)
 
@@ -420,7 +421,7 @@ func (a *area) reviewDue(s *shift.Shift) []string {
 // auto_review on, a role's worktree task is reviewed when it is closed, and one made by hand beside it is the same review twice.
 // A task still open has its review to come; a closed one has it while it is due or under way. Once the loop is over (or the
 // task was closed with none) a review by hand is the owner's or the dispatcher's own, and made.
-func (a *area) refuseHandReview(s *shift.Shift, ask cli.RouteAsk) error {
+func (a *area) refuseHandReview(s *shift.Shift, ask assign.RouteAsk) error {
 	if strings.TrimSpace(ask.Kind) != route.ReviewKind || ask.Of == "" || s.Crew.AutoReviewRounds() == 0 {
 		return nil
 	}

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -49,7 +51,7 @@ func (a *area) takeTaskRequest(key string, from mesh.Address, id string, b mesh.
 		return refusedf("task-request payload: %v", err)
 	}
 
-	if err := cli.CheckTaskRequest(&p, slices.Clone(p.Criteria)); err != nil {
+	if err := crewline.CheckTaskRequest(&p, slices.Clone(p.Criteria)); err != nil {
 		return refusedf("task request: %v", err)
 	}
 
@@ -270,7 +272,7 @@ func (a *area) takeUpRequest(s *shift.Shift, store *remotereq.Store, me *mesh.No
 // requestedTask is the task a request asks for, as this node's ledger would record it, or why it is refused: its repo is one
 // under this crew's dir, its worktree's base the repo's current branch.
 func (a *area) requestedTask(s *shift.Shift, r remotereq.Record, p mesh.TaskRequest) (task.Task, string) {
-	if err := cli.CheckTaskRequest(&p, slices.Clone(p.Criteria)); err != nil {
+	if err := crewline.CheckTaskRequest(&p, slices.Clone(p.Criteria)); err != nil {
 		return task.Task{}, "task request: " + err.Error()
 	}
 
@@ -417,7 +419,7 @@ func (a *area) handRequests(s *shift.Shift, tasks []task.Task) []string {
 			continue
 		}
 
-		if _, err := a.HandOut(s, t); err != nil {
+		if _, err := assign.HandOut(a.Err, s, t); err != nil {
 			lines = append(lines, "task request: "+err.Error())
 		}
 	}

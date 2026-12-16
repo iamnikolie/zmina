@@ -9,16 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli/checkup"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/checkup"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // holdBook writes the holds file of a crew: a hold of the Claude 5-hour window at 97%, resetting at reset.
@@ -283,7 +282,7 @@ func TestLimitsSnapshotReadsOnlyThePlansTheCrewBills(t *testing.T) {
 
 	a := &app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}}
 
-	snap := a.LimitsSnapshot(now)
+	snap := budget.LimitsSnapshot(a.App, now)
 	require.NotNil(t, snap)
 	require.NotNil(t, snap.Claude)
 	assert.Equal(t, 97.0, snap.Claude.FiveHour.Used)
@@ -293,20 +292,20 @@ func TestLimitsSnapshotReadsOnlyThePlansTheCrewBills(t *testing.T) {
 	crewFile = testCrew(t, "  codex-dev:\n    runtime: codex\ntimezone: UTC\n")
 	limitsRollout(t, filepath.Join(os.Getenv("HOME"), ".codex"), now.Add(-time.Minute), 99, now.Add(24*time.Hour))
 
-	snap = (&app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}}).LimitsSnapshot(now)
+	snap = budget.LimitsSnapshot(&cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}, now)
 	require.NotNil(t, snap)
 	require.NotNil(t, snap.Codex)
 	assert.Equal(t, 99.0, snap.Codex.Week.Used)
 
 	// Every threshold off: nothing is judged, so nothing is read; the empty report still lets the beat end a hold on the book.
 	crewFile = testCrew(t, "limits:\n  claude: {warn: off, checkpoint: off, hold: off}\n  codex: {warn: off, checkpoint: off, hold: off}\n")
-	snap = (&app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}}).LimitsSnapshot(now)
+	snap = budget.LimitsSnapshot(&cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}, now)
 	require.NotNil(t, snap)
 	assert.Nil(t, snap.Claude)
 	assert.Nil(t, snap.Codex)
 
 	// A crew file that does not load: none either, and no error of its own.
-	assert.Nil(t, (&app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: filepath.Join(t.TempDir(), "none.yaml")}}).LimitsSnapshot(now))
+	assert.Nil(t, budget.LimitsSnapshot(&cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: filepath.Join(t.TempDir(), "none.yaml")}, now))
 }
 
 // The beat judges the thresholds: a Claude plan found at the hold share holds, tells, and starts nothing the ticker keeps up.

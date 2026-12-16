@@ -9,7 +9,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/chat"
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/cockpitstate"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -57,13 +57,13 @@ func plainCard(s *shift.Shift, id string) board.ItemCard {
 	switch {
 	case strings.HasPrefix(id, "LS-"):
 		c.Kind = "lesson"
-		card, ok = cli.LessonCard(s, id)
+		card, ok = itemview.LessonCard(s, id)
 	case strings.HasPrefix(id, "S-"):
 		c.Kind = "line"
-		card, ok = cli.LineCard(s, id)
+		card, ok = itemview.LineCard(s, id)
 	default:
 		c.Kind = "alarm"
-		card, ok = cli.AlarmCard(s, id)
+		card, ok = itemview.AlarmCard(s, id)
 	}
 
 	if !ok {

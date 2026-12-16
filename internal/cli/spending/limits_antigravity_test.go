@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
+	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/limits"
 )
 
 // fakeAgy is an agy whose `usage --json` prints the recorded sample and counts its calls in a file beside it.
@@ -76,7 +76,7 @@ func TestLimitsShowsAgyPoolsOfACrewWithAnAntigravitySeat(t *testing.T) {
 	// The beat's snapshot takes the kept reading.
 	a := over(&cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile})
 
-	snap := a.LimitsSnapshot(time.Now())
+	snap := budget.LimitsSnapshot(a.App, time.Now())
 	require.NotNil(t, snap)
 	require.NotNil(t, snap.AntigravityGemini)
 	assert.Equal(t, 2, agyCalls(t, calls), "within five minutes the beat does not run agy")

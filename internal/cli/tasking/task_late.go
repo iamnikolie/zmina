@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -15,7 +16,7 @@ import (
 // closer is the caller of a change to state st: a close (done, dropped) ends the work, and is the close a worker's filer makes
 // (ledger.Caller.Close).
 func (a *area) closer(s *shift.Shift, handoff string, st task.State) *ledger.Caller {
-	c := a.Caller(s, handoff, st == task.Done || st == task.Dropped)
+	c := delivery.Caller(s, handoff, st == task.Done || st == task.Dropped)
 	c.Close = c.Work
 
 	return c

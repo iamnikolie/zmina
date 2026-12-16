@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewpush"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -268,7 +269,7 @@ func (a *area) runMove(ctx context.Context, role, target string, wait time.Durat
 		}
 	}
 
-	key, err := a.PushKey()
+	key, err := crewpush.PushKey(a.CrewPath())
 	if err != nil {
 		return err
 	}

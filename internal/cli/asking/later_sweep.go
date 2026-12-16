@@ -8,9 +8,8 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -18,6 +17,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 const (
@@ -240,7 +240,7 @@ func (a *area) sweepByHand(role string, older time.Duration, most int, dryRun bo
 			txt.Plural(len(t.Sweep), "item", "items"), sweepRange(t.Sweep))
 
 		if pane.State != tmux.Up {
-			fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task\n", t.Role, a.UpTaskLine(s, t))
+			fmt.Fprintf(a.Err, "zmina: %s is down: %s starts it on the task\n", t.Role, assign.UpTaskLine(s, t))
 		}
 
 		return nil
@@ -304,7 +304,7 @@ var SweepStarter = func(run *cli.App, s *shift.Shift, sp SweepSpec) (task.Task, 
 func (a *area) startSweep(s *shift.Shift, sp SweepSpec) (task.Task, tmux.Pane, error) {
 	byDispatcher := sweepByDispatcher(s, sp.Role)
 
-	pick, err := a.PickRole(s, cli.RouteAsk{}, false, SweepBecause, []string{sp.Role, "sweep of the parked list"})
+	pick, err := assign.PickRole(a.Err, s, assign.RouteAsk{}, false, SweepBecause, []string{sp.Role, "sweep of the parked list"})
 	if err != nil {
 		return task.Task{}, tmux.Pane{}, err
 	}
@@ -316,7 +316,7 @@ func (a *area) startSweep(s *shift.Shift, sp SweepSpec) (task.Task, tmux.Pane, e
 
 	now := s.Now()
 
-	t, pane, err := a.OpenTask(s, pick, ledger.NewTask{
+	t, pane, err := assign.OpenTask(a.App, s, pick, ledger.NewTask{
 		Title: fmt.Sprintf("Sweep of %d parked %s", len(ids), txt.Plural(len(ids), "item", "items")),
 		Note:  "sweep of " + sweepRange(ids) + ", older than " + cli.SpanText(sp.Older),
 		Sweep: ids,
@@ -333,7 +333,7 @@ func (a *area) startSweep(s *shift.Shift, sp SweepSpec) (task.Task, tmux.Pane, e
 		cli.SpanText(sp.Older), strings.Join(ids, ", ")))
 
 	if pane.State == tmux.Up {
-		if t, err = a.HandOut(s, t); err != nil {
+		if t, err = assign.HandOut(a.Err, s, t); err != nil {
 			return t, pane, err
 		}
 
@@ -342,7 +342,7 @@ func (a *area) startSweep(s *shift.Shift, sp SweepSpec) (task.Task, tmux.Pane, e
 
 	// A seat that is down is started on the sweep when the crew file says reconcile: assign; the beat's line then says it is up. A
 	// refusal is on the log, and the task stays as it was (the ticker tells the dispatcher of a task a down role never took).
-	started, _ := a.AssignTo(s, t, pane)
+	started, _ := assign.AssignTo(a.Err, s, t, pane)
 	if started {
 		pane.State = tmux.Up
 

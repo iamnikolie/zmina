@@ -10,6 +10,8 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
+	"github.com/iamnikolie/zmina/internal/cli/ops/roleops"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/localnode"
@@ -37,7 +39,7 @@ func (a *area) remindCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			text := strings.Join(strings.Fields(strings.Join(args[1:], " ")), " ")
 
-			body, err := cli.ReadNote(cmd.InOrStdin(), note)
+			body, err := roleops.ReadNote(cmd.InOrStdin(), note)
 			if err != nil {
 				return err
 			}
@@ -65,13 +67,13 @@ func (a *area) remindCommand() *cobra.Command {
 					me, _ := localnode.Open()
 
 					if me != nil {
-						if err := cli.KnownNode(me, addr, "zmina remind --to"); err != nil {
+						if err := crewline.KnownNode(me, addr, "zmina remind --to"); err != nil {
 							return err
 						}
 					}
 
-					if !a.OwnCrew(me, addr) {
-						if err := cli.CrossCrewSender(s.Crew, s.By, "zmina remind --to", addr); err != nil {
+					if !crewline.OwnCrew(a.CrewPath(), me, addr) {
+						if err := crewline.CrossCrewSender(s.Crew, s.By, "zmina remind --to", addr); err != nil {
 							return err
 						}
 					}
@@ -251,7 +253,7 @@ func (a *area) sleepCommand() *cobra.Command {
 				return errors.New("--until: when it wakes")
 			}
 
-			return a.SleepRole(cmd, args[0], until, note, clear)
+			return roleops.SleepRole(a.App, cmd, args[0], until, note, clear)
 		},
 	}
 

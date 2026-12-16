@@ -402,6 +402,8 @@ var protected = []struct{ path, why string }{
 	{"internal/cli/crewing/crew_history.go", "crew history restore"},
 	{"internal/cli/crew_history.go", "crew history: a version not kept, a file noticed"},
 	{"internal/cli/asking/todo_action.go", "crew push checks"},
+	{"internal/cli/ops/crewpush/", "crew file transfers and owner approval"},
+	{"internal/cli/ops/verdict/", "rule environment and answers"},
 	{"internal/cli/actions.go", "crew push checks"},
 	// Where the engine hooks into answers and the ledger: a redo's demotion and a verdict compared with the answer, an ask closed
 	// by the rule and the views that hide its verdict, who closed a task and whether that close was bound to its hand-out.

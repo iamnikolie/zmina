@@ -6,6 +6,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewpush"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -21,7 +22,7 @@ import (
 // files as they are now, and only when they all pass is the ask closed by the rule, spent as his yes would be, and the push handed
 // back to run once outside the state lock. It says why it took nothing, "" when it hands the push back. The caller holds the state
 // lock.
-func (a *area) crewSyncTake(s *shift.Shift, ask asks.Ask) (*cli.ActionRun, string, error) {
+func (a *area) crewSyncTake(s *shift.Shift, ask asks.Ask) (*crewpush.ActionRun, string, error) {
 	act := ask.Action
 	switch {
 	case act == nil || act.Kind != asks.ActionCrewPush:
@@ -30,13 +31,13 @@ func (a *area) crewSyncTake(s *shift.Shift, ask asks.Ask) (*cli.ActionRun, strin
 		return nil, "the ask does not hold together: its sum is not the one of its action", nil
 	}
 
-	set, why := a.ActionWhy(*act)
+	set, why := crewpush.ActionWhy(a.App, *act)
 	if why != "" {
 		return nil, why, nil
 	}
 
 	by := rulework.RuleVersion(ask.Rule)
-	run := &cli.ActionRun{ID: ask.ID, Via: by, Task: ask.Task, Act: *act, Set: set}
+	run := &crewpush.ActionRun{ID: ask.ID, Via: by, Task: ask.Task, Act: *act, Set: set}
 	run.Act.Result = asks.ActionPushing
 
 	if err := rulework.RuleIntent(s, ask, rulework.RulesEntry{}); err != nil {
@@ -66,7 +67,7 @@ func (a *area) crewSyncTake(s *shift.Shift, ask asks.Ask) (*cli.ActionRun, strin
 // crewSyncTaken is the trail of a push the crew-sync rule ran: the result on the ask, the event, and, when it pushed, the decided
 // item for the owner's digest; a push refused or failed took nothing, and the dispatcher is told how to ask again. The caller holds
 // the state lock.
-func crewSyncTaken(s *shift.Shift, run *cli.ActionRun, result string) error {
+func crewSyncTaken(s *shift.Shift, run *crewpush.ActionRun, result string) error {
 	store := cli.AskStore(s.Crew)
 
 	ask, err := store.Get(run.ID)

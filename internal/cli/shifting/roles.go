@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/roleops"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -632,7 +633,7 @@ func (a *area) upCommand() *cobra.Command {
 			// A resumed conversation can end at once (claude finds no such conversation): said so, never «up». The
 			// wait is outside the state lock, so nothing else waits on it.
 			if slices.ContainsFunc(started, func(st upStart) bool { return st.resumed }) {
-				time.Sleep(cli.UpSettle)
+				time.Sleep(roleops.UpSettle)
 			}
 
 			var dead []error
@@ -640,7 +641,7 @@ func (a *area) upCommand() *cobra.Command {
 			if rerr := a.ReadState(func(s *shift.Shift) error {
 				for _, st := range started {
 					if why := ""; st.resumed {
-						if why = cli.DeadWhy(s, st.name); why != "" {
+						if why = roleops.DeadWhy(s, st.name); why != "" {
 							dead = append(dead, fmt.Errorf("%s ended right after its start: %s (zmina peek %s; zmina up %s --fresh)", st.name, why, st.name, st.name))
 
 							continue
@@ -720,12 +721,12 @@ func (a *area) downCommand() *cobra.Command {
 					return errors.New("--until puts one role to sleep: " + line)
 				}
 
-				return a.SleepRole(cmd, args[0], until, note, clear)
+				return roleops.SleepRole(a.App, cmd, args[0], until, note, clear)
 			case note != "":
 				return errors.New("--note is what a role is told when it wakes: zmina down <role> --until <when> --note <file>")
 			}
 
-			return a.DownRoles(func(s *shift.Shift) ([]string, error) {
+			return roleops.DownRoles(a.App, func(s *shift.Shift) ([]string, error) {
 				if cmd.Flags().Changed("as") {
 					if all || len(args) != 1 || as < 2 || as > 9 || strings.Contains(args[0], "#") {
 						return nil, errors.New("--as ends copy N (2-9) of one role: zmina down dev --as 2 (or zmina down 'dev#2')")
@@ -794,7 +795,7 @@ func (a *area) restartCommand() *cobra.Command {
 				return a.handOwnRestart(name, asked, fresh, continueLast, clear)
 			}
 
-			return a.Restart(name, opts, clear)
+			return roleops.Restart(a.App, name, opts, clear)
 		},
 	}
 

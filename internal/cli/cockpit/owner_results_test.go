@@ -9,6 +9,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/verdict"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/plain"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -36,9 +38,9 @@ func TestDeliveredWorkKeepsItsAuthorResult(t *testing.T) {
 	path, c := plainCrew(t)
 	a := over(&cli.App{CrewFile: path, Out: io.Discard, Err: io.Discard})
 	now := time.Now()
-	w, err := cli.WorkStore(c).Add(work.Work{Title: "Publish", DoneWhen: "Public"}, now)
+	w, err := worklist.WorkStore(c).Add(work.Work{Title: "Publish", DoneWhen: "Public"}, now)
 	require.NoError(t, err)
-	legacy, err := cli.WorkStore(c).Add(work.Work{Title: "Legacy", DoneWhen: "Shared"}, now)
+	legacy, err := worklist.WorkStore(c).Add(work.Work{Title: "Legacy", DoneWhen: "Shared"}, now)
 	require.NoError(t, err)
 	tk, err := cli.TaskStore(c).Add(task.Task{Role: "dev", Asked: "Publish", State: task.Done,
 		Works: []string{w.ID, legacy.ID}, Closed: &task.Closure{State: task.Done, At: now}}, now)
@@ -59,7 +61,7 @@ func TestDeliveredWorkKeepsItsAuthorResult(t *testing.T) {
 	w.State, w.Closed = work.Done, &work.Closure{State: work.Done, At: now, Proof: work.Proof([]task.Task{tk})}
 	legacy.State, legacy.Closed = work.Done, &work.Closure{State: work.Done, At: now}
 	for _, parent := range []work.Work{w, legacy} {
-		require.NoError(t, cli.WorkStore(c).Put(parent))
+		require.NoError(t, worklist.WorkStore(c).Put(parent))
 		require.NoError(t, plainStore(c).Put(plain.Entry{Kind: plain.Work, ID: parent.ID, Lang: "ru",
 			Print: plainWorkPrint("ru", parent), DoneWhen: parent.DoneWhen, Checks: []plain.Check{{EARS: "published"}}}))
 	}
@@ -102,14 +104,14 @@ func TestDeliveredWorkKeepsItsAuthorResult(t *testing.T) {
 	require.Error(t, err)
 	// A missing immutable revision cannot fall back to the current handoff.
 	w.Closed.Proof[0].Revision = "missing"
-	require.NoError(t, cli.WorkStore(c).Put(w))
+	require.NoError(t, worklist.WorkStore(c).Put(w))
 	p = page(w)
 	assert.Empty(t, p.Steps[0].Handoff)
 	assert.Empty(t, p.Links)
 	assert.Empty(t, p.Met)
 	// An author without a result at closure cannot gain one after delivery.
 	w.Closed.Proof[0].Revision = ""
-	require.NoError(t, cli.WorkStore(c).Put(w))
+	require.NoError(t, worklist.WorkStore(c).Put(w))
 	assert.Empty(t, page(w).Links)
 	// Review and verification carry their own records.
 	review, verify := tk, tk
@@ -126,9 +128,9 @@ func TestSharedStepChecksStayWithTheWorkAndItsRevision(t *testing.T) {
 	path, c := plainCrew(t)
 	a := over(&cli.App{CrewFile: path, Out: io.Discard, Err: io.Discard})
 	now := time.Now()
-	w1, err := cli.WorkStore(c).Add(work.Work{Title: "Build", DoneWhen: "Binary built"}, now)
+	w1, err := worklist.WorkStore(c).Add(work.Work{Title: "Build", DoneWhen: "Binary built"}, now)
 	require.NoError(t, err)
-	w2, err := cli.WorkStore(c).Add(work.Work{Title: "Ship", DoneWhen: "Binary installed"}, now)
+	w2, err := worklist.WorkStore(c).Add(work.Work{Title: "Ship", DoneWhen: "Binary installed"}, now)
 	require.NoError(t, err)
 	seed := func(w work.Work, line string) {
 		require.NoError(t, plainStore(c).Put(plain.Entry{Kind: plain.Work, ID: w.ID, Lang: "ru",
@@ -169,7 +171,7 @@ func TestSharedStepChecksStayWithTheWorkAndItsRevision(t *testing.T) {
 	assert.Empty(t, get(w2), "regenerating a checklist invalidates old indexes")
 	assert.Equal(t, []int{0}, get(w1))
 	w1.DoneWhen = "new check"
-	require.NoError(t, cli.WorkStore(c).Put(w1))
+	require.NoError(t, worklist.WorkStore(c).Put(w1))
 	assert.Empty(t, get(w1), "the work changed before its new plain text was made")
 	index(3)
 	assert.Equal(t, []int{0}, get(w2))
@@ -203,7 +205,7 @@ func TestCompletionReceiptsAreBoardResults(t *testing.T) {
 	}))
 	assert.Equal(t, 1, cv.Waiting)
 	require.Len(t, snap.Todo, 3)
-	assert.Len(t, cli.OpenAsks(snap.Todo), 1)
+	assert.Len(t, verdict.OpenAsks(snap.Todo), 1)
 	assert.Equal(t, "A-3", snap.Todo[0].ID)
 	assert.True(t, snap.Todo[0].Overdue)
 	assert.False(t, snap.Todo[1].Overdue)

@@ -19,6 +19,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/crewname"
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -311,7 +313,7 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 		}
 	}
 
-	works, _, _ := cli.WorkStore(s.Crew).Scan()
+	works, _, _ := worklist.WorkStore(s.Crew).Scan()
 	y, m, d := now.Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
 	live := map[string]work.Work{}
@@ -623,7 +625,7 @@ func (a *area) plainBeat(now time.Time) {
 		return
 	}
 
-	if a.ClaudePlanHeld(now) {
+	if budget.ClaudePlanHeld(a.App, now) {
 		return
 	}
 
@@ -721,7 +723,7 @@ func plainShowStep(c *crew.Crew, id, parent string) (plain.Entry, bool) {
 			if parent != "" && !strings.EqualFold(parent, ref) {
 				continue
 			}
-			w, err := cli.WorkStore(c).Get(ref)
+			w, err := worklist.WorkStore(c).Get(ref)
 			step, pinned := board.DeliveredStep(w, t)
 			allowLegacy = allowLegacy && !pinned
 			e, ok := ps.ForWork(ref).Get(plain.Step, id)

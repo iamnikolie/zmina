@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -86,7 +87,7 @@ func TestResultResubmittedOnNewHandout(t *testing.T) {
 	require.NotEqual(t, first.ID, next.ID)
 	asSession(t, "dev", "")
 	_, _, err = zm(t, file, "task", "result", "1", "--file", body, "--handoff", first.ID)
-	require.Equal(t, cli.ExitLate, exitCodeOf(t, err))
+	require.Equal(t, delivery.ExitLate, exitCodeOf(t, err))
 	assert.Equal(t, before, read().Result)
 
 	run("task", "done", "1", "--result", body, "--handoff", next.ID)

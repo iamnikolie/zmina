@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -311,7 +312,7 @@ func (a *area) takeTaskOutcome(key string, from mesh.Address, b mesh.CrewBody, s
 	}
 
 	return a.Aimed(c.Path).WithState(func(s *shift.Shift) error {
-		store := cli.CrewLineStore(s.Crew)
+		store := crewline.CrewLineStore(s.Crew)
 
 		t, newer, err := store.ApplyOutcome(from.String(), b, p, sent, s.Now())
 

@@ -1,4 +1,4 @@
-package cli
+package roleops
 
 import (
 	"fmt"
@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/alarm"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
@@ -37,7 +38,7 @@ func ReadNote(in io.Reader, path string) (string, error) {
 
 // SleepRole puts a role down holding what it holds and wakes it at until (zmina down <role> --until): it starts on its last
 // conversation and is told note, a file or - for cmd's stdin, with Enter.
-func (a *App) SleepRole(cmd *cobra.Command, name, until, note string, clear bool) error {
+func SleepRole(a *cli.App, cmd *cobra.Command, name, until, note string, clear bool) error {
 	body, err := ReadNote(cmd.InOrStdin(), note)
 	if err != nil {
 		return err
@@ -59,7 +60,7 @@ func (a *App) SleepRole(cmd *cobra.Command, name, until, note string, clear bool
 			return err
 		}
 
-		line = fmt.Sprintf("%s asleep until %s · %s", name, AlarmTime(s, al.At), al.ID)
+		line = fmt.Sprintf("%s asleep until %s · %s", name, cli.AlarmTime(s, al.At), al.ID)
 		if tasks := HeldBy(s, name); len(tasks) > 0 {
 			line += " · holds " + strings.Join(tasks, ", ")
 		}

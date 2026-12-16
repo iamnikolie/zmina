@@ -7,14 +7,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
+	"github.com/spf13/cobra"
 )
 
 func (a *area) workOwnerlessCommand() *cobra.Command {
@@ -102,7 +102,7 @@ func (a *area) printLoose(items []workops.LooseItem) {
 // adoptPile gives each item its work: a sure one the works it names, the unsure ones one work filed to keep them, with one
 // check for the owner listing them. Nothing is removed. It runs under the state lock, on the works as they are now.
 func (a *area) adoptPile(s *shift.Shift, items []workops.LooseItem) error {
-	store := cli.WorkStore(s.Crew)
+	store := worklist.WorkStore(s.Crew)
 
 	adopt := func(id string, o work.Owned, what string) error {
 		w, err := store.Get(id)
@@ -195,7 +195,7 @@ func (a *area) workAdoptCommand() *cobra.Command {
 			}
 
 			return a.WithState(func(s *shift.Shift) error {
-				store := cli.WorkStore(s.Crew)
+				store := worklist.WorkStore(s.Crew)
 
 				w, err := store.Get(args[0])
 				if err != nil {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -53,7 +54,7 @@ func (a *area) budgetTick(now time.Time) {
 		return
 	}
 
-	prices, err := cost.Load(cli.PricesPath())
+	prices, err := cost.Load(budget.PricesPath())
 	if err != nil {
 		return
 	}

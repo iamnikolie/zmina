@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/antigravity"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/cli/spending"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/flow"
@@ -126,7 +127,7 @@ func TestFlowPrintsTheDayAndLsCarriesIt(t *testing.T) {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	today := cli.DayStart(time.Now(), c.Location()).Format(time.DateOnly)
+	today := budget.DayStart(time.Now(), c.Location()).Format(time.DateOnly)
 	line := "2 landed · work 20m · wait 1h (p90 1h30m) · 1 red gate · result to close 9m · lead 1h30m (p90 2h10m) · 1 repeat review (1 reject)"
 
 	out, _, err := zm(t, file, "flow", "--since", "2d")

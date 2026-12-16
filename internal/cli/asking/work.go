@@ -3,6 +3,7 @@ package asking
 import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/localnode"
@@ -92,7 +93,7 @@ func (a *area) askWork(s *shift.Shift, ask *asks.Ask) error {
 			return nil
 		}
 
-		w, err := cli.WorkStore(s.Crew).Get(r.ID)
+		w, err := worklist.WorkStore(s.Crew).Get(r.ID)
 		if err != nil {
 			return err
 		}

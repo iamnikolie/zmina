@@ -9,13 +9,13 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/orgview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/word"
+	"github.com/spf13/cobra"
 )
 
 // The owner's word, given once (zmina said): a role that hears him decide in its own chat records the quote, the topic,
@@ -54,7 +54,7 @@ func (a *area) saidCommand() *cobra.Command {
 
 				w.Session, w.Entered, w.At = cli.DocSession(), s.Entered, s.Now()
 
-				added, err := cli.SaidStore(s.Crew).Add(w)
+				added, err := orgview.SaidStore(s.Crew).Add(w)
 				if err != nil {
 					return err
 				}
@@ -94,11 +94,11 @@ func (a *area) saidLsCommand() *cobra.Command {
 
 			if here {
 				var err error
-				if all, problems, err = a.SaidHere(a.CrewPath()); err != nil {
+				if all, problems, err = orgview.SaidHere(a.App, a.CrewPath()); err != nil {
 					return err
 				}
 			} else {
-				all, problems = a.SaidOrg(cmd.Context())
+				all, problems = orgview.SaidOrg(a.App, cmd.Context())
 			}
 
 			if k := word.Key(about); k != "" {

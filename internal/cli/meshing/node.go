@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/localnode"
@@ -899,7 +900,7 @@ func (a *area) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onP
 		return err
 	}
 
-	if err := cli.KnownNode(me, to, what); err != nil {
+	if err := crewline.KnownNode(me, to, what); err != nil {
 		cmd.SilenceUsage = true
 
 		return err
@@ -914,7 +915,7 @@ func (a *area) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onP
 	body := strings.Join(strings.Fields(strings.Join(words, " ")), " ")
 	from := mesh.Address{Node: me.Name, Crew: a.CrewKey()}
 
-	if !a.OwnCrew(me, to) {
+	if !crewline.OwnCrew(a.CrewPath(), me, to) {
 		a.sayContent(body, to)
 	}
 
@@ -1436,7 +1437,7 @@ func (a *area) tellAlarm(to, line string) (string, error) {
 		return "told " + addr.String(), nil
 	}
 
-	if err := cli.KnownNode(me, addr, "an alarm's line"); err != nil {
+	if err := crewline.KnownNode(me, addr, "an alarm's line"); err != nil {
 		return "", err
 	}
 

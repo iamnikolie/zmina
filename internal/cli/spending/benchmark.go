@@ -7,6 +7,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/benchmark"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
@@ -27,7 +28,7 @@ func (a *area) benchmarkCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		prices, err := cost.Load(cli.PricesPath())
+		prices, err := cost.Load(budget.PricesPath())
 		if err != nil {
 			return err
 		}

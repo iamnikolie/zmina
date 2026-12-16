@@ -8,15 +8,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/verdict"
 	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/rulework"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -367,7 +367,7 @@ func TestCriteriaRuleOffGathersNothing(t *testing.T) {
 	}}}
 
 	c := mustCrew(t, file)
-	line, err := ruling.Gather(context.Background(), pass.wired(), c, pass.RuleEnv(c), "A-1")
+	line, err := ruling.Gather(context.Background(), pass.wired(), c, verdict.RuleEnv(pass.App, c), "A-1")
 	require.NoError(t, err)
 	assert.Empty(t, line)
 	assert.Empty(t, runs)
@@ -435,7 +435,7 @@ func TestCriteriaRuleOffDuringTheCheckKeepsNoVerdict(t *testing.T) {
 	}}}
 
 	c := mustCrew(t, file)
-	_, err = ruling.Gather(context.Background(), pass.wired(), c, pass.RuleEnv(c), "A-1")
+	_, err = ruling.Gather(context.Background(), pass.wired(), c, verdict.RuleEnv(pass.App, c), "A-1")
 	require.NoError(t, err)
 
 	a := ruleAskOf(t, file, "A-1")

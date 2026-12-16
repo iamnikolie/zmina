@@ -1,11 +1,13 @@
-package cli
+// Package assign selects a seat, opens the task and hands it to the selected role.
+package assign
 
 import (
 	"fmt"
+	"io"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/route"
-
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -16,7 +18,7 @@ import (
 // holds another active task, or closed one and goes down. Its packet is then not handed (an instance takes one task to a
 // session): the instance starts on it in a fresh session once it is down (reconcile: assign, else the dispatcher is told of it
 // with the command that starts it). The line that says so goes to stderr.
-func (a *App) QueuesBehind(s *shift.Shift, t task.Task) bool {
+func QueuesBehind(errw io.Writer, s *shift.Shift, t task.Task) bool {
 	r, err := s.Role(t.Role)
 	if err != nil || r.Instances == 0 || s.Tasks == nil {
 		return false
@@ -38,11 +40,11 @@ func (a *App) QueuesBehind(s *shift.Shift, t task.Task) bool {
 	case behind == "" && id == t.ID:
 		// The instance runs another conversation, idle: the task waits for it to go down and resumes in a session of its own.
 		text := fmt.Sprintf("%s waits at %s, idle in another conversation: %s goes down at its prompt and resumes %s in its own; "+
-			"with reconcile: assign zmina starts it, else %s", t.ID, t.Role, t.Role, t.ID, a.UpTaskLine(s, t))
-		fmt.Fprintln(a.Err, "zmina: "+text)
+			"with reconcile: assign zmina starts it, else %s", t.ID, t.Role, t.Role, t.ID, UpTaskLine(s, t))
+		fmt.Fprintln(errw, "zmina: "+text)
 
 		if _, err := s.NoteOnce("instance-waits/"+t.ID+"/"+t.Updated.Format(time.RFC3339Nano), "zmina", text, false); err != nil {
-			fmt.Fprintln(a.Err, "zmina: warning:", err)
+			fmt.Fprintln(errw, "zmina: warning:", err)
 		}
 
 		return true
@@ -54,7 +56,7 @@ func (a *App) QueuesBehind(s *shift.Shift, t task.Task) bool {
 		return false
 	}
 
-	fmt.Fprintf(a.Err, "zmina: %s queues behind %s on %s: it is handed in a fresh session once %s is done and %s is down\n",
+	fmt.Fprintf(errw, "zmina: %s queues behind %s on %s: it is handed in a fresh session once %s is done and %s is down\n",
 		t.ID, behind, t.Role, behind, t.Role)
 
 	return true
@@ -82,12 +84,12 @@ func AssignStart(s *shift.Shift, role string) bool {
 // AssignTo is what a task just recorded for a role does to a role that is down (pane): with reconcile: assign the role is started
 // on it, handed as up --task does (shift.StartOnTask). It reports whether it was, and a reason: why not when it was refused, or why
 // its packet was not handed when it was started but not handed; with the key off, or for a role that is up, it does nothing, as before.
-func (a *App) AssignTo(s *shift.Shift, t task.Task, pane tmux.Pane) (started bool, why string) {
+func AssignTo(errw io.Writer, s *shift.Shift, t task.Task, pane tmux.Pane) (started bool, why string) {
 	if pane.State == tmux.Up || !AssignStart(s, t.Role) {
 		return false, ""
 	}
 
-	why, started = a.HandTo(s, t, pane, true)
+	why, started = HandTo(errw, s, t, pane, true)
 
 	switch {
 	case started && why != "":
@@ -103,8 +105,8 @@ func (a *App) AssignTo(s *shift.Shift, t task.Task, pane tmux.Pane) (started boo
 
 // HandOut gives a task recorded for a role that is up its handoff packet: the line is queued, and goes now when the role can
 // take it, else with the beat. It returns the task as the hand-out left it.
-func (a *App) HandOut(s *shift.Shift, t task.Task) (task.Task, error) {
-	if a.QueuesBehind(s, t) {
+func HandOut(errw io.Writer, s *shift.Shift, t task.Task) (task.Task, error) {
+	if QueuesBehind(errw, s, t) {
 		return t, nil
 	}
 
@@ -118,7 +120,7 @@ func (a *App) HandOut(s *shift.Shift, t task.Task) (task.Task, error) {
 }
 
 // UpTaskLine is the command that starts a role on a task recorded for it: a copy (dev#2) is started as its role.
-func (a *App) UpTaskLine(s *shift.Shift, t task.Task) string {
+func UpTaskLine(s *shift.Shift, t task.Task) string {
 	crewArg := "zmina --crew " + txt.QuoteArg(s.Crew.Path)
 
 	if base, num, ok := shift.SplitInstance(t.Role); ok {
@@ -133,7 +135,7 @@ func (a *App) UpTaskLine(s *shift.Shift, t task.Task) string {
 // true when it started the role. A role that was started and not handed its packet is started with a why, which is the hand-out's
 // error: up, not "not started". Without start a role that is down is left down, with no reason and not started: the caller says how
 // it is started.
-func (a *App) HandTo(s *shift.Shift, t task.Task, pane tmux.Pane, start bool) (why string, started bool) {
+func HandTo(errw io.Writer, s *shift.Shift, t task.Task, pane tmux.Pane, start bool) (why string, started bool) {
 	if pane.State != tmux.Up {
 		if !start {
 			return "", false
@@ -144,8 +146,8 @@ func (a *App) HandTo(s *shift.Shift, t task.Task, pane tmux.Pane, start bool) (w
 		return why, started
 	}
 
-	if _, err := a.HandOut(s, t); err != nil {
-		return RefusalReason(err), false
+	if _, err := HandOut(errw, s, t); err != nil {
+		return cli.RefusalReason(err), false
 	}
 
 	return "", false

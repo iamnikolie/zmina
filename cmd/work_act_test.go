@@ -6,15 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli/cockpit"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // farWorks is a node with the crews default and ops, and n works in ops (W-1 … W-n), all going.
@@ -202,7 +201,7 @@ func TestWorkActServeReopenForgetsTheTrees(t *testing.T) {
 	w := getWork(t, ops, "W-1")
 	w.Trees = []work.Tree{{Task: "T-1", Repo: "/r", Branch: "next", State: "kept", Why: "not landed"}}
 	w.TreesAt = time.Now()
-	require.NoError(t, cli.WorkStore(c).Put(w))
+	require.NoError(t, worklist.WorkStore(c).Put(w))
 	require.False(t, work.TreesDue(getWork(t, ops, "W-1"), time.Now()), "looked at just now")
 
 	_, err = svc.WorkAct(farCall("W-1", mesh.WorkReopen))

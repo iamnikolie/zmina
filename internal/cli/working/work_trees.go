@@ -8,6 +8,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/reached"
@@ -43,7 +44,7 @@ func (a *area) workTrees(now time.Time, only string) []string {
 			return nil
 		}
 
-		works, _, err := cli.WorkStore(s.Crew).Scan()
+		works, _, err := worklist.WorkStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}
@@ -128,7 +129,7 @@ func (a *area) keepTrees(w work.Work, trees []work.Tree, found []reached.Found, 
 			reached.Keep(s, f.ID, f.R, f.Stale)
 		}
 
-		store := cli.WorkStore(s.Crew)
+		store := worklist.WorkStore(s.Crew)
 
 		cur, err := store.Get(w.ID)
 		if err != nil || cur.State != work.Done || cur.Closed == nil || !cur.Closed.At.Equal(w.Closed.At) {

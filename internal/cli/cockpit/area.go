@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/roleterm"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/spf13/cobra"
 )
 
 // area is the run as this area's commands see it, with what zmina ui keeps while it serves.
@@ -55,13 +55,14 @@ func init() {
 // Services are what this machine's page serves to the mesh for the owner's page on another node: terminals, chat, status,
 // to-do and alarms, items and transcripts (the mesh adds its own).
 func Services(run *cli.App) *mesh.TerminalServices {
-	svc := run.LocalTerminals()
+	svc := &mesh.TerminalServices{}
 	(&area{App: run}).addServices(svc)
 
 	return svc
 }
 
 func (a *area) addServices(svc *mesh.TerminalServices) {
+	roleterm.For(a.App).Bind(svc)
 	svc.ChatRead, svc.ChatReadSince, svc.ChatSend = a.localChatRead, a.localChatReadSince, a.localChatSend
 	svc.ChatSendFiles, svc.ChatUpload, svc.ChatFile = a.localChatSendFiles, a.localChatUpload, a.localChatFile
 	svc.ChatAction, svc.ChatPaths, svc.ChatRoleFile = a.localChatAction, a.localChatPaths, a.localChatRoleFile

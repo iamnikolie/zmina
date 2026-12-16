@@ -10,13 +10,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/execution"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/spf13/cobra"
 )
 
 func init() { commands.Add(cli.GroupDispatcher, build((*area).executionCommand)) }
@@ -132,7 +133,7 @@ func (a *area) execWrite(id, handoff string, owner bool, fn execWrite) error {
 				return fmt.Errorf("%s belongs to %s", t.ID, t.Role)
 			}
 			var st ledger.Standing
-			t, st, err = a.HoldDelivery(s, t, handoff, true)
+			t, st, err = delivery.HoldDelivery(a.App, s, t, handoff, true)
 			if err != nil {
 				return err
 			}
@@ -164,7 +165,7 @@ func (a *area) execSave() *cobra.Command {
 	var reviewed bool
 	c := &cobra.Command{Use: "save <task>", Short: "Checkpoint the workflow and pin the decisions, tasks or works it relies on", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, args []string) error {
 		return a.execWrite(args[0], handoff, false, func(s *shift.Shift, t task.Task, st execution.State) error {
-			in := cli.ExecInputs(s)
+			in := worklist.ExecInputs(s)
 			if !reviewed {
 				if err := in.Check(t, st); err != nil {
 					return fmt.Errorf("%w; review the new inputs and pass --revalidate", err)
@@ -200,7 +201,7 @@ func (a *area) execSave() *cobra.Command {
 	c.Flags().StringSliceVar(&watch, "watch", nil, "pin local T-, A- or W- records")
 	c.Flags().StringSliceVar(&unwatch, "unwatch", nil, "remove an optional pin after review with --revalidate")
 	c.Flags().BoolVar(&reviewed, "revalidate", false, "confirm reviewed changes and refresh the input revisions")
-	cli.HandoffFlag(c, &handoff)
+	delivery.HandoffFlag(c, &handoff)
 	return c
 }
 
@@ -220,7 +221,7 @@ func (a *area) execObserve() *cobra.Command {
 		})
 	}}
 	c.Flags().StringVar(&file, "file", "-", "UTF-8 input or - for stdin")
-	cli.HandoffFlag(c, &handoff)
+	delivery.HandoffFlag(c, &handoff)
 	return c
 }
 
@@ -295,7 +296,7 @@ func (a *area) execAction(undo bool) *cobra.Command {
 				if t.State != task.Open {
 					return fmt.Errorf("task is %s", t.State)
 				}
-				if err := cli.ExecInputs(s).Check(t, st); err != nil {
+				if err := worklist.ExecInputs(s).Check(t, st); err != nil {
 					return err
 				}
 			}
@@ -334,7 +335,7 @@ func (a *area) execAction(undo bool) *cobra.Command {
 	if undo {
 		c.Flags().StringVar(&receipt, "receipt", "", "original receipt being reversed")
 	} else {
-		cli.HandoffFlag(c, &handoff)
+		delivery.HandoffFlag(c, &handoff)
 	}
 	return c
 }

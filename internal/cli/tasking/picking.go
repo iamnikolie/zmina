@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -12,7 +12,7 @@ import (
 )
 
 // pickedSeat is what task new prints beside the role: the rule that picked it, or where the hand pick left the routes'.
-func pickedSeat(p cli.RolePick) string {
+func pickedSeat(p assign.RolePick) string {
 	switch {
 	case !p.Routed && p.Instance != "":
 		return p.Instance
@@ -66,7 +66,7 @@ func (a *area) reopenSeat(s *shift.Shift, t task.Task) (role string, full bool) 
 		return t.Role, false
 	}
 
-	env := route.Env{Seats: a.RouteSeats(s, s.Now()), Dispatcher: s.Crew.Dispatcher, MaxCopy: crew.MaxInstance}
+	env := route.Env{Seats: assign.RouteSeats(s, s.Now()), Dispatcher: s.Crew.Dispatcher, MaxCopy: crew.MaxInstance}
 
 	i := slices.IndexFunc(env.Seats, func(seat route.Seat) bool { return seat.Name == t.Role })
 	if i < 0 {

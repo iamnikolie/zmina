@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // routeSeatsYAML are the roles of the crews these tests route over; every one is down, so nothing starts.
@@ -374,7 +374,7 @@ func TestSeatFromViewReadsHowASeatStands(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			c.view.Role, c.view.Context = "dev", 40_000
-			s := cli.SeatFromView(c.view, 100_000, now)
+			s := assign.SeatFromView(c.view, 100_000, now)
 
 			assert.Equal(t, c.state, string(s.State))
 			assert.Equal(t, c.note, s.Note)
@@ -383,7 +383,7 @@ func TestSeatFromViewReadsHowASeatStands(t *testing.T) {
 		})
 	}
 
-	s := cli.SeatFromView(shift.View{Role: "codex-dev", Runtime: "codex", State: shift.PresenceUp, Status: "idle"}, 0, now)
+	s := assign.SeatFromView(shift.View{Role: "codex-dev", Runtime: "codex", State: shift.PresenceUp, Status: "idle"}, 0, now)
 	assert.Equal(t, "codex", s.Runtime)
 	_, known := s.ContextShare()
 	assert.False(t, known, "no context read, no share")

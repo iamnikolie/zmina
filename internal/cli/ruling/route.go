@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
 	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // ExitNoRoute is the exit code of zmina route when no rule matched: nothing is picked, pick by hand.
@@ -20,7 +20,7 @@ func init() { commands.Add(cli.GroupDispatcher, build((*area).routeCommand)) }
 
 func (a *area) routeCommand() *cobra.Command {
 	var (
-		ask             cli.RouteAsk
+		ask             assign.RouteAsk
 		explain, asJSON bool
 	)
 
@@ -35,7 +35,7 @@ Exit 0 with an answer, 2 when no rule matched (pick by hand) or the crew file ha
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.ReadState(func(s *shift.Shift) error {
-				d, err := a.DecideRoute(s, ask)
+				d, err := assign.DecideRoute(a.Err, s, ask)
 				if err != nil {
 					return err
 				}
@@ -77,7 +77,7 @@ func (a *area) printRouteJSON(v any) error {
 
 // writeRoute prints the answer: with explain the rules asked first, then the answer's line, then the commands that
 // carry it out.
-func (a *area) writeRoute(d route.Decision, ask cli.RouteAsk, asked string, explain bool) error {
+func (a *area) writeRoute(d route.Decision, ask assign.RouteAsk, asked string, explain bool) error {
 	if explain {
 		if err := d.WriteExplain(a.Out); err != nil {
 			return err
@@ -110,7 +110,7 @@ func (a *area) crewArgs() string {
 }
 
 // routeCommands are the command lines that carry the answer out, ready to run.
-func (a *area) routeCommands(d route.Decision, ask cli.RouteAsk, asked string) []string {
+func (a *area) routeCommands(d route.Decision, ask assign.RouteAsk, asked string) []string {
 	text := txt.QuoteArg("…")
 	if asked != "" {
 		text = txt.QuoteArg(asked)

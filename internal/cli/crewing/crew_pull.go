@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewpush"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -79,7 +80,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return fmt.Errorf("the crew file is %d bytes: a request carries at most %d", len(local), mesh.CrewFileMax)
 			}
 
-			key, err := a.PushKey()
+			key, err := crewpush.PushKey(a.CrewPath())
 			if err != nil {
 				return err
 			}
@@ -92,7 +93,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				transport = a.PushTransport
 			}
 
-			res, err := me.CrewPut(ctx, transport, target, mesh.TerminalRequest{Crew: key, Payload: local, Base: cli.PullBase})
+			res, err := me.CrewPut(ctx, transport, target, mesh.TerminalRequest{Crew: key, Payload: local, Base: crewpush.PullBase})
 
 			var conflict *mesh.CrewConflict
 

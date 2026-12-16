@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/crewline"
+	"github.com/iamnikolie/zmina/internal/cli/ops/roleops"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -176,7 +178,7 @@ func (a *area) saidClosed(what, role, state, answer string, aerr error, closed *
 // waitAcross waits for the task a request x asked of another node to close there, then prints its answer. The look reads the
 // record this node keeps of the request, which the node's receipts and outcomes fill; between looks the command runs a round with
 // that node itself (every cli.TaskWaitSync), as zmina node sync does, so the answer is not left to the ticker's next minute.
-func (a *area) waitAcross(parent context.Context, path string, x *cli.AcrossLine, span time.Duration) error {
+func (a *area) waitAcross(parent context.Context, path string, x *peercli.AcrossLine, span time.Duration) error {
 	c, err := crew.Load(path)
 	if err != nil {
 		return err
@@ -186,7 +188,7 @@ func (a *area) waitAcross(parent context.Context, path string, x *cli.AcrossLine
 	defer stop()
 
 	var (
-		store  = cli.CrewLineStore(c)
+		store  = crewline.CrewLineStore(c)
 		id     = x.Rec.RequestID
 		rec    message.CrewLineOut
 		synced = a.Clock.Now()
@@ -268,7 +270,7 @@ func (a *area) waitAcross(parent context.Context, path string, x *cli.AcrossLine
 	case err != nil:
 		return waitStopped(err, later)
 	case rec.Rejected != nil:
-		return fmt.Errorf("%s on %s refused the task, so none is made: %s", x.Rec.ToRole, x.Node, cli.RejectedWhy(rec.Rejected.Reason))
+		return fmt.Errorf("%s on %s refused the task, so none is made: %s", x.Rec.ToRole, x.Node, roleops.RejectedWhy(rec.Rejected.Reason))
 	}
 
 	o := rec.Closure

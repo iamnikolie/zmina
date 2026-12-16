@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // farWorld is the owner's node alpha (this test's HOME, crews default and ops) and box, a node of the same owner in a home of its own
@@ -80,7 +80,7 @@ func (w *farWorld) onBox(fn func()) {
 func (w *farWorld) work(id string) work.Work {
 	w.t.Helper()
 
-	got, err := cli.WorkStore(mustCrew(w.t, w.ops)).Get(id)
+	got, err := worklist.WorkStore(mustCrew(w.t, w.ops)).Get(id)
 	require.NoError(w.t, err)
 
 	return got

@@ -22,6 +22,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/localnode"
@@ -384,7 +385,7 @@ func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts .
 				}
 				out.Log, _ = cli.EventLog(s.Crew).Read(events.Filter{Task: t.ID, Last: 50})
 
-				if line := c.TaskCost(t, s); !strings.HasSuffix(line, cli.NoTurns) {
+				if line := budget.TaskCost(c.CrewKey(), t, s); !strings.HasSuffix(line, budget.NoTurns) {
 					out.Cost = strings.TrimPrefix(line, "cost: ")
 				}
 

@@ -9,16 +9,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/itemview"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/spf13/cobra"
 )
 
 // Lessons: roles file the rules they learned; a daily triage (lessons: on in the crew file) sorts them into one
@@ -139,7 +139,7 @@ func (a *area) lessonLsCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.ReadState(func(s *shift.Shift) error {
-				items, err := cli.LessonStore(s.Crew).All()
+				items, err := itemview.LessonStore(s.Crew).All()
 				if err != nil {
 					return err
 				}
@@ -171,7 +171,7 @@ func (a *area) lessonShowCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.ReadState(func(s *shift.Shift) error {
-				l, err := cli.LessonStore(s.Crew).Get(args[0])
+				l, err := itemview.LessonStore(s.Crew).Get(args[0])
 				if err != nil {
 					return err
 				}
@@ -202,7 +202,7 @@ func (a *area) lessonDropCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.WithState(func(s *shift.Shift) error {
 				for _, id := range args {
-					l, err := cli.LessonStore(s.Crew).Get(id)
+					l, err := itemview.LessonStore(s.Crew).Get(id)
 					if err != nil {
 						return err
 					}
@@ -212,7 +212,7 @@ func (a *area) lessonDropCommand() *cobra.Command {
 					}
 
 					l.State, l.Reason, l.Updated = lesson.Dropped, txt.IfEmpty(reason, "dropped by "+s.By), s.Now()
-					if err := cli.LessonStore(s.Crew).Put(l); err != nil {
+					if err := itemview.LessonStore(s.Crew).Put(l); err != nil {
 						return err
 					}
 
@@ -269,7 +269,7 @@ func (a *area) lessonRevertCommand() *cobra.Command {
 				var err error
 
 				c = s.Crew
-				if l, err = cli.LessonStore(c).Get(args[0]); err != nil {
+				if l, err = itemview.LessonStore(c).Get(args[0]); err != nil {
 					return err
 				}
 
@@ -282,7 +282,7 @@ func (a *area) lessonRevertCommand() *cobra.Command {
 				}
 
 				// The prune pass works the same repository and pushes to it: one at a time, as the lessons run waits for it.
-				if pst, _ := lesson.LoadPruneState(cli.LessonDir(c)); !pst.Running.IsZero() && s.Now().Sub(pst.Running) < lesson.RunStale {
+				if pst, _ := lesson.LoadPruneState(itemview.LessonDir(c)); !pst.Running.IsZero() && s.Now().Sub(pst.Running) < lesson.RunStale {
 					return fmt.Errorf("a prune pass is going since %s: zmina lesson revert %s once it ends",
 						pst.Running.Local().Format(time.TimeOnly), l.ID)
 				}
@@ -302,7 +302,7 @@ func (a *area) lessonRevertCommand() *cobra.Command {
 				ctx = context.Background()
 			}
 
-			sha, rerr := lesson.Revert(ctx, repo, "origin", branch, filepath.Join(cli.LessonDir(c), "work"), l)
+			sha, rerr := lesson.Revert(ctx, repo, "origin", branch, filepath.Join(itemview.LessonDir(c), "work"), l)
 			if rerr != nil && !errors.Is(rerr, lesson.ErrReverted) {
 				return rerr
 			}
@@ -313,7 +313,7 @@ func (a *area) lessonRevertCommand() *cobra.Command {
 			}
 
 			err = a.WithState(func(s *shift.Shift) error {
-				cur, err := cli.LessonStore(s.Crew).Get(l.ID)
+				cur, err := itemview.LessonStore(s.Crew).Get(l.ID)
 				if err != nil {
 					return err
 				}
@@ -321,7 +321,7 @@ func (a *area) lessonRevertCommand() *cobra.Command {
 				cur.State, cur.Reason, cur.Updated = lesson.Reverted, "reverted by "+txt.ShortSHA(sha), s.Now()
 				s.Log(a.Actor(), "lesson-reverted", "", l.ID+" by "+txt.ShortSHA(sha))
 
-				return cli.LessonStore(s.Crew).Put(cur)
+				return itemview.LessonStore(s.Crew).Put(cur)
 			})
 			if err != nil {
 				return err
@@ -483,8 +483,8 @@ func (a *area) lessonsBeat(now time.Time) {
 
 	_ = a.ReadState(func(s *shift.Shift) error {
 		c = s.Crew
-		st, _ = lesson.LoadState(cli.LessonDir(c))
-		items, _ := cli.LessonStore(c).All()
+		st, _ = lesson.LoadState(itemview.LessonDir(c))
+		items, _ := itemview.LessonStore(c).All()
 
 		for _, l := range items {
 			if l.State == lesson.New {
@@ -493,7 +493,7 @@ func (a *area) lessonsBeat(now time.Time) {
 		}
 
 		// The day's run is a model call: none while the Claude plan is held, nor while the prune pass works the repository.
-		pst, _ := lesson.LoadPruneState(cli.LessonDir(c))
+		pst, _ := lesson.LoadPruneState(itemview.LessonDir(c))
 		pruning := !pst.Running.IsZero() && now.Sub(pst.Running) < lesson.RunStale
 		due = lesson.Due(c, st, waiting, now) && !pruning && !s.PlanHeldFor(limits.PlanClaude, now)
 
@@ -509,7 +509,7 @@ func (a *area) lessonsBeat(now time.Time) {
 
 		// The day's new lessons go into the open MR rather than wait for it: once the look above left it open and its
 		// todo still waits on the owner (one he marked done is closing).
-		if cur, err := lesson.LoadState(cli.LessonDir(c)); err != nil || cur.Open == nil || !lesson.OpenTodo(c, cur.Open) {
+		if cur, err := lesson.LoadState(itemview.LessonDir(c)); err != nil || cur.Open == nil || !lesson.OpenTodo(c, cur.Open) {
 			return
 		}
 	}
@@ -568,7 +568,7 @@ func (a *area) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now 
 	// A beat has nobody to return an error to: what could not be saved is an event of the log and a note for the
 	// dispatcher (lesson.Problems), and what stopped the record altogether a line of the beat's output.
 	err := a.WithState(func(s *shift.Shift) error {
-		cur, err := lesson.LoadState(cli.LessonDir(c))
+		cur, err := lesson.LoadState(itemview.LessonDir(c))
 		if err != nil || cur.Open == nil || cur.Open.Branch != open.Branch {
 			return err
 		}
@@ -600,10 +600,10 @@ func (a *area) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now 
 				cur.Open.Waiting = waiting
 			}
 
-			return shift.Partial(errors.Join(problems.Report(s), lesson.SaveState(cli.LessonDir(c), cur)))
+			return shift.Partial(errors.Join(problems.Report(s), lesson.SaveState(itemview.LessonDir(c), cur)))
 		}
 
-		store := cli.LessonStore(s.Crew)
+		store := itemview.LessonStore(s.Crew)
 
 		for _, id := range cur.Open.IDs {
 			l, err := store.Get(id)
@@ -652,7 +652,7 @@ func (a *area) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now 
 		s.Log("ticker", "lessons-"+what, "", txt.IfEmpty(cur.Open.URL, cur.Open.Branch))
 		cur.Open, cur.Catchup = nil, catchupCmd
 
-		return shift.Partial(errors.Join(problems.Report(s), lesson.SaveState(cli.LessonDir(c), cur)))
+		return shift.Partial(errors.Join(problems.Report(s), lesson.SaveState(itemview.LessonDir(c), cur)))
 	})
 	if err != nil {
 		a.PrintTick([]string{"lessons: " + strings.ReplaceAll(err.Error(), "\n", "; ")})
