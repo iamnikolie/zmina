@@ -42,7 +42,7 @@ func TestMoveBeatTellsOnceThatTheTakeNeverFitsTheBeat(t *testing.T) {
 	beat := func() {
 		w.as("alpha", func() {
 			a := w.ownerApp(&lines, io.Discard)
-			a.crew = w.file("alpha")
+			a.CrewFile = w.file("alpha")
 
 			// The owner is slow before it asks beta to take the work: the beat's time is gone by then, and the take is stopped.
 			a.moveFault = func(phase string) error {
@@ -121,7 +121,7 @@ func TestMoveBeatStopsAtItsTimeAndTheNextBeatGoesOn(t *testing.T) {
 
 		w.as("alpha", func() {
 			a := w.ownerApp(&lines, io.Discard)
-			a.crew = w.file("alpha")
+			a.CrewFile = w.file("alpha")
 			a.moveBeat()
 		})
 
@@ -194,7 +194,7 @@ func TestMoveBeatTellsOnceThatAStepNeverFitsTheBeat(t *testing.T) {
 	beat := func() {
 		w.as("alpha", func() {
 			a := w.ownerApp(&lines, io.Discard)
-			a.crew = w.file("alpha")
+			a.CrewFile = w.file("alpha")
 			a.moveBeat()
 		})
 	}

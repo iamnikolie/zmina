@@ -153,10 +153,10 @@ enabled = false
 	require.NoError(t, json.Unmarshal(started, &turn))
 	require.Eventually(t, func() bool { return len(fixtureTurnPolicies(home)) > 0 }, codexWait, 20*time.Millisecond)
 	_, _ = call("turn/interrupt", map[string]any{"threadId": thread.Thread.ID, "turnId": turn.Turn.ID})
-	raw, err := os.ReadFile(a.crew)
+	raw, err := os.ReadFile(a.CrewFile)
 	require.NoError(t, err)
 	text := strings.Replace(strings.Replace(string(raw), oldHome, home, 1), "approval_policy: on-request", "approval_policy: "+policy, 1)
-	require.NoError(t, os.WriteFile(a.crew, []byte(text), 0600))
+	require.NoError(t, os.WriteFile(a.CrewFile, []byte(text), 0600))
 	require.NoError(t, a.readState(func(s *shift.Shift) error {
 		pane, err := s.Tmux.Probe("dev")
 		if err != nil {
@@ -173,7 +173,7 @@ enabled = false
 	process, err := a.attachProcess("dev", false)
 	require.NoError(t, err)
 	process.Path = real
-	process.Env = attachEnvironment(env, []string{"ZMINA_ROLE=dev", "ZMINA_CREW=" + a.crew})
+	process.Env = attachEnvironment(env, []string{"ZMINA_ROLE=dev", "ZMINA_CREW=" + a.CrewFile})
 	terminal, err := pty.StartWithSize(process, &pty.Winsize{Rows: 40, Cols: 120})
 	require.NoError(t, err)
 	capture, err := os.Create(filepath.Join(home, "tui.log"))

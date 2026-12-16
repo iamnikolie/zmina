@@ -28,7 +28,7 @@ func TestExecutionThreeDays(t *testing.T) {
 		t.Helper()
 		calls++
 		var out, stderr bytes.Buffer
-		root := newRoot(&app{App: &cli.App{}, out: &out, err: &stderr, shiftSeams: func(s *shift.Shift) { s.Now = func() time.Time { return now } }})
+		root := newRoot(&app{App: &cli.App{Out: &out, Err: &stderr, ShiftSeams: func(s *shift.Shift) { s.Now = func() time.Time { return now } }}})
 		root.SetArgs(append([]string{"--crew", file}, args...))
 		err := root.Execute()
 		if failure == "" {
