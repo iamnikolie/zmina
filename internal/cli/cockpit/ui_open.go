@@ -226,7 +226,7 @@ func serveLogin(w http.ResponseWriter, r *http.Request, a *uiAuth, allowHosts []
 		}
 
 		w.Header().Set("Cache-Control", "no-store")
-		cli.WriteJSON(w, map[string]any{"code": code, "login": a.token != ""})
+		writeJSON(w, map[string]any{"code": code, "login": a.token != ""})
 
 		return true
 	}

@@ -268,7 +268,7 @@ func (a *area) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *
 			// The last round, light included: a step of a work that is not reopened would let its work close as done with
 			// the step rejected, so the work waits on the owner, as with rounds: 1.
 			if round >= rounds {
-				a.WorkLimitAsk(s, root, "review", fmt.Sprintf("The review of %q did not agree after %d %s", root.Headline(), round,
+				a.workLimitAsk(s, root, "review", fmt.Sprintf("The review of %q did not agree after %d %s", root.Headline(), round,
 					txt.Plural(round, "round", "rounds")), why)
 			}
 		}
@@ -277,7 +277,7 @@ func (a *area) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *
 	}
 
 	// An instance busy with another task by now hands the reopened one to a free instance of its role.
-	role, full := a.ReopenSeat(s, root)
+	role, full := a.reopenSeat(s, root)
 	if role == root.Role {
 		role = ""
 	}

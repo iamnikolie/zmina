@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/board"
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/lesson"
 )
 
@@ -148,6 +147,6 @@ func (a *area) uiContextRoute(mux *http.ServeMux, shared func() []byte) {
 			return
 		}
 
-		cli.WriteJSON(w, out)
+		writeJSON(w, out)
 	})
 }

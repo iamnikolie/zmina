@@ -172,7 +172,7 @@ func serveConnect(w http.ResponseWriter, r *http.Request, l *uiLogins, s *uiSign
 	if s == nil {
 		// No token: the cockpit is open on this machine only, and there is nothing to sign in to.
 		w.WriteHeader(http.StatusConflict)
-		cli.WriteJSON(w, map[string]any{"error": "no token", "addrs": addrs})
+		writeJSON(w, map[string]any{"error": "no token", "addrs": addrs})
 
 		return true
 	}
@@ -182,11 +182,11 @@ func serveConnect(w http.ResponseWriter, r *http.Request, l *uiLogins, s *uiSign
 	switch {
 	case errors.Is(err, errSigninWait):
 		w.WriteHeader(http.StatusTooManyRequests)
-		cli.WriteJSON(w, map[string]any{"wait": int(wait.Round(time.Second) / time.Second)})
+		writeJSON(w, map[string]any{"wait": int(wait.Round(time.Second) / time.Second)})
 	case err != nil:
 		http.Error(w, "no code", http.StatusInternalServerError)
 	default:
-		cli.WriteJSON(w, map[string]any{"code": code, "ttl": int(signinTTL / time.Second), "tries": signinTries,
+		writeJSON(w, map[string]any{"code": code, "ttl": int(signinTTL / time.Second), "tries": signinTries,
 			"addrs": addrs})
 	}
 

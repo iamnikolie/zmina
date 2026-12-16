@@ -102,7 +102,7 @@ func (a *area) tellReport(cmd *cobra.Command, args []string, key, taskID, file s
 	if to.Node != me.Name && !cli.PeerOf(me, to.Node).ReportsV2 {
 		me.CrewLines = a.crewLinesFrom()
 		me.OrgLines = true
-		_ = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, cli.PeerTimeout, 0, time.Now)
+		_ = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
 	}
 	var id, publication string
 	err = a.Aimed(origin.Path).WithState(func(s *shift.Shift) error {
@@ -181,7 +181,7 @@ func (a *area) tellReport(cmd *cobra.Command, args []string, key, taskID, file s
 	if to.Node != me.Name {
 		me.CrewLines = a.crewLinesFrom()
 		me.OrgLines = true
-		sessions := me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, cli.PeerTimeout, 0, time.Now)
+		sessions := me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
 		var problems []string
 		for _, session := range sessions {
 			if session.Err != nil {
@@ -217,8 +217,8 @@ func (a *area) tellReport(cmd *cobra.Command, args []string, key, taskID, file s
 	}
 	// A report is durable by design: it is kept for that crew, and the sender hears who is not there to read it. Asked
 	// last, so it reads what this report's own sessions learned.
-	if h, at, ok := cli.CrewStanding(me, to); ok && !h.Running() {
-		fmt.Fprintln(a.Err, "zmina: warning:", cli.NotRunning(to, h, at))
+	if h, at, ok := crewStanding(me, to); ok && !h.Running() {
+		fmt.Fprintln(a.Err, "zmina: warning:", notRunning(to, h, at))
 	}
 	fmt.Fprintf(a.Out, "report %s queued; zmina lines receipts show %s reports observed stages, not assumed delivery\n", id, id)
 	return nil

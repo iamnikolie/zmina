@@ -109,7 +109,7 @@ func roleBudgets(c *crew.Crew) map[string]float64 {
 
 // crossed is the budgets the cells are over: a role's by what it spent on the day, a task's by its own turns
 // (not the ones it shares).
-func crossed(cells []cost.Cell, roles map[string]float64, tasks []task.Task, day string) []cli.BudgetOver {
+func crossed(cells []cost.Cell, roles map[string]float64, tasks []task.Task, day string) []budgetOver {
 	spent := map[string]float64{}
 	ofTask := map[string]float64{}
 
@@ -121,18 +121,18 @@ func crossed(cells []cost.Cell, roles map[string]float64, tasks []task.Task, day
 		ofTask[c.Task] += c.Cost
 	}
 
-	var out []cli.BudgetOver
+	var out []budgetOver
 
 	for _, name := range slices.Sorted(maps.Keys(roles)) {
 		if b := roles[name]; spent[name] > b {
-			out = append(out, cli.BudgetOver{Key: "role:" + name + ":" + day, Note: fmt.Sprintf(
+			out = append(out, budgetOver{Key: "role:" + name + ":" + day, Note: fmt.Sprintf(
 				"budget: %s spent %s today (API-equivalent), over its %s a day", name, txt.Dollars(spent[name]), txt.Dollars(b))})
 		}
 	}
 
 	for _, t := range tasks {
 		if ofTask[t.ID] > t.Budget {
-			out = append(out, cli.BudgetOver{Key: fmt.Sprintf("task:%s:%g", t.ID, t.Budget), Note: fmt.Sprintf(
+			out = append(out, budgetOver{Key: fmt.Sprintf("task:%s:%g", t.ID, t.Budget), Note: fmt.Sprintf(
 				"budget: %s (%s) cost %s so far (API-equivalent), over its %s", t.ID, t.Role, txt.Dollars(ofTask[t.ID]),
 				txt.Dollars(t.Budget))})
 		}

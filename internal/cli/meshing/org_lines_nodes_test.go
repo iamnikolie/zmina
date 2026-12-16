@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli/meshing"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -621,7 +623,7 @@ func TestOrgLineQueuedBeforeANewerRevWaitsAtItsWriter(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Empty(t, w.inbox("beta", "analyst"))
-	assert.True(t, cli.Queued(a, queuedEnv[0].ID), "it waits in alpha's outbox")
+	assert.True(t, meshing.Queued(a, queuedEnv[0].ID), "it waits in alpha's outbox")
 
 	problem, err := a.PendingError(queuedEnv[0].ID)
 	require.NoError(t, err)

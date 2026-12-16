@@ -102,7 +102,7 @@ func (a *area) sendCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// This crew's dispatcher by the word: a signal as note queued it, a report as report recorded it, else a line to its key.
 			if args[0] == cli.DispatcherWord && via == "" {
-				to, handled, err := a.SendDispatcher(args[1:], cli.DispatcherLine{WhenIdle: whenIdle, IfUp: ifUp, Signal: signal, From: from, Key: key, Task: taskID})
+				to, handled, err := a.sendDispatcher(args[1:], dispatcherLine{WhenIdle: whenIdle, IfUp: ifUp, Signal: signal, From: from, Key: key, Task: taskID})
 				if handled || err != nil {
 					return err
 				}

@@ -57,7 +57,7 @@ func (a *area) orgTasks(name string) error {
 			})
 		default:
 			var ask func(any, ...string) error
-			if ask, g.err = cli.FarAsk(o.Me, p); g.err == nil {
+			if ask, g.err = farAsk(o.Me, p); g.err == nil {
 				g.err = ask(&tasks, "task", "ls", "--json")
 			}
 		}
@@ -174,7 +174,7 @@ func (a *area) orgFiles(name string) error {
 		return fmt.Errorf("crew %s is in no organization: it has no shared space", name)
 	}
 
-	revs, notes, err := o.SpaceLog()
+	revs, notes, err := spaceLog(o)
 	if err != nil {
 		return a.printOrgRows("", "shared files not read: "+txt.Clip(cli.PrintableLine(err.Error()), 300), nil, nil)
 	}

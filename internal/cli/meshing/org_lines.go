@@ -174,7 +174,7 @@ func (a *area) handOrg(x *cli.AcrossLine) {
 	err := a.pumpLocalReports()
 
 	switch problem, _ := x.Me.PendingError(x.Env.ID); {
-	case !cli.Queued(x.Me, x.Env.ID):
+	case !Queued(x.Me, x.Env.ID):
 		fmt.Fprintf(a.Out, "handed over: %s\n", a.crewLineWhere(x.Rec))
 	case problem != "":
 		fmt.Fprintf(a.Out, "it waits here: %s\n", problem)

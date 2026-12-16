@@ -94,7 +94,7 @@ func (a *area) spaceRemote(ctx context.Context, h spaceHere) (r space.Remote, do
 		return space.Local{Home: h.sp.Home(), Decl: decl, Here: h.me.Name, Crew: h.key}, func() {}, nil
 	}
 
-	s, err := h.me.OpenSpace(ctx, a.Transport(), h.decl.Home)
+	s, err := h.me.OpenSpace(ctx, a.MeshTransport(), h.decl.Home)
 	if err != nil {
 		return nil, nil, err
 	}

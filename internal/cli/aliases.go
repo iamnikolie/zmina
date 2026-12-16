@@ -35,14 +35,6 @@ func (a *App) AliasCommand(old string, to ...string) *cobra.Command {
 // AliasTo is the annotation an old name keeps its new command's words in, for findCommand.
 const AliasTo = "zmina-alias-to"
 
-// InboxAliases are the old names of lines show: zmina inbox, inbox ls and inbox show.
-func (a *App) InboxAliases() *cobra.Command {
-	c := a.AliasCommand("inbox", "lines", "show")
-	c.AddCommand(a.AliasCommand("ls", "lines", "show"), a.AliasCommand("show", "lines", "show"))
-
-	return c
-}
-
 // FindCommand finds the command args name as root.Find does, going through an old name to the command it runs, the words
 // after it included: help rotation abort is the help of sys rotation abort. An old name parses no words itself, so Find stops
 // at it with the rest of them.

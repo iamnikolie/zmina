@@ -1,4 +1,4 @@
-package cli
+package shifting
 
 import (
 	"errors"
@@ -7,7 +7,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-// DeliverPass is zmina tick --deliver: the beat's delivery step alone, for the lines that wait for a role, cheap enough
+// deliverPass is zmina tick --deliver: the beat's delivery step alone, for the lines that wait for a role, cheap enough
 // to run many times a minute. It never waits: a lock another zmina holds (the beat, a command) ends it at once, with
 // nothing read, written or logged. Under the lock it reads the state; when no role has anything a pass could give
 // (Shift.Waiting) it lets go without a tmux call or a save. Otherwise it runs the pass and saves only a state that
@@ -16,7 +16,7 @@ import (
 //
 // A caller that repeats the pass must back off when it exits non-zero: a state that could not be saved after a line
 // went is read again, as it was, by the next pass, which gives the same line again, and so on at every pass.
-func (a *App) DeliverPass() error {
+func (a *area) deliverPass() error {
 	s, err := a.NewShift()
 	if err != nil {
 		return err

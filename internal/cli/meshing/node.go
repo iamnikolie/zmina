@@ -738,8 +738,8 @@ func (a *area) syncRound(ctx context.Context, me *mesh.Node, only string) ([]mes
 	me.OrgLines = true
 	me.Answer = a.answerServices()
 
-	return me.Sync(ctx, a.Transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only,
-		cli.PeerTimeout, 0, time.Now), nil
+	return me.Sync(ctx, a.MeshTransport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only,
+		peerTimeout, 0, time.Now), nil
 }
 
 func sessionLine(s mesh.Session) string {
@@ -920,10 +920,10 @@ func (a *area) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onP
 	// Told before anything is queued: a line for a crew that is not running would only look delivered.
 	reached := a.freshStanding(cmd.Context(), me, to)
 
-	if h, at, ok := cli.CrewStanding(me, to); ok && !h.Running() && !onPurpose {
+	if h, at, ok := crewStanding(me, to); ok && !h.Running() && !onPurpose {
 		cmd.SilenceUsage = true
 
-		return fmt.Errorf("%s. To queue it on purpose: zmina send --queue %s <text>", cli.NotRunning(to, h, at), to)
+		return fmt.Errorf("%s. To queue it on purpose: zmina send --queue %s <text>", notRunning(to, h, at), to)
 	}
 
 	if to.Node == me.Name {
@@ -988,7 +988,7 @@ func (a *area) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onP
 		me.CrewLines = a.crewLinesFrom()
 		me.OrgLines = true
 		ss = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(),
-			to.Node, cli.PeerTimeout, 0, time.Now)
+			to.Node, peerTimeout, 0, time.Now)
 	}
 
 	// The hello just now told what the peer is; a long line is stored whole only by a zmina that says so.
@@ -1010,7 +1010,7 @@ func (a *area) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onP
 	}
 
 	for _, s := range ss {
-		if s.Err == nil && !cli.Queued(me, e.ID) {
+		if s.Err == nil && !Queued(me, e.ID) {
 			fmt.Fprintf(a.Out, "handed over to %s: it waits for that dispatcher%s\n%s", to, tail, hint)
 			a.sayWaits(me, to)
 
@@ -1125,7 +1125,7 @@ func (a *area) nodeDrop() *cobra.Command {
 // sayWaits follows a line queued on purpose for a crew that is not running: what the sender reads last is that nobody
 // has it yet.
 func (a *area) sayWaits(me *mesh.Node, to mesh.Address) {
-	if h, _, ok := cli.CrewStanding(me, to); ok && !h.Running() {
+	if h, _, ok := crewStanding(me, to); ok && !h.Running() {
 		fmt.Fprintf(a.Out, "%s is not running (%s): the line waits until someone starts it\n", to, h.Why())
 	}
 }
@@ -1329,7 +1329,7 @@ func (a *area) meshTick() {
 
 	before, _ := me.Peers()
 
-	ctx, cancel := context.WithTimeout(context.Background(), cli.PeerTimeout+syncHold+5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), peerTimeout+syncHold+5*time.Second)
 	defer cancel()
 
 	var lines []string
@@ -1339,8 +1339,8 @@ func (a *area) meshTick() {
 	// A peer that has no address of this node keeps its live calls (a hop of a role to here) for this call-in.
 	me.Answer = a.answerServices()
 
-	for _, s := range me.Sync(ctx, a.Transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), "",
-		cli.PeerTimeout, syncHold, time.Now) {
+	for _, s := range me.Sync(ctx, a.MeshTransport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), "",
+		peerTimeout, syncHold, time.Now) {
 		was := slices.IndexFunc(before, func(p mesh.Peer) bool { return p.Name == s.Peer })
 
 		switch {
@@ -1397,7 +1397,7 @@ func (a *area) waitRound(ctx context.Context, me *mesh.Node, node string) error 
 
 	var why []string
 
-	for _, s := range me.Sync(ctx, a.Transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only, taskWaitRound, 0, time.Now) {
+	for _, s := range me.Sync(ctx, a.MeshTransport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only, taskWaitRound, 0, time.Now) {
 		if s.Err == nil {
 			return nil
 		}

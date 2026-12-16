@@ -1,11 +1,9 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
 
-	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -58,30 +56,4 @@ func CrewSyncRefusal(p mesh.Peer) string {
 	}
 
 	return ""
-}
-
-// PutAnswer turns what crew.Put did into what the node tells the owner: a file that is not the one the push was based on is a
-// conflict that carries the file there (an answer, not an error), a file already in place is "same", anything else that went
-// wrong is the error.
-func PutAnswer(res crew.PutResult, err error, base string) (mesh.CrewPutResult, error) {
-	var be *crew.BaseError
-
-	switch {
-	case errors.As(err, &be):
-		out := mesh.CrewPutResult{Status: mesh.PutConflict, Sum: be.Have, Line: "the file here is not the one the push was based on"}
-		if len(be.Current) <= mesh.CrewFileMax {
-			out.Current = be.Current
-		}
-
-		return out, nil
-	case errors.Is(err, crew.ErrNoCrew):
-		return mesh.CrewPutResult{}, errors.New("no such crew here: zmina crew push --create makes it")
-	case err != nil:
-		return mesh.CrewPutResult{}, err
-	case !res.Wrote:
-		return mesh.CrewPutResult{Status: mesh.PutSame, Sum: res.Sum, Warnings: res.Warnings, Line: "already this file"}, nil
-	}
-
-	return mesh.CrewPutResult{Status: mesh.PutDone, Sum: res.Sum, Was: base, Warnings: res.Warnings,
-		Line: "crew file replaced, its previous version kept in crew.d/history"}, nil
 }

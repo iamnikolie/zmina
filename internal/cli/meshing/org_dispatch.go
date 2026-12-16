@@ -89,7 +89,7 @@ func (p passOrg) Send(ctx context.Context, key string, d mesh.Dispatch) error {
 
 		me.CrewLines = p.A.crewLinesFrom()
 		me.OrgLines = true
-		me.Sync(ctx, p.A.Transport(), []mesh.Discovery{mesh.Book{Node: me}}, p.A.deliverFrom(), st.Home, cli.PeerTimeout, 0, time.Now)
+		me.Sync(ctx, p.A.MeshTransport(), []mesh.Discovery{mesh.Book{Node: me}}, p.A.deliverFrom(), st.Home, peerTimeout, 0, time.Now)
 	}
 
 	return nil
@@ -102,7 +102,7 @@ func (p passOrg) Waits(key string) bool {
 		return true
 	}
 
-	return cli.Queued(me, mesh.DispatchEnvelopeID(me.Name, p.A.CrewKey(), key))
+	return Queued(me, mesh.DispatchEnvelopeID(me.Name, p.A.CrewKey(), key))
 }
 
 // Reclaim takes the body out of the outbox under the sync lock, so no round of this node hands it over meanwhile.
@@ -119,7 +119,7 @@ func (p passOrg) Reclaim(key string) (bool, error) {
 	defer release()
 
 	id := mesh.DispatchEnvelopeID(me.Name, p.A.CrewKey(), key)
-	if !cli.Queued(me, id) {
+	if !Queued(me, id) {
 		return false, nil
 	}
 
@@ -173,33 +173,33 @@ func takeDispatchRefusal(s *shift.Shift, me string, r mesh.Receipt) (bool, error
 func (a *area) takeDispatch(key string, from mesh.Address, b mesh.CrewBody) error {
 	c, err := cli.LocalCrew(key)
 	if err != nil {
-		return cli.Refusedf("no crew %s here", key)
+		return refusedf("no crew %s here", key)
 	}
 
 	if from.Crew != key {
-		return cli.Refusedf("a batch for the dispatcher goes between the nodes of one crew, and %s is not %s", from.Crew, key)
+		return refusedf("a batch for the dispatcher goes between the nodes of one crew, and %s is not %s", from.Crew, key)
 	}
 
 	var p mesh.Dispatch
 	if err := json.Unmarshal(b.Payload, &p); err != nil {
-		return cli.Refusedf("dispatch payload: %v", err)
+		return refusedf("dispatch payload: %v", err)
 	}
 
 	return a.Aimed(c.Path).WithState(func(s *shift.Shift) error {
 		if why := crewWriterRefusal(s, from, b, "a batch for the dispatcher"); why != "" {
-			return cli.Refusedf("%s", why)
+			return refusedf("%s", why)
 		}
 
 		d, err := s.Role(s.Crew.Dispatcher)
 
 		switch {
 		case err != nil:
-			return cli.Refusedf("crew %s has no dispatcher", key)
+			return refusedf("crew %s has no dispatcher", key)
 		case b.FromRole != d.Name || b.ToRole != d.Name:
-			return cli.Refusedf("a batch for the dispatcher goes from the dispatcher to the dispatcher, not %s to %s", b.FromRole, b.ToRole)
+			return refusedf("a batch for the dispatcher goes from the dispatcher to the dispatcher, not %s to %s", b.FromRole, b.ToRole)
 		case !s.Crew.PlacedHere(d):
 			// Whatever the declaration says now, a node that runs a dispatcher of the crew takes it: it is noted, never lost.
-			return cli.Refusedf("%s runs no dispatcher of crew %s (%s do)", s.Crew.Here, key, d.Name)
+			return refusedf("%s runs no dispatcher of crew %s (%s do)", s.Crew.Here, key, d.Name)
 		}
 
 		for _, line := range p.Lines {

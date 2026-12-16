@@ -12,16 +12,13 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/turn"
-	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/claim"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
-	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/review"
-	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -285,67 +282,6 @@ func ReviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, r
 	}
 }
 
-// ContinueReview makes the task a parked review becomes a review again (later take): the same round of the same task, its text
-// built afresh for the new task, and, once it is made, the closing of the task it is of names it (review.Link), so that the loop
-// follows it and its verdict is acted on. It does so only while the task is waiting on that review and the seat is not the author's;
-// any other is taken as the plain task it then is. It returns the task it is a review of. A review of a whole branch is taken up as
-// the same review of the branch and returns no task.
-func ContinueReview(s *shift.Shift, n *ledger.NewTask, it later.Item, role string) (task.Task, bool) {
-	if it.From == "" {
-		return task.Task{}, false
-	}
-
-	from, err := s.Tasks.Get(it.From)
-	if err != nil || from.Review == nil {
-		return task.Task{}, false
-	}
-
-	// A review of a branch is taken up as the same review, auto_review or not: of the head it was filed at, which its close
-	// compares with the branch's. It is of no task: nothing follows it.
-	if BranchReviewOf(from) {
-		n.Review = &task.Review{Branch: from.Review.Branch, Head: from.Review.Head, Round: from.Review.Round}
-		n.Title = from.Title
-
-		if n.Repo == "" {
-			n.Repo, n.Project = from.Repo, from.Project
-		}
-
-		return task.Task{}, false
-	}
-
-	rounds := s.Crew.AutoReviewRounds()
-	if rounds == 0 {
-		return task.Task{}, false
-	}
-
-	root, err := s.Tasks.Get(from.Review.Of)
-	if err != nil || root.State != task.Done || root.Closed == nil || root.Closed.Review == nil || root.Closed.Review.Task != from.ID ||
-		route.Base(role) == route.Base(root.Role) {
-		return task.Task{}, false
-	}
-
-	all, err := s.Tasks.All()
-	if err != nil {
-		return task.Task{}, false
-	}
-
-	byID := make(map[string]task.Task, len(all))
-	for _, t := range all {
-		byID[t.ID] = t
-	}
-
-	// The review taken up again keeps the depth the sample gave it, and so its rounds.
-	n.Review = &task.Review{Of: root.ID, Round: from.Review.Round, Depth: from.Review.Depth}
-	n.Title = review.Title(root)
-	n.AskedFor = ReviewAskedFor(s, root, byID, from.Review.Round, review.SampledRounds(byID, root, rounds), from.Review.Depth, review.Copy{})
-
-	if n.Repo == "" {
-		n.Repo, n.Project = from.Repo, from.Project
-	}
-
-	return root, true
-}
-
 // MacGuarded are the places macOS asks the owner's leave to read (TCC), under the home directory and absolute. A record that
 // names a path there is marked unchecked, never looked at: every look by a zmina build (ad-hoc signed, so a grant does not
 // outlive the next build) would ask the owner again, and the cockpit marks records over and over.
@@ -503,57 +439,6 @@ func (a *App) CheckTurn(ctx context.Context, l *ledger.Ledger, plan *ledger.Chec
 	l.Env = turn.Env(env, t.Path)
 
 	return func() { _ = t.Release() }, nil
-}
-
-// TaskChange is the flags of set, done and drop.
-type TaskChange struct {
-	Note, Role, On      string
-	Title, Project, URL string
-	// Refs and Unrefs are --ref and --unref: Refs added to the task, Refs taken from it (set only).
-	Refs, Unrefs []string
-	Budget       string
-	// Class is --class: the task's class, - its default (set only).
-	Class string
-	// Handoff is the packet --handoff names: the hand-out the caller reports for.
-	Handoff string
-	Force   bool
-	// Verdict is --verdict: what a review task is closed with (done only).
-	Verdict string
-	// NoReview is --no-review: the dispatcher closes a role's worktree task with no review (done only).
-	NoReview bool
-	// Findings is --findings read: the verifier's verdicts a verify task is closed with (done only).
-	Findings []byte
-	// Criteria is the values of --criteria; SetCriteria the list they make when the flag was given (set only).
-	Criteria    []string
-	SetCriteria *[]string
-	// Check is the check --check gave, ClearCheck says --check - (set only).
-	Check      *donecheck.Spec
-	ClearCheck bool
-}
-
-func (o *TaskChange) Flags(c *cobra.Command, withRole bool) {
-	HandoffFlag(c, &o.Handoff)
-	c.Flags().StringVar(&o.Note, "note", "", "a note on the task")
-	c.Flags().BoolVar(&o.Force, "force", false, "close it although its worktree has uncommitted changes, or (done) "+
-		"it has criteria and no result, or (the owner and the dispatcher) its check was not run or failed: it is then "+
-		"recorded as unchecked")
-
-	if withRole {
-		c.Flags().StringVar(&o.Role, "role", "", "hand the task to another role")
-		c.Flags().StringVar(&o.Title, "title", "", "the work in one short plain sentence (- clears it)")
-		c.Flags().StringVar(&o.Project, "project", "", "the project or product it is for (- clears it)")
-		c.Flags().StringVar(&o.URL, "url", "", "the live thing to look at (- clears it)")
-		c.Flags().StringArrayVar(&o.Refs, "ref", nil, "add the key of a thing the work is about, one word; repeatable (one "+
-			"held already changes nothing)")
-		c.Flags().StringArrayVar(&o.Unrefs, "unref", nil, "take a ref away; repeatable")
-		c.Flags().StringVar(&o.Budget, "budget", "", "what the task may cost, API-equivalent dollars (- clears it)")
-		c.Flags().StringVar(&o.Class, "class", "", "what the work is worth against its plan's pace: urgent, normal or "+
-			"background (- its default)")
-		c.Flags().StringArrayVar(&o.Criteria, "criteria", nil, "what must be true for the task to count as finished, "+
-			"one line, the flag repeated for each; it replaces the list (an empty value alone clears it)")
-		c.Flags().StringVar(&o.On, "on", "", "with waiting: a task ([[node/]crew/]T-n), a role or a person "+
-			"(- the owner again); it stays off the owner's todo")
-	}
 }
 
 // AfterDrop is what a drop does to the seat a task was handed to (shift.TaskDropped): its packet that still waits is taken out,

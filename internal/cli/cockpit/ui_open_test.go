@@ -281,7 +281,7 @@ func TestNoCredentialFollowsARedirect(t *testing.T) {
 			return
 		}
 
-		cli.WriteJSON(w, map[string]any{"code": "collected", "login": true})
+		writeJSON(w, map[string]any{"code": "collected", "login": true})
 	}))
 	t.Cleanup(collect.Close)
 

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/meshing"
 
 	"bytes"
 	"errors"
@@ -68,7 +69,7 @@ func TestAliasRunsTheNewCommand(t *testing.T) {
 	var we, ge *cli.ExitError
 	require.ErrorAs(t, wantErr, &we)
 	require.ErrorAs(t, gotErr, &ge)
-	assert.Equal(t, cli.ExitDown, ge.Code)
+	assert.Equal(t, meshing.ExitDown, ge.Code)
 	assert.Equal(t, we.Msg, ge.Msg)
 	assert.Equal(t, want, got)
 	assert.Equal(t, 1, strings.Count(gotErrOut, "Error: "+we.Msg), "the error is printed once: %s", gotErrOut)

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -115,15 +114,6 @@ func LessonDir(c *crew.Crew) string { return filepath.Join(c.StateDir(), "lesson
 // LessonStore is the crew's lessons.
 func LessonStore(c *crew.Crew) *lesson.Store {
 	return &lesson.Store{Dir: filepath.Join(LessonDir(c), "items")}
-}
-
-// QuietRefusal is a reason a run does not go: an error by hand, nothing for the ticker.
-func QuietRefusal(scheduled bool, why string) error {
-	if scheduled {
-		return nil
-	}
-
-	return errors.New(why)
 }
 
 // OrgStore is the organizations' declarations this node holds: ~/.zmina/orgs/<org>/org.json.

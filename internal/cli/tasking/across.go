@@ -21,7 +21,7 @@ var farTaskRe = regexp.MustCompile(`^(?i)t-?[0-9]{1,9}$`)
 
 // closeAcross sends a close, drop or reopen of task ref.id kept on ref.node, from the calling role: only --note goes with it;
 // the node there checks the caller filed it.
-func (a *area) closeAcross(ref cli.FarRef, st task.State, o cli.TaskChange) error {
+func (a *area) closeAcross(ref cli.FarRef, st task.State, o taskChange) error {
 	if st != task.Done && st != task.Dropped && st != task.Open {
 		return fmt.Errorf("%s/%s is kept on %s: from here it is closed (done, dropped) or opened again (open), nothing else",
 			ref.Node, ref.ID, ref.Node)

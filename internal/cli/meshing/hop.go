@@ -163,7 +163,7 @@ func (a *area) hopAsk(role, node, by string) error {
 		return errors.New(why)
 	}
 
-	if why := callInRefusal(me, a.Transport(), node); why != "" {
+	if why := callInRefusal(me, a.MeshTransport(), node); why != "" {
 		return errors.New(why)
 	}
 
@@ -258,7 +258,7 @@ func (a *area) hopBeat() {
 // beside the ticker: the move's lock keeps the two from stepping into one hop together, and a twin's cursor only goes forward.
 func (a *area) callsFor(peer string) func(context.Context, mesh.Transport) {
 	// A node this one reaches by itself is reached so by the ticker: its call-in carries nothing.
-	if me, err := cli.OpenNode(); err != nil || me.Reaches(a.Transport(), peer) {
+	if me, err := cli.OpenNode(); err != nil || me.Reaches(a.MeshTransport(), peer) {
 		return nil
 	}
 
@@ -592,7 +592,7 @@ func (a *area) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 	}
 
 	// A node with no address is reached only while it calls in (mesh/callback.go): the hop waits for that here, the role down.
-	if !me.Reaches(a.Transport(), j.To) {
+	if !me.Reaches(a.MeshTransport(), j.To) {
 		return a.hopWaitLocked(ctx, me, j)
 	}
 
@@ -630,7 +630,7 @@ func (a *area) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 		return "", err
 	}
 
-	raw, err := me.RoleHop(ctx, a.Transport(), j.To, mesh.HopSend{Crew: a.CrewKey(), Role: j.Role, Action: "take", Move: j.ID, Payload: j.Bundle})
+	raw, err := me.RoleHop(ctx, a.MeshTransport(), j.To, mesh.HopSend{Crew: a.CrewKey(), Role: j.Role, Action: "take", Move: j.ID, Payload: j.Bundle})
 	if errors.Is(err, mesh.ErrNotSent) {
 		// The take never left this node: the target holds nothing of it, and the role goes on here.
 		j.Hop.TakeSent = false
@@ -672,7 +672,7 @@ func callInRefusal(me *mesh.Node, t mesh.Transport, node string) string {
 // (its sync with this node, about every minute), the role down here; past hopCallInWait it is called off and the role goes on here.
 // The take is not sent yet, so calling it off asks nothing of the target. It runs under the move's lock.
 func (a *area) hopWaitLocked(ctx context.Context, me *mesh.Node, j move.Journal) (string, error) {
-	if why := callInRefusal(me, a.Transport(), j.To); why != "" {
+	if why := callInRefusal(me, a.MeshTransport(), j.To); why != "" {
 		return a.hopAbortLocked(ctx, j.Role, j.ID, why)
 	}
 
@@ -712,7 +712,7 @@ func (a *area) hopWaitLocked(ctx context.Context, me *mesh.Node, j move.Journal)
 // target is asked to call the take off, and says whether it took the role (the hop ends here), took nothing (the hop is called off and
 // the role goes on here), or is still taking it (the next beat asks again). It runs under the move's lock.
 func (a *area) hopSettle(ctx context.Context, me *mesh.Node, j move.Journal, taken error) (string, error) {
-	raw, err := me.RoleHop(ctx, a.Transport(), j.To, mesh.HopSend{Crew: a.CrewKey(), Role: j.Role, Action: "cancel", Move: j.ID})
+	raw, err := me.RoleHop(ctx, a.MeshTransport(), j.To, mesh.HopSend{Crew: a.CrewKey(), Role: j.Role, Action: "cancel", Move: j.ID})
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", nil

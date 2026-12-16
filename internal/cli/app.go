@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"io"
 	"slices"
 	"time"
@@ -143,15 +142,6 @@ func (a *App) Copy() *App {
 	run.BeatOrder = slices.Clone(a.BeatOrder)
 
 	return &run
-}
-
-// Tell is App.TellCrew over this run; with none set (a run cmd did not compose) the line is refused.
-func (a *App) Tell(to, line string) (string, error) {
-	if a.TellCrew == nil {
-		return "", errors.New("no mesh here to tell " + to + " through")
-	}
-
-	return a.TellCrew(a, to, line)
 }
 
 // RunRemote is App.Remote over this run; with none set, args go on here as they are.

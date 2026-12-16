@@ -29,7 +29,7 @@ func build(f func(*area) *cobra.Command) func(*cli.App) *cobra.Command {
 func init() {
 	commands.Add(cli.GroupSetup, build((*area).queueAliases))
 	commands.Add(cli.GroupSetup, func(a *cli.App) *cobra.Command { return a.AliasCommand("pending", "lines", "unacked") })
-	commands.Add(cli.GroupSetup, func(a *cli.App) *cobra.Command { return a.InboxAliases() })
+	commands.Add(cli.GroupSetup, build((*area).inboxAliases))
 }
 
 // Rang is what the beat does with an alarm that rang, over run: the line it says (cli.App.Rang).

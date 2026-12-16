@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli/meshing"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -75,7 +77,7 @@ func handHere(t *testing.T, web string, e mesh.Envelope) string {
 	a := over(&cli.App{CrewFile: web, Out: io.Discard, Err: io.Discard})
 	require.NoError(t, a.PumpLocalReports())
 
-	if !cli.Queued(me, e.ID) {
+	if !meshing.Queued(me, e.ID) {
 		return ""
 	}
 
@@ -336,7 +338,7 @@ func (w *linesWorld) syncAlpha(e mesh.Envelope) string {
 	a, err := mesh.Open(filepath.Join(w.homeA, ".zmina", "mesh"))
 	require.NoError(w.t, err)
 
-	if !cli.Queued(a, e.ID) {
+	if !meshing.Queued(a, e.ID) {
 		return ""
 	}
 

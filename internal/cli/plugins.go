@@ -119,13 +119,3 @@ func Notify(c *crew.Crew, event, id, text string) error {
 
 	return nil
 }
-
-func Outcome(r plugin.Result, timeout time.Duration) string {
-	if r.OK() {
-		return "taken"
-	}
-
-	return "failed (" + r.Reason(timeout) + ")"
-}
-
-func Indent(s string) string { return "  " + strings.ReplaceAll(s, "\n", "\n  ") }

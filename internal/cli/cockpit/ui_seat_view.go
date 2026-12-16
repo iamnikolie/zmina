@@ -38,7 +38,7 @@ func (a *area) uiSeatViewRoute(mux *http.ServeMux) {
 			return
 		}
 
-		cli.WriteJSON(w, map[string]bool{"ok": true})
+		writeJSON(w, map[string]bool{"ok": true})
 	})
 }
 

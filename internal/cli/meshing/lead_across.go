@@ -76,17 +76,17 @@ func filedBy(by, role, node string) bool {
 func (a *area) takeTaskClose(key string, from mesh.Address, id string, b mesh.CrewBody, sent time.Time) error {
 	c, err := cli.LocalCrew(key)
 	if err != nil {
-		return cli.Refusedf("no crew %s here", key)
+		return refusedf("no crew %s here", key)
 	}
 
 	var p mesh.TaskClose
 	if err := json.Unmarshal(b.Payload, &p); err != nil {
-		return cli.Refusedf("task-close payload: %v", err)
+		return refusedf("task-close payload: %v", err)
 	}
 
 	st, err := task.ParseState(p.State)
 	if err != nil {
-		return cli.Refusedf("task close: %v", err)
+		return refusedf("task close: %v", err)
 	}
 
 	by := b.FromRole + "@" + from.Node
@@ -94,7 +94,7 @@ func (a *area) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cr
 
 	err = a.Aimed(c.Path).WithState(func(s *shift.Shift) error {
 		if why := crewWriterRefusal(s, from, b, "a close"); why != "" {
-			return cli.Refusedf("%s", why)
+			return refusedf("%s", why)
 		}
 
 		here := txt.IfEmpty(s.Crew.Here, s.Node)
@@ -103,20 +103,20 @@ func (a *area) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cr
 
 		switch {
 		case errors.Is(err, task.ErrNotFound):
-			return cli.Refusedf("no task %s on %s", p.TaskID, here)
+			return refusedf("no task %s on %s", p.TaskID, here)
 		case err != nil:
 			return err
 		case s.Crew.LeadOf(t.Role) == "":
-			return cli.Refusedf("%s on %s is %s's, which works under no lead: it is closed on %s", t.ID, here, t.Role, here)
+			return refusedf("%s on %s is %s's, which works under no lead: it is closed on %s", t.ID, here, t.Role, here)
 		case !filedBy(t.By, b.FromRole, from.Node):
-			return cli.Refusedf("%s on %s was filed by %s: only who filed a worker's task closes or reopens it from another node, "+
+			return refusedf("%s on %s was filed by %s: only who filed a worker's task closes or reopens it from another node, "+
 				"and %s did not", t.ID, here, txt.IfEmpty(t.By, "the owner"), by)
 		}
 
 		// A copy of a request taken before comes to what it came to then.
 		if f, ok := t.FarClose(b.RequestID); ok {
 			if f.Outcome == task.FarRefused {
-				return cli.Refusedf("%s on %s: %s", t.ID, here, f.Why)
+				return refusedf("%s on %s: %s", t.ID, here, f.Why)
 			}
 
 			taken = true
@@ -125,7 +125,7 @@ func (a *area) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cr
 		}
 
 		if why := lateFarClose(t, by, sent); why != "" {
-			return cli.Refusedf("%s on %s: %s", t.ID, here, why)
+			return refusedf("%s on %s: %s", t.ID, here, why)
 		}
 
 		// Its move is open: it stays with its writer and comes once the move ended, to the node that holds it then.
@@ -148,7 +148,7 @@ func (a *area) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cr
 		// taken once whatever comes after.
 		plan, err := l.PlanCheck(t.ID, change)
 		if err != nil {
-			return cli.Refusedf("%s on %s: %v", p.TaskID, here, err)
+			return refusedf("%s on %s: %v", p.TaskID, here, err)
 		}
 
 		if plan != nil {
@@ -165,7 +165,7 @@ func (a *area) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cr
 
 			return nil
 		case err != nil:
-			return cli.Refusedf("%s on %s: %v", p.TaskID, here, err)
+			return refusedf("%s on %s: %v", p.TaskID, here, err)
 		}
 
 		s.Log(t.Role, "task-close-across", t.ID, fmt.Sprintf("%s from %s: %s", b.RequestID, by, t.Status()))
@@ -237,7 +237,7 @@ func lateFarClose(t task.Task, by string, sent time.Time) string {
 	for _, f := range t.FarCloses {
 		if f.By == by && f.Sent.After(sent) {
 			return fmt.Sprintf("this close was written at %s, before %s (%s, written at %s), which was taken already: nothing "+
-				"changed; look at the task again", cli.Stamp(sent), f.Request, f.State, cli.Stamp(f.Sent))
+				"changed; look at the task again", stamp(sent), f.Request, f.State, stamp(f.Sent))
 		}
 	}
 
@@ -253,7 +253,7 @@ func lateFarClose(t task.Task, by string, sent time.Time) string {
 	}
 
 	return fmt.Sprintf("this close was written at %s, and the task became %s here at %s, after it: nothing changed; look at "+
-		"the task again", cli.Stamp(sent), t.State, cli.Stamp(t.StateAt))
+		"the task again", stamp(sent), t.State, stamp(t.StateAt))
 }
 
 // takeAskReply takes an answer to, or a lift of, an ask here from a role on another node of the crew: refused for good unless the
@@ -264,12 +264,12 @@ func lateFarClose(t task.Task, by string, sent time.Time) string {
 func (a *area) takeAskReply(key string, from mesh.Address, id string, b mesh.CrewBody) error {
 	c, err := cli.LocalCrew(key)
 	if err != nil {
-		return cli.Refusedf("no crew %s here", key)
+		return refusedf("no crew %s here", key)
 	}
 
 	var p mesh.AskReply
 	if err := json.Unmarshal(b.Payload, &p); err != nil {
-		return cli.Refusedf("ask-reply payload: %v", err)
+		return refusedf("ask-reply payload: %v", err)
 	}
 
 	by := b.FromRole + "@" + from.Node
@@ -277,14 +277,14 @@ func (a *area) takeAskReply(key string, from mesh.Address, id string, b mesh.Cre
 
 	err = a.Aimed(c.Path).WithState(func(s *shift.Shift) error {
 		if why := crewWriterRefusal(s, from, b, "an answer"); why != "" {
-			return cli.Refusedf("%s", why)
+			return refusedf("%s", why)
 		}
 
 		here := txt.IfEmpty(s.Crew.Here, s.Node)
 
 		ask, err := cli.AskStore(s.Crew).Get(p.AskID)
 		if err != nil {
-			return cli.Refusedf("%v on %s", err, here)
+			return refusedf("%v on %s", err, here)
 		}
 
 		to := ask.Addressee()
@@ -300,15 +300,15 @@ func (a *area) takeAskReply(key string, from mesh.Address, id string, b mesh.Cre
 				was = " «" + todoflow.Quoted(ask.Answer, todoflow.TurnHeadMax) + "»"
 			}
 
-			return cli.Refusedf("%s on %s is %s already, by your earlier reply%s: this one changed nothing", ask.ID, here, ask.State, was)
+			return refusedf("%s on %s is %s already, by your earlier reply%s: this one changed nothing", ask.ID, here, ask.State, was)
 		case !ask.Open():
-			return cli.Refusedf("%s on %s is %s already", ask.ID, here, ask.State)
+			return refusedf("%s on %s is %s already", ask.ID, here, ask.State)
 		case to == "" && p.Action == "lift":
-			return cli.Refusedf("%s on %s is on the owner's list already (lifted, or asked of him): nothing changed", ask.ID, here)
+			return refusedf("%s on %s is on the owner's list already (lifted, or asked of him): nothing changed", ask.ID, here)
 		case to == "":
-			return cli.Refusedf("%s on %s is on the owner's list: he answers it", ask.ID, here)
+			return refusedf("%s on %s is on the owner's list: he answers it", ask.ID, here)
 		case to != todoflow.BaseRole(s.Crew.Canonical(b.FromRole)):
-			return cli.Refusedf("%s on %s is addressed to %s: %s answers it or lifts it to the owner, and %s did not", ask.ID, here,
+			return refusedf("%s on %s is addressed to %s: %s answers it or lifts it to the owner, and %s did not", ask.ID, here,
 				to, to, by)
 		}
 
@@ -324,7 +324,7 @@ func (a *area) takeAskReply(key string, from mesh.Address, id string, b mesh.Cre
 		}
 
 		if err != nil {
-			return cli.Refusedf("%s on %s: %v", ask.ID, here, err)
+			return refusedf("%s on %s: %v", ask.ID, here, err)
 		}
 
 		taken = true

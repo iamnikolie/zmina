@@ -551,7 +551,7 @@ func TestActionAnsweredEventCarriesTheResultOnlyOnceThereIsOne(t *testing.T) {
 	require.NoError(t, store.Put(a))
 
 	assert.True(t, running.ReadGaps(cr, time.Now()).Items[id])
-	assert.False(t, running.ReadGaps(cr, time.Now().Add(cli.ActionInFlight+time.Second)).Items[id], "a push that never came back is told as it stands")
+	assert.False(t, running.ReadGaps(cr, time.Now().Add(running.ActionInFlight+time.Second)).Items[id], "a push that never came back is told as it stands")
 
 	// A drift refusal is told as such.
 	w2 := newActionWorld(t)

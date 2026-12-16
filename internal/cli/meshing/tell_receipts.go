@@ -282,7 +282,7 @@ func tellSummary(t message.TellOut, peer mesh.Peer, node string) string {
 
 		// cli.Queued is not read: say so while nobody is there to take it.
 		if t.Stage == "queued_dispatcher" {
-			if h, _, ok := cli.StandingIn(node, peer, to); ok && !h.Running() {
+			if h, _, ok := standingIn(node, peer, to); ok && !h.Running() {
 				line += " (not running: " + h.Why() + ")"
 			}
 		}

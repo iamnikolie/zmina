@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/limits"
@@ -34,68 +33,6 @@ func (a *App) PrintTick(lines []string) {
 	for _, line := range FoldTickLines(filepath.Dir(a.CrewPath()), lines) {
 		fmt.Fprintln(a.Out, time.Now().Format(time.DateTime), line)
 	}
-}
-
-// PickRoles resolves the roles a command acts on: the named ones, or with all those matching filter.
-func PickRoles(s *shift.Shift, args []string, all bool, filter func(shift.View) bool) ([]string, error) {
-	if all {
-		var names []string
-
-		for _, v := range s.Views() {
-			if filter(v) {
-				names = append(names, v.Role)
-			}
-		}
-
-		return names, nil
-	}
-
-	if len(args) == 0 {
-		return nil, fmt.Errorf("name roles or pass --all (roles: %s)", strings.Join(s.Crew.Names(), ", "))
-	}
-
-	names := make([]string, 0, len(args))
-
-	for _, n := range args {
-		if _, err := s.Role(n); err != nil {
-			return nil, err
-		}
-
-		// A role's old name (was:) is the role.
-		names = append(names, s.Crew.Canonical(n))
-	}
-
-	return names, nil
-}
-
-// ViewSince is how long a role has been up, "-" when it is not.
-func ViewSince(v shift.View) string {
-	if v.Since.IsZero() {
-		return "-"
-	}
-
-	return time.Since(v.Since).Round(time.Minute).String()
-}
-
-// KeepColumn is the KEEP column: KeepColumn, and the next scheduled run or the expiry when there is one.
-func KeepColumn(v shift.View) string {
-	out := string(v.Keep)
-	if !v.NextRun.IsZero() {
-		out += " · next " + v.NextRun.Format("01-02 15:04")
-	}
-
-	if v.Temp {
-		out += " · " + TempMark(v)
-	} else if !v.Expires.IsZero() {
-		out += " · expires " + v.Expires.Format("01-02")
-	}
-
-	return out
-}
-
-// TempMark is how a temporary role is marked: temp, and until when.
-func TempMark(v shift.View) string {
-	return "temp, until " + v.Expires.Local().Format("01-02 15:04")
 }
 
 // ClaudePlanHeld says whether the Claude plan is held for the crew now: no learning or plain pass then.

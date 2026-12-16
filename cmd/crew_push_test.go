@@ -65,7 +65,7 @@ func (w *pushWorld) service(key string, payload []byte, base string, create bool
 
 	res, err := crew.Put(filepath.Join(w.dir, key, "crew.yaml"), payload, crew.PutOptions{Node: "beta", Base: base, Create: create, By: by, How: "crew push"})
 
-	return cli.PutAnswer(res, err, base)
+	return crewing.PutAnswer(res, err, base)
 }
 
 func newPushWorld(t *testing.T) *pushWorld {

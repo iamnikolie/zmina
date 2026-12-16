@@ -293,7 +293,7 @@ func (a *area) rang(r shift.Rung) (string, error) {
 
 		return r.ID + ": notified", nil
 	case r.Tell != "":
-		line, err := a.Tell(r.Tell, r.Line)
+		line, err := a.tell(r.Tell, r.Line)
 		if err != nil {
 			return fail("tell "+r.Tell, err)
 		}
@@ -303,4 +303,13 @@ func (a *area) rang(r shift.Rung) (string, error) {
 
 	// No notify command any more (the crew file changed since the beat): nothing to run, so nothing is owed.
 	return "", nil
+}
+
+// tell is App.TellCrew over this run; with none set (a run cmd did not compose) the line is refused.
+func (a *area) tell(to, line string) (string, error) {
+	if a.TellCrew == nil {
+		return "", errors.New("no mesh here to tell " + to + " through")
+	}
+
+	return a.TellCrew(a.App, to, line)
 }

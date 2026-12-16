@@ -46,8 +46,10 @@ func TestOwnerChecksStayInProtectedFiles(t *testing.T) {
 	root := filepath.Join("..", "..")
 	files, err := filepath.Glob(filepath.Join(root, "internal", "cli", "*.go"))
 	require.NoError(t, err)
-	want := map[string]bool{"PriorityMode": true, "AskStore": true, "OwnerHand": true, "OwnerHandIn": true, "OwnerHandAs": true}
-	for _, path := range files {
+	areas, err := filepath.Glob(filepath.Join(root, "internal", "cli", "*", "*.go"))
+	require.NoError(t, err)
+	want := map[string]bool{"PriorityMode": true, "AskStore": true, "OwnerHand": true, "OwnerHandIn": true, "OwnerHandAs": true, "PriorityFor": true, "PriorityOthers": true, "PutAnswer": true}
+	for _, path := range append(files, areas...) {
 		if strings.HasSuffix(path, "_test.go") {
 			continue
 		}

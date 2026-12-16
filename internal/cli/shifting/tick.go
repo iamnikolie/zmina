@@ -63,7 +63,7 @@ func (a *area) tickCommand() *cobra.Command {
 				}
 			}()
 			if deliver {
-				return a.DeliverPass()
+				return a.deliverPass()
 			}
 
 			// How full the plans are, and whether the host is short of memory, read before the lock is taken: the beat judges
@@ -74,7 +74,7 @@ func (a *area) tickCommand() *cobra.Command {
 			// sizes from this look rather than ask under the lock (lookedLock). The lock taken again for what ran outside the
 			// beat asks itself. The crew is kept for the looks taken again: the first shift built uses up a.crewOnce.
 			lookCrew := a.CrewOnce
-			look, tries := cli.TakeLook(lookCrew), 0
+			look, tries := takeLook(lookCrew), 0
 			locked := func(fn func(s *shift.Shift) error) error {
 				return a.WithState(func(s *shift.Shift) error {
 					if snap != nil {
@@ -92,7 +92,7 @@ func (a *area) tickCommand() *cobra.Command {
 					}
 
 					s.MemoryLow, s.Woke = low, woke
-					s.Priority = cli.PriorityFor(s.Crew)
+					s.Priority = PriorityFor(s.Crew)
 
 					return fn(s)
 				})
@@ -106,7 +106,7 @@ func (a *area) tickCommand() *cobra.Command {
 						return err
 					}
 
-					look = cli.TakeLook(lookCrew)
+					look = takeLook(lookCrew)
 				}
 			}
 

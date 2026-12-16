@@ -42,16 +42,6 @@ type HookInput struct {
 	LastMessage json.RawMessage `json:"last_assistant_message"`
 }
 
-// LastReply is the turn's last reply of a Stop hook's input; empty when it has none or it is not a string.
-func (h HookInput) LastReply() string {
-	var s string
-	if json.Unmarshal(h.LastMessage, &s) != nil {
-		return ""
-	}
-
-	return s
-}
-
 // ReadHook reads a hook's input: empty when run by hand (a terminal on stdin) or when it is not JSON. The whole
 // object is read, however long: a Stop hook's carries the turn's last reply (last_assistant_message).
 func ReadHook(in io.Reader) HookInput {

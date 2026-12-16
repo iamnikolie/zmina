@@ -180,7 +180,7 @@ func readGaps(c *crew.Crew, now time.Time) plugin.Gaps {
 	// its deadline, and then as it stands).
 	if all, _, _ := cli.AskStore(c).Scan(); len(all) > 0 {
 		for _, a := range all {
-			if a.Action != nil && a.Action.Result == asks.ActionPushing && now.Sub(a.Updated) < cli.ActionInFlight {
+			if a.Action != nil && a.Action.Result == asks.ActionPushing && now.Sub(a.Updated) < ActionInFlight {
 				g.Items[a.ID] = true
 			}
 		}

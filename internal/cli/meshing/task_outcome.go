@@ -295,17 +295,17 @@ func outcomesDue(c *crew.Crew, records []remotereq.Record) bool {
 // kept/ holds it, is refused, with why.
 func (a *area) takeTaskOutcome(key string, from mesh.Address, b mesh.CrewBody, sent time.Time) error {
 	if from.Crew != key {
-		return cli.Refusedf("an outcome from crew %s to crew %s: a task is asked only of a role of the same crew", from.Crew, key)
+		return refusedf("an outcome from crew %s to crew %s: a task is asked only of a role of the same crew", from.Crew, key)
 	}
 
 	c, err := cli.LocalCrew(key)
 	if err != nil {
-		return cli.Refusedf("no crew %s here", key)
+		return refusedf("no crew %s here", key)
 	}
 
 	var p mesh.TaskOutcome
 	if err := json.Unmarshal(b.Payload, &p); err != nil {
-		return cli.Refusedf("task-outcome payload: %v", err)
+		return refusedf("task-outcome payload: %v", err)
 	}
 
 	return a.Aimed(c.Path).WithState(func(s *shift.Shift) error {
@@ -320,7 +320,7 @@ func (a *area) takeTaskOutcome(key string, from mesh.Address, b mesh.CrewBody, s
 
 			return nil
 		case errors.Is(err, message.ErrBadCrewOutcome):
-			return cli.Refusedf("%v", err)
+			return refusedf("%v", err)
 		case err != nil:
 			return err
 		case !newer:

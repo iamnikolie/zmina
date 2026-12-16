@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 )
 
@@ -92,7 +91,7 @@ func settingsView() uiSettingsView {
 
 // uiSettingsRoutes reads and saves the settings.
 func uiSettingsRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, _ *http.Request) { cli.WriteJSON(w, settingsView()) })
+	mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, settingsView()) })
 	mux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		// A field the request leaves out keeps its value.
 		in := readUISettings()
@@ -108,6 +107,6 @@ func uiSettingsRoutes(mux *http.ServeMux) {
 			return
 		}
 
-		cli.WriteJSON(w, settingsView())
+		writeJSON(w, settingsView())
 	})
 }

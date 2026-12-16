@@ -175,7 +175,7 @@ func writeSaid(w io.Writer, s *shift.Shift, lead string, d shift.Said) {
 		line += " [" + d.Evidence + "]"
 	}
 
-	if at := cli.CrewMoment(s, d.At, d.AgeSeconds); at != "" {
+	if at := crewMoment(s, d.At, d.AgeSeconds); at != "" {
 		line += " at " + at
 	}
 
@@ -217,7 +217,7 @@ func writeScreen(w io.Writer, s *shift.Shift, out ExplainOut) {
 	if n := f.Now; n != nil {
 		fmt.Fprintf(w, "screen: last said %q", n.Evidence)
 
-		if at := cli.CrewMoment(s, n.At, 0); at != "" {
+		if at := crewMoment(s, n.At, 0); at != "" {
 			fmt.Fprintf(w, " since %s", at)
 		}
 

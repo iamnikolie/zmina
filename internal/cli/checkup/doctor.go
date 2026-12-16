@@ -247,8 +247,8 @@ func (a *area) diagnose() []cli.DoctorCheck {
 		}
 	}
 
-	cli.CheckPlanHolds(c, st, time.Now(), add)
-	doctor.CheckFailureHolds(c, st, cli.SupersededFailureHolds(c, st, doctor.FailureHolds(c, st, time.Now()), time.Now()), add)
+	CheckPlanHolds(c, st, time.Now(), add)
+	doctor.CheckFailureHolds(c, st, SupersededFailureHolds(c, st, doctor.FailureHolds(c, st, time.Now()), time.Now()), add)
 	doctor.CheckStores(c, time.Now(), add)
 	doctor.CheckRotations(c, time.Now(), add)
 	a.checkSockets(c, add)

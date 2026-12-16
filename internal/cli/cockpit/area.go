@@ -66,7 +66,7 @@ func (a *area) addServices(svc *mesh.TerminalServices) {
 	svc.ChatSendFiles, svc.ChatUpload, svc.ChatFile = a.localChatSendFiles, a.localChatUpload, a.localChatFile
 	svc.ChatAction, svc.ChatPaths, svc.ChatRoleFile = a.localChatAction, a.localChatPaths, a.localChatRoleFile
 	svc.ChatLooked, svc.Status, svc.TodoAct, svc.AlarmAct = a.localChatLooked, a.localStatus, a.localTodoAct, a.localAlarmAct
-	svc.Items, svc.WorkAct, svc.Transcript = a.localItems, a.LocalWorkAct, a.localTranscript
+	svc.Items, svc.WorkAct, svc.Transcript = a.localItems, a.localWorkAct, a.localTranscript
 }
 
 // forCrew is the area over the crew at path, as the run's Aimed.

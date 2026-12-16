@@ -183,13 +183,13 @@ func (a *area) todoAddCommand() *cobra.Command {
 				ask.Reason = strings.TrimPrefix(ask.Reason+"; asked again: "+again, "; ")
 			} else if ask.Class != asks.Decide && ruleKind == "" {
 				var err error
-				if like, err = a.RepeatOf(cmd.Context(), ask, time.Now()); err != nil {
+				if like, err = a.repeatOf(cmd.Context(), ask, time.Now()); err != nil {
 					return err
 				}
 			}
 
 			return a.WithState(func(s *shift.Shift) error {
-				if err := a.AskWork(s, &ask); err != nil {
+				if err := a.askWork(s, &ask); err != nil {
 					return err
 				}
 
@@ -256,7 +256,7 @@ func (a *area) todoAddCommand() *cobra.Command {
 				}
 
 				if like != nil {
-					fmt.Fprintln(a.Err, "zmina:", cli.LikeLine(*like, s.Crew.Location()))
+					fmt.Fprintln(a.Err, "zmina:", likeLine(*like, s.Crew.Location()))
 				}
 
 				switch {

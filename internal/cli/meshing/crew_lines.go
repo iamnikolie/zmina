@@ -71,13 +71,13 @@ func (a *area) handAcross(ctx context.Context, x *cli.AcrossLine) {
 
 	ok := false
 
-	for _, s := range me.Sync(ctx, a.Transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), x.Node,
-		cli.PeerTimeout, 0, time.Now) {
+	for _, s := range me.Sync(ctx, a.MeshTransport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), x.Node,
+		peerTimeout, 0, time.Now) {
 		ok = ok || s.Err == nil
 	}
 
 	switch problem, _ := me.PendingError(x.Env.ID); {
-	case !cli.Queued(me, x.Env.ID):
+	case !Queued(me, x.Env.ID):
 		fmt.Fprintf(a.Out, "handed over to %s: %s\n", x.Node, a.crewLineWhere(x.Rec))
 	case problem != "":
 		fmt.Fprintf(a.Out, "it waits here: %s\n", problem)
@@ -180,7 +180,7 @@ func (a *area) crewLinesFrom() mesh.CrewDeliver {
 		case from.Crew != key:
 			// Between the crews of an organization only lines and their receipts go: a task is its own crew's ledger's, and is
 			// refused here whoever sent it; the role is reached by a line.
-			return cli.Refusedf("a %s from crew %s to crew %s: between crews only a line and its receipts go, and a task is its own "+
+			return refusedf("a %s from crew %s to crew %s: between crews only a line and its receipts go, and a task is its own "+
 				"crew's ledger's; the role is reached by a line: zmina send %s/%s", b.Kind, from.Crew, key, key, b.ToRole)
 		case b.Kind == mesh.KindTaskRequest:
 			return a.takeTaskRequest(key, from, id, b)
@@ -207,12 +207,12 @@ func (a *area) takeCrewLine(key string, from mesh.Address, id string, b mesh.Cre
 		// The declaration binds crew key to this node: where it stands is not known here, so the line waits with its writer.
 		return fmt.Errorf("no crew %s is registered on this node, so a line between crews for it waits with its writer: %w", key, err)
 	case err != nil:
-		return cli.Refusedf("no crew %s here", key)
+		return refusedf("no crew %s here", key)
 	}
 
 	var p mesh.CrewLine
 	if err := json.Unmarshal(b.Payload, &p); err != nil {
-		return cli.Refusedf("crew-line payload: %v", err)
+		return refusedf("crew-line payload: %v", err)
 	}
 
 	queuedNow := false
@@ -232,13 +232,13 @@ func (a *area) takeCrewLine(key string, from mesh.Address, id string, b mesh.Cre
 			case hold:
 				return errors.New(why)
 			case why != "":
-				return cli.Refusedf("%s", why)
+				return refusedf("%s", why)
 			}
 
 			here.Node = node
 			text, facts = orgLineText(b.FromRole, from, answer, p), shift.Facts{From: b.FromRole + "@" + from.String()}
 		} else if why := crewLineRefusal(s, from, b, "a line"); why != "" {
-			return cli.Refusedf("%s", why)
+			return refusedf("%s", why)
 		}
 
 		// Its move is open: it stays with its writer and comes once the move ended, to the node that holds it then.
@@ -270,7 +270,7 @@ func (a *area) takeCrewLine(key string, from mesh.Address, id string, b mesh.Cre
 		// Its receipts follow its ack id: a role that never acks is refused, one up from an earlier zmina makes it wait.
 		switch now, ever := s.Acks(b.ToRole); {
 		case !ever:
-			return cli.Refusedf("%s on %s takes no acked lines (they are typed into its prompt), and a line across nodes is "+
+			return refusedf("%s on %s takes no acked lines (they are typed into its prompt), and a line across nodes is "+
 				"tracked by its reader's ack", b.ToRole, s.Crew.Here)
 		case !now:
 			return fmt.Errorf("%s on %s runs from an earlier zmina that gives its lines no ack id; it waits on %s until %s "+
@@ -407,12 +407,12 @@ func crewLineText(fromRole, node string, p mesh.CrewLine) string {
 func (a *area) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) error {
 	c, err := cli.LocalCrew(key)
 	if err != nil {
-		return cli.Refusedf("no crew %s here", key)
+		return refusedf("no crew %s here", key)
 	}
 
 	r, err := b.ReceiptOf()
 	if err != nil {
-		return cli.Refusedf("receipt: %v", err)
+		return refusedf("receipt: %v", err)
 	}
 
 	return a.Aimed(c.Path).WithState(func(s *shift.Shift) error {
@@ -433,7 +433,7 @@ func (a *area) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) e
 		case errors.Is(err, message.ErrUnknownCrewLine):
 			return nil
 		case errors.Is(err, message.ErrBadCrewReceipt):
-			return cli.Refusedf("%v", err)
+			return refusedf("%v", err)
 		case err != nil:
 			return err
 		}
@@ -765,7 +765,7 @@ func (a *area) showCrewLine(t message.CrewLineOut) error {
 		}
 	}
 
-	if me, err := cli.OpenNode(); err == nil && cli.Queued(me, t.Envelope) {
+	if me, err := cli.OpenNode(); err == nil && Queued(me, t.Envelope) {
 		problem, _ := me.PendingError(t.Envelope)
 		if problem == "" {
 			problem = "not handed over yet: it goes with the next sync"

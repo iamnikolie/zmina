@@ -87,7 +87,7 @@ func uiMapJSON(raw []byte) []byte {
 
 // uiMapRoutes adds the organizations, read at once, and the map's stream, cut from the shared snapshot.
 func (a *area) uiMapRoutes(mux *http.ServeMux, shared func() []byte) {
-	mux.HandleFunc("GET /api/orgs", func(w http.ResponseWriter, _ *http.Request) { cli.WriteJSON(w, uiOrgs()) })
+	mux.HandleFunc("GET /api/orgs", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, uiOrgs()) })
 	mux.HandleFunc("GET /api/map/stream", func(w http.ResponseWriter, r *http.Request) {
 		a.uiStream(w, r, func() []byte { return uiMapJSON(shared()) })
 	})

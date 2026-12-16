@@ -172,7 +172,7 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 			}
 		}
 
-		fmt.Fprintf(w, "claude\t%s\t%s\t%s\n", strings.Join(used, "  "), strings.Join(resets, " · "), cli.ReadingSeen(c.At, now, ""))
+		fmt.Fprintf(w, "claude\t%s\t%s\t%s\n", strings.Join(used, "  "), strings.Join(resets, " · "), readingSeen(c.At, now, ""))
 	}
 
 	if c := r.Codex; c == nil {
@@ -186,7 +186,7 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 			}
 		}
 
-		fmt.Fprintf(w, "codex\t%s\t%s\t%s\n", used, resets, cli.ReadingSeen(c.At, now, strings.TrimPrefix(c.Source, "rollout ")))
+		fmt.Fprintf(w, "codex\t%s\t%s\t%s\n", used, resets, readingSeen(c.At, now, strings.TrimPrefix(c.Source, "rollout ")))
 	}
 
 	for _, p := range []struct {
@@ -214,7 +214,7 @@ func writeLimits(out io.Writer, r limits.Report, now time.Time) error {
 			}
 		}
 
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", p.plan, strings.Join(used, "  "), strings.Join(resets, " · "), cli.ReadingSeen(p.a.At, now, ""))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", p.plan, strings.Join(used, "  "), strings.Join(resets, " · "), readingSeen(p.a.At, now, ""))
 	}
 
 	fmt.Fprintf(w, "policy\t%s\n", r.Policy)

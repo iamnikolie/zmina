@@ -91,7 +91,7 @@ func (a *area) inboxLs() error {
 
 		for _, e := range es {
 			fmt.Fprintf(a.Out, "%s  %s  %s  %d chars  %s\n", e.ID, e.At.Local().Format(time.DateTime), e.From,
-				len([]rune(e.Body)), txt.Clip(cli.EntryShown(e, strings.Join(strings.Fields(e.Body), " ")), 60))
+				len([]rune(e.Body)), txt.Clip(entryShown(e, strings.Join(strings.Fields(e.Body), " ")), 60))
 		}
 
 		return nil
@@ -110,7 +110,7 @@ func showEntry(e inbox.Entry) string {
 		b.WriteString(strings.TrimSpace(cli.RemoteWrap) + ":\n")
 	}
 
-	for _, line := range strings.Split(strings.TrimRight(cli.EntryShown(e, e.Body), "\n"), "\n") {
+	for _, line := range strings.Split(strings.TrimRight(entryShown(e, e.Body), "\n"), "\n") {
 		b.WriteString("| " + line + "\n")
 	}
 

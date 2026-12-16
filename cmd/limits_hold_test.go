@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli/checkup"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -214,7 +216,7 @@ func TestDoctorSaysThePlanHoldAndWhoItKeeps(t *testing.T) {
 
 	var got []cli.DoctorCheck
 
-	cli.CheckPlanHolds(c, st, now, func(name, level, format string, args ...any) {
+	checkup.CheckPlanHolds(c, st, now, func(name, level, format string, args ...any) {
 		got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 
@@ -227,7 +229,7 @@ func TestDoctorSaysThePlanHoldAndWhoItKeeps(t *testing.T) {
 	// A hold that is over is not said.
 	got = nil
 
-	cli.CheckPlanHolds(c, st, now.Add(2*time.Hour), func(name, level, format string, args ...any) {
+	checkup.CheckPlanHolds(c, st, now.Add(2*time.Hour), func(name, level, format string, args ...any) {
 		got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 	assert.Empty(t, got)
@@ -239,7 +241,7 @@ func TestDoctorSaysThePlanHoldAndWhoItKeeps(t *testing.T) {
 	require.NoError(t, limits.WriteBook(cc.Layout().Limits(), limits.Book{Holds: []limits.Hold{
 		{Plan: limits.PlanCodex, Window: limits.WindowWeek, Reset: now.Add(48 * time.Hour), Since: now, Used: 98}}}))
 
-	cli.CheckPlanHolds(cc, nil, now, func(name, level, format string, args ...any) {
+	checkup.CheckPlanHolds(cc, nil, now, func(name, level, format string, args ...any) {
 		got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 	require.Len(t, got, 1)
@@ -256,13 +258,13 @@ func TestDoctorLeavesOutAFailedTurnsHoldThePlanHoldCovers(t *testing.T) {
 	hold := []shift.FailureHold{{Role: "dev", Text: "limit", Until: now.Add(time.Hour)}}
 
 	// No plan hold: the failed turn's stays.
-	assert.Equal(t, hold, cli.SupersededFailureHolds(c, nil, hold, now))
+	assert.Equal(t, hold, checkup.SupersededFailureHolds(c, nil, hold, now))
 
 	holdBook(t, c, now.Add(2*time.Hour), "")
-	assert.Empty(t, cli.SupersededFailureHolds(c, nil, hold, now), "the plan's hold ends later: it is the one doctor says")
+	assert.Empty(t, checkup.SupersededFailureHolds(c, nil, hold, now), "the plan's hold ends later: it is the one doctor says")
 
 	holdBook(t, c, now.Add(30*time.Minute), "")
-	assert.Equal(t, hold, cli.SupersededFailureHolds(c, nil, hold, now), "the failed turn's ends later: it is still said")
+	assert.Equal(t, hold, checkup.SupersededFailureHolds(c, nil, hold, now), "the failed turn's ends later: it is still said")
 }
 
 func TestLimitsSnapshotReadsOnlyThePlansTheCrewBills(t *testing.T) {
@@ -467,7 +469,7 @@ func TestDoctorSaysAHoldsFileThatDoesNotReadOrIsNewer(t *testing.T) {
 	lines := func() []cli.DoctorCheck {
 		var got []cli.DoctorCheck
 
-		cli.CheckPlanHolds(c, nil, time.Now(), func(name, level, format string, args ...any) {
+		checkup.CheckPlanHolds(c, nil, time.Now(), func(name, level, format string, args ...any) {
 			got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 		})
 
@@ -525,7 +527,7 @@ func TestLsAndDoctorSayTheRolesWaitingTheirTurnAfterARelease(t *testing.T) {
 	st, err := shift.Read(c.StateDir())
 	require.NoError(t, err)
 
-	cli.CheckPlanHolds(c, st, r.now, func(name, level, format string, args ...any) {
+	checkup.CheckPlanHolds(c, st, r.now, func(name, level, format string, args ...any) {
 		got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 	require.Len(t, got, 1)

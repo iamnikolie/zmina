@@ -49,7 +49,7 @@ func TestSendTaskIsKeptOnTheCardAndMustExist(t *testing.T) {
 
 	assert.Nil(t, cardWith(shift.ReadCards(c.Layout(), "dev"), "look at the build"))
 
-	// cli.Queued with a task that exists: the card has the task, and ops as the sender.
+	// Queued with a task that exists: the card has the task, and ops as the sender.
 	_, _, err = zm(t, file, "send", "dev", "--when-idle", "--task", "T-1", "look at the build")
 	require.NoError(t, err)
 

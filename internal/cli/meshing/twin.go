@@ -296,7 +296,7 @@ func (a *area) twinPush(ctx context.Context, cr *crew.Crew, role string) error {
 
 	for _, node := range peers {
 		// What waits for a node with no address that calls in goes on its call-in (callsFor): no failure, no route to try.
-		if !me.Reaches(a.Transport(), node) && mesh.CallsIn(book, node) {
+		if !me.Reaches(a.MeshTransport(), node) && mesh.CallsIn(book, node) {
 			continue
 		}
 
@@ -330,7 +330,7 @@ func (a *area) twinPushTo(ctx context.Context, me *mesh.Node, cr *crew.Crew, rol
 			return err
 		}
 
-		if _, err := me.SendTwin(ctx, a.Transport(), node, mesh.TwinSend{Crew: a.CrewKey(), Role: role, Entries: raw}); err != nil {
+		if _, err := me.SendTwin(ctx, a.MeshTransport(), node, mesh.TwinSend{Crew: a.CrewKey(), Role: role, Entries: raw}); err != nil {
 			return err
 		}
 

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -29,16 +28,12 @@ import (
 	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/pass"
 	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/space"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
 
 // This node in the mesh: its directory, its crews by the names other nodes use, its peers, the transport and the lines that cross.
-
-// PeerTimeout bounds one session with one peer, on top of its hold.
-const PeerTimeout = 30 * time.Second
 
 // MeshDir is this machine's (this user's) node: ~/.zmina/mesh.
 func MeshDir() string { return crew.ExpandHome("~/.zmina/mesh") }
@@ -109,25 +104,11 @@ func CrewLineStore(c *crew.Crew) message.CrewLineStore {
 	return message.CrewLineStore{Dir: filepath.Join(c.StateDir(), "crewlines")}
 }
 
-// Transport is how this command reaches another node: the test's pipes when set, else the address book's ssh or command.
-func (a *App) Transport() mesh.Transport {
-	if a.PushTransport != nil {
-		return a.PushTransport
-	}
-
-	return mesh.Exec{}
-}
-
 // AcrossFrom is where a line or a task request to a role on another node goes from: this node, the role's node, the
 // crew's name (here and there alike) and the calling role.
 type AcrossFrom struct {
 	Me              *mesh.Node
 	Node, Key, From string
-}
-
-// Refusedf is a refusal for good: a rejected receipt with the reason goes back to the writer.
-func Refusedf(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", mesh.ErrRefused, fmt.Sprintf(format, args...))
 }
 
 // FarIDRe is <node>/<id>: a node's name, a slash, and the rest.
@@ -206,41 +187,6 @@ func FarJSON(parent context.Context, addr mesh.Addr, words []string, v any) erro
 	return nil
 }
 
-// SpaceLog is the space's log, oldest first, this node's copy's when a member crew is read here, else the first far
-// place's that answers; notes name the places asked that did not.
-func (o OrgAt) SpaceLog() ([]space.Revision, []string, error) {
-	if slices.ContainsFunc(o.Places, func(p orgops.Place) bool { return p.File != "" }) {
-		revs, err := space.Open(OrgStore().Dir, o.Name).Log()
-
-		return revs, nil, err
-	}
-
-	var notes []string
-
-	for i, label := range o.Labels() {
-		var revs []space.Revision
-
-		err := o.Places[i].Err
-		if err == nil {
-			var ask func(any, ...string) error
-			if ask, err = FarAsk(o.Me, o.Places[i]); err == nil {
-				// The old word, which a far zmina from before org space knows too.
-				err = ask(&revs, "space", "log", "--limit", "0", "--json")
-			}
-		}
-
-		if err == nil {
-			slices.Reverse(revs)
-
-			return revs, notes, nil
-		}
-
-		notes = append(notes, label+" not read: "+txt.Clip(PrintableLine(err.Error()), 200))
-	}
-
-	return nil, nil, errors.New(cmp.Or(strings.Join(notes, "; "), "no member crew to read it from"))
-}
-
 // OrgAt is organization name as this node reads it: its declaration (nil for a lone crew, an organization of one), its
 // member crews' places, where each is read, and this node (nil when this machine is no node).
 type OrgAt struct {
@@ -294,12 +240,6 @@ func (o OrgAt) Labels() []string {
 	}
 
 	return out
-}
-
-// FarAsk is how to ask p's node about p's crew: ask runs words in that crew there and reads its answer as JSON into v,
-// data, printed and never run; its error names the node.
-func FarAsk(me *mesh.Node, p orgops.Place) (ask func(v any, words ...string) error, err error) {
-	return FarAskCtx(context.Background(), me, p)
 }
 
 // RemoteLookup is how long the check of a far crew may take.
@@ -789,9 +729,6 @@ func CheckTaskRequest(p *mesh.TaskRequest, criteria []string) error {
 
 	return nil
 }
-
-// Stamp is a time as a close's refusal says it.
-func Stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 // CrewFileOrg is the org: the crew file at path says, read alone so a file that does not load still tells it; empty for none or a
 // file that does not read.

@@ -51,13 +51,6 @@ func CockpitSkew(r Cockpit, this string) string {
 		"this one", r.PID, was, this)
 }
 
-// NoteCockpitSkew tells a zmina ui that found the cockpit running when that one is of another version.
-func (a *App) NoteCockpitSkew() {
-	if r, ok := RecordedCockpit(); ok && r.Version != a.Version {
-		fmt.Fprintln(a.Err, "zmina:", CockpitSkew(r, a.Version))
-	}
-}
-
 // InterfaceAddrs is this machine's interface addresses (a variable for tests).
 var InterfaceAddrs = net.InterfaceAddrs
 

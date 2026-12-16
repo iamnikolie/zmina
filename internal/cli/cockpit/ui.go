@@ -105,7 +105,7 @@ func (a *area) uiCommand() *cobra.Command {
 			if !cmd.Flags().Changed("addr") && a.uiDev == "" {
 				if url, ok := runningCockpit(); ok {
 					fmt.Fprintln(a.Out, "zmina ui already runs on", strings.SplitN(url, "?", 2)[0])
-					a.NoteCockpitSkew()
+					a.noteCockpitSkew()
 
 					if !noOpen {
 						openBrowser(url)
@@ -120,7 +120,7 @@ func (a *area) uiCommand() *cobra.Command {
 				// One page for every crew: a second zmina ui opens the one that runs, signed in.
 				if url, ok := runningCockpitAt(addr, token); ok {
 					fmt.Fprintln(a.Out, "zmina ui already runs on", strings.SplitN(url, "?", 2)[0])
-					a.NoteCockpitSkew()
+					a.noteCockpitSkew()
 
 					if !noOpen {
 						openBrowser(url)
@@ -306,7 +306,7 @@ func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts .
 	}
 
 	snapshot := func() board.Snapshot { return a.cockpitSnapshot(peers) }
-	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { cli.WriteJSON(w, snapshot()) })
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, snapshot()) })
 	hub := board.NewHub(snapshot)
 	mux.HandleFunc("GET /api/stream", func(w http.ResponseWriter, r *http.Request) { a.uiStream(w, r, hub.Get) })
 	a.uiMapRoutes(mux, hub.Get)
@@ -327,11 +327,11 @@ func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts .
 
 	costs := &board.CostCache{Read: a.readUICost}
 	mux.HandleFunc("GET /api/cost", func(w http.ResponseWriter, r *http.Request) {
-		cli.WriteJSON(w, board.CockpitCost(costs.Get(), peers))
+		writeJSON(w, board.CockpitCost(costs.Get(), peers))
 	})
 	people := &board.PeopleCache{Read: a.readUIPeople}
 	mux.HandleFunc("GET /api/people", func(w http.ResponseWriter, r *http.Request) {
-		cli.WriteJSON(w, people.Get())
+		writeJSON(w, people.Get())
 	})
 	mux.HandleFunc("GET /api/peek", func(w http.ResponseWriter, r *http.Request) {
 		var text string
@@ -398,7 +398,7 @@ func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts .
 			return
 		}
 
-		cli.WriteJSON(w, out)
+		writeJSON(w, out)
 	})
 	mux.HandleFunc("POST /api/todo", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -432,7 +432,7 @@ func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts .
 			return
 		}
 
-		cli.WriteJSON(w, map[string]string{"done": line})
+		writeJSON(w, map[string]string{"done": line})
 	})
 
 	mux.HandleFunc("POST /api/alarm", func(w http.ResponseWriter, r *http.Request) {
@@ -462,7 +462,7 @@ func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts .
 			return
 		}
 
-		cli.WriteJSON(w, map[string]string{"done": line})
+		writeJSON(w, map[string]string{"done": line})
 	})
 
 	auth := newUIAuth(token, a.uiLogins, a.uiSignin, a.uiSessions)
@@ -477,7 +477,7 @@ func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts .
 		}
 
 		dropStaleCookie(w, r, allowHosts)
-		cli.WriteJSON(w, map[string]bool{"ok": true})
+		writeJSON(w, map[string]bool{"ok": true})
 	})
 
 	return guardLogins(hub.DropAfterChanges(mux), bound, loopback, auth, allowHosts...)

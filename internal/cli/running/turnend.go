@@ -63,7 +63,7 @@ func (a *area) turnEndCommand() *cobra.Command {
 
 			_ = spawn([]string{"--crew", a.CrewPath(), "_turn-end", "--role", role, "--session", sid, "--wait"})
 
-			a.recordTurn(role, sid, hook.LastReply())
+			a.recordTurn(role, sid, lastReply(hook))
 
 			return nil
 		},

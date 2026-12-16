@@ -160,12 +160,12 @@ func (a *area) pluginTestCommand() *cobra.Command {
 			res := plugin.Exec(plugin.Spec{Program: prog, Dir: c.Dir, Stdin: ev.Line(), Timeout: pl.TimeoutD(),
 				Env: plugin.Env(os.Environ(), pl.Name, ev.Event, c.Path)})
 
-			fmt.Fprintf(a.Out, "%s: %s (test) → %s, %s\n", pl.Name, ev.Event, cli.Outcome(res, pl.TimeoutD()), res.Took.Round(time.Millisecond))
+			fmt.Fprintf(a.Out, "%s: %s (test) → %s, %s\n", pl.Name, ev.Event, outcome(res, pl.TimeoutD()), res.Took.Round(time.Millisecond))
 			fmt.Fprintf(a.Out, "program: %s\nexit code: %d\n", prog.Path, res.Code)
 
 			for _, o := range []struct{ label, text string }{{"stdout", res.Stdout}, {"stderr", res.Stderr}} {
 				if text := printable(o.text); strings.TrimSpace(text) != "" {
-					fmt.Fprintf(a.Out, "%s:\n%s\n", o.label, cli.Indent(strings.TrimRight(text, "\n")))
+					fmt.Fprintf(a.Out, "%s:\n%s\n", o.label, indent(strings.TrimRight(text, "\n")))
 				}
 			}
 

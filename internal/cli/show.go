@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,13 +16,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/events"
 
-	"github.com/iamnikolie/zmina/internal/chat"
-
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
-	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -105,20 +101,6 @@ func AlarmTime(s *shift.Shift, t time.Time) string {
 	return out
 }
 
-// CrewMoment is a moment in the crew's own time, with how long before it was: "12:03:10 (4m ago)".
-func CrewMoment(s *shift.Shift, at time.Time, ageSeconds int) string {
-	if at.IsZero() {
-		return ""
-	}
-
-	text := at.In(s.Crew.Location()).Format("15:04:05")
-	if ageSeconds > 0 {
-		text += " (" + txt.Age(time.Duration(ageSeconds)*time.Second) + " ago)"
-	}
-
-	return text
-}
-
 // OneLine folds every run of whitespace, newlines too, into one space.
 func OneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
@@ -133,62 +115,6 @@ func TellHead(body string) string {
 	}
 
 	return string(r[:TellHeadMax-1]) + "…"
-}
-
-// EntryShown is an entry's text as the page or the terminal shows it: a remote one through quoteSafe, control
-// characters out of every one.
-func EntryShown(e inbox.Entry, text string) string {
-	text = strings.Map(func(r rune) rune {
-		if r != '\n' && (r < ' ' || r == 0x7f) {
-			return -1
-		}
-
-		return r
-	}, text)
-
-	if e.Remote {
-		return QuoteSafe(text)
-	}
-
-	return text
-}
-
-// ClaudeExitTail is what claude said on its way out, for an error: its exit and the last line of its stderr.
-func ClaudeExitTail(err error, stderr string) string {
-	var parts []string
-
-	if err != nil {
-		parts = append(parts, err.Error())
-	}
-
-	if lines := strings.Split(strings.TrimSpace(stderr), "\n"); lines[len(lines)-1] != "" {
-		parts = append(parts, lines[len(lines)-1])
-	}
-
-	if len(parts) == 0 {
-		return ""
-	}
-
-	return " (" + strings.Join(parts, ": ") + ")"
-}
-
-// ReadingSeen is how long ago a reading was taken, with where from when that is worth saying.
-func ReadingSeen(at, now time.Time, from string) string {
-	d := now.Sub(at)
-	if d < 0 {
-		d = 0
-	}
-
-	out := "seen just now"
-	if d >= time.Minute {
-		out = "seen " + txt.Age(d) + " ago"
-	}
-
-	if from != "" {
-		out += " (" + from + ")"
-	}
-
-	return out
 }
 
 // ReaderClock is a moment on the reader's ReaderClock: the time of day for today, the weekday with it within the week, else
@@ -240,15 +166,6 @@ func TildeHome(p string) string {
 	return p
 }
 
-// Within is true when path is root or under it.
-func Within(path, root string) bool {
-	if root == string(filepath.Separator) {
-		return true
-	}
-
-	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
-}
-
 // Piped reports whether a reader is not a terminal: a hook's stdin, a pipe or a file.
 func Piped(in io.Reader) bool {
 	f, ok := in.(*os.File)
@@ -282,20 +199,6 @@ func ReadSmallFile(file string, cmd *cobra.Command) ([]byte, error) {
 		return nil, fmt.Errorf("record exceeds 1 MiB")
 	}
 	return raw, nil
-}
-
-// OptionLabels are an item's option OptionLabels as the dialog draws them.
-func OptionLabels(item chat.QuestionItem) []string {
-	out := make([]string, 0, len(item.Options))
-	for _, o := range item.Options {
-		out = append(out, o.Label)
-	}
-	return out
-}
-
-func WriteJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
 }
 
 // DocSession is the conversation a revision is saved from, when the runtime says it.
@@ -400,35 +303,4 @@ func LessonCard(s *shift.Shift, id string) (board.TextCard, bool) {
 		"lesson · " + string(l.State) + " · " + txt.Age(s.Now().Sub(l.At)) + " · " + from,
 		txt.IfSet("why: ", txt.Clip(OneLine(l.Why), 300)),
 	}, Act: "zmina lesson show " + l.ID}, true
-}
-
-// PlainCard is the card of an id of the families that have no chain: a line (S-), a reminder or alarm (R-), a lesson
-// (LS-), the same lines zmina show prints. The cockpit's /api/items serves it.
-func PlainCard(s *shift.Shift, id string) board.ItemCard {
-	c := board.ItemCard{ID: id}
-
-	var (
-		card board.TextCard
-		ok   bool
-	)
-
-	switch {
-	case strings.HasPrefix(id, "LS-"):
-		c.Kind = "lesson"
-		card, ok = LessonCard(s, id)
-	case strings.HasPrefix(id, "S-"):
-		c.Kind = "line"
-		card, ok = LineCard(s, id)
-	default:
-		c.Kind = "alarm"
-		card, ok = AlarmCard(s, id)
-	}
-
-	if !ok {
-		return board.ItemCard{ID: id}
-	}
-
-	c.Found, c.Plain = true, &card
-
-	return c
 }

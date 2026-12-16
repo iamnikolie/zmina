@@ -253,7 +253,7 @@ func (a *area) farCloseRecord(s *shift.Shift, id string, f task.FarClose, checke
 // The task stays as it is.
 func (a *area) refuseFarClose(s *shift.Shift, t task.Task, f task.FarClose, why string) {
 	here := txt.IfEmpty(s.Crew.Here, s.Node)
-	reason := cli.Refusedf("%s on %s: %s", t.ID, here, why).Error()
+	reason := refusedf("%s on %s: %s", t.ID, here, why).Error()
 
 	if err := farRefusal(f, reason); err != nil {
 		s.Log(t.Role, "task-close-across", t.ID, f.Request+": its refusal could not be queued, tried again next beat: "+err.Error())

@@ -63,7 +63,7 @@ func (a *area) watchLsCommand() *cobra.Command {
 
 				for _, v := range views {
 					if v.Scout != nil {
-						fmt.Fprintf(a.Out, "\n%s\n", cli.ScoutLine(v.Name, v.Scout))
+						fmt.Fprintf(a.Out, "\n%s\n", scoutLine(v.Name, v.Scout))
 					}
 
 					if v.LastError != "" {

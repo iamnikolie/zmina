@@ -178,7 +178,7 @@ func roleFile(path string, roots []string, sent map[string]registry.SentFile) (*
 	inside := false
 
 	for _, root := range roots {
-		if cli.Within(real, root) {
+		if within(real, root) {
 			inside = true
 
 			break
@@ -426,7 +426,7 @@ func (a *area) uiChatRoleFiles(mux *http.ServeMux) {
 		}
 
 		w.Header().Set("Cache-Control", "no-store")
-		cli.WriteJSON(w, map[string]any{"paths": paths})
+		writeJSON(w, map[string]any{"paths": paths})
 	})
 	mux.HandleFunc("GET /api/chat/rolefile", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

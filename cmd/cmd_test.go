@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli/meshing"
+
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/usage"
@@ -189,7 +191,7 @@ func TestNoteIfUpExitsThree(t *testing.T) {
 
 	var ee *cli.ExitError
 	require.True(t, errors.As(err, &ee))
-	assert.Equal(t, cli.ExitDown, ee.Code)
+	assert.Equal(t, meshing.ExitDown, ee.Code)
 
 	out, _, err := zm(t, crewFile, "note", "--from", "mr-watch", "!35")
 	require.NoError(t, err)

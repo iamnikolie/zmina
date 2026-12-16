@@ -139,7 +139,7 @@ func (a *area) glanceHere(file string) glance {
 func glanceFar(me *mesh.Node, p orgops.Place) glance {
 	var g glance
 
-	ask, err := cli.FarAsk(me, p)
+	ask, err := farAsk(me, p)
 	if err != nil {
 		g.err = err
 
@@ -178,7 +178,7 @@ func glanceFar(me *mesh.Node, p orgops.Place) glance {
 // folder with how many cards it holds, at the age of the newest card it still holds, and does not count among the
 // files, so the files the roles share are always there.
 func (a *area) printRecentShared(o cli.OrgAt) {
-	revs, notes, err := o.SpaceLog()
+	revs, notes, err := spaceLog(o)
 	if err != nil {
 		fmt.Fprintf(a.Out, "shared files not read: %s\n", txt.Clip(cli.PrintableLine(err.Error()), 300))
 

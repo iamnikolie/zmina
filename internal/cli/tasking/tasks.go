@@ -358,7 +358,7 @@ func (a *area) taskNewPaced(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (
 	// waits is made waiting for the pace (task.Paced), and not handed.
 	cl := task.Task{Class: o.n.Class, By: s.By}.ClassOf()
 	if o.loop {
-		if why, waits := a.LoopWaits(s, pick.Role, cl); waits {
+		if why, waits := a.loopWaits(s, pick.Role, cl); waits {
 			if o.asJSON {
 				return true, a.PrintJSON(map[string]any{"made": false, "why": why})
 			}
@@ -379,7 +379,7 @@ func (a *area) taskNewPaced(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (
 func (a *area) taskNewOpen(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (t task.Task, pane tmux.Pane, stop bool, err error) {
 	inheritedFrom := ""
 
-	if o.n.Works, inheritedFrom, err = a.TaskWorks(s, o.works); err != nil {
+	if o.n.Works, inheritedFrom, err = a.taskWorks(s, o.works); err != nil {
 		return task.Task{}, tmux.Pane{}, false, err
 	}
 
@@ -454,7 +454,7 @@ func (a *area) taskNewHandOut(s *shift.Shift, pick cli.RolePick, o *taskNewOpts,
 
 	fmt.Fprintf(a.Out, "%s · %s", t.ID, t.Role)
 
-	if said := pick.Said(); said != "" {
+	if said := pickedSeat(pick); said != "" {
 		fmt.Fprintf(a.Out, " (%s)", said)
 	}
 
@@ -747,14 +747,14 @@ func (a *area) taskShowCommand() *cobra.Command {
 				}
 
 				if t.Route != nil {
-					fmt.Fprintln(a.Out, "route:", cli.RouteLine(t.Route))
+					fmt.Fprintln(a.Out, "route:", routeLine(t.Route))
 				}
 
-				if line := cli.ClassLine(t); line != "" {
+				if line := classLine(t); line != "" {
 					fmt.Fprintln(a.Out, "class:", line)
 				}
 
-				if line := cli.PacedLine(t, s.Crew.Location()); line != "" {
+				if line := pacedLine(t, s.Crew.Location()); line != "" {
 					fmt.Fprintln(a.Out, "paced:", line)
 				}
 
@@ -926,7 +926,7 @@ func (a *area) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLog
 	}
 
 	if l := t.Loop; l != nil {
-		fmt.Fprintln(a.Out, "loop: "+cli.LoopWords(*l, s.Crew.Location()))
+		fmt.Fprintln(a.Out, "loop: "+loopWords(*l, s.Crew.Location()))
 	}
 
 	if c := t.CheckEnv; c != nil && t.State.Active() {
@@ -973,7 +973,7 @@ func (a *area) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLog
 
 func (a *area) taskSetCommand() *cobra.Command {
 	var (
-		o     cli.TaskChange
+		o     taskChange
 		check checkFlags
 	)
 
@@ -1013,14 +1013,14 @@ func (a *area) taskSetCommand() *cobra.Command {
 		},
 	}
 
-	o.Flags(c, true)
+	o.flags(c, true)
 	check.flags(c)
 
 	return c
 }
 
 func (a *area) taskCloseCommand(use string, st task.State) *cobra.Command {
-	var o cli.TaskChange
+	var o taskChange
 	var resultFile, findingsFile string
 
 	c := &cobra.Command{
@@ -1062,7 +1062,7 @@ func (a *area) taskCloseCommand(use string, st task.State) *cobra.Command {
 			`finding, [{"id":"F1","verdict":"confirmed|unconfirmed|cosmetic|fixed","why":"…"}] (file or -)`)
 	}
 
-	o.Flags(c, false)
+	o.flags(c, false)
 
 	return c
 }
@@ -1131,7 +1131,7 @@ func (a *area) taskParkCommand() *cobra.Command {
 				return err
 			}
 
-			a.ClosedCost(parked)
+			a.closedCost(parked)
 
 			return nil
 		},
@@ -1157,7 +1157,7 @@ const ExitCheckEnv = 6
 // the close would refuse anyway (a change that is no good, a task already done aside), reads the task and its worktree,
 // runs the command, and hands the result to the close, which writes it only if the task, its commit and its check are
 // still the ones it ran against. nil: nothing to run (not a close as done, no check, a task that is done, or --force).
-func (a *area) doneCheck(id string, st task.State, o cli.TaskChange) (*ledger.Checked, error) {
+func (a *area) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked, error) {
 	if st != task.Done || o.Force {
 		return nil, nil //nolint:nilnil // no check to run is not an error
 	}
@@ -1262,9 +1262,9 @@ func checkExit(err error) error {
 
 // changeOf is the ledger's change that a close or set of a task with these flags is, made by whoever runs this command: it
 // is held to the task's current hand-out (ledger.Current).
-func (a *area) changeOf(s *shift.Shift, st task.State, o cli.TaskChange) ledger.Change {
+func (a *area) changeOf(s *shift.Shift, st task.State, o taskChange) ledger.Change {
 	if o.On != "" {
-		o.On = a.CoordWait(o.On)
+		o.On = a.coordWait(o.On)
 	}
 	return ledger.Change{State: st, On: o.On, Note: o.Note, Role: o.Role, Force: o.Force, Title: o.Title,
 		Project: o.Project, URL: o.URL, Refs: o.Refs, Unrefs: o.Unrefs, Budget: o.Budget, Class: o.Class, Criteria: o.SetCriteria, By: s.By, Check: o.Check,
@@ -1292,7 +1292,7 @@ func (a *area) alreadyDone(id string) error {
 	})
 }
 
-func (a *area) setTask(id string, st task.State, o cli.TaskChange) error {
+func (a *area) setTask(id string, st task.State, o taskChange) error {
 	// A worker's task its lead filed on another node is closed or reopened there (lead_across.go).
 	if ref, far, err := a.FarID(id, "T-"); err != nil {
 		return err
@@ -1344,7 +1344,7 @@ func (a *area) setTask(id string, st task.State, o cli.TaskChange) error {
 		var full, kept bool
 
 		if held, gerr := s.Tasks.Get(id); gerr == nil && st == task.Open && o.Role == "" && !held.State.Active() {
-			role, f := a.ReopenSeat(s, held)
+			role, f := a.reopenSeat(s, held)
 			if role != held.Role {
 				o.Role, full = role, f
 			}
@@ -1465,7 +1465,7 @@ func (a *area) setTask(id string, st task.State, o cli.TaskChange) error {
 
 	// The cost of a closed task is read after the lock: the transcripts take a while, the ticker must not wait.
 	if err == nil && closed != nil {
-		a.ClosedCost(*closed)
+		a.closedCost(*closed)
 	}
 
 	return err

@@ -15,9 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/host"
-	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
 )
@@ -262,31 +260,6 @@ func (l *LazyTmux) InputPane(id string) (string, string, bool, error) {
 	}
 
 	return c.InputPane(id)
-}
-
-// TakeLook is the beat's look over crew c (shift.TakeLook), taken before the state lock: the state as it reads without
-// the lock, then the crew's tmux server and the registry's sessions of what it runs. nil when there is no crew or tmux
-// cannot be asked, and the beat takes one under the lock. A state that does not read gives no marks: every role is
-// then read live.
-func TakeLook(c *crew.Crew) *shift.BeatLook {
-	if c == nil {
-		return nil
-	}
-
-	s := &shift.Shift{Crew: c, Reg: &registry.Registry{Namespace: c.Namespace}}
-
-	if st, err := shift.Read(c.StateDir()); err == nil {
-		// As the beat holds it: its roles under their names now (withState).
-		st.FoldWas(c.Was())
-		s.State = st
-	}
-
-	look, err := s.TakeLook(&LazyTmux{Socket: c.Socket(), Drop: c.DropEnv, Owner: tmux.OwnerTag(c.Path)})
-	if err != nil {
-		return nil
-	}
-
-	return look
 }
 
 // Look is one look at every session of the crew's server (tmux.Client.Look).

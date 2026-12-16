@@ -35,26 +35,26 @@ func remoteRequests(c *crew.Crew) *remotereq.Store {
 // payload is refused.
 func (a *area) takeTaskRequest(key string, from mesh.Address, id string, b mesh.CrewBody) error {
 	if from.Crew != key {
-		return cli.Refusedf("a task from crew %s to crew %s: a role asks only a role of its own crew", from.Crew, key)
+		return refusedf("a task from crew %s to crew %s: a role asks only a role of its own crew", from.Crew, key)
 	}
 
 	c, err := cli.LocalCrew(key)
 	if err != nil {
-		return cli.Refusedf("no crew %s here", key)
+		return refusedf("no crew %s here", key)
 	}
 
 	var p mesh.TaskRequest
 	if err := json.Unmarshal(b.Payload, &p); err != nil {
-		return cli.Refusedf("task-request payload: %v", err)
+		return refusedf("task-request payload: %v", err)
 	}
 
 	if err := cli.CheckTaskRequest(&p, slices.Clone(p.Criteria)); err != nil {
-		return cli.Refusedf("task request: %v", err)
+		return refusedf("task request: %v", err)
 	}
 
 	return a.Aimed(c.Path).WithState(func(s *shift.Shift) error {
 		if why := crewLineRefusal(s, from, b, "a task"); why != "" {
-			return cli.Refusedf("%s", why)
+			return refusedf("%s", why)
 		}
 
 		// Its move is open: it stays with its writer and comes once the move ended, to the node that holds it then.
@@ -67,7 +67,7 @@ func (a *area) takeTaskRequest(key string, from mesh.Address, id string, b mesh.
 
 		switch {
 		case errors.Is(err, remotereq.ErrConflict):
-			return cli.Refusedf("%v", err)
+			return refusedf("%v", err)
 		case err != nil:
 			return err
 		}
