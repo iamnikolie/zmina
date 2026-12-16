@@ -21,25 +21,34 @@ Top to bottom. A layer imports only layers below it.
 |---|---|---|---|
 | entry | `main.go`, `cmd` | `Execute`, the root command, the version; adds every area's commands | areas, `cli` |
 | areas | `internal/cli/<area>` | one package per area of commands: flags, arguments, output, calls into the layers below | `cli`, domain, base |
-| run | `internal/cli` | `App`, one run of the command line: its writers, the crew file, the state lock, the ledger, transports, metering, exit codes, registration, the seams tests replace | domain, base |
+| run | `internal/cli` | `App`, one run of the command line: its writers, which crew file, the state lock and its transaction, exit codes, metering, the area registry, the seams tests replace. Small: nothing an area alone needs | ops, domain, base |
+| ops | `internal/<subject>ops` (`workops`, `orgops`, `rulework` exist) | workflows with effects that more than one area or the ticker runs: close a task, move a review on, reconcile messages, file a scout task. They take a shift or ledger already locked and never lock it again | domain, base |
 | domain | `internal/<subject>` (exists) | the logic, one package per subject, facts taken as arguments where it can | domain below it, base |
 | base | `internal/txt`, `fsx`, `tmux`, `events`, ... | small shared tools | base |
 | texts | `internal/docs` | the embedded `zmina skill` sections and the role texts (planner, dev, reviewer) | nothing |
 
-Rules, each one checked by `internal/cli/layers_test.go`:
+Rules, each one checked by `internal/cli/layers_test.go`. It parses imports with go/parser (ImportsOnly), every Go file
+included (slow and platform files too), no `go list`, no subprocess; its rule predicate has its own small tests of
+allowed and forbidden edges. Every package is classified (entry, area, run, ops, domain, base, texts, test fixture) by
+a table in the test; an unclassified package fails it.
 
-1. An area never imports another area. What two areas share goes down: into `internal/cli` when it is about the run
-   (the crew, the lock, the ledger, how a command prints), into a domain package when it is logic.
-2. `internal/cli` imports no area.
-3. No domain or base package imports `internal/cli` or an area.
-4. `cmd` holds no logic: the root command, the version and the list of areas.
+1. An area never imports another area. What two areas share goes down: into `internal/cli` when it is about the run,
+   into an ops package when it is a workflow with effects, into a domain package when it is logic.
+2. `internal/cli` imports no area and no `cmd`.
+3. Ops, domain and base import no area, no `internal/cli`, no `cmd`; base imports no domain.
+4. Production code never imports `internal/cli/clitest`.
+5. Only `cmd` imports areas. Tests that need the whole tree live in `cmd` (the integration tests).
+6. `cmd` holds no logic: the root, the version, composition (which area's commands hang where, aliases, help groups).
+
+The checks turn on as each package moves, with a list of legacy edges still allowed in `cmd` that only shrinks. What
+imports cannot show (that `internal/cli` stays small, that `cmd` has no logic) is kept by package comments and review.
 
 ## The areas
 
 | Area | Commands | Today's files |
 |---|---|---|
 | `task` | task, tasks, criteria, claims, acceptance, handoff | task, tasks, claims, criteria, acceptance, handoff, reached, check, duties, owner, autonomy |
-| `review` | review | review |
+| `review` | none of its own: review is a workflow that task close and the ticker both run | review goes to `internal/reviewops` |
 | `work` | work, after-merge, worktree, plan, loop, coord | work, after, worktree, plan, loop, placement, coord, execution |
 | `rules` | rules, route | rules, route |
 | `crew` | crew, roles, seat, source, space, by-name lines | crew, roles, seat, source, space, alias, byname, entry, register, setby |
@@ -55,32 +64,75 @@ Rules, each one checked by `internal/cli/layers_test.go`:
 | `ui` | ui, connect, login | ui, connect, login |
 
 Today's sizes: `mesh` 10k lines, `crew` 7.6k, `work` 5.2k, `ui` 5.2k, `task` 5k, `asks` 4.9k, the rest under 3.5k.
-An area past about 5k lines splits further when it moves (`mesh` into `org` and `move`, `crew` into `crew` and
-`seat`).
+The table is provisional. Declarations are placed by what they do and who calls them, not by their file's name:
+`roles.go` holds tick orchestration, which belongs with `shift`. `mesh` and `crew` split along what they are about
+(the organisation and its nodes; moving a crew; a crew file; a seat), not at a size.
 
 ## What has to move first
 
 442 declarations in `cmd` are used from an area other than their own. Each one gets a home before its area can move:
 
-- about the run (loading the crew, the state lock, the ledger, a printed footer, a transport): `internal/cli`;
+- about the run (which crew, the lock and its transaction, how a command prints and exits): `internal/cli`;
+- a workflow with effects that several callers run (task close and the ticker both move reviews on; root wires message
+  reconciling and scout tasks): an ops package;
 - logic (a parser, a rule, a ranking, a store): the domain package of its subject, new or existing;
 - used by one other area only, and belongs there: that area.
 
-`internal/cli` must stay small: it is what every area reads. Logic that lands there by default is the tangle again.
+`internal/cli` must stay small: it is what every area reads. A method does not go there because today it has an
+`*app` receiver or reads the ledger; that would keep the hub under a new name. The UI's login, sign-in and session
+fields stay with the `ui` area, outside `App`.
+
+## Go mechanics
+
+- An area cannot add methods to `cli.App`. Each area has its own `type commands struct{ *cli.App }`; its command
+  constructors are methods on it. Embedding is not virtual dispatch: an `App` method never calls an area's.
+- Registration: each command file's `init` adds a factory to its area's registry (`func(*cli.App) *cobra.Command`, a
+  closure that wraps the same `*cli.App` pointer of the run in the area's `commands`). The area exports one entry
+  point, `Commands()`, that `cmd` calls. Factories, never built commands: every root is fresh. A duplicate path fails.
+- `cmd` composes: it builds the root, asks each area for its commands, hangs them under their parents (`sys` gathers
+  children from several areas), adds aliases, help groups and the pre-run hook.
+- `sim` runs whole command lines through a fresh root (`sim.go` calls `newRoot`). It gets a root factory injected from
+  `cmd`, keeping the simulated shift's seams, stdin and a fresh root a command.
+- The version stays stamped at `cmd.version` and is handed to `App`.
+- The lock and its transaction (`root.go`: lock, reread, unlock on panic, partial errors, flush, save, the final save
+  error) move as one piece, unchanged.
+
+## Tests
+
+- `internal/cli/clitest` holds what does not need the root: the sandbox, crew fixtures, fakes, and an executor that is
+  handed a root constructor. It never imports `cmd`.
+- The sandbox in `cmd/main_test.go` (clears the live crew's and session's environment, its own HOME and tmux, no source
+  commits or syncs, subprocess re-entry) is a `TestMain` every new test package gets before its first test runs.
+- An area's own tests build only its commands. Tests that need several areas, the whole tree, the hook lines
+  (`hooks_contract_test.go`), by-name lines or aliases stay in `cmd`.
+- Test seams are explicit dependencies, not private state exported for a test (`testCrew` sets `hasTranscript`,
+  `diskFree`, `loginRead` today).
+
+## Proof that nothing changed
+
+Before the first move, `cmd` gets an inventory test: every command path, alias, parent, help group, hidden flag, flag
+and default, written to a golden file. Each step must leave it identical. Alongside it, the hook lines, the by-name
+resolution, alias forwarding, owner-only checks, the order of the `zmina skill` sections and the role texts, and the
+exit codes of a set of representative calls. Each step runs remote-verify; the milestones (steps 2, 4 and 5) also run
+the slow tests and the race detector. The test shards in the Makefile (`./cmd` is sharded by weight) are reset as
+tests leave `cmd`.
 
 ## The steps
 
 Each step is one pull request, `make verify` green, no change in what any command does or prints.
 
-1. Texts: `cmd/skill_*.md`, `planner.md`, `dev.md`, `reviewer.md` move to `internal/docs`, embedded there.
-2. Run layer: `app` becomes `cli.App` with exported fields and methods; the shared helpers it needs move with it;
-   `register` moves to `internal/cli`, so an area registers its own commands. The areas stay in `cmd` for now, as a
-   type that embeds `*cli.App`.
-3. The leaf areas, those no other area calls once step 2 is in: `sim`, `review`, `learn`, `lean`, `doctor`, `spend`,
-   `rules`.
-4. The rest, one area at a time, each one's shared declarations moved down first: `asks`, `task`, `work`, `shift`,
-   `runtime`, `crew`, `mesh`, `ui`.
-5. `cmd` keeps the root; `layers_test.go` turns on for every rule.
+0. The safety net: the command inventory golden test and `layers_test.go` with every edge of today allowed as legacy.
+1. Texts: `cmd/skill_*.md`, `planner.md`, `dev.md`, `reviewer.md` move to `internal/docs`, embedded there, order kept.
+2. Run layer, the riskiest step: name `App`'s small API first; move the lock transaction unchanged; `register` becomes
+   per-area registries composed in `cmd`; `clitest` and the sandbox `TestMain`. Then one vertical slice end to end
+   (`lean`: read, map, skill) with its own tests and a whole-root test, proving two roots keep separate flags, one run
+   keeps one `App`, and fake transports and clocks still reach every new shift.
+3. Ops: the shared workflows move down (`reviewops`, task close, message reconcile, scout), each exercised from both
+   task close and the ticker.
+4. The areas, leaves first, one per pull request: `sim`, `learn`, `doctor`, `spend`, `rules`, `asks`, `task`, `work`,
+   `shift`, `runtime`, `crew`, `mesh`, `ui`. Each one's shared declarations go down before it moves.
+5. `cmd` keeps the root and composition; the legacy list in `layers_test.go` is empty; AGENTS.md and CONTRIBUTING.md
+   say how to work in it.
 
 Test helpers follow the code: `cmd/helpers_test.go` (zm, testCrew, fakeClaude) becomes `internal/cli/clitest`, used by
 every area's tests.
