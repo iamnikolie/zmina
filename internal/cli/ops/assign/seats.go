@@ -30,6 +30,11 @@ func RouteSeats(s *shift.Shift, now time.Time) []route.Seat {
 		seat := SeatFromView(v, budget, now)
 		seat.Family, seat.Instances, seat.Lead = family, instances, v.Lead
 
+		// A continuation may name a task from before its seat became a pass.
+		if why := s.Crew.TakesNoTask(v.Role); why != "" {
+			seat.State, seat.Note = route.StateUnavailable, why
+		}
+
 		// An instance that closed its task goes down for a fresh one: its conversation is no place for the next, idle or still in
 		// the turn that closed it.
 		if id := spent[v.Role]; id != "" && (seat.State == route.StateIdle || seat.State == route.StateBusy) {

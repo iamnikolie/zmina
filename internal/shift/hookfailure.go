@@ -132,9 +132,27 @@ func hookText(raw json.RawMessage) string {
 	return s
 }
 
+// A structured error can quote another error in its message. Keep the type
+// and code for classification without adding them to the text shown to users.
+func hookErrorKinds(raw json.RawMessage) string {
+	if len(raw) == 0 || raw[0] != '{' {
+		return ""
+	}
+	var obj struct {
+		Type string `json:"type"`
+		Code string `json:"code"`
+	}
+	// Some servers send a numeric code alongside a string type.
+	_ = json.Unmarshal(raw, &obj)
+	if obj.Code == "invalid_request" {
+		obj.Code = "invalid_request_error"
+	}
+	return obj.Type + " " + obj.Code
+}
+
 // failureInput reads a StopFailure hook's input: the session it ran for, the error's code (error) and the words
 // Claude Code showed for it (last_assistant_message). False when the input is not one.
-func failureInput(input []byte) (TurnFailure, bool) {
+func failureInput(input []byte, now time.Time) (TurnFailure, bool) {
 	var in struct {
 		SessionID string          `json:"session_id"`
 		Error     json.RawMessage `json:"error"`
@@ -146,24 +164,24 @@ func failureInput(input []byte) (TurnFailure, bool) {
 		return TurnFailure{}, false
 	}
 
-	return TurnFailure{SessionID: in.SessionID, Error: hookText(in.Error), Details: hookText(in.Last),
-		ErrorDetails: hookText(in.Details)}, true
+	f := TurnFailure{SessionID: in.SessionID, At: now.UTC(), Error: hookText(in.Error),
+		Details: hookText(in.Last), ErrorDetails: hookText(in.Details)}
+	// Resolve a limit's reset once, in the time zone of the host that showed it.
+	kinds := hookErrorKinds(in.Error) + " " + hookErrorKinds(in.Details)
+	c := ClassifyFailure(f.Error, kinds+" "+f.ErrorDetails+" "+f.Details, now)
+	f.Kind, f.Reset = string(c.Kind), c.Reset
+
+	return f, true
 }
 
 // RecordFailure reads a StopFailure hook's input and writes it as the role's record (replacing the one before), and
 // returns what it recorded. Nil, with no error, for input that is not a StopFailure's or a role that is no file name;
 // an error when the record could not be written.
 func RecordFailure(l crew.Layout, role string, input []byte, now time.Time) (*TurnFailure, error) {
-	f, ok := failureInput(input)
+	f, ok := failureInput(input, now)
 	if !ok || !hookRole(role) {
 		return nil, nil
 	}
-
-	f.At = now.UTC()
-
-	// Sorted once, here: the reset time of a limit is read against the clock and the zone of the host that showed it.
-	c := ClassifyFailure(f.Error, f.ErrorDetails+" "+f.Details, now)
-	f.Kind, f.Reset = string(c.Kind), c.Reset
 
 	if err := writeRecord(l, l.HookFailure(role), f); err != nil {
 		return nil, err

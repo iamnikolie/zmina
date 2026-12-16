@@ -237,6 +237,51 @@ func TestAdoptAndRelease(t *testing.T) {
 	assert.Len(t, w.Adopted, 2)
 }
 
+func TestForget(t *testing.T) {
+	same := func(a, b string) bool { return a == b }
+	w := Work{Adopted: []Owned{
+		{Repo: "/r", Branch: "hand", How: OwnedHand},
+		{Repo: "/r", Branch: "a", Worktree: "/w/a", How: OwnedHand},
+		{Repo: "/r", Worktree: "/w/d", How: OwnedPile},
+		{Repo: "/r", Branch: "next", How: OwnedLand},
+	}}
+
+	assert.False(t, w.Forget(Owned{Repo: "/other", Branch: "hand"}, false, same), "another repository's")
+	assert.False(t, w.Forget(Owned{Repo: "/r", Branch: "a"}, false, same), "not the very item: it names a worktree too")
+
+	assert.True(t, w.Forget(Owned{Repo: "/r", Branch: "hand", How: OwnedHand}, false, same), "by hand too")
+	assert.True(t, w.Forget(Owned{Repo: "/r", Branch: "next", How: OwnedLand}, false, same), "a landing's too")
+	assert.True(t, w.Forget(Owned{Repo: "/r", Branch: "a", Worktree: "/w/a", How: OwnedHand}, true, same))
+	assert.True(t, w.Forget(Owned{Repo: "/r", Worktree: "/w/d", How: OwnedPile}, true, same), "a detached one goes whole")
+	assert.Equal(t, []Owned{{Repo: "/r", Branch: "a", How: OwnedHand}}, w.Adopted, "the branch of a gone worktree stays")
+
+	assert.False(t, w.Forget(Owned{Repo: "/r", Branch: "a", Worktree: "/w/a", How: OwnedHand}, true, same), "twice changes nothing")
+
+	// A worktree gone whose branch the work owns on its own as well: the branch is listed once.
+	w = Work{Adopted: []Owned{{Repo: "/r", Branch: "b", How: OwnedHand}, {Repo: "/r", Branch: "b", Worktree: "/w/b", How: OwnedPile}}}
+	assert.True(t, w.Forget(Owned{Repo: "/r", Branch: "b", Worktree: "/w/b", How: OwnedPile}, true, same))
+	assert.Equal(t, []Owned{{Repo: "/r", Branch: "b", How: OwnedHand}}, w.Adopted)
+
+	w = Work{Adopted: []Owned{{Repo: "/r", Branch: "b", How: OwnedPile}, {Repo: "/r", Branch: "b", Worktree: "/w/b", How: OwnedHand}}}
+	assert.True(t, w.Forget(w.Adopted[1], true, same))
+	assert.Equal(t, []Owned{{Repo: "/r", Branch: "b", How: OwnedHand}}, w.Adopted, "a pile duplicate cannot weaken ownership")
+}
+
+func TestForgetSkipsAReplacementOnTheSamePath(t *testing.T) {
+	same := func(a, b string) bool { return a == b }
+	piled := Owned{Repo: "/repo", Worktree: "/slot", How: OwnedPile, At: t0}
+	w := Work{Adopted: []Owned{piled}}
+	byHand := Owned{Repo: "/repo", Worktree: "/slot", How: OwnedHand, At: t0, By: "alex"}
+	require.True(t, w.Adopt(byHand, same))
+	assert.False(t, w.Adopt(byHand, same))
+	assert.False(t, w.Forget(piled, false, same), "the old scan may not release the explicit adoption")
+	assert.Equal(t, []Owned{byHand}, w.Adopted)
+
+	w.Adopted[0].At = t0.Add(time.Hour)
+	assert.False(t, w.Forget(byHand, false, same), "a new adoption by the same hand")
+	assert.Len(t, w.Adopted, 1)
+}
+
 // A work nothing holds and nothing moves is idle: with no step yet, or with its parts done and its own step to come. A step
 // at work, one done, a part open, a wait, or a question to the owner is no idle work.
 func TestDeriveSaysWhenAWorkIsIdle(t *testing.T) {

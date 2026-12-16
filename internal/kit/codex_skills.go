@@ -14,7 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// What Codex's loader of a user skills root goes by (codex-rs/ext/skills, rust-v0.174.0): it walks the root breadth
+// What Codex's loader of a user skills root goes by (codex-rs/ext/skills, rust-v0.174.0 to rust-v0.177.4): it walks the root breadth
 // first, its entries in name order, to codexSkillDepth folders below it, following links to folders (each folder once,
 // by its real path) but not links to files, not into dot folders, and stops at codexSkillDirs folders or
 // codexSkillEntries entries; every SKILL.md it meets is a skill.

@@ -18,6 +18,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
+	"github.com/iamnikolie/zmina/internal/worktree"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -100,6 +101,8 @@ func TestWorkOwnerlessListsAndAdoptsThePile(t *testing.T) {
 	git(repo, "worktree", "add", "-q", "--detach", gate, "main") // the merge gate's, kept between its runs: no work
 	oldGate := filepath.Join(filepath.Dir(file), loop.TempGateDirName, "api-1a2b3c4d")
 	git(repo, "worktree", "add", "-q", "--detach", oldGate, "main") // one an earlier zmina left in the temp dir: no work either
+	slot := filepath.Join(filepath.Dir(file), "cache", "remote-verify", "run-2")
+	git(repo, "worktree", "add", "-q", "--detach", slot, "main") // a slot of the check runner, reset for each check: no work
 
 	items := listLoose(t, file)
 	assert.Equal(t, []string{"branch next-t-1", "branch old", "branch ui/board", "worktree agent-x (branch worktree-agent-x)"},
@@ -181,6 +184,14 @@ func TestWorkOwnerlessListsAndAdoptsThePile(t *testing.T) {
 	out, _, err = zm(t, file, "work", "adopt", "W-1", "--branch", "ui/board", "--repo", repo)
 	require.NoError(t, err)
 	assert.Equal(t, "W-1 owns branch ui/board already\n", out)
+
+	// A retry after saving the hand adoption but before releasing the pile must finish the transfer.
+	keep = adoptWork(t, file, "W-2")
+	keep.Adopted = append(keep.Adopted, work.Owned{Repo: repo, Branch: "ui/board", How: work.OwnedPile})
+	require.NoError(t, worklist.WorkStore(mustCrew(t, file)).Put(keep))
+	_, _, err = zm(t, file, "work", "adopt", "W-1", "--branch", "ui/board", "--repo", repo)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"branch old pile"}, ownedNames(adoptWork(t, file, "W-2")))
 
 	// What adopt refuses.
 	_, _, err = zm(t, file, "work", "adopt", "W-1", "--branch", "gone", "--repo", repo)
@@ -292,4 +303,175 @@ func TestTickSweepTellsOfTheOwnerlessOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "worktree sweep: 1 new ownerless, the dispatcher is told")
 	assert.Contains(t, signals(), "branch hand-2")
+}
+
+// A branch or worktree a work adopted that its repository no longer has is taken off the work when the work is shown, however
+// it came, and logged; a worktree gone whose branch stays leaves the branch owned; what stays is untouched.
+func TestWorkShowDropsAdoptedItemsThatAreGone(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+
+	git(repo, "branch", "ui/board", "main")
+	git(repo, "branch", "keep", "main")
+	agent := filepath.Join(filepath.Dir(file), "agent-x")
+	git(repo, "worktree", "add", "-q", "-b", "worktree-agent-x", agent, "main")
+	scratch := filepath.Join(filepath.Dir(file), "scratch")
+	git(repo, "worktree", "add", "-q", "--detach", scratch, "main")
+
+	// work adopt keeps the paths as git lists them, links resolved (/var is /private/var on macOS): resolved while they stand.
+	agentAt, scratchAt := worktree.Resolved(agent), worktree.Resolved(scratch)
+
+	for _, args := range [][]string{
+		{"--branch", "ui/board", "--repo", repo}, {"--branch", "keep", "--repo", repo},
+		{"--worktree", agent}, {"--worktree", scratch},
+	} {
+		_, _, err := zm(t, file, append([]string{"work", "adopt", "W-1"}, args...)...)
+		require.NoError(t, err)
+	}
+
+	// A pile item and a landing's too: gone is gone, however it came.
+	store := worklist.WorkStore(mustCrew(t, file))
+	w, err := store.Get("W-1")
+	require.NoError(t, err)
+	w.Adopted = append(w.Adopted,
+		work.Owned{Repo: repo, Branch: "next", How: work.OwnedLand, From: "T-1"},
+		work.Owned{Repo: repo, Branch: "old-pile", How: work.OwnedPile, From: "no task names it"},
+		work.Owned{Repo: filepath.Join(filepath.Dir(file), "moved-away"), Branch: "x", How: work.OwnedHand})
+	require.NoError(t, store.Put(w))
+
+	out, _, err := zm(t, file, "work", "show", "W-1")
+	require.NoError(t, err)
+	assert.Contains(t, out, "branch ui/board in ", "nothing is gone yet but the ones git never had")
+	assert.NotContains(t, out, "branch next in ")
+
+	git(repo, "branch", "-D", "ui/board")
+	git(repo, "worktree", "remove", agent)    // its branch stays
+	require.NoError(t, os.RemoveAll(scratch)) // git still lists it, as prunable
+
+	out, errOut, err := zm(t, file, "work", "show", "W-1")
+	require.NoError(t, err)
+	assert.Equal(t, "zmina: works dropped 3 adopted branches and worktrees gone from their repositories or holding no work\n", errOut)
+	assert.NotContains(t, out, "ui/board")
+	assert.NotContains(t, out, "scratch")
+	assert.NotContains(t, out, "worktree "+agentAt)
+	assert.NotContains(t, out, "old-pile")
+	assert.Contains(t, out, "branch keep in ")
+	assert.Contains(t, out, "branch worktree-agent-x in ")
+
+	assert.Equal(t, []string{"branch keep hand", "branch worktree-agent-x hand"}, ownedNames(adoptWork(t, file, "W-1")))
+
+	log, _, err := zm(t, file, "log", "--full")
+	require.NoError(t, err)
+	assert.Contains(t, log, "dropped branch ui/board in ")
+	assert.Contains(t, log, "dropped branch next in ")
+	assert.Contains(t, log, "(land: T-1): gone from its repository")
+	assert.Contains(t, log, "dropped branch old-pile in ")
+	assert.Contains(t, log, "dropped worktree "+agentAt+" in ", "only the worktree: its branch stays")
+	assert.Contains(t, log, "dropped worktree "+scratchAt+" (detached) in ")
+	assert.Contains(t, log, "dropped branch x in ")
+
+	// A second look finds nothing more to drop.
+	_, errOut, err = zm(t, file, "work", "show", "W-1")
+	require.NoError(t, err)
+	assert.Empty(t, errOut)
+	assert.Len(t, adoptWork(t, file, "W-1").Adopted, 2)
+	assert.Empty(t, listLoose(t, file), "a prunable checkout must not be offered for adoption again")
+}
+
+// The daily sweep takes off the open works what their repositories no longer have.
+func TestTickSweepDropsGoneAdoptedItems(t *testing.T) {
+	sc := newSweepCrew(t, "worktree_gc: daily\n")
+	testgit.Run(t, sc.repo, "branch", "stays", "main")
+
+	store := worklist.WorkStore(mustCrew(t, sc.file))
+	w, err := store.Add(work.Work{Title: "keeps", Why: "test", DoneWhen: "none", By: "alex", Adopted: []work.Owned{
+		{Repo: sc.repo, Branch: "stays", How: work.OwnedPile}, {Repo: sc.repo, Branch: "gone", How: work.OwnedPile},
+	}}, time.Now())
+	require.NoError(t, err)
+
+	closed, err := store.Add(work.Work{Title: "closed", State: work.Done, Adopted: []work.Owned{
+		{Repo: sc.repo, Branch: "gone", How: work.OwnedPile},
+	}}, time.Now())
+	require.NoError(t, err)
+
+	out, _, err := zm(t, sc.file, "tick")
+	require.NoError(t, err)
+	assert.Contains(t, out, "works dropped 1 adopted branch or worktree gone from their repositories or holding no work")
+	assert.Len(t, adoptWork(t, sc.file, closed.ID).Adopted, 1, "the daily pass only reconciles open works")
+
+	got, err := store.Get(w.ID)
+	require.NoError(t, err)
+	require.Len(t, got.Adopted, 1)
+	assert.Equal(t, "stays", got.Adopted[0].Branch)
+}
+
+// A check runner's slot or a merge gate's worktree the pass over the ownerless put in a work before it knew them is released
+// though it stands, with a log line; the same adopted by hand stays.
+func TestWorkShowReleasesPiledCheckSlots(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	repo := filepath.Join(filepath.Dir(file), "api")
+
+	slot := filepath.Join(filepath.Dir(file), "cache", "remote-verify", "run-2")
+	git(repo, "worktree", "add", "-q", "--detach", slot, "main")
+	gate := filepath.Join(filepath.Dir(file), loop.GateDirName, "api-1a2b3c4d")
+	git(repo, "worktree", "add", "-q", "--detach", gate, "main")
+	handSlot := filepath.Join(filepath.Dir(file), "cache", "remote-verify", "run-3")
+	git(repo, "worktree", "add", "-q", "--detach", handSlot, "main")
+
+	store := worklist.WorkStore(mustCrew(t, file))
+	w, err := store.Get("W-1")
+	require.NoError(t, err)
+	w.Adopted = append(w.Adopted,
+		work.Owned{Repo: repo, Worktree: slot, How: work.OwnedPile, From: "no task names it"},
+		work.Owned{Repo: repo, Worktree: gate, How: work.OwnedPile, From: "no task names it"},
+		work.Owned{Repo: repo, Worktree: handSlot, How: work.OwnedPile})
+	require.NoError(t, store.Put(w))
+
+	_, _, err = zm(t, file, "work", "adopt", "W-1", "--worktree", handSlot)
+	require.NoError(t, err)
+	out, errOut, err := zm(t, file, "work", "show", "W-1")
+	require.NoError(t, err)
+	assert.Contains(t, errOut, "works dropped 2 adopted")
+	assert.NotContains(t, out, "run-2")
+	assert.NotContains(t, out, "api-1a2b3c4d")
+	assert.Contains(t, out, "run-3", "adopted by hand: the owner's word")
+
+	got := adoptWork(t, file, "W-1")
+	require.Len(t, got.Adopted, 1)
+	assert.Equal(t, work.OwnedHand, got.Adopted[0].How)
+	assert.True(t, workops.SameDir(handSlot, got.Adopted[0].Worktree))
+	assert.DirExists(t, slot, "released, not removed")
+
+	log, _, err := zm(t, file, "log", "--full")
+	require.NoError(t, err)
+	assert.Contains(t, log, "run-2 (detached) in "+repo+" (pile: no task names it): released: the check runner's slot")
+	assert.Contains(t, log, "(pile: no task names it): released: the merge gate's worktree")
+}
+
+func TestWorkShowOnlyReconcilesTheAddressedWork(t *testing.T) {
+	file, _ := remoteCrew(t)
+	store := worklist.WorkStore(mustCrew(t, file))
+	for range 2 {
+		_, err := store.Add(work.Work{Title: "local", Adopted: []work.Owned{
+			{Repo: filepath.Join(filepath.Dir(file), "gone"), Branch: "feature", How: work.OwnedHand},
+		}}, time.Now())
+		require.NoError(t, err)
+	}
+
+	out, _, err := zm(t, file, "work", "show", "far/ops", "W-1")
+	require.NoError(t, err)
+	assert.Equal(t, "far: --config ops work show W-1\n", out)
+	assert.Len(t, adoptWork(t, file, "W-1").Adopted, 1)
+
+	out, errOut, err := zm(t, file, "work", "show", "1", "--json")
+	require.NoError(t, err)
+	assert.Contains(t, errOut, "works dropped 1 adopted")
+	var view struct {
+		Work work.Work `json:"work"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &view))
+	assert.Equal(t, "W-1", view.Work.ID)
+	assert.Empty(t, view.Work.Adopted)
+	assert.Empty(t, adoptWork(t, file, "W-1").Adopted)
+	assert.Len(t, adoptWork(t, file, "W-2").Adopted, 1)
 }

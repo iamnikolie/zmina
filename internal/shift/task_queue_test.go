@@ -170,3 +170,60 @@ func TestPruningRetiresEmptyInputWithoutInspectionNoise(t *testing.T) {
 	assert.Empty(t, f.tm.keys["designer"])
 	assert.Empty(t, f.tm.typed["designer"])
 }
+
+func TestPassRetiresScheduledPromptsFromItsOldRuntime(t *testing.T) {
+	f := fixtureWith(t, crewYAML)
+	run, err := f.tk.Add(task.Task{By: "schedule", Role: "dispatcher", Asked: "collect the digest"}, *f.now)
+	require.NoError(t, err)
+	line := "[zmina " + run.ID + ", scheduled] " + run.Asked
+	rs := f.s.State.Role(run.Role)
+	rs.Inbox = []string{line, "ordinary message"}
+	rs.Failed = []Failed{{Line: line, Error: "unconfirmed"}}
+
+	f.s.pruneTaskInbox(run.Role)
+	require.Len(t, rs.Inbox, 2)
+	require.Len(t, rs.Failed, 1)
+	f.s.Crew.Roles[run.Role].Runtime = "pass"
+	f.s.pruneTaskInbox(run.Role)
+	assert.Equal(t, []string{"ordinary message"}, rs.Inbox)
+	assert.Empty(t, rs.Failed)
+	assert.Len(t, f.tk.Active(), 1, "the owner can still reassign the run")
+}
+
+func TestDispatcherRetriesOnlyCurrentPartsOfAPost(t *testing.T) {
+	for _, path := range []string{"failed", "session changed", "single line"} {
+		t.Run(path, func(t *testing.T) {
+			f, _ := nativeFixture(t, crewYAML)
+			upNative(t, f, "dispatcher")
+			run, err := f.tk.Add(task.Task{By: "schedule", Role: "dispatcher", Asked: "collect the digest"}, *f.now)
+			require.NoError(t, err)
+			line := "[zmina " + run.ID + ", scheduled] " + run.Asked
+			require.NoError(t, f.s.Queue(run.Role, line))
+			if path != "single line" {
+				require.NoError(t, f.s.Queue(run.Role, "ordinary message"))
+				f.s.AddNotes([]string{"check the log"})
+			}
+			require.NotEmpty(t, f.s.deliver(*f.now))
+			rs := f.s.State.Role(run.Role)
+			require.Len(t, rs.Posted, 1)
+			f.tk.list[0].State = task.Dropped
+			if path == "failed" {
+				*f.now = f.now.Add(postedWait)
+				f.s.followPosted(run.Role, *f.now)
+				require.Len(t, rs.Failed, 1)
+				f.s.pruneTaskInbox(run.Role)
+				_, _, err = f.s.Retry(run.Role, true)
+				require.NoError(t, err)
+			} else {
+				f.rg.byPID[f.tm.up[run.Role]].SessionID = "next-session"
+				f.s.followPosted(run.Role, *f.now)
+			}
+			if path == "single line" {
+				assert.Empty(t, rs.Inbox)
+			} else {
+				assert.Equal(t, []string{"ordinary message"}, rs.Inbox)
+				assert.Contains(t, f.s.State.Notes, "check the log")
+			}
+		})
+	}
+}

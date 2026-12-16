@@ -597,3 +597,18 @@ func TestNetworkErrorInHookDetailsStaysQuiet(t *testing.T) {
 	require.NotNil(t, rec)
 	assert.True(t, held, "network failure still holds retries")
 }
+
+func TestStructuredFailureKeepsItsTypeWhenTheMessageQuotesAnAccountError(t *testing.T) {
+	for _, input := range []string{
+		`{"session_id":"s","error":{"type":"server_error","message":"Your workspace is out of credits."}}`,
+		`{"session_id":"s","error_details":{"type":"invalid_request_error","message":"Your workspace is out of credits."}}`,
+		`{"session_id":"s","error":{"code":"invalid_request","message":"Your workspace is out of credits."}}`,
+	} {
+		l := crew.Layout{Dir: t.TempDir()}
+		f, err := RecordFailure(l, "designer", []byte(input), time.Now())
+		require.NoError(t, err)
+		require.NotNil(t, f)
+		assert.Equal(t, KindTransient, f.Class().Kind)
+		assert.Equal(t, "Your workspace is out of credits.", f.Error+f.ErrorDetails)
+	}
+}

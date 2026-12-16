@@ -350,9 +350,14 @@ func (c *Crew) parsePool(r *route.Rule, v *yaml.Node) error {
 	return nil
 }
 
-// seatExists refuses a seat the crew does not have, naming where it is written; a copy (dev#2) is no seat of a rule.
+// seatExists refuses a seat the crew does not have, naming where it is written; a copy (dev#2) is no seat of a rule, and a
+// seat that takes no task (runtime: pass) is none either: what the rule sends it would wait unaccepted.
 func (c *Crew) seatExists(seat, where string) error {
 	if _, ok := c.Roles[seat]; ok {
+		if why := c.TakesNoTask(seat); why != "" {
+			return fmt.Errorf("%s: %s", where, why)
+		}
+
 		return nil
 	}
 

@@ -76,6 +76,10 @@ func (c *Crew) checkLaterSweep() error {
 		return fmt.Errorf("later_sweep: role %q is not one of the roles (%s)", role, strings.Join(c.Names(), ", "))
 	}
 
+	if why := c.TakesNoTask(role); why != "" {
+		return fmt.Errorf("later_sweep: role %s: %s", role, why)
+	}
+
 	for _, f := range []struct{ key, value string }{{"every", l.Every}, {"older", l.Older}} {
 		if strings.TrimSpace(f.value) == "" {
 			continue

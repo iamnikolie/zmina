@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/loop"
@@ -17,8 +19,17 @@ import (
 // OwnerlessTimeout bounds the git reads of one listing of the ownerless.
 var OwnerlessTimeout = 30 * time.Second
 
-// SameDir compares two directories, links resolved: the one way the work file's paths are compared.
-var SameDir = worktree.SamePath
+// SameDir compares ownership paths as git lists them, resolving links and folding case on macOS.
+func SameDir(a, b string) bool { return dirKey(a) == dirKey(b) }
+
+func dirKey(path string) string {
+	path = worktree.Resolved(path)
+	if runtime.GOOS == "darwin" {
+		return strings.ToLower(path)
+	}
+
+	return path
+}
 
 // KeepsWork is the title of the work the pass over the ownerless files to keep the branches and worktrees it could not place.
 const KeepsWork = "Branches and worktrees made outside tasks are each in their own work, or removed"

@@ -71,7 +71,7 @@ lessons: on                              # daily triage of the roles' lessons in
 learn: on                                # zmina counts its own shifts: hard signals a day, every crew of this user on this node, no model (default off; see Learn)
 worktree_gc: daily                       # the ticker runs `task gc` once a day: closed tasks' merged, clean worktrees go (default off)
 dispatch: {orders: [{id: calls, when: {watch: calls}, do: {task: sales, title: "Summary of {subject}"}}], notes: [...]}  # the built-in dispatcher's rules: standing orders code applies before any run, notes its model reads, the ladder's limits (default none; runtime: pass only; see The dispatcher pass)
-later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker hands that role the stale parked items as one task, each to get a verdict (role is required; the rest are the defaults; default off; every zmina must be this build first; see Later)
+later_sweep: {role: dispatcher, every: 7d, older: 14d, max: 12}  # the ticker hands that role the stale parked items as one task, each to get a verdict (role is required, never a runtime: pass one; the rest are the defaults; default off; every zmina must be this build first; see Later)
 done_check: make test                    # closing a task with a worktree as done runs this there and needs exit 0 (or {run, timeout: 10m, commit: true, env_fault_rc: 3, nothing_rc: 78, turn: true, wait: 60m}; off or none: no check, the default; see What checked means)
 auto_review: on                          # a done task with a worktree is reviewed by the seat the review route picks; a reject reopens it, up to 2 rounds ({rounds: 1-5}); needs a review route; default off; every zmina must be this build first; {verify: on}: a 2nd seat checks a reject's findings; {plant: 10}: 1 round-1 review in 10 reads a planted copy; {sample: 4}: a trusted role gets 1 round, 1 in 4 a deep check (all off by default); see Review
 loop: {repo: ~/src/acme}  # the merge loop: a task of that repository whose last review accepted its head is merged into local main once make verify passes on the merge; it installs nothing; repo is required, install may only be written as off; off or absent: none; every zmina must be this build before it is set (an older one warns of the unknown key and runs no loop); see Loop
@@ -1042,9 +1042,13 @@ m, h, d, w). A clock time with no date that has passed today is tomorrow's, by t
 the record (`resets 2am` recorded at 23:00 is a real reset 3 hours ahead; `resets 11:59am` at noon would be a day off); a date that
 is none (Feb 31) and a time over a month off are no time. `account`: a pair that belongs together (401 with `authentication_error`; 402, `billing_error` or a credit balance too
 low; 403 with `permission_error`; 404 with a `not_found_error` that names a model), or words that say it outright (an
-invalid or expired API key or OAuth token, `please run /login`, Codex's `has reached its spend limit` and `Quota exceeded.
-Check your plan`), or Claude Code's codes `billing_error`,
-`authentication_failed`, `model_not_found`. Bare words (billing, forbidden, unauthorized) and a status alone are none.
+invalid or expired API key or OAuth token, `please run /login`), or Claude Code's codes `billing_error`,
+`authentication_failed`, `model_not_found`. Codex reports include `has reached its spend limit`,
+`Quota exceeded. Check your plan`, `workspace is out of credits`, `hit your spend cap`,
+`access token could not be refreshed` and `authentication session could not be refreshed`. A rejected request
+quoting a workspace notice or a login error stays transient. Bare words (billing, forbidden, unauthorized)
+and a status alone do not identify an account problem. The Codex bridge uses this classification for
+the dispatcher's notice. Only a current Claude Code `StopFailure` record can hold a queue.
 
 The queue of a held role waits a time, always: a transient error 5 minutes; an account error 30 minutes (a slow probe, not for
 ever); a limit until its reset time, never under 5 minutes nor over 6 hours, and 5 minutes when the record has no reset. Then

@@ -233,6 +233,11 @@ func (a *area) laterTakeCommand() *cobra.Command {
 					return err
 				}
 
+				// A retry can reuse a task claimed before the role became a pass, skipping Ledger.New.
+				if why := s.Crew.TakesNoTask(role); why != "" {
+					return errors.New(why)
+				}
+
 				// A task for a role the crew file places on another node is that node's ledger's, as task new says.
 				if line := s.PlacedAway(role); line != "" {
 					return errors.New(line)
