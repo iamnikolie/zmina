@@ -341,8 +341,9 @@ func TestSpaceHeadAndLogComeInPages(t *testing.T) {
 	home.heads, home.revs = 0, nil
 
 	// The session lives as long as the context it was dialed with: a head of 50000 files and 200 full revisions take
-	// longer than putCtx's 5s under the race detector, so this test's session and calls get a minute.
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	// longer than putCtx's 5s under the race detector, and past a minute on a loaded CI runner, so this test's session and
+	// calls get three.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
 	s, err := member.OpenSpace(ctx, transport, "hub")
