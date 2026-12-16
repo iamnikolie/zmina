@@ -402,6 +402,7 @@ var protected = []struct{ path, why string }{
 	// Where the engine hooks into answers and the ledger: a redo's demotion and a verdict compared with the answer, an ask closed
 	// by the rule and the views that hide its verdict, who closed a task and whether that close was bound to its hand-out.
 	{"cmd/todo.go", "answers: a redo's demotion, a verdict compared"},
+	{"internal/cli/answers.go", "answers: what a plugin's voice says of them"},
 	{"cmd/todo_lead.go", "a lead's answers: a verdict compared"},
 	{"internal/asks/", "asks: closed by the rule, a verdict hidden"},
 	{"internal/ledger/", "ledger: who closed a task, bound or not"},

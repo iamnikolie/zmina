@@ -1,10 +1,8 @@
 package cmd
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 	"strings"
@@ -13,7 +11,6 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 func init() { register(groupPlumbing, (*app).ackCommand) }
@@ -76,30 +73,6 @@ func linesRole(s *shift.Shift, role string, every bool) string {
 	return role
 }
 
-// printUnacked prints the lines delivered and not acked, one row each: id, role, since when, the text in one clipped line
-// (full: whole, as it was given).
-func (a *app) printUnacked(list []shift.Ack, indent string, full bool) {
-	for _, p := range list {
-		when := "queued"
-		if !p.First.IsZero() {
-			when = "since " + p.First.Local().Format("Mon 15:04")
-			if p.Renotes > 0 {
-				when += fmt.Sprintf(", %d %s scheduled", p.Renotes, txt.Plural(p.Renotes, "repeat", "repeats"))
-			}
-			if p.Capped() {
-				when += " (repeat limit reached)"
-			}
-		}
-
-		text := p.Text
-		if !full {
-			text = txt.Clip(cli.OneLine(text), 120)
-		}
-
-		fmt.Fprintf(a.Out, "%s%s  %s  %s  %s\n", indent, p.ID, p.Role, when, text)
-	}
-}
-
 // unackedCommand is zmina lines unacked, once zmina pending (its old name runs it, and the session-start hook still says
 // pending --brief).
 func (a *app) unackedCommand() *cobra.Command {
@@ -122,7 +95,7 @@ func (a *app) unackedCommand() *cobra.Command {
 					// into the context. The tag rule at each of them (the boot line in the command names no tag), only
 					// from the hook (run by hand it has no source) and only to the role itself — another seat could be
 					// asked to run this and pass the tag on.
-					hook := readHook(cmd.InOrStdin())
+					hook := cli.ReadHook(cmd.InOrStdin())
 					self := role != "" && role == os.Getenv("ZMINA_ROLE")
 					rule := tagTold(hook.Source) && self
 
@@ -168,7 +141,7 @@ func (a *app) unackedCommand() *cobra.Command {
 					return nil
 				}
 
-				a.printUnacked(list, "", false)
+				a.PrintUnacked(list, "", false)
 				if capped {
 					fmt.Fprintln(a.Out, "Inspect each line with zmina lines show S-n. Check its answer or task and ack only handled IDs.")
 				}
@@ -186,38 +159,6 @@ func (a *app) unackedCommand() *cobra.Command {
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
 
 	return c
-}
-
-// hookInput is the part of the JSON Claude Code gives a hook on stdin that zmina reads.
-type hookInput struct {
-	Source    string `json:"source"`
-	SessionID string `json:"session_id"`
-	// LastMessage is a Stop hook's last reply of the turn, a string (anything else is no reply: see lastReply).
-	LastMessage json.RawMessage `json:"last_assistant_message"`
-}
-
-// lastReply is the turn's last reply of a Stop hook's input; empty when it has none or it is not a string.
-func (h hookInput) lastReply() string {
-	var s string
-	if json.Unmarshal(h.LastMessage, &s) != nil {
-		return ""
-	}
-
-	return s
-}
-
-// readHook reads a hook's input: empty when run by hand (a terminal on stdin) or when it is not JSON. The whole
-// object is read, however long: a Stop hook's carries the turn's last reply (last_assistant_message).
-func readHook(in io.Reader) hookInput {
-	if !cli.Piped(in) {
-		return hookInput{}
-	}
-
-	var hook hookInput
-
-	_ = json.NewDecoder(in).Decode(&hook)
-
-	return hook
 }
 
 // trimmed reports a session-start source after which the boot line may be gone.

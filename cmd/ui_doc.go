@@ -46,7 +46,7 @@ func (a *app) uiDocs(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /doc/{crew}/{name}", func(w http.ResponseWriter, r *http.Request) { a.uiDocPage(w, r) })
 	mux.HandleFunc("GET /doc/{crew}/{name}/pdf", func(w http.ResponseWriter, r *http.Request) { a.uiDocPDF(w, r) })
-	mux.HandleFunc("GET /api/docs", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, a.uiDocIndex()) })
+	mux.HandleFunc("GET /api/docs", func(w http.ResponseWriter, _ *http.Request) { cli.WriteJSON(w, a.uiDocIndex()) })
 }
 
 // uiDoc is one document in the board's Docs view: whose it is, its latest revision, and whether the owner has read it.

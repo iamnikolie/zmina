@@ -120,7 +120,7 @@ func TestPermissionRequestHookIsSilentAndRecordsNothingElse(t *testing.T) {
 // notes that a call was lost, at that moment, so that the prompt it may have been for is no one's.
 func TestPermissionRequestHookReadsALongInput(t *testing.T) {
 	crewFile := testCrew(t, "")
-	body := strings.Repeat("x", hookInputMax+(1<<20))
+	body := strings.Repeat("x", cli.HookInputMax+(1<<20))
 	in := strings.NewReader(`{"session_id":"s-1","tool_name":"Write","tool_input":{"content":"` + body + `"}}`)
 
 	var out, errb bytes.Buffer

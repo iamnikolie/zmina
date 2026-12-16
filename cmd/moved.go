@@ -6,10 +6,10 @@ import "github.com/spf13/cobra"
 // deployed under task, connect under ui, move under seat, space under org. Each runs the new command, as an old name does.
 func movedCommands(a *app) []*cobra.Command {
 	return []*cobra.Command{
-		a.aliasCommand("retire", "crew", "retire"),
-		a.aliasCommand("deployed", "task", "deployed"),
-		a.aliasCommand("connect", "ui", "connect"),
-		a.aliasCommand("move", "seat", "move"),
-		a.aliasCommand("space", "org", "space"),
+		a.AliasCommand("retire", "crew", "retire"),
+		a.AliasCommand("deployed", "task", "deployed"),
+		a.AliasCommand("connect", "ui", "connect"),
+		a.AliasCommand("move", "seat", "move"),
+		a.AliasCommand("space", "org", "space"),
 	}
 }

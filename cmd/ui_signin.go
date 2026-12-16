@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/ui"
 )
 
@@ -261,7 +262,7 @@ func serveSignin(w http.ResponseWriter, r *http.Request, a *uiAuth, allowHosts [
 			return true
 		}
 
-		writeJSON(w, map[string]any{"send": s.sends()})
+		cli.WriteJSON(w, map[string]any{"send": s.sends()})
 
 		return true
 	}
@@ -278,15 +279,15 @@ func serveSignin(w http.ResponseWriter, r *http.Request, a *uiAuth, allowHosts [
 		switch {
 		case errors.Is(err, errSigninNoSend):
 			w.WriteHeader(http.StatusNotFound)
-			writeJSON(w, map[string]any{"error": "no code command: run zmina ui connect"})
+			cli.WriteJSON(w, map[string]any{"error": "no code command: run zmina ui connect"})
 		case errors.Is(err, errSigninWait):
 			w.WriteHeader(http.StatusTooManyRequests)
-			writeJSON(w, map[string]any{"wait": int(wait.Round(time.Second) / time.Second)})
+			cli.WriteJSON(w, map[string]any{"wait": int(wait.Round(time.Second) / time.Second)})
 		case err != nil:
 			w.WriteHeader(http.StatusBadGateway)
-			writeJSON(w, map[string]any{"error": "the code could not be sent"})
+			cli.WriteJSON(w, map[string]any{"error": "the code could not be sent"})
 		default:
-			writeJSON(w, map[string]any{"ttl": int(signinTTL / time.Second)})
+			cli.WriteJSON(w, map[string]any{"ttl": int(signinTTL / time.Second)})
 		}
 
 		return true
@@ -306,14 +307,14 @@ func serveSignin(w http.ResponseWriter, r *http.Request, a *uiAuth, allowHosts [
 	if wait := a.limiter.take(addr); wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 		w.WriteHeader(http.StatusTooManyRequests)
-		writeJSON(w, map[string]any{"error": "too many wrong tries", "wait": int((wait + time.Second - 1) / time.Second)})
+		cli.WriteJSON(w, map[string]any{"error": "too many wrong tries", "wait": int((wait + time.Second - 1) / time.Second)})
 
 		return true
 	}
 
 	if !s.check(strings.TrimSpace(body.Code)) {
 		w.WriteHeader(http.StatusUnauthorized)
-		writeJSON(w, map[string]any{"error": "wrong or expired code"})
+		cli.WriteJSON(w, map[string]any{"error": "wrong or expired code"})
 
 		return true
 	}
@@ -324,7 +325,7 @@ func serveSignin(w http.ResponseWriter, r *http.Request, a *uiAuth, allowHosts [
 		return true
 	}
 
-	writeJSON(w, map[string]any{"ok": true})
+	cli.WriteJSON(w, map[string]any{"ok": true})
 
 	return true
 }

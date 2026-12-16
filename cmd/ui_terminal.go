@@ -28,7 +28,7 @@ func (a *app) uiTerminals(mux *http.ServeMux) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, map[string]string{"text": text})
+		cli.WriteJSON(w, map[string]string{"text": text})
 	})
 	mux.HandleFunc("GET /api/terminal/nodes", func(w http.ResponseWriter, r *http.Request) {
 		nodes := []terminalNode{{Name: "", Local: true}}
@@ -40,7 +40,7 @@ func (a *app) uiTerminals(mux *http.ServeMux) {
 				}
 			}
 		}
-		writeJSON(w, nodes)
+		cli.WriteJSON(w, nodes)
 	})
 	mux.HandleFunc("GET /api/terminal/targets", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
@@ -50,7 +50,7 @@ func (a *app) uiTerminals(mux *http.ServeMux) {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-		writeJSON(w, targets)
+		cli.WriteJSON(w, targets)
 	})
 	mux.HandleFunc("GET /api/terminal/connect", func(w http.ResponseWriter, r *http.Request) {
 		serveBrowserTerminal(w, r, a.openTerminal)

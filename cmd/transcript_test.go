@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/transcript"
@@ -74,7 +75,7 @@ func (w *moveWorld) sendAs(name, node string) (res mesh.TranscriptResult, err er
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 
-		res, err = a.sendTranscript(ctx, w.nodes["alpha"], cr, name, node, transcriptSID, newTransfer(), "")
+		res, err = a.SendTranscript(ctx, w.nodes["alpha"], cr, name, node, transcriptSID, cli.NewTransfer(), "")
 	})
 
 	return res, err

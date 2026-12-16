@@ -306,7 +306,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 	}
 
 	snapshot := func() board.Snapshot { return a.cockpitSnapshot(peers) }
-	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, snapshot()) })
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { cli.WriteJSON(w, snapshot()) })
 	hub := board.NewHub(snapshot)
 	mux.HandleFunc("GET /api/stream", func(w http.ResponseWriter, r *http.Request) { a.uiStream(w, r, hub.Get) })
 	a.uiMapRoutes(mux, hub.Get)
@@ -327,11 +327,11 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 
 	costs := &board.CostCache{Read: a.readUICost}
 	mux.HandleFunc("GET /api/cost", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, board.CockpitCost(costs.Get(), peers))
+		cli.WriteJSON(w, board.CockpitCost(costs.Get(), peers))
 	})
 	people := &board.PeopleCache{Read: a.readUIPeople}
 	mux.HandleFunc("GET /api/people", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, people.Get())
+		cli.WriteJSON(w, people.Get())
 	})
 	mux.HandleFunc("GET /api/peek", func(w http.ResponseWriter, r *http.Request) {
 		var text string
@@ -398,7 +398,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 			return
 		}
 
-		writeJSON(w, out)
+		cli.WriteJSON(w, out)
 	})
 	mux.HandleFunc("POST /api/todo", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -432,7 +432,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 			return
 		}
 
-		writeJSON(w, map[string]string{"done": line})
+		cli.WriteJSON(w, map[string]string{"done": line})
 	})
 
 	mux.HandleFunc("POST /api/alarm", func(w http.ResponseWriter, r *http.Request) {
@@ -462,7 +462,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 			return
 		}
 
-		writeJSON(w, map[string]string{"done": line})
+		cli.WriteJSON(w, map[string]string{"done": line})
 	})
 
 	auth := newUIAuth(token, a.uiLogins, a.uiSignin, a.uiSessions)
@@ -477,7 +477,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 		}
 
 		dropStaleCookie(w, r, allowHosts)
-		writeJSON(w, map[string]bool{"ok": true})
+		cli.WriteJSON(w, map[string]bool{"ok": true})
 	})
 
 	return guardLogins(hub.DropAfterChanges(mux), bound, loopback, auth, allowHosts...)
@@ -666,11 +666,6 @@ func secureUIRequest(r *http.Request, proxyHosts []string) bool {
 		}
 	}
 	return false
-}
-
-func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
 }
 
 // uiStream sends the snapshot as server-sent events: at once, then whenever it changes. snapshot is its JSON, shared

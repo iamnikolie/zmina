@@ -549,7 +549,7 @@ func (a *app) moveAdvanceLocked(ctx context.Context, role, id string) (move.Poll
 			if j.Hop != nil && j.Hop.Transfer == "" {
 				rs := s.State.Role(role)
 				if j.Hop.Session, j.Hop.Dir = rs.LastSession, rs.LastDir; j.Hop.Session != "" {
-					j.Hop.Transfer = newTransfer()
+					j.Hop.Transfer = cli.NewTransfer()
 				}
 			}
 

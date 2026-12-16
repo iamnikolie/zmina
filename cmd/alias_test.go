@@ -27,11 +27,11 @@ func zmAliased(t *testing.T, args ...string) (string, string, error) {
 
 	a := &app{App: &cli.App{Out: &out, Err: &errb}}
 	root := newRoot(a)
-	root.AddCommand(a.aliasCommand("asks", "todo", "ls"), a.aliasCommand("remark", "note"), a.aliasCommand("brief", "lines", "unacked", "--brief"))
+	root.AddCommand(a.AliasCommand("asks", "todo", "ls"), a.AliasCommand("remark", "note"), a.AliasCommand("brief", "lines", "unacked", "--brief"))
 
 	todo, _, err := root.Find([]string{"todo"})
 	require.NoError(t, err)
-	todo.AddCommand(a.aliasCommand("list", "todo", "ls"))
+	todo.AddCommand(a.AliasCommand("list", "todo", "ls"))
 
 	root.SetArgs(args)
 	err = root.Execute()

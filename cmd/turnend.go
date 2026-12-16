@@ -44,7 +44,7 @@ func (a *app) turnEndCommand() *cobra.Command {
 			}
 
 			in := cmd.InOrStdin()
-			hook := readHook(in)
+			hook := cli.ReadHook(in)
 			sid := hook.SessionID
 
 			// Whatever is left is read too, so Claude Code never writes into a closed pipe.
@@ -63,7 +63,7 @@ func (a *app) turnEndCommand() *cobra.Command {
 
 			_ = spawn([]string{"--crew", a.CrewPath(), "_turn-end", "--role", role, "--session", sid, "--wait"})
 
-			a.recordTurn(role, sid, hook.lastReply())
+			a.recordTurn(role, sid, hook.LastReply())
 
 			return nil
 		},
@@ -83,7 +83,7 @@ func (a *app) recordTurn(role, session, reply string) {
 
 	// Only the role's own hook records for it: a command run in another role's environment, or by hand, names a role and a session
 	// it has no say in.
-	if !ownHook(role) {
+	if !cli.OwnHook(role) {
 		return
 	}
 

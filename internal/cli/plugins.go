@@ -127,3 +127,5 @@ func Outcome(r plugin.Result, timeout time.Duration) string {
 
 	return "failed (" + r.Reason(timeout) + ")"
 }
+
+func Indent(s string) string { return "  " + strings.ReplaceAll(s, "\n", "\n  ") }

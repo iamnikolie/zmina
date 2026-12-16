@@ -167,14 +167,14 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 	a.addTopCommands(root)
 	// The old names kept for commands that moved or were renamed: each runs the new command.
 	root.AddCommand(
-		a.aliasCommand("note", "send", cli.DispatcherWord, "--when-idle", "--signal"),
-		a.inboxAliases(),
-		a.aliasCommand("stop", "down", "--shift"),
-		a.aliasCommand("start", "up", "--shift"),
+		a.AliasCommand("note", "send", cli.DispatcherWord, "--when-idle", "--signal"),
+		a.InboxAliases(),
+		a.AliasCommand("stop", "down", "--shift"),
+		a.AliasCommand("start", "up", "--shift"),
 		a.queueAliases(),
 		a.messageAliases(),
 		a.terminalAliases(),
-		a.aliasCommand("pending", "lines", "unacked"),
+		a.AliasCommand("pending", "lines", "unacked"),
 		a.explainAlias("explain"),
 		a.explainAlias("why"),
 	)

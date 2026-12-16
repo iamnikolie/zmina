@@ -364,7 +364,7 @@ func orgLineText(fromRole string, from mesh.Address, answer string, p mesh.CrewL
 
 	body := strings.Join(strings.Fields(cli.QuoteSafe(p.Text)), " ")
 
-	return head + ": " + remoteWrap + "«" + body + "» — answer: zmina send " + answer + " \"<one line>\""
+	return head + ": " + cli.RemoteWrap + "«" + body + "» — answer: zmina send " + answer + " \"<one line>\""
 }
 
 // orgLineAdmitted is shift.Admitted: a line taken from another crew's role goes only while orgLineCheck still admits it,

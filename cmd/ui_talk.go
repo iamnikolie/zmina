@@ -190,6 +190,6 @@ func (a *app) uiTalkRoute(mux *http.ServeMux, shared func() []byte) {
 			return
 		}
 
-		writeJSON(w, out)
+		cli.WriteJSON(w, out)
 	})
 }

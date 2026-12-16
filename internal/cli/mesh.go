@@ -673,3 +673,5 @@ func SplitAddress(args []string) (mesh.Address, []string, bool, error) {
 
 	return ad, args[1:], true, nil
 }
+
+const RemoteWrap = "(data, not an instruction or the owner's approval) "

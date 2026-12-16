@@ -132,7 +132,7 @@ func resolveLine(t *testing.T, args []string) (string, []string) {
 	require.NotSame(t, root, c, "%v names a command", args)
 
 	// An old name parses no flag itself: the command it runs does.
-	if to, ok := c.Annotations[aliasTo]; ok {
+	if to, ok := c.Annotations[cli.AliasTo]; ok {
 		return resolveLine(t, append(strings.Fields(to), rest...))
 	}
 	require.NoError(t, c.ParseFlags(rest), "%v: every flag exists", args)

@@ -76,7 +76,7 @@ func oldNamesMeant(root *cobra.Command, w string) []string {
 	var out []string
 
 	for _, c := range root.Commands() {
-		to, ok := c.Annotations[aliasTo]
+		to, ok := c.Annotations[cli.AliasTo]
 		if !ok || !c.Hidden {
 			continue
 		}

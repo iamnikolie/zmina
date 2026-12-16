@@ -309,7 +309,7 @@ func (a *app) sleepCommand() *cobra.Command {
 		Use:         "sleep <role> --until <when>",
 		Short:       "Old name of zmina down <role> --until",
 		Hidden:      true,
-		Annotations: map[string]string{aliasTo: "down"},
+		Annotations: map[string]string{cli.AliasTo: "down"},
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			defer a.OldNameNotice(cmd, "down <role> --until")

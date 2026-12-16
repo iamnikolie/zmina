@@ -111,7 +111,7 @@ func (a *app) lsCommand() *cobra.Command {
 				}
 
 				if asJSON {
-					a.warnStanding(s)
+					a.WarnStanding(s)
 
 					return a.PrintJSON(views)
 				}
@@ -1243,7 +1243,7 @@ func (a *app) sendCommand() *cobra.Command {
 
 			err := a.WithState(func(s *shift.Shift) error {
 				if via != "" {
-					plug, err := a.pluginVoice(s, via)
+					plug, err := a.PluginVoice(s, via)
 					if err != nil {
 						return err
 					}

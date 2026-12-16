@@ -66,7 +66,7 @@ func (a *app) explain(role string, asJSON bool) error {
 
 // explainAlias is explain or why, an old name of peek --why: it takes a role first, as a name line gives it one.
 func (a *app) explainAlias(old string) *cobra.Command {
-	c := a.aliasCommand(old, "peek", "--why")
+	c := a.AliasCommand(old, "peek", "--why")
 	c.Use = old + " <role>"
 
 	return c

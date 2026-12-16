@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -46,14 +47,14 @@ func (a *app) uiAskRoute(mux *http.ServeMux, shared func() []byte) {
 		}
 		d := board.Diagnose(s, uiOrgs(), in.Org, in.Card, in.Text)
 		if in.Text == "" || len(d.Facts) == 0 {
-			writeJSON(w, d.Answer(nil))
+			cli.WriteJSON(w, d.Answer(nil))
 			return
 		}
 		select {
 		case turn <- struct{}{}:
 			defer func() { <-turn }()
 		default:
-			writeJSON(w, d.Answer(&board.AskAnswer{}))
+			cli.WriteJSON(w, d.Answer(&board.AskAnswer{}))
 			return
 		}
 
@@ -69,6 +70,6 @@ func (a *app) uiAskRoute(mux *http.ServeMux, shared func() []byte) {
 				answer = board.AskAnswer{}
 			}
 		}
-		writeJSON(w, d.Answer(&answer))
+		cli.WriteJSON(w, d.Answer(&answer))
 	})
 }

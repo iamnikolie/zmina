@@ -603,7 +603,7 @@ func (a *app) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 	}
 
 	if j.Hop.Session != "" && !j.Hop.Placed {
-		if _, err := a.sendTranscript(ctx, me, cr, j.Role, j.To, j.Hop.Session, j.Hop.Transfer, j.Hop.Dir); err != nil {
+		if _, err := a.SendTranscript(ctx, me, cr, j.Role, j.To, j.Hop.Session, j.Hop.Transfer, j.Hop.Dir); err != nil {
 			if ctx.Err() != nil {
 				return "", nil
 			}

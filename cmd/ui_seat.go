@@ -297,7 +297,7 @@ func (a *app) uiSeatRoutes(mux *http.ServeMux) {
 		open := openSeats()
 		seatMu.Unlock()
 
-		writeJSON(w, seatsJSON(open))
+		cli.WriteJSON(w, seatsJSON(open))
 	})
 	mux.HandleFunc("POST /api/seats", func(w http.ResponseWriter, _ *http.Request) {
 		t, err := uiSeatTmux()
@@ -314,7 +314,7 @@ func (a *app) uiSeatRoutes(mux *http.ServeMux) {
 			return
 		}
 
-		writeJSON(w, uiSeat{N: n, Remote: board.SeatRemote(n)})
+		cli.WriteJSON(w, uiSeat{N: n, Remote: board.SeatRemote(n)})
 	})
 	mux.HandleFunc("POST /api/seats/close", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -340,7 +340,7 @@ func (a *app) uiSeatRoutes(mux *http.ServeMux) {
 			return
 		}
 
-		writeJSON(w, map[string]bool{"ok": true})
+		cli.WriteJSON(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("POST /api/seat/file", func(w http.ResponseWriter, r *http.Request) {
 		n, err := seatOf(r)
@@ -376,6 +376,6 @@ func (a *app) uiSeatRoutes(mux *http.ServeMux) {
 			return
 		}
 
-		writeJSON(w, map[string]string{"path": "./files/" + name})
+		cli.WriteJSON(w, map[string]string{"path": "./files/" + name})
 	})
 }

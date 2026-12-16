@@ -149,7 +149,7 @@ func TestEveryHookLineIsAHookRun(t *testing.T) {
 		require.NoError(t, err, line)
 
 		// An old name is the command it runs: that run is the one told it is a hook's.
-		if to, ok := c.Annotations[aliasTo]; ok {
+		if to, ok := c.Annotations[cli.AliasTo]; ok {
 			c, rest, err = newRoot(&app{App: &cli.App{}}).Find(append(strings.Fields(to), rest...))
 			require.NoError(t, err, line)
 		}

@@ -426,7 +426,7 @@ func (a *app) uiChatRoleFiles(mux *http.ServeMux) {
 		}
 
 		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, map[string]any{"paths": paths})
+		cli.WriteJSON(w, map[string]any{"paths": paths})
 	})
 	mux.HandleFunc("GET /api/chat/rolefile", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

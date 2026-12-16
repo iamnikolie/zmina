@@ -136,10 +136,6 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 	})
 }
 
-// actionInFlight is how long an action whose yes is being run (asks.ActionPushing) may stand so before a plugin is told
-// of the ask as it stands (a push that never came back: its process was killed).
-const actionInFlight = 3 * cli.PeerActTimeout
-
 // actionYes is the owner's yes to an action ask, given through plugin voice with the sum it was shown (todo yes --by <plugin>
 // --action-sum <sum>). A yes that is not this ask's (no plugin, a plugin not allowed the action, a role, another sum, an ask
 // answered already) is refused and leaves the ask as it is. One that is spends the ask, whatever comes of it: the files are
@@ -149,7 +145,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 	var run *cli.ActionRun
 
 	err := a.WithState(func(s *shift.Shift) error {
-		via, err := a.pluginVoice(s, voice)
+		via, err := a.PluginVoice(s, voice)
 		if err != nil {
 			return err
 		}

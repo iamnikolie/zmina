@@ -40,7 +40,7 @@ func TestCommandSheetParsesAgainstTheCommandTree(t *testing.T) {
 		c, rest, err := root.Find(words[1:])
 		require.NoError(t, err, example)
 		require.NotSame(t, root, c, "%s names a command", example)
-		assert.NotContains(t, c.Annotations, aliasTo, "%s: an old name; the sheet names the current command", example)
+		assert.NotContains(t, c.Annotations, cli.AliasTo, "%s: an old name; the sheet names the current command", example)
 		assert.False(t, c.Hidden, example)
 		assert.Empty(t, c.Deprecated, example)
 

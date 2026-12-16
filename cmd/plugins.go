@@ -165,7 +165,7 @@ func (a *app) pluginTestCommand() *cobra.Command {
 
 			for _, o := range []struct{ label, text string }{{"stdout", res.Stdout}, {"stderr", res.Stderr}} {
 				if text := printable(o.text); strings.TrimSpace(text) != "" {
-					fmt.Fprintf(a.Out, "%s:\n%s\n", o.label, indent(strings.TrimRight(text, "\n")))
+					fmt.Fprintf(a.Out, "%s:\n%s\n", o.label, cli.Indent(strings.TrimRight(text, "\n")))
 				}
 			}
 
@@ -181,8 +181,6 @@ func (a *app) pluginTestCommand() *cobra.Command {
 
 	return c
 }
-
-func indent(s string) string { return "  " + strings.ReplaceAll(s, "\n", "\n  ") }
 
 // printable is what a plugin printed, fit for the owner's terminal: its lines as they were, with every control character but the
 // tab gone (an escape sequence in it is data, not something for the terminal to act on).
@@ -280,7 +278,7 @@ func (a *app) chooseCommand() *cobra.Command {
 // dialog is the question's id, refused when the screen shows another; voice a plugin answering in the owner's voice.
 func (a *app) choose(role string, n int, dialog, voice string) error {
 	return a.WithState(func(s *shift.Shift) error {
-		via, err := a.pluginVoice(s, voice)
+		via, err := a.PluginVoice(s, voice)
 		if err != nil {
 			return err
 		}

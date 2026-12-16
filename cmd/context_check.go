@@ -43,7 +43,7 @@ func (a *app) contextCheckCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			defer a.SwallowPanic()
 
-			raw := readHookInput(cmd.InOrStdin())
+			raw := cli.ReadHookInput(cmd.InOrStdin())
 
 			var in struct {
 				SessionID  string `json:"session_id"`

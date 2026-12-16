@@ -61,10 +61,10 @@ func (a *app) twinFeedCommand() *cobra.Command {
 				return nil
 			}
 
-			raw := readHookInput(cmd.InOrStdin())
+			raw := cli.ReadHookInput(cmd.InOrStdin())
 
 			var in twinHookInput
-			if role == "" || json.Unmarshal(raw, &in) != nil || in.SessionID == "" || !ownHook(role) {
+			if role == "" || json.Unmarshal(raw, &in) != nil || in.SessionID == "" || !cli.OwnHook(role) {
 				return nil
 			}
 

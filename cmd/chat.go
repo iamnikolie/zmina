@@ -498,32 +498,23 @@ func answerSteps(q *chat.Question, a questionAnswer) ([]answerStep, error) {
 			}
 			slices.Sort(want)
 			steps = append(steps, answerStep{Want: want, Keys: []string{"Tab"}})
-			steps[first].Expect, steps[first].Options = item.Question, labels(item)
+			steps[first].Expect, steps[first].Options = item.Question, cli.OptionLabels(item)
 			continue
 		}
 		switch {
 		case other != "" && len(ans.Choices) == 0:
-			steps = append(steps, answerStep{Keys: []string{digit(n + 1)}}, answerStep{Text: other, Expect: item.Question, Options: labels(item), Current: n + 1})
+			steps = append(steps, answerStep{Keys: []string{digit(n + 1)}}, answerStep{Text: other, Expect: item.Question, Options: cli.OptionLabels(item), Current: n + 1})
 		case other == "" && len(ans.Choices) == 1:
 			steps = append(steps, answerStep{Keys: []string{digit(ans.Choices[0])}})
 		default:
 			return nil, fmt.Errorf("part %d: one option, or words of your own", i+1)
 		}
-		steps[first].Expect, steps[first].Options = item.Question, labels(item)
+		steps[first].Expect, steps[first].Options = item.Question, cli.OptionLabels(item)
 	}
 	if len(q.Items) > 1 {
 		steps = append(steps, answerStep{Keys: []string{"1"}, Expect: "Submit answers", Options: []string{"Submit answers", "Cancel"}})
 	}
 	return steps, nil
-}
-
-// labels are an item's option labels as the dialog draws them.
-func labels(item chat.QuestionItem) []string {
-	out := make([]string, 0, len(item.Options))
-	for _, o := range item.Options {
-		out = append(out, o.Label)
-	}
-	return out
 }
 
 // dialogMatches reports whether the active dialog's rows are the part's options, in order, by number.
@@ -709,7 +700,7 @@ func (a *app) uiChat(mux *http.ServeMux) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, snapshot)
+		cli.WriteJSON(w, snapshot)
 	})
 	for _, op := range []string{"send", "action"} {
 		mux.HandleFunc("POST /api/chat/"+op, func(w http.ResponseWriter, r *http.Request) {
@@ -728,7 +719,7 @@ func (a *app) uiChat(mux *http.ServeMux) {
 				http.Error(w, err.Error(), http.StatusConflict)
 				return
 			}
-			writeJSON(w, snapshot)
+			cli.WriteJSON(w, snapshot)
 		})
 	}
 }

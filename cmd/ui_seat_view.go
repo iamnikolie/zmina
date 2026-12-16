@@ -38,7 +38,7 @@ func (a *app) uiSeatViewRoute(mux *http.ServeMux) {
 			return
 		}
 
-		writeJSON(w, map[string]bool{"ok": true})
+		cli.WriteJSON(w, map[string]bool{"ok": true})
 	})
 }
 
@@ -61,7 +61,7 @@ func (a *app) seatScreenCommand() *cobra.Command {
 				Session string `json:"session_id"`
 			}
 
-			_ = json.Unmarshal(readHookInput(cmd.InOrStdin()), &in)
+			_ = json.Unmarshal(cli.ReadHookInput(cmd.InOrStdin()), &in)
 
 			dir := seatDir()
 

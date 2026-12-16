@@ -79,7 +79,7 @@ func (a *app) uiSeatActRoute(mux *http.ServeMux) {
 			return
 		}
 
-		writeJSON(w, done)
+		cli.WriteJSON(w, done)
 	})
 }
 

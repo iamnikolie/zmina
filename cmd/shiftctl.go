@@ -183,7 +183,7 @@ func (a *app) linesLs(s *shift.Shift, o linesLsOpts) error {
 
 		if len(unacked) > 0 {
 			fmt.Fprintln(a.Out, "unacked (zmina ack <ids> once handled):")
-			a.printUnacked(unacked, "  ", o.full)
+			a.PrintUnacked(unacked, "  ", o.full)
 		}
 	}
 
@@ -413,7 +413,7 @@ func (p linesPrinter) failed(q shift.QueueView, unclear bool, heading string) {
 // queueAliases are the old names of lines ls, retry and drop, under zmina queue as they were.
 func (a *app) queueAliases() *cobra.Command {
 	c := &cobra.Command{Use: "queue", Short: "Old name of zmina lines", Hidden: true}
-	c.AddCommand(a.aliasCommand("ls", "lines", "ls"), a.aliasCommand("retry", "lines", "retry"), a.aliasCommand("drop", "lines", "drop"))
+	c.AddCommand(a.AliasCommand("ls", "lines", "ls"), a.AliasCommand("retry", "lines", "retry"), a.AliasCommand("drop", "lines", "drop"))
 
 	return c
 }

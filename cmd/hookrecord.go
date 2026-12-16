@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"io"
-	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -12,32 +10,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
-
-// hookInputMax is how much of a hook's input these hooks read: the question of an AskUserQuestion is a few kilobytes,
-// and a longer input (a Write's whole file in a PermissionRequest) is not one.
-const hookInputMax = 1 << 20
-
-// readHookInput reads a hook's whole input, up to hookInputMax, and drains what is left so Claude Code never writes
-// into a closed pipe. Nothing when run by hand (a terminal on stdin).
-func readHookInput(in io.Reader) []byte {
-	if !cli.Piped(in) {
-		return nil
-	}
-
-	raw, _ := io.ReadAll(io.LimitReader(in, hookInputMax))
-	_, _ = io.Copy(io.Discard, in)
-
-	return raw
-}
-
-// ownHook reports whether a hook that names a role runs for it: Claude Code runs a role's hooks in the role's own environment
-// (ZMINA_ROLE), so a hook whose --role is another's, or whose environment is another role's, is a command typed by hand or by
-// another role and records, and removes, nothing for the role it names. No ZMINA_ROLE is a hand.
-func ownHook(role string) bool {
-	env := os.Getenv("ZMINA_ROLE")
-
-	return env == "" || env == role
-}
 
 func init() { register(groupSetup, (*app).permissionRequestCommand) }
 
@@ -63,7 +35,7 @@ func (a *app) permissionRequestCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			defer a.SwallowPanic()
 
-			input := readHookInput(cmd.InOrStdin())
+			input := cli.ReadHookInput(cmd.InOrStdin())
 
 			if l, ok := a.HookLayout(); ok && len(input) > 0 {
 				now := time.Now()
@@ -101,7 +73,7 @@ func (a *app) stopFailureCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			defer a.SwallowPanic()
 
-			input := readHookInput(cmd.InOrStdin())
+			input := cli.ReadHookInput(cmd.InOrStdin())
 
 			l, ok := a.HookLayout()
 			if !ok || len(input) == 0 {
@@ -109,7 +81,7 @@ func (a *app) stopFailureCommand() *cobra.Command {
 			}
 
 			// A turn took place, so the question an earlier turn ended on is not the role's any more: its record goes.
-			if ownHook(role) {
+			if cli.OwnHook(role) {
 				_ = shift.DropTurn(l, role)
 			}
 

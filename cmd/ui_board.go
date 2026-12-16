@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
 )
 
 // uiBoardJSON turns the cockpit snapshot's JSON into the board's; a snapshot that does not read gives an empty board.
@@ -36,6 +37,6 @@ func (a *app) uiBoardRoutes(mux *http.ServeMux, shared func() []byte) {
 			return
 		}
 
-		writeJSON(w, d)
+		cli.WriteJSON(w, d)
 	})
 }

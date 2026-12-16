@@ -223,7 +223,7 @@ func (a *app) meshAttach(ctx context.Context, node, crew, role string) error {
 // terminalAliases keeps the old names: terminal ls [node] is attach [--node node], terminal attach is attach.
 func (a *app) terminalAliases() *cobra.Command {
 	c := &cobra.Command{Use: "terminal", Short: "Old name of zmina attach", Hidden: true}
-	list := a.aliasCommand("ls", "attach")
+	list := a.AliasCommand("ls", "attach")
 	run := list.RunE
 	list.RunE = func(cmd *cobra.Command, args []string) error {
 		words, err := terminalListWords(cmd.Root().PersistentFlags(), args)
@@ -233,7 +233,7 @@ func (a *app) terminalAliases() *cobra.Command {
 		}
 		return run(cmd, words)
 	}
-	c.AddCommand(list, a.aliasCommand("attach", "attach"))
+	c.AddCommand(list, a.AliasCommand("attach", "attach"))
 	return c
 }
 

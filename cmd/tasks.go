@@ -579,7 +579,7 @@ func (a *app) taskLsCommand() *cobra.Command {
 			}
 
 			return a.ReadState(func(s *shift.Shift) error {
-				a.warnStanding(s)
+				a.WarnStanding(s)
 
 				tasks, problems, err := cli.TaskStore(s.Crew).Scan()
 				if err != nil {
@@ -668,7 +668,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 			}
 
 			return a.ReadState(func(s *shift.Shift) error {
-				a.warnStanding(s)
+				a.WarnStanding(s)
 
 				t, err := cli.TaskStore(s.Crew).Get(args[0])
 				if err != nil {

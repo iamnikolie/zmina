@@ -119,7 +119,7 @@ func (a *app) uiWorkRoute(mux *http.ServeMux, shared func() []byte) {
 						p.Crew = key
 						// An older peer can send indexes with no work or checklist binding.
 						p.MetAndLinks()
-						writeJSON(w, p)
+						cli.WriteJSON(w, p)
 
 						return
 					}
@@ -147,6 +147,6 @@ func (a *app) uiWorkRoute(mux *http.ServeMux, shared func() []byte) {
 			return
 		}
 
-		writeJSON(w, p)
+		cli.WriteJSON(w, p)
 	})
 }

@@ -674,9 +674,9 @@ func (a *app) receiptsCommand() *cobra.Command {
 // messageAliases are the old names of lines receipts ls, show, read, relayed and retry, under zmina message as they were;
 // message alone runs lines receipts, as inbox alone runs lines show.
 func (a *app) messageAliases() *cobra.Command {
-	c := a.aliasCommand("message", "lines", "receipts")
+	c := a.AliasCommand("message", "lines", "receipts")
 	for _, sub := range []string{"ls", "show", "read", "relayed", "retry"} {
-		c.AddCommand(a.aliasCommand(sub, "lines", "receipts", sub))
+		c.AddCommand(a.AliasCommand(sub, "lines", "receipts", sub))
 	}
 
 	return c

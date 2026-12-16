@@ -4,12 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/iamnikolie/zmina/internal/chat"
 
 	"github.com/spf13/cobra"
 
@@ -274,4 +277,18 @@ func ReadSmallFile(file string, cmd *cobra.Command) ([]byte, error) {
 		return nil, fmt.Errorf("record exceeds 1 MiB")
 	}
 	return raw, nil
+}
+
+// OptionLabels are an item's option OptionLabels as the dialog draws them.
+func OptionLabels(item chat.QuestionItem) []string {
+	out := make([]string, 0, len(item.Options))
+	for _, o := range item.Options {
+		out = append(out, o.Label)
+	}
+	return out
+}
+
+func WriteJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
 }

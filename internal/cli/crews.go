@@ -123,3 +123,10 @@ func HealthOf(c usage.Crew) (mesh.CrewHealth, bool) {
 
 	return h, true
 }
+
+// WarnStanding tells whoever reads a crew's ledger, on stderr, that it is retired or stood still.
+func (a *App) WarnStanding(s *shift.Shift) {
+	if n := s.Standing(); n != "" {
+		fmt.Fprintln(a.Err, "zmina: warning:", n)
+	}
+}

@@ -1,39 +1,11 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
 	"strings"
 
 	"github.com/spf13/cobra"
 )
-
-// aliasCommand is an old name kept for a command that moved: hidden, it runs the new command (to: its words, and any flags
-// it is given) on the same command tree with the arguments it was given, so its output, errors and exit code are the new
-// command's. Then it says `zmina <old> is now zmina <new>` on the error stream, at most once a day for each crew and name
-// (aliasNoticeDue) and never when the run was a hook's or the ticker's (aliasQuiet). Its parent is the caller's: an old name
-// may sit under any command.
-func (a *app) aliasCommand(old string, to ...string) *cobra.Command {
-	return &cobra.Command{
-		Use:         old,
-		Short:       "Old name of zmina " + strings.Join(to, " "),
-		Hidden:      true,
-		Annotations: map[string]string{aliasTo: strings.Join(to, " ")},
-		// The new command parses every flag, --help, --crew and --config among them.
-		DisableFlagParsing: true,
-		// The new command's run has printed its error already.
-		SilenceErrors: true,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			root := cmd.Root()
-			root.SetArgs(append(append([]string{}, to...), args...))
-			err := root.ExecuteContext(cmd.Context())
-			a.OldNameNotice(cmd, strings.Join(to, " "))
-
-			return err
-		},
-	}
-}
-
-// aliasTo is the annotation an old name keeps its new command's words in, for findCommand.
-const aliasTo = "zmina-alias-to"
 
 // findCommand finds the command args name as root.Find does, going through an old name to the command it runs, the words
 // after it included: help rotation abort is the help of sys rotation abort. An old name parses no words itself, so Find stops
@@ -44,7 +16,7 @@ func findCommand(root *cobra.Command, args []string) (*cobra.Command, error) {
 		return c, err
 	}
 
-	if to, ok := c.Annotations[aliasTo]; ok {
+	if to, ok := c.Annotations[cli.AliasTo]; ok {
 		c, _, err = root.Find(append(strings.Fields(to), rest...))
 	}
 

@@ -9,7 +9,6 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
-	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // otherCrews names the crews called key this node knows of, each with how it stands, leaving out skip. A node's
@@ -49,13 +48,6 @@ func otherCrews(key string, skip mesh.Address) []string {
 	}
 
 	return out
-}
-
-// warnStanding tells whoever reads a crew's ledger, on stderr, that it is retired or stood still.
-func (a *app) warnStanding(s *shift.Shift) {
-	if n := s.Standing(); n != "" {
-		fmt.Fprintln(a.Err, "zmina: warning:", n)
-	}
 }
 
 // crewStanding is what this node knows of how a crew stands, and how old that is; ok false when it knows nothing (an

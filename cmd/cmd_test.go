@@ -47,12 +47,12 @@ func TestAckUnknownIDWarnsAndExitsZero(t *testing.T) {
 }
 
 func TestHookSource(t *testing.T) {
-	assert.Equal(t, "compact", readHook(strings.NewReader(`{"session_id":"x","source":"compact"}`)).Source)
-	assert.True(t, trimmed(readHook(strings.NewReader(`{"source":"clear"}`)).Source))
-	assert.False(t, trimmed(readHook(strings.NewReader(`{"source":"startup"}`)).Source), "a start's boot line is there")
-	assert.False(t, trimmed(readHook(strings.NewReader(`{"source":"resume"}`)).Source))
-	assert.Empty(t, readHook(strings.NewReader("")).Source, "run by hand")
-	assert.Empty(t, readHook(strings.NewReader("not json")).Source)
+	assert.Equal(t, "compact", cli.ReadHook(strings.NewReader(`{"session_id":"x","source":"compact"}`)).Source)
+	assert.True(t, trimmed(cli.ReadHook(strings.NewReader(`{"source":"clear"}`)).Source))
+	assert.False(t, trimmed(cli.ReadHook(strings.NewReader(`{"source":"startup"}`)).Source), "a start's boot line is there")
+	assert.False(t, trimmed(cli.ReadHook(strings.NewReader(`{"source":"resume"}`)).Source))
+	assert.Empty(t, cli.ReadHook(strings.NewReader("")).Source, "run by hand")
+	assert.Empty(t, cli.ReadHook(strings.NewReader("not json")).Source)
 }
 
 func TestWatchLsAndAck(t *testing.T) {

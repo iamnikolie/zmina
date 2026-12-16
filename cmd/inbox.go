@@ -34,7 +34,7 @@ func (a *app) linesShowCommand() *cobra.Command {
 						return fmt.Errorf("no line %s waits for an ack in this crew: acked or dropped (zmina lines unacked)", args[0])
 					}
 
-					a.printUnacked([]shift.Ack{*p}, "", true)
+					a.PrintUnacked([]shift.Ack{*p}, "", true)
 
 					return nil
 				}
@@ -60,14 +60,6 @@ func (a *app) linesShowCommand() *cobra.Command {
 
 // ackID is the id of a line that waits for its ack, as zmina lines show tells it from an inbox id.
 var ackID = regexp.MustCompile(`^S-[0-9]+$`)
-
-// inboxAliases are the old names of lines show: zmina inbox, inbox ls and inbox show.
-func (a *app) inboxAliases() *cobra.Command {
-	c := a.aliasCommand("inbox", "lines", "show")
-	c.AddCommand(a.aliasCommand("ls", "lines", "show"), a.aliasCommand("show", "lines", "show"))
-
-	return c
-}
 
 // fetchBy is who ran an inbox show, as a fetch records it: the role that ran it ($ZMINA_ROLE), "hand" for the owner's shell,
 // and nothing for a tool of an agent's session whose role is not named (a shared Codex role's tools carry their thread and
@@ -115,7 +107,7 @@ func showEntry(e inbox.Entry) string {
 	fmt.Fprintf(&b, "%s · %s · %s · %d chars\n", e.ID, e.From, e.At.Local().Format(time.DateTime), len([]rune(e.Body)))
 
 	if e.Remote {
-		b.WriteString(strings.TrimSpace(remoteWrap) + ":\n")
+		b.WriteString(strings.TrimSpace(cli.RemoteWrap) + ":\n")
 	}
 
 	for _, line := range strings.Split(strings.TrimRight(cli.EntryShown(e, e.Body), "\n"), "\n") {

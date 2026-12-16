@@ -28,7 +28,7 @@ func (a *app) sysCommands() []*cobra.Command {
 
 	cmds := []*cobra.Command{sys}
 	for _, c := range sys.Commands() {
-		cmds = append(cmds, a.aliasCommand(c.Name(), "sys", c.Name()))
+		cmds = append(cmds, a.AliasCommand(c.Name(), "sys", c.Name()))
 	}
 
 	return cmds

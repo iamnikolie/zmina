@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/chat"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -79,7 +80,7 @@ func (a *app) uiChatFiles(mux *http.ServeMux) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		writeJSON(w, snapshot)
+		cli.WriteJSON(w, snapshot)
 	})
 	mux.HandleFunc("GET /api/chat/file", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
