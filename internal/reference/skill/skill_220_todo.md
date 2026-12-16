@@ -366,11 +366,11 @@ Then it reads the merge's diff (the headings of each Markdown section it touches
 is given to and, when another closed it as done (its lead), that one too; the review counts only from the seat that
 closed it with its verdict, that seat the review's own (its assignee), bound to its hand-out, and none of the author's
 side (`reviewer` fails `dev, the review is designer's`, `designer, closed on its name alone`). The diff touches no
-stored format and nothing of the rules: the rules engine and what it stands on (`internal/rule/`, `cmd/rules_*`,
-`internal/crew/rules.go`, `history.go`, `rank.go`, `internal/asks/rule.go`, `cmd/owner_hand.go`, `cmd/crew_history.go`,
-`cmd/todo_action.go`, where it hooks into answers and the ledger: `cmd/todo.go`, `cmd/todo_lead.go`, `internal/asks/`,
+stored format and nothing of the rules: the rules engine and what it stands on (`internal/rule/`, `internal/cli/ruling/`, `internal/cli/rules.go`,
+`internal/crew/rules.go`, `history.go`, `rank.go`, `internal/asks/rule.go`, `cmd/owner_hand.go`, `internal/cli/actor.go`, `cmd/crew_history.go`,
+`internal/cli/crew_history.go`, `cmd/todo_action.go`, `internal/cli/actions.go`, where it hooks into answers and the ledger: `cmd/todo.go`, `cmd/todo_lead.go`, `internal/asks/`,
 `internal/ledger/`; what writes a batch's facts and where a crew file comes in, `cmd/task_land.go`, `cmd/review_branch.go`,
-`internal/worktree/land.go`, `cmd/crew_pull.go`, `cmd/crew_push.go`, `internal/crew/put.go`, `edit.go`; the criteria store and its checker, `internal/loop/`, `cmd/loop.go`, `internal/donecheck/`, the
+`internal/worktree/land.go`, `cmd/crew_pull.go`, `cmd/crew_push.go`, `internal/cli/crew_sync.go`, `internal/crew/put.go`, `edit.go`; the criteria store and its checker, `internal/loop/`, `internal/cli/working/loop.go`, `internal/cli/loop.go`, `internal/donecheck/`, the
 `Makefile`, `tools/`, `.golangci.yml`), the `rules:` key, the Rules section of this reference. The accept rule says yes
 or owner, with each fact's want and got; it is kept on the ask (`rule`), event `rule` (no verdict in it).
 

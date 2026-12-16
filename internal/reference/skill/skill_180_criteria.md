@@ -75,7 +75,7 @@ fact `criteria by` fails, every ask of the kind goes to the owner, and `zmina do
 written by zmina criteria set …`) with the `criteria set` that makes the text his (the same text set again records it).
 Checks in `criteria/<kind>/checks/<n>.json`, a file a
 check, written once, read-only. A crew with no criteria has no such directory and behaves as before. A change to the
-criteria store, its checker or the flow that accepts by them (`internal/criteria/`, `cmd/criteria*.go`) counts as a change
+criteria store, its checker or the flow that accepts by them (`internal/criteria/`, `internal/cli/ruling/criteria*.go`) counts as a change
 to the rules for the accept rule, as does one to the rest of the rules engine (Todo, Typed asks in shadow): such work is
 always the owner's to take.
 

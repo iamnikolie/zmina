@@ -387,14 +387,18 @@ func isSkillFile(p string) bool {
 // one too.
 var protected = []struct{ path, why string }{
 	{"internal/rule/", "rules engine"},
-	{"cmd/rules_*", "rules engine: modes, facts, takes, journal"},
+	{"internal/cli/ruling/", "rules engine: modes, facts, takes, journal; criteria, checker; routing"},
+	{"internal/cli/rules.go", "rules engine: the env its facts are gathered with, priority"},
 	{"internal/crew/rules.go", "rules: key and who wrote it"},
 	{"internal/crew/history.go", "crew history: who wrote each version"},
 	{"internal/crew/rank.go", "rank: key, owner-only keys"},
 	{"internal/asks/rule.go", "verdict on the ask"},
 	{"cmd/owner_hand.go", "the owner's hand"},
+	{"internal/cli/actor.go", "the owner's hand: who acts"},
 	{"cmd/crew_history.go", "crew history restore"},
+	{"internal/cli/crew_history.go", "crew history: a version not kept, a file noticed"},
 	{"cmd/todo_action.go", "crew push checks"},
+	{"internal/cli/actions.go", "crew push checks"},
 	// Where the engine hooks into answers and the ledger: a redo's demotion and a verdict compared with the answer, an ask closed
 	// by the rule and the views that hide its verdict, who closed a task and whether that close was bound to its hand-out.
 	{"cmd/todo.go", "answers: a redo's demotion, a verdict compared"},
@@ -408,14 +412,15 @@ var protected = []struct{ path, why string }{
 	{"internal/worktree/land.go", "batch facts: a landing"},
 	{"cmd/crew_pull.go", "crew file in from a node: rules carried"},
 	{"cmd/crew_push.go", "crew file in from a node: a push put"},
+	{"internal/cli/crew_sync.go", "crew file in from a node: push key, pull base, refusal"},
 	{"internal/crew/put.go", "crew file put, with who wrote it"},
 	{"internal/crew/edit.go", "crew file edited by a command, with who"},
 	// The owner's criteria, the checker that holds drafts to them and the flow that accepts by them decide as the rules do.
 	{"internal/criteria/", "criteria and checker"},
-	{"cmd/criteria*", "criteria and checker"},
 	// The gate: the merge it builds and takes, and the check it runs on it.
 	{"internal/loop/", "merge loop and its gate"},
-	{"cmd/loop.go", "merge loop and its gate's check"},
+	{"internal/cli/working/loop.go", "merge loop and its gate's check"},
+	{"internal/cli/loop.go", "merge loop's git, make and gate check on this machine"},
 	{"internal/donecheck/", "the check the gate runs"},
 	// What a check of this repository runs.
 	{"Makefile", "verify definition"},

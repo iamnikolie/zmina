@@ -300,3 +300,12 @@ func CrewKeyAt(path string) string {
 
 	return filepath.Base(filepath.Dir(path))
 }
+
+// By is who runs this command: $ZMINA_ROLE, else the owner's hand.
+func By() string {
+	if r := os.Getenv("ZMINA_ROLE"); r != "" {
+		return r
+	}
+
+	return "hand"
+}

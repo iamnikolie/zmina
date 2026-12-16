@@ -39,15 +39,6 @@ func (a *App) HookLayout() (crew.Layout, bool) {
 	return crew.Layout{Dir: filepath.Dir(path)}, true
 }
 
-// By is who runs this command: $ZMINA_ROLE, else the owner's hand.
-func By() string {
-	if r := os.Getenv("ZMINA_ROLE"); r != "" {
-		return r
-	}
-
-	return "hand"
-}
-
 // Self is the path of this zmina binary, links resolved; "" when it cannot be read.
 func Self() string {
 	path, err := os.Executable()

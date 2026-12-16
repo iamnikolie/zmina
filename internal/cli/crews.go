@@ -4,10 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"time"
-
-	"github.com/iamnikolie/zmina/internal/txt"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -125,46 +122,4 @@ func HealthOf(c usage.Crew) (mesh.CrewHealth, bool) {
 	}
 
 	return h, true
-}
-
-// WarnCrewHistory says on stderr that a change was made but its version could not be kept.
-func (a *App) WarnCrewHistory(s crew.Saved) {
-	if s.HistoryErr != nil {
-		fmt.Fprintln(a.Err, "zmina: warning:", s.HistoryErr)
-	}
-
-	if s.SourceErr != nil {
-		fmt.Fprintln(a.Err, "zmina: warning:", s.SourceErr)
-	}
-}
-
-// PushKey is the name the other node knows this crew by: its directory under ~/.zmina (default for the default crew). A crew
-// file anywhere else has no name there to push to.
-func (a *App) PushKey() (string, error) {
-	path := a.CrewPath()
-	if abs, err := filepath.Abs(path); err == nil {
-		path = abs
-	}
-
-	for _, c := range LocalCrews("") {
-		if c.Path == path {
-			return c.Key, nil
-		}
-	}
-
-	return "", fmt.Errorf("%s is not one of this node's crews (~/.zmina/crew.yaml, or ~/.zmina/<name>/crew.yaml): a push goes to the crew "+
-		"of the same name on the other node", path)
-}
-
-// PushedLine says what the node did.
-func PushedLine(target, key string, res mesh.CrewPutResult) string {
-	switch {
-	case res.Status == mesh.PutSame:
-		return fmt.Sprintf("%s already holds this file (%s): nothing written", target, txt.Short12(res.Sum))
-	case res.Was == "":
-		return fmt.Sprintf("pushed %s to %s: crew made, file %s", key, target, txt.Short12(res.Sum))
-	}
-
-	return fmt.Sprintf("pushed %s to %s: file %s, which replaced %s (kept in its history: zmina crew history there)", key, target,
-		txt.Short12(res.Sum), txt.Short12(res.Was))
 }

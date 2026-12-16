@@ -111,6 +111,12 @@ fields stay with the `ui` area, outside `App`.
 - The lock and its transaction (`root.go`: lock, reread, unlock on panic, partial errors, flush, save, the final save
   error) move as one piece, unchanged.
 
+## Protected paths
+
+`internal/rule/accept.go` lists the paths a change to which is always the owner's (the rules engine and what it stands
+on). A declaration that leaves one of them for another package goes to a file of its own there, and that file joins the
+list in the same commit: `TestProtectedPathsExist` sees a file that is gone, not a function that moved out of one.
+
 ## Tests
 
 - `internal/cli/clitest` holds what does not need the root: the sandbox, crew fixtures, fakes, and an executor that is

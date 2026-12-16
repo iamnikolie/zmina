@@ -14,7 +14,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
-	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/inbox"
 	"github.com/iamnikolie/zmina/internal/ledger"
@@ -45,20 +44,6 @@ func NoCrewFile(none *crew.NoFileError) error {
 	}
 
 	return fmt.Errorf("crew: %s does not exist; the crews here: %s", none.Path, strings.Join(names, ", "))
-}
-
-// NoticeCrewFile keeps the crew file in its history when it is not what was last recorded: an edit made outside
-// zmina is told in a crew-changed event on the first command that loads the file. When nothing changed it reads two
-// small files and writes nothing, so every command and the ticker's every beat may call it.
-func NoticeCrewFile(path string, raw []byte) error {
-	r, err := crew.HistoryOf(path).Notice(raw)
-	if err != nil {
-		return err
-	}
-
-	crew.LogVersions(&events.Log{Path: crew.Layout{Dir: filepath.Dir(path)}.Events()}, []crew.Recorded{r})
-
-	return nil
 }
 
 // CrewKey names the crew this command runs for, as other nodes address it: default, or its ~/.zmina/<name>/.

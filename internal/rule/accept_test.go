@@ -122,12 +122,12 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"criteria store", "rules", "internal/criteria/check.go (criteria and checker)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/criteria/check.go", Lines: []string{"\treturn c"}})
 		}},
-		{"criteria command", "rules", "cmd/criteria.go (criteria and checker)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/criteria.go", Lines: []string{"\treturn nil"}})
+		{"criteria command", "rules", "internal/cli/ruling/criteria.go (rules engine: modes, facts, takes, journal; criteria, checker; routing)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/ruling/criteria.go", Lines: []string{"\treturn nil"}})
 		}},
 		// What the engine stands on outside internal/rule: each a change only the owner may let into main.
-		{"rules command code", "rules", "cmd/rules_on.go (rules engine: modes, facts, takes, journal)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/rules_on.go", Lines: []string{"	return true"}})
+		{"rules command code", "rules", "internal/cli/ruling/rules_on.go (rules engine: modes, facts, takes, journal; criteria, checker; routing)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/ruling/rules_on.go", Lines: []string{"	return true"}})
 		}},
 		{"rule writer", "rules", "internal/crew/rules.go (rules: key and who wrote it)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/crew/rules.go", Lines: []string{"	return true"}})
