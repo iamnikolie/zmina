@@ -25,9 +25,6 @@ func TestMain(m *testing.M) {
 	}))
 }
 
-// sandboxMark is clitest's, under the name cmd's tests use for it.
-const sandboxMark = clitest.SandboxMark
-
 func TestTheSandboxHoldsNoLiveCrew(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	if !strings.Contains(home, "zmina-home-") {
