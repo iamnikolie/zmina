@@ -363,7 +363,8 @@ var (
 )
 
 // skillFile is the agent reference whose Rules section describes the rules, as one file (before it was split); isSkillFile is it
-// either way: that file, or one of its sections, cmd/skill_<order>_<topic>.md, each starting with its section's heading.
+// any way: that file, or one of its sections, each starting with its section's heading, where they lie now
+// (internal/reference/skill/skill_<order>_<topic>.md) or lay before (cmd/skill_<order>_<topic>.md).
 const skillFile = "cmd/skill.md"
 
 func isSkillFile(p string) bool {
@@ -371,9 +372,13 @@ func isSkillFile(p string) bool {
 		return true
 	}
 
-	name, ok := strings.CutPrefix(p, "cmd/skill_")
+	for _, dir := range []string{"internal/reference/skill/skill_", "cmd/skill_"} {
+		if name, ok := strings.CutPrefix(p, dir); ok {
+			return !strings.Contains(name, "/") && strings.HasSuffix(name, ".md")
+		}
+	}
 
-	return ok && !strings.Contains(name, "/") && strings.HasSuffix(name, ".md")
+	return false
 }
 
 // protected is every path of the rules engine and of what it stands on, each with why: a change to one is always the owner's,

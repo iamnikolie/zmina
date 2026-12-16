@@ -3,7 +3,8 @@
 //
 // Narrow is when every rule holds: BASE is given and an ancestor of HEAD; the tree is clean; at most 5 files changed,
 // tests included; at most 80 lines of non-test Go changed (added and removed); at most 2 package dirs (a file that is
-// not Go counts for its dir: cmd/skill_*.md is cmd); no Makefile, go.mod, go.sum, .golangci.yml, .github/, tools/, any
+// not Go counts for its dir; a text of internal/reference is tested in cmd and internal/reference); no Makefile,
+// go.mod, go.sum, .golangci.yml, .github/, tools/, any
 // testdata/, internal/task/, internal/crew/, internal/shift/state*.go (the stored formats), no file with TestMain or
 // named *fake*, *harness* or *helper*; outside cmd, no changed line in an exported declaration (a helper other
 // packages share): a func's or method's signature, a type spec, grouped or not, found by parsing the file on both
@@ -287,9 +288,16 @@ func decide(s summary) decision {
 	var pkgs []string
 
 	for _, f := range s.Files {
-		p := goPackage(path.Dir(f.Path))
-		if f.PackageAtHead && !slices.Contains(pkgs, p) {
-			pkgs = append(pkgs, p)
+		dirs := []string{path.Dir(f.Path)}
+		if t, ok := textsTestedBy[dirs[0]]; ok {
+			dirs = append(t, dirs[0])
+		}
+
+		for i, dir := range dirs {
+			p := goPackage(dir)
+			if (f.PackageAtHead || i < len(dirs)-1) && !slices.Contains(pkgs, p) {
+				pkgs = append(pkgs, p)
+			}
 		}
 	}
 
@@ -302,6 +310,13 @@ func isGo(p string) bool   { return strings.HasSuffix(p, ".go") }
 func isTest(p string) bool { return strings.HasSuffix(p, "_test.go") }
 
 // goPackage names a dir as go test takes it.
+// textsTestedBy are the dirs of embedded texts that hold no Go, with the packages whose tests read them: a change to the
+// reference is tested where it is embedded and where it is checked against the command tree.
+var textsTestedBy = map[string][]string{
+	"internal/reference/skill": {"cmd", "internal/reference"},
+	"internal/reference/roles": {"cmd", "internal/reference"},
+}
+
 func goPackage(dir string) string {
 	if dir == "." {
 		return "."

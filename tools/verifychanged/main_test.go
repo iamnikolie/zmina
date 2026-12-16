@@ -37,6 +37,13 @@ func TestDecideNarrowForASmallCmdFix(t *testing.T) {
 	assert.Equal(t, decision{Narrow: true, Packages: []string{"./cmd"}}, d)
 }
 
+// A section of the reference holds no Go: it is tested where it is embedded and where it is held to the command tree.
+func TestDecideNarrowTestsAReferenceTextWhereItIsRead(t *testing.T) {
+	d := decide(fix(file{Path: "internal/reference/skill/skill_230_rules.md", Added: 2, Deleted: 1}))
+
+	assert.Equal(t, decision{Narrow: true, Packages: []string{"./cmd", "./internal/reference"}}, d)
+}
+
 func TestDecideNarrowListsBothPackages(t *testing.T) {
 	d := decide(fix(goFile("internal/route/route.go", 4, 2), goFile("cmd/route.go", 3, 1)))
 

@@ -3,7 +3,7 @@
 Go + cobra. `cmd/` is the command layer: flags, output, and the methods on `*app` (crew loading, the state lock,
 transports); `NewRoot(out, err)` builds the whole tree per run, every command with its own flags (no package-level flag
 variables). A new top-level command registers from its own file, `func init() { register(groupX, (*app).fooCommand) }`
-(`cmd/register.go`); no shared list to edit. `cmd/skill_*.md` (one file a section) are embedded and are the spec.
+(`cmd/register.go`); no shared list to edit. `internal/reference/skill/skill_*.md` (one file a section) are embedded and are the spec.
 
 Everything else lives in `internal/*`, one package per subject, each saying what it is in its package comment. The map,
 always current: `go list -f '{{.ImportPath}}: {{.Doc}}' ./internal/... | sed 's#.*/internal/##'`. A new package
@@ -24,7 +24,7 @@ Where code goes:
 - `make verify-changed BASE=<reviewed head>` is a fix round's one run at its final commit: the touched packages when the fix is small, else `make verify`.
 - `make test` (with the slow tests), `make test-slow`, `make install`; `golangci-lint run` is clean (config in `.golangci.yml`, which reads the `slow` tag). go.mod follows the current stable Go (`go 1.27.0`, `toolchain go1.27.5`): bump both when a stable or patch release ships; CI and release builds read them from go.mod. Dependencies stay on their latest stable line (goldmark stays on v1 while its v2 calls itself early).
 - The fast gate (`make verify` -> `make test-fast`) must give the same answer on a loaded machine. A test that runs a real program outside the repo (the Codex CLI, `go`, a second zmina), ends process groups, or waits on real time a loaded machine can stretch, goes behind the build tag `slow` (`//go:build slow`, a file of its own; `make test` and `make test-slow` run it, test-fast leaves it out). Where a fake clock or a poll fixes the wait, fix the test instead of tagging it.
-- Any change to commands or the crew file updates the agent reference in the same commit: `cmd/skill_<order>_<topic>.md`, one file a section (`skill_000_intro.md` first; joined in their names' order and embedded). A new section is a new file numbered between its neighbours.
+- Any change to commands or the crew file updates the agent reference in the same commit: `internal/reference/skill/skill_<order>_<topic>.md`, one file a section (`skill_000_intro.md` first; joined in their names' order and embedded). A new section is a new file numbered between its neighbours.
 - Files the live crews have written must stay readable: `state.json` (versioned; decodeV1 reads the first format),
   `tasks/*.json`, `crew.yaml`. A new field is optional; a renamed value keeps its old name readable. A field added
   to or removed from `state.json` moves `stateVersion` (an older build refuses a higher number, and so never

@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"embed"
 	"fmt"
 	"io"
 	"regexp"
@@ -9,52 +8,17 @@ import (
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
+
+	"github.com/iamnikolie/zmina/internal/reference"
 )
 
-// skillFiles are the agent reference, one file a section (skill_<order>_<topic>.md, the intro first): two changes to different
-// sections never touch one file, so they never conflict.
-//
-//go:embed skill_*.md
-var skillFiles embed.FS
-
-// skillDoc is the whole reference: the files joined in their names' order.
-var skillDoc = joinSkill(skillFiles)
-
-// joinSkill is the files of fsys joined in their names' order (ReadDir sorts them).
-func joinSkill(fsys embed.FS) string {
-	entries, err := fsys.ReadDir(".")
-	if err != nil {
-		panic("zmina: the embedded reference: " + err.Error())
-	}
-
-	var b strings.Builder
-
-	for _, e := range entries {
-		raw, err := fsys.ReadFile(e.Name())
-		if err != nil {
-			panic("zmina: the embedded reference: " + err.Error())
-		}
-
-		b.Write(raw)
-	}
-
-	return b.String()
-}
-
-// plannerDoc is the planner's role text: crew-neutral, printed whole by zmina skill planner.
-//
-//go:embed planner.md
-var plannerDoc string
-
-// devDoc is the developer's role text: crew-neutral, printed whole by zmina skill dev.
-//
-//go:embed dev.md
-var devDoc string
-
-// reviewerDoc is the reviewer's role text: crew-neutral, printed whole by zmina skill reviewer.
-//
-//go:embed reviewer.md
-var reviewerDoc string
+// skillDoc is the whole reference, plannerDoc, devDoc and reviewerDoc the role texts zmina ships (internal/reference).
+var (
+	skillDoc    = reference.Skill
+	plannerDoc  = reference.Roles["planner"]
+	devDoc      = reference.Roles["dev"]
+	reviewerDoc = reference.Roles["reviewer"]
+)
 
 // roleDocs are the role texts zmina ships, by the builtin: name a role runs them by (crew.Builtins).
 var roleDocs = map[string]*string{"planner": &plannerDoc, "dev": &devDoc, "reviewer": &reviewerDoc}

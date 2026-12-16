@@ -28,7 +28,9 @@ func TestProtectedPathsExist(t *testing.T) {
 		}
 	}
 
-	hits, _ := filepath.Glob(filepath.Join(root, "cmd", "skill_*.md"))
+	hits, _ := filepath.Glob(filepath.Join(root, "internal", "reference", "skill", "skill_*.md"))
+	assert.NotEmpty(t, hits, "the reference's sections are where isSkillFile looks")
+
 	for _, h := range hits {
 		rel, _ := filepath.Rel(root, h)
 		assert.True(t, isSkillFile(filepath.ToSlash(rel)), "%s is a section of the reference", rel)

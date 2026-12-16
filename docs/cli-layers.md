@@ -24,7 +24,7 @@ Top to bottom. A layer imports only layers below it.
 | run | `internal/cli` | `App`, one run of the command line: its writers, which crew file, the state lock and its transaction, exit codes, metering, the area registry, the seams tests replace. Small: nothing an area alone needs | domain, base |
 | domain | `internal/<subject>` (exists) | the logic, one package per subject, facts taken as arguments where it can; beside a pure package, its `*ops` sibling does the work with effects (`workops`, `orgops`, `rulework` exist), and the workflows more than one area or the ticker runs live there too: close a task, move a review on, reconcile messages, file a scout task. They take a shift or ledger already locked and never lock it again | domain, base |
 | base | `internal/txt`, `fsx`, `tmux`, `events`, ... | small shared tools | base |
-| texts | `internal/docs` | the embedded `zmina skill` sections and the role texts (planner, dev, reviewer) | nothing |
+| texts | `internal/reference` | the embedded `zmina skill` sections and the role texts (planner, dev, reviewer) | nothing |
 
 Rules, each one checked by `internal/cli/layers_test.go`. It parses imports with go/parser (ImportsOnly), every Go file
 included (slow and platform files too), no `go list`, no subprocess; its rule predicate has its own small tests of
@@ -123,7 +123,8 @@ Each step is one pull request, `make verify` green, no change in what any comman
 
 0. The safety net: the command inventory golden test (`cmd/inventory_test.go`, `cmd/testdata/commands.golden`) and
    `internal/cli/layers_test.go`, with `cmd` as the one package whose imports are not checked yet.
-1. Texts: `cmd/skill_*.md`, `planner.md`, `dev.md`, `reviewer.md` move to `internal/docs`, embedded there, order kept.
+1. Texts: `cmd/skill_*.md`, `planner.md`, `dev.md`, `reviewer.md` move to `internal/reference` (`skill/`, `roles/`),
+   embedded there, order kept.
 2. Run layer, the riskiest step: name `App`'s small API first; move the lock transaction unchanged; `register` becomes
    per-area registries composed in `cmd`; `clitest` and the sandbox `TestMain`. Then one vertical slice end to end
    (`lean`: read, map, skill) with its own tests and a whole-root test, proving two roots keep separate flags, one run

@@ -70,7 +70,7 @@ House rules:
   (append only); `TestHookCommandsResolve` fails when a name or flag one of
   them uses is gone, and when a new line or flag is not appended there.
 - **Update the docs in the same commit.** Any change to the commands or the
-  crew file must also update the reference, `cmd/skill_*.md` (one file a section, embedded in the binary, printed by
+  crew file must also update the reference, `internal/reference/skill/skill_*.md` (one file a section, embedded in the binary, printed by
   `zmina skill`, and the single source of truth for command UX) and, where it
   shows, `README.md`. A test fails when a command or flag is missing from it
   (`cmd/skill_coverage_test.go`; a deliberate gap goes in `cmd/skill_exempt.txt`

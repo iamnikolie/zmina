@@ -87,7 +87,7 @@ verify-changed:
 	go run ./tools/verifychanged -base '$(BASE)' -turn '$(TURN)' -shard '$(SHARD)' -flags '$(FAST)' -make '$(MAKE)'
 
 # The long search of zmina sim: many seeded shifts under every fault (the tests run a few fixed seeds only). SEED and SEEDS
-# move it. The default range holds; some seeds outside it break on shift defects not fixed yet (cmd/skill_*.md, Sim).
+# move it. The default range holds; some seeds outside it break on shift defects not fixed yet (internal/reference/skill/skill_*.md, Sim).
 SEED ?= 213
 SEEDS ?= 30
 sim:

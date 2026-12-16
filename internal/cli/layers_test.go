@@ -48,7 +48,7 @@ func layerOf(pkg string) string {
 		return fixture
 	case strings.HasPrefix(pkg, "internal/cli/"):
 		return area
-	case pkg == "internal/docs":
+	case pkg == "internal/reference":
 		return texts
 	case strings.HasPrefix(pkg, "tools/") || strings.HasPrefix(pkg, "contrib/"):
 		return tool
@@ -154,7 +154,7 @@ func TestEdgeRules(t *testing.T) {
 		{"internal/cli/clitest", "cmd", true, false},
 		{"", "cmd", false, true},
 		{"cmd", "internal/cli/ui", true, true},
-		{"internal/docs", "internal/txt", false, false},
+		{"internal/reference", "internal/txt", false, false},
 		{"tools/testshard", "cmd", false, false},
 	} {
 		got := edgeError(c.from, c.to, c.test)
