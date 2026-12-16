@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -52,19 +51,6 @@ func routeLimits(t *testing.T, file string, claudeUsed, codexUsed float64) {
 	require.NoError(t, err)
 
 	limitsRollout(t, filepath.Join(os.Getenv("HOME"), ".codex"), now.Add(-time.Hour), codexUsed, now.Add(48*time.Hour))
-}
-
-func exitCode(err error) int {
-	var ee *cli.ExitError
-	if errors.As(err, &ee) {
-		return ee.Code
-	}
-
-	if err != nil {
-		return 1
-	}
-
-	return 0
 }
 
 func TestRouteSaysTheSeatWhyAndTheCommandsThatCarryItOut(t *testing.T) {

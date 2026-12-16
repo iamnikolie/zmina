@@ -115,10 +115,10 @@ func (a *app) tickCommand() *cobra.Command {
 				return err
 			}
 
-			a.meshTick()
+			a.Beat("mesh", time.Now())
 
 			// A later holder record of a roaming role a peer told in the sync is taken before the beats that start roles.
-			a.roamBeat()
+			a.Beat("roam", time.Now())
 
 			// The clone the crew file is in is fetched now and then, so that the next beat sees it behind its remote.
 			a.Beat("source-fetch", time.Now())
@@ -128,22 +128,22 @@ func (a *app) tickCommand() *cobra.Command {
 			a.Beat("source-share", time.Now())
 
 			// The shared space of the crew's organization: what waits goes to home, the copy comes from it.
-			a.spaceTick()
+			a.Beat("space", time.Now())
 
 			runs := a.crewRuns()
 
 			// The tasks roles on other nodes asked of this node's roles are made from their records, and their ids go back.
 			if runs {
-				a.taskRequestBeat(time.Now())
+				a.Beat("task-request", time.Now())
 			}
 
 			// A move of a role to another node goes on: on the node the role leaves, and on the owner's node, which drives it.
 			if runs {
-				a.moveBeat()
+				a.Beat("move", time.Now())
 				// A hop of a roaming role held here begins at its idle moment and goes on to its end.
-				a.hopBeat()
+				a.Beat("hop", time.Now())
 				// What waits of a twin's stream goes to its other nodes; one that is away gets it at a later beat.
-				a.twinBeat()
+				a.Beat("twin", time.Now())
 			}
 
 			// The crew's own jobs run on a node that runs the crew: a crew over nodes does none on a machine whose node name cannot be
@@ -151,7 +151,7 @@ func (a *app) tickCommand() *cobra.Command {
 			if runs {
 				a.Beat("budget", time.Now())
 				a.Beat("morning", time.Now())
-				a.pushTick(time.Now())
+				a.Beat("push", time.Now())
 				a.Beat("lessons", time.Now())
 				a.Beat("prune", time.Now())
 				a.Beat("learn", time.Now())
@@ -160,7 +160,7 @@ func (a *app) tickCommand() *cobra.Command {
 				a.Beat("worktrees", time.Now())
 				a.Beat("later-sweep", time.Now())
 				a.Beat("after-merge", time.Now())
-				a.farCloseBeat()
+				a.Beat("far-close", time.Now())
 				a.Beat("loop", time.Now())
 				a.Beat("pace", time.Now())
 				a.Beat("rules", time.Now())
@@ -169,7 +169,7 @@ func (a *app) tickCommand() *cobra.Command {
 				a.Beat("review", time.Now())
 				a.Beat("work", time.Now())
 				a.Beat("login", time.Now())
-				a.dispatchBeat(time.Now())
+				a.Beat("dispatch", time.Now())
 			}
 
 			a.Beat("retention", time.Now())

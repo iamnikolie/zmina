@@ -39,7 +39,7 @@ func leadUp(t *testing.T, file string, args ...string) (string, error) {
 		withRole(t, file, r, func(rs *shift.RoleState) { rs.Up, rs.Inbound = true, true })
 	}
 
-	return (&nowRoles{status: "busy"}).zm(t, file, args...)
+	return (&nowRoles{Status: "busy"}).Zm(t, file, args...)
 }
 
 // ownerList is the ids on the owner's todo, as todo ls --json gives them.

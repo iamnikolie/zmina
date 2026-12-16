@@ -20,16 +20,6 @@ import (
 // none either.
 var sshIntoZmina = regexp.MustCompile("\\bssh\\s+(?:-\\S+\\s+)*[\\w@.<>-]+\\s[^|'`\\n]{0,80}?\\bzmina\\s+(?:--?[a-z]+\\S*\\s+)*[a-z]")
 
-// flat is text as one line: the quote marks of markdown off, every run of white space one space.
-func flat(text string) string {
-	lines := strings.Split(text, "\n")
-	for i, l := range lines {
-		lines[i] = strings.TrimPrefix(strings.TrimSpace(l), "> ")
-	}
-
-	return strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
-}
-
 // The rule against ssh into another node's zmina is in the boot rule every dispatcher gets, the cockpit seat's brief and the
 // Nodes section of the skill; and no text zmina gives an agent shows an ssh command line that runs zmina on another node.
 func TestNoSSHIntoFarZmina(t *testing.T) {

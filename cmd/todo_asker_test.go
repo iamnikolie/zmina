@@ -51,17 +51,7 @@ func zmUp(t *testing.T, file string, args ...string) (string, error) {
 
 	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Up, rs.Inbound = true, true })
 
-	return (&nowRoles{status: "busy"}).zm(t, file, args...)
-}
-
-// askerSignals is the dispatcher's waiting signals, one per line.
-func askerSignals(t *testing.T, file string) string {
-	t.Helper()
-
-	st, err := shift.Read(filepath.Dir(file))
-	require.NoError(t, err)
-
-	return strings.Join(bodies(st.Signals), "\n")
+	return (&nowRoles{Status: "busy"}).Zm(t, file, args...)
 }
 
 // When the owner answers in a terminal an ask a role other than the dispatcher made, the role is given the answer, about the ask's task,
@@ -137,8 +127,8 @@ func TestOwnersAnswerOnThePageGoesToTheRoleThatAsked(t *testing.T) {
 	t.Setenv("ZMINA_ROLE", "")
 
 	srv, a := uiServer(t, true, "")
-	n := &nowRoles{status: "busy"}
-	a.ShiftSeams = func(s *shift.Shift) { s.Tmux, s.Reg, s.Peer = nowTmux{}, nowReg{n}, nowPeer{n} }
+	n := &nowRoles{Status: "busy"}
+	a.ShiftSeams = func(s *shift.Shift) { s.Tmux, s.Reg, s.Peer = nowTmux{}, nowReg{N: n}, nowPeer{N: n} }
 	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Up, rs.Inbound = true, true })
 
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/todo", strings.NewReader(`{"crew":"ops","id":"A-1","action":"yes"}`))

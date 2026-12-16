@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -123,12 +124,12 @@ func (idleTmux) Capture(string, int) (string, error) { return "", nil }
 func TestAReopenedTaskWaitsForTheInstanceIdleInAnotherConversation(t *testing.T) {
 	for _, how := range []string{"review", "hand"} {
 		file := testCrew(t, "  dev:\n    instances: 1\n")
-		n := &nowRoles{status: "idle"}
-		n.up(t, file, time.Now())
+		n := &nowRoles{Status: "idle"}
+		n.Up(t, file, time.Now())
 
 		var out, errb bytes.Buffer
 
-		a := n.app(&out, &errb)
+		a := n.App(&out, &errb)
 		a.CrewFile = file
 		seams := a.ShiftSeams
 		a.ShiftSeams = func(s *shift.Shift) { seams(s); s.Tmux = idleTmux{} }
@@ -158,12 +159,12 @@ func TestAReopenedTaskWaitsForTheInstanceIdleInAnotherConversation(t *testing.T)
 				root, err := s.Tasks.Get("T-1")
 				require.NoError(t, err)
 
-				_, err = tasking.ReviewRejected(a.App, s, root, task.Task{ID: "T-2", Role: "dispatcher", State: task.Done, Review: &task.Review{Of: "T-1", Round: 1}}, 2)
+				_, err = tasking.ReviewRejected(a, s, root, task.Task{ID: "T-2", Role: "dispatcher", State: task.Done, Review: &task.Review{Of: "T-1", Round: 1}}, 2)
 
 				return err
 			}))
 		} else {
-			root := newRoot(a)
+			root := clitest.TreeOver(a)
 			root.SetArgs([]string{"--crew", file, "task", "set", "T-1", "open"})
 			require.NoError(t, root.Execute())
 		}

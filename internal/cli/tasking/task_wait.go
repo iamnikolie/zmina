@@ -38,12 +38,11 @@ const (
 )
 
 // The pace of a wait: the first look after TaskWaitFirst, each next one after twice as long, never past TaskWaitLast; a task on
-// another node is also asked of that node, by a round of the mesh (App.SyncNode), TaskWaitSync after the last one ended.
+// another node is also asked of that node, by a round of the mesh (App.SyncNode), cli.TaskWaitSync after the last one ended.
 // Variables so a test makes them short.
 var (
 	TaskWaitFirst = 2 * time.Second
 	TaskWaitLast  = 15 * time.Second
-	TaskWaitSync  = 15 * time.Second
 )
 
 // parseTaskWait checks --wait before anything is made: a duration of at most taskWaitMax, and nothing that has no task to wait on.
@@ -173,7 +172,7 @@ func (a *area) saidClosed(what, role, state, answer string, aerr error, closed *
 
 // waitAcross waits for the task a request x asked of another node to close there, then prints its answer. The look reads the
 // record this node keeps of the request, which the node's receipts and outcomes fill; between looks the command runs a round with
-// that node itself (every TaskWaitSync), as zmina node sync does, so the answer is not left to the ticker's next minute.
+// that node itself (every cli.TaskWaitSync), as zmina node sync does, so the answer is not left to the ticker's next minute.
 func (a *area) waitAcross(parent context.Context, path string, x *cli.AcrossLine, span time.Duration) error {
 	c, err := crew.Load(path)
 	if err != nil {
@@ -228,7 +227,7 @@ func (a *area) waitAcross(parent context.Context, path string, x *cli.AcrossLine
 			return done, err
 		}
 
-		if a.Clock.Now().Sub(synced) < TaskWaitSync {
+		if a.Clock.Now().Sub(synced) < cli.TaskWaitSync {
 			return false, nil
 		}
 

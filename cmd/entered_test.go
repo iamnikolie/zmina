@@ -95,39 +95,39 @@ func TestEnteredFromASharedCodexSeatOfAnotherCrew(t *testing.T) {
 	require.NoError(t, os.WriteFile(def, []byte(strings.Replace(string(text), "  dev:\n    boot: hello\n", codexSeats("dev"), 1)), 0o600))
 
 	seats := newCodexSeatCrew(t, def, map[string]string{"dev": "thread-1"})
-	target := &codexSeatCrew{file: ops, pids: seats.pids}
+	target := &codexSeatCrew{File: ops, Pids: seats.Pids}
 
-	_, errOut, err := target.zm(t, "", "thread-1", "todo", "add", "Restart the box?")
+	_, errOut, err := target.Zm(t, "", "thread-1", "todo", "add", "Restart the box?")
 	require.NoError(t, err, errOut)
 	assert.Equal(t, "dev of crew default", opsAsk(t, ops, "A-1").Entered)
 
-	_, errOut, err = target.zm(t, "", "thread-1", "todo", "answer", "A-1", "yes, tonight")
+	_, errOut, err = target.Zm(t, "", "thread-1", "todo", "answer", "A-1", "yes, tonight")
 	require.NoError(t, err, errOut)
 	assert.Equal(t, "role codex-thread, entered by dev of crew default", opsAsk(t, ops, "A-1").ClosedBy)
 
-	out, _, err := target.zm(t, "", "", "log")
+	out, _, err := target.Zm(t, "", "", "log")
 	require.NoError(t, err)
 	assert.Contains(t, out, "(entered by dev of crew default)")
 
 	// A Codex thread no seat runs: no crew's seat is named, but with a shared seat on the node it cannot be told from a child of one, so
 	// its answer is not the owner's own (ownerHand); the plain terminal's is.
-	_, errOut, err = target.zm(t, "", "thread-owner", "todo", "add", "Rotate the logs?")
+	_, errOut, err = target.Zm(t, "", "thread-owner", "todo", "add", "Rotate the logs?")
 	require.NoError(t, err, errOut)
 	assert.Empty(t, opsAsk(t, ops, "A-2").Entered)
 
-	_, errOut, err = target.zm(t, "", "thread-owner", "todo", "answer", "A-2", "yes")
+	_, errOut, err = target.Zm(t, "", "thread-owner", "todo", "answer", "A-2", "yes")
 	require.NoError(t, err, errOut)
 	assert.Equal(t, "role codex-thread", opsAsk(t, ops, "A-2").ClosedBy)
 
-	_, errOut, err = target.zm(t, "", "", "todo", "add", "Rotate the keys?")
+	_, errOut, err = target.Zm(t, "", "", "todo", "add", "Rotate the keys?")
 	require.NoError(t, err, errOut)
 
-	_, errOut, err = target.zm(t, "", "", "todo", "answer", "A-3", "yes")
+	_, errOut, err = target.Zm(t, "", "", "todo", "answer", "A-3", "yes")
 	require.NoError(t, err, errOut)
 	assert.Equal(t, "owner", opsAsk(t, ops, "A-3").ClosedBy)
 
 	// The seat working its own crew enters nothing.
-	_, errOut, err = seats.zm(t, "", "thread-1", "todo", "add", "--option", "yes", "--option", "no", "Ship it?")
+	_, errOut, err = seats.Zm(t, "", "thread-1", "todo", "add", "--option", "yes", "--option", "no", "Ship it?")
 	require.NoError(t, err, errOut)
 
 	c, err := crew.Load(def)
@@ -158,7 +158,7 @@ func seatCrew(t *testing.T, ops, path, roles string, threads map[string]string) 
 	text := strings.Replace(string(raw), "  dev:\n    boot: hello\n", roles, 1)
 	require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
 
-	return newCodexSeatCrew(t, path, threads).pids
+	return newCodexSeatCrew(t, path, threads).Pids
 }
 
 // sharedSeatCrew is seatCrew with every seat of threads on the shared Codex daemon.
@@ -215,7 +215,7 @@ func enteredAcross(t *testing.T, target string, pidsOf func(path string) map[str
 		var out, errb bytes.Buffer
 
 		root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: func(s *shift.Shift) {
-			s.Tmux = seatTmux{Tmux: s.Tmux, pids: pidsOf(s.Crew.Path)}
+			s.Tmux = seatTmux{Tmux: s.Tmux, Pids: pidsOf(s.Crew.Path)}
 		}}})
 		root.SetArgs(append([]string{"--crew", target}, args...))
 		err := root.Execute()
@@ -325,7 +325,7 @@ func TestEnteredFromASharedCodexSeatAcrossCrews(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(lab), 0o700))
 		require.NoError(t, os.WriteFile(lab, []byte(strings.Replace(strings.Replace(string(raw), "name: ops\n", "name: lab\n", 1),
 			"  dev:\n    boot: hello\n", "  review:\n    runtime: codex\n", 1)), 0o600))
-		pids = merge(pids, newCodexSeatCrew(t, lab, map[string]string{"review": "thread-2"}).pids)
+		pids = merge(pids, newCodexSeatCrew(t, lab, map[string]string{"review": "thread-2"}).Pids)
 
 		// Neither is named, and neither is the owner's own answer while default has a shared seat (ownerHand).
 		for _, thread := range []string{"thread-owner", "thread-2"} {
@@ -563,7 +563,7 @@ func TestActAsIsUnchangedByThePrivateSeatOfASharedCrew(t *testing.T) {
 	seats := newCodexSeatCrew(t, file, map[string]string{"dev": "thread-1", "review": "thread-2"})
 
 	for thread, want := range map[string]string{"thread-1": "dev", "thread-2": "review", "thread-3": "codex-thread"} {
-		_, errOut, err := seats.zm(t, "", thread, "note", "--if-up=false", "from "+thread)
+		_, errOut, err := seats.Zm(t, "", thread, "note", "--if-up=false", "from "+thread)
 		require.NoError(t, err, errOut)
 		assert.Contains(t, dispatcherLines(t, file), want+": from "+thread, thread)
 	}

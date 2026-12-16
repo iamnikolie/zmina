@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,187 +17,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/doctor"
-	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
-	"github.com/iamnikolie/zmina/internal/tmux"
 )
-
-const (
-	// reviewSeats are the roles of the crews these tests run the loop in; every one is down until zmina starts it. A review
-	// goes to the other model family than its author's: dev runs claude, reviewer and dev2 name a model of the other family.
-	reviewSeats = "  dev: {}\n  dev2: {model: gpt-6}\n  reviewer: {model: gpt-6}\n"
-	// reviewRoutes names reviewer for a first review and dev2 for a later one (dev for work of dev2's family); the pool is
-	// the two developers.
-	reviewRoutes = "routes:\n  - review: {first: reviewer, again: [dev2, dev]}\n  - pool: {seats: [dev, dev2]}\n"
-)
-
-// reviewCrew is a crew with an api repo and the review loop on (or off, with key ""): key is the lines put with the roles.
-func reviewCrew(t *testing.T, seats, key string) string {
-	t.Helper()
-
-	return reviewCrewRoutes(t, seats, reviewRoutes, key)
-}
-
-// reviewCrewRoutes is reviewCrew with routes of its own.
-func reviewCrewRoutes(t *testing.T, seats, routes, key string) string {
-	t.Helper()
-
-	file := testCrew(t, seats+routes+key)
-
-	repo := filepath.Join(filepath.Dir(file), "api")
-	require.NoError(t, os.MkdirAll(repo, 0o700))
-	testgit.Run(t, repo, "init", "-q", "-b", "main")
-	require.NoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("a"), 0o600))
-	testgit.Run(t, repo, "add", ".")
-	testgit.Run(t, repo, "commit", "-q", "-m", "a")
-
-	return file
-}
-
-// as runs what follows as a role of the crew (a session's $ZMINA_ROLE); "" is the owner's hand.
-func as(t *testing.T, role string) { t.Helper(); t.Setenv("ZMINA_ROLE", role) }
-
-// workTask records a task for role with a worktree and a commit in it, as the owner's hand, and returns its id.
-func workTask(t *testing.T, file, role string) string {
-	t.Helper()
-
-	as(t, "")
-
-	out, _, err := zm(t, file, "task", "new", role, "--repo", "api", "--worktree", "fix the login form")
-	require.NoError(t, err)
-
-	id := strings.Fields(out)[0]
-	commit(t, strings.Fields(strings.SplitN(out, "worktree ", 2)[1])[0], "work-"+id)
-
-	return id
-}
-
-// closeAs closes a task as a role, as its session does, and returns what the command said.
-func closeAs(t *testing.T, file, role, id string, args ...string) string {
-	t.Helper()
-
-	as(t, role)
-	saveHandoff(t, file, id, args)
-
-	out, errOut, err := zm(t, file, append([]string{"task", "done", id}, args...)...)
-	require.NoError(t, err, errOut)
-	as(t, "")
-
-	return out
-}
-
-// testHandoff is the result a test's role saves before it closes a step of a work.
-const testHandoff = `{"summary":"done","done":"the change","remaining":"nothing","open_questions":"none","artifacts":"the branch","next_step":"none"}`
-
-// saveHandoff saves the handoff a step of a work closes with, as its role would, unless the close brings its own (--result,
-// a review's --verdict, a verify's --findings, --force) or the task is no step or has one saved already.
-func saveHandoff(t *testing.T, file, id string, args []string) {
-	t.Helper()
-
-	for _, a := range args {
-		if a == "--result" || a == "--verdict" || a == "--findings" || a == "--force" || strings.HasPrefix(a, "--result=") ||
-			strings.HasPrefix(a, "--verdict=") {
-			return
-		}
-	}
-
-	tk, err := cli.TaskStore(mustCrew(t, file)).Get(id)
-	if err != nil || len(tk.Works) == 0 || tk.Result != nil || tk.Review != nil || tk.Verify != nil || !tk.State.Active() {
-		return
-	}
-
-	path := handoffFile(t, file, id)
-
-	_, errOut, err := zm(t, file, "task", "result", id, "--file", path)
-	require.NoError(t, err, errOut)
-}
-
-func readTask(t *testing.T, file, id string) task.Task {
-	t.Helper()
-
-	got, err := cli.TaskStore(mustCrew(t, file)).Get(id)
-	require.NoError(t, err)
-
-	return got
-}
-
-func taskCount(t *testing.T, file string) int {
-	t.Helper()
-
-	all, err := cli.TaskStore(mustCrew(t, file)).All()
-	require.NoError(t, err)
-
-	return len(all)
-}
-
-// dispatcherLines are what waits for the dispatcher: signals and notes, as written.
-func dispatcherLines(t *testing.T, file string) []string {
-	t.Helper()
-
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-
-	var out []string
-
-	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
-		for _, sig := range s.State.Signals {
-			out = append(out, shift.SignalBody(sig))
-		}
-
-		out = append(out, s.State.Notes...)
-
-		return nil
-	}))
-
-	return out
-}
-
-func isUp(t *testing.T, file, role string) bool {
-	t.Helper()
-
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-
-	var up bool
-
-	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
-		p, err := s.Tmux.Probe(role)
-		up = p.State == tmux.Up
-
-		return err
-	}))
-
-	return up
-}
-
-func eventsNamed(t *testing.T, file, name string) []events.Event {
-	t.Helper()
-
-	all, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
-	require.NoError(t, err)
-
-	var out []events.Event
-
-	for _, e := range all {
-		if e.Event == name {
-			out = append(out, e)
-		}
-	}
-
-	return out
-}
-
-// beat runs the ticker's review step and returns what it printed.
-func reviewBeatOutput(t *testing.T, file string) string {
-	t.Helper()
-
-	var out bytes.Buffer
-
-	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
-	a.wired().Beat("review", time.Now())
-
-	return out.String()
-}
 
 // With the key absent nothing is stamped, made or changed: a role's close is told to the dispatcher as it always was, and the
 // beat has nothing to do.
@@ -369,7 +191,7 @@ func TestASharedCodexSeatClosingAWorktreeTaskMakesTheReview(t *testing.T) {
 
 	saveHandoff(t, file, id, nil)
 
-	out, errOut, err := seats.zm(t, "", "thread-1", "task", "done", id, "--note", "shipped")
+	out, errOut, err := seats.Zm(t, "", "thread-1", "task", "done", id, "--note", "shipped")
 	require.NoError(t, err, errOut)
 	assert.Equal(t, "T-1 · dev · done\nreview: review T-2 of T-1 for reviewer, round 1 of 2\n", out)
 
@@ -390,7 +212,7 @@ func TestASharedCodexSeatsCloseIsToldToTheDispatcher(t *testing.T) {
 
 	saveHandoff(t, file, id, nil)
 
-	_, errOut, err := seats.zm(t, "", "thread-1", "task", "done", id, "--note", "shipped")
+	_, errOut, err := seats.Zm(t, "", "thread-1", "task", "done", id, "--note", "shipped")
 	require.NoError(t, err, errOut)
 
 	assert.Equal(t, "dev", readTask(t, file, id).Closed.By)
@@ -408,7 +230,7 @@ func TestAThreadOfNoSeatClosesAWorktreeTaskAsCodexThread(t *testing.T) {
 
 	saveHandoff(t, file, id, nil)
 
-	out, errOut, err := seats.zm(t, "", "thread-child", "task", "done", id, "--note", "shipped")
+	out, errOut, err := seats.Zm(t, "", "thread-child", "task", "done", id, "--note", "shipped")
 	require.NoError(t, err, errOut)
 	assert.Equal(t, "T-1 · dev · done\nreview: review T-2 of T-1 for reviewer, round 1 of 2\n", out)
 
@@ -420,7 +242,7 @@ func TestAThreadOfNoSeatClosesAWorktreeTaskAsCodexThread(t *testing.T) {
 
 	// The owner's own shell carries no thread: its close is the hand's, with no review.
 	other := workTask(t, file, "dev")
-	_, errOut, err = seats.zm(t, "", "", "task", "done", other, "--note", "shipped")
+	_, errOut, err = seats.Zm(t, "", "", "task", "done", other, "--note", "shipped")
 	require.NoError(t, err, errOut)
 	assert.Equal(t, "hand", readTask(t, file, other).Closed.By)
 	assert.Nil(t, readTask(t, file, other).Closed.Review)
@@ -434,7 +256,7 @@ func TestZminaRoleOverTheThreadDecidesWhoClosed(t *testing.T) {
 
 	saveHandoff(t, file, id, nil)
 
-	_, errOut, err := seats.zm(t, "dev2", "thread-1", "task", "done", id, "--note", "shipped")
+	_, errOut, err := seats.Zm(t, "dev2", "thread-1", "task", "done", id, "--note", "shipped")
 	require.NoError(t, err, errOut)
 	assert.Equal(t, "dev2", readTask(t, file, id).Closed.By)
 }
@@ -1487,32 +1309,4 @@ func TestAWorkDecidesItsStepsReview(t *testing.T) {
 
 	out = closeAs(t, file, "dev", id, "--result", res)
 	assert.Contains(t, out, "round 1 of 1")
-}
-
-// handoffFile is a handoff in the shape of task id's role, every section said, written to a file.
-func handoffFile(t *testing.T, file, id string) string {
-	t.Helper()
-
-	c := mustCrew(t, file)
-	body := testHandoff
-
-	tk, err := cli.TaskStore(c).Get(id)
-	require.NoError(t, err)
-
-	if r, err := c.Role(strings.SplitN(tk.Role, "#", 2)[0]); err == nil {
-		values := map[string]string{}
-		for _, sec := range c.HandoffFor(r).Sections {
-			values[sec.Name] = "done"
-		}
-
-		raw, err := json.Marshal(values)
-		require.NoError(t, err)
-
-		body = string(raw)
-	}
-
-	path := filepath.Join(t.TempDir(), "handoff.json")
-	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
-
-	return path
 }

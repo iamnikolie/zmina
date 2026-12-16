@@ -3,6 +3,7 @@ package clitest
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -113,4 +114,31 @@ func InboxOf(t *testing.T, file, role string) []string {
 	st := StateOf(t, file)
 
 	return append([]string(nil), st.Role(role).Inbox...)
+}
+
+// Beat is one beat of a crew's ticker, as far as what others read of it goes.
+func Beat(t *testing.T, file string) {
+	t.Helper()
+
+	a := Wired(&cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard})
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
+		s.State.LastTick = s.Now()
+
+		return nil
+	}))
+}
+
+// WithRole changes a role's saved state, as a command holding the lock would.
+func WithRole(t *testing.T, file, role string, fn func(rs *shift.RoleState)) {
+	t.Helper()
+
+	a := Wired(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file})
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { fn(s.State.Role(role)); return nil }))
+}
+
+// Marker is the later sweep's marker of the crew in file.
+func Marker(t *testing.T, file string) cli.SweepMarker {
+	t.Helper()
+
+	return cli.ReadSweepMarker(MustCrew(t, file).Layout().LaterSweep())
 }

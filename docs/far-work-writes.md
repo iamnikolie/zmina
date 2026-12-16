@@ -4,7 +4,7 @@ Status: parts 1 (the mesh op, internal/mesh/workact.go), 2 (the far side, intern
 
 ## The gap
 
-`zmina work ls|show <node>/<crew>` read a far crew: `remote()` (cmd/remote.go) runs the far zmina over the address
+`zmina work ls|show <node>/<crew>` read a far crew: `remote()` (internal/cli/meshing/remote.go) runs the far zmina over the address
 `zmina node peer add` stored. The write verbs `work done|drop|reopen` take only a local id. So a session that had the
 owner's yes to close `acme-box/ops/W-3` typed `ssh acme-box sudo -iu ops zmina work done W-3`. That write is the far
 node's plain hand: no signature, no receipt, and the far log says only `work W-3 done`, not who asked or from where.

@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"bytes"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,14 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/record"
-	"github.com/iamnikolie/zmina/internal/registry"
-	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
-	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
 // lateCrew is a crew with a dev and a review role, and T-1 for dev handed out as hand-out 3 to the session sess-new: the
@@ -529,8 +523,8 @@ func TestLateCheckpointIsKeptInTheStoreAndNotTheTasks(t *testing.T) {
 // while the conversation it left is a late reporter from then on.
 func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T) {
 	file := testCrew(t, "  dev:\n    handoff:\n      sections:\n        - name: draft\n")
-	n := &nowRoles{status: "idle"}
-	n.up(t, file, time.Now().Add(-30*time.Second).UTC().Truncate(time.Second))
+	n := &nowRoles{Status: "idle"}
+	n.Up(t, file, time.Now().Add(-30*time.Second).UTC().Truncate(time.Second))
 
 	c, err := crew.Load(file)
 	require.NoError(t, err)
@@ -547,9 +541,9 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 	require.NoError(t, os.WriteFile(body, []byte(`{"draft":"half done"}`), 0o600))
 
 	// Hand: the line is posted to the conversation the role runs, which the delivery is bound to; the role accepts it.
-	_, err = n.zm(t, file, "task", "new", "dev", "Review the change")
+	_, err = n.Zm(t, file, "task", "new", "dev", "Review the change")
 	require.NoError(t, err)
-	require.Len(t, n.posts, 1)
+	require.Len(t, n.Posts, 1)
 
 	first := delivery()
 	assert.Equal(t, 1, first.Gen)
@@ -557,7 +551,7 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 
 	asSession(t, "dev", "sid-1")
 
-	out, err := n.zm(t, file, "task", "accept", "1", "--handoff", first.ID)
+	out, err := n.Zm(t, file, "task", "accept", "1", "--handoff", first.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "1 accepted\n", out)
 
@@ -565,11 +559,11 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 	require.False(t, accepted.AcceptedAt.IsZero())
 
 	// The conversation changes under the running role: the /clear runs its session-start hook in the new one.
-	n.sid = "sid-2"
-	n.hook(t, file, "dev", "clear")
+	n.Sid = "sid-2"
+	n.Hook(t, file, "dev", "clear")
 	asSession(t, "dev", "sid-2")
 
-	_, err = n.zm(t, file, "task", "checkpoint", "1", "--file", body)
+	_, err = n.Zm(t, file, "task", "checkpoint", "1", "--file", body)
 	require.NoError(t, err, "the live conversation of the task's role holds the task")
 
 	moved := delivery()
@@ -604,7 +598,7 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 	// The conversation it left is not the live one: its report is late, kept and told.
 	asSession(t, "dev", "sid-1")
 
-	_, err = n.zm(t, file, "task", "result", "1", "--file", body)
+	_, err = n.Zm(t, file, "task", "result", "1", "--file", body)
 	require.Error(t, err)
 	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Contains(t, err.Error(), "this is not the session dev runs now")
@@ -621,7 +615,7 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 
 	saveHandoff(t, file, "T-1", nil)
 
-	_, err = n.zm(t, file, "task", "done", "1")
+	_, err = n.Zm(t, file, "task", "done", "1")
 	require.NoError(t, err)
 
 	tk, err = cli.TaskStore(c).Get("T-1")
@@ -629,87 +623,6 @@ func TestReportsFollowTheRolesLiveConversationAfterAClearInItsPane(t *testing.T)
 	require.NotNil(t, tk.Closed)
 	assert.Equal(t, 1, tk.Closed.Gen)
 	assert.False(t, tk.Closed.Unbound)
-}
-
-// codexSeatCrew is the Codex seats of a crew on a shared App Server daemon: the tools of such a seat run in the daemon's
-// process, so they carry the seat's thread (CODEX_THREAD_ID) and no ZMINA_ROLE. A seat is up under a bridge pid, and the
-// bridge's record in the crew's codex directory names its thread, as the real bridge writes it.
-type codexSeatCrew struct {
-	file string
-	pids map[string]int
-	// starter is the Claude session the daemon was started from, when a Claude role's tool started it: the daemon, and every
-	// seat's tool on it, keeps it in its environment (CLAUDE_CODE_SESSION_ID). "" for a daemon started from a plain shell.
-	starter string
-}
-
-// codexSeats is the crew-file lines of seats that run on the shared daemon, and what to put after them.
-func codexSeats(names ...string) string {
-	var out string
-
-	for _, name := range names {
-		out += "  " + name + ":\n    runtime: codex\n    codex_transport: shared\n"
-	}
-
-	return out
-}
-
-// newCodexSeatCrew brings the seats up on their threads (seat -> thread).
-func newCodexSeatCrew(t *testing.T, file string, threads map[string]string) *codexSeatCrew {
-	t.Helper()
-
-	c := &codexSeatCrew{file: file, pids: map[string]int{}}
-	reg := codex.Registry{Dir: filepath.Join(filepath.Dir(file), "codex")}
-	pid := 5000
-
-	for seat, thread := range threads {
-		pid++
-		c.pids[seat] = pid
-
-		require.NoError(t, reg.Save(codex.Record{Session: registry.Session{PID: pid, SessionID: thread, Name: seat}}))
-	}
-
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	require.NoError(t, a.WithState(func(s *shift.Shift) error {
-		for seat := range threads {
-			s.State.Role(seat).Up = true
-		}
-
-		return nil
-	}))
-
-	return c
-}
-
-// seatTmux answers for the seats that run on the daemon: up under their bridge's pid. Every other role is the real tmux's.
-type seatTmux struct {
-	shift.Tmux
-	pids map[string]int
-}
-
-func (m seatTmux) Probe(name string) (tmux.Pane, error) {
-	if pid, ok := m.pids[name]; ok {
-		return tmux.Pane{State: tmux.Up, PID: pid}, nil
-	}
-
-	return m.Tmux.Probe(name)
-}
-
-// zm runs a command as a tool of the daemon does: the role is $ZMINA_ROLE ("" for a daemon's tool) and the thread is
-// $CODEX_THREAD_ID.
-func (c *codexSeatCrew) zm(t *testing.T, role, thread string, args ...string) (string, string, error) {
-	t.Helper()
-
-	t.Setenv("ZMINA_ROLE", role)
-	t.Setenv("CLAUDE_CODE_SESSION_ID", c.starter)
-	t.Setenv("CODEX_THREAD_ID", thread)
-
-	var out, errb bytes.Buffer
-
-	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: func(s *shift.Shift) { s.Tmux = seatTmux{Tmux: s.Tmux, pids: c.pids} }}})
-	root.SetArgs(append([]string{"--crew", c.file}, args...))
-	err := root.Execute()
-
-	return out.String(), errb.String(), err
 }
 
 // codexLateCrew is T-1 for dev handed out as hand-out 3 to dev's thread thread-dev, with dev and review both on the shared daemon,
@@ -740,14 +653,14 @@ func TestASharedCodexSeatsCloseIsTheSeatsByItsThread(t *testing.T) {
 	seats := newCodexSeatCrew(t, l.file, map[string]string{"dev": "thread-dev", "review": "thread-review"})
 
 	// A thread of no seat (a child thread of dev, the owner's own Codex) is nobody: it closes as the hand, not late.
-	_, _, err := seats.zm(t, "", "thread-child", "task", "set", "1", "--note", "from a child thread")
+	_, _, err := seats.Zm(t, "", "thread-child", "task", "set", "1", "--note", "from a child thread")
 	require.NoError(t, err)
 
 	// The seat's own thread: its close is dev's, under the hand-out.
-	_, errOut0, err0 := seats.zm(t, "", "thread-dev", "task", "result", "1", "--file", handoffFile(t, l.file, "T-1"))
+	_, errOut0, err0 := seats.Zm(t, "", "thread-dev", "task", "result", "1", "--file", handoffFile(t, l.file, "T-1"))
 	require.NoError(t, err0, errOut0)
 
-	_, errOut, err := seats.zm(t, "", "thread-dev", "task", "done", "1", "--note", "shipped")
+	_, errOut, err := seats.Zm(t, "", "thread-dev", "task", "done", "1", "--note", "shipped")
 	require.NoError(t, err, errOut)
 
 	closed := l.task(t).Closed
@@ -769,7 +682,7 @@ func TestAThreadOfNoSeatActsAsCodexThreadWhereSeatsAreShared(t *testing.T) {
 	l := codexLateCrew(t)
 	seats := newCodexSeatCrew(t, l.file, map[string]string{"dev": "thread-dev", "review": "thread-review"})
 
-	_, _, err := seats.zm(t, "", "thread-child", "task", "done", "1", "--note", "shipped")
+	_, _, err := seats.Zm(t, "", "thread-child", "task", "done", "1", "--note", "shipped")
 	require.Error(t, err)
 	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Contains(t, err.Error(), "it is handed to dev, not codex-thread")
@@ -778,7 +691,7 @@ func TestAThreadOfNoSeatActsAsCodexThreadWhereSeatsAreShared(t *testing.T) {
 	assert.Equal(t, task.Open, l.task(t).State)
 
 	// The owner at a plain shell, which carries no thread, closes it as the hand.
-	_, errOut, err := seats.zm(t, "", "", "task", "done", "1", "--note", "shipped")
+	_, errOut, err := seats.Zm(t, "", "", "task", "done", "1", "--note", "shipped")
 	require.NoError(t, err, errOut)
 	assert.Equal(t, "hand", l.task(t).Closed.By)
 }
@@ -804,7 +717,7 @@ func TestAnotherSeatsThreadClosingTheTaskIsLate(t *testing.T) {
 	before := l.task(t)
 	seats := newCodexSeatCrew(t, l.file, map[string]string{"dev": "thread-dev", "review": "thread-review"})
 
-	_, _, err := seats.zm(t, "", "thread-review", "task", "done", "1", "--note", "not mine")
+	_, _, err := seats.Zm(t, "", "thread-review", "task", "done", "1", "--note", "not mine")
 	require.Error(t, err)
 	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Contains(t, err.Error(), "it is handed to dev, not review")
@@ -821,10 +734,10 @@ func TestAnotherSeatsThreadClosingTheTaskIsLate(t *testing.T) {
 	// hand-out all the same, as a Claude seat's live session does.
 	l.handOut(t, task.Delivery{ID: "pkt-b", Role: "dev", Gen: 4, Session: "thread-old", QueuedAt: time.Now().UTC()})
 
-	_, errOut0, err0 := seats.zm(t, "", "thread-dev", "task", "result", "1", "--file", handoffFile(t, l.file, "T-1"))
+	_, errOut0, err0 := seats.Zm(t, "", "thread-dev", "task", "result", "1", "--file", handoffFile(t, l.file, "T-1"))
 	require.NoError(t, err0, errOut0)
 
-	_, _, err = seats.zm(t, "", "thread-dev", "task", "done", "1", "--note", "shipped")
+	_, _, err = seats.Zm(t, "", "thread-dev", "task", "done", "1", "--note", "shipped")
 	require.NoError(t, err, "the live session of the task's role holds the hand-out by definition")
 	assert.Equal(t, "dev", l.task(t).Closed.By)
 }
@@ -835,13 +748,13 @@ func TestAnotherSeatsThreadClosingTheTaskIsLate(t *testing.T) {
 func TestASharedSeatsSessionIsItsThreadUnderADaemonAClaudeSessionStarted(t *testing.T) {
 	l := codexLateCrew(t)
 	seats := newCodexSeatCrew(t, l.file, map[string]string{"dev": "thread-dev", "review": "thread-review"})
-	seats.starter = "sess-dispatcher"
+	seats.Starter = "sess-dispatcher"
 
-	_, errOut, err := seats.zm(t, "dev", "thread-dev", "task", "result", "1", "--file", l.body(t, "the answer"))
+	_, errOut, err := seats.Zm(t, "dev", "thread-dev", "task", "result", "1", "--file", l.body(t, "the answer"))
 	require.NoError(t, err, errOut)
 	assert.Zero(t, l.lateEvents(t), "the seat's own thread holds the hand-out")
 
-	_, errOut, err = seats.zm(t, "dev", "thread-dev", "task", "done", "1", "--note", "shipped")
+	_, errOut, err = seats.Zm(t, "dev", "thread-dev", "task", "done", "1", "--note", "shipped")
 	require.NoError(t, err, errOut)
 
 	closed := l.task(t).Closed
@@ -857,7 +770,7 @@ func TestZminaRoleWinsOverTheThread(t *testing.T) {
 	l := codexLateCrew(t)
 	seats := newCodexSeatCrew(t, l.file, map[string]string{"dev": "thread-dev", "review": "thread-review"})
 
-	_, _, err := seats.zm(t, "review", "thread-dev", "task", "done", "1", "--note", "not mine")
+	_, _, err := seats.Zm(t, "review", "thread-dev", "task", "done", "1", "--note", "not mine")
 	require.Error(t, err)
 	assert.Equal(t, cli.ExitLate, exitCodeOf(t, err))
 	assert.Contains(t, err.Error(), "it is handed to dev, not review", "review by the environment, not dev by the thread")
@@ -873,23 +786,23 @@ func TestTaskAcceptRoleWorksWithTheThreadResolution(t *testing.T) {
 	// The hand-out is not confirmed for a session (nothing was submitted), which is the check after the one on who accepts.
 	notConfirmed := "handoff is not confirmed for this live session"
 
-	_, _, err := seats.zm(t, "", "thread-child", "task", "accept", "1", "--handoff", "pkt-a", "--role", "dev")
+	_, _, err := seats.Zm(t, "", "thread-child", "task", "accept", "1", "--handoff", "pkt-a", "--role", "dev")
 	require.Error(t, err)
 	assert.ErrorContains(t, err, notConfirmed, "a thread of no seat claims the seat by --role, as before")
 
-	_, _, err = seats.zm(t, "", "thread-dev", "task", "accept", "1", "--handoff", "pkt-a")
+	_, _, err = seats.Zm(t, "", "thread-dev", "task", "accept", "1", "--handoff", "pkt-a")
 	require.Error(t, err)
 	assert.ErrorContains(t, err, notConfirmed, "the seat's thread is dev without --role")
 
-	_, _, err = seats.zm(t, "", "thread-dev", "task", "accept", "1", "--handoff", "pkt-a", "--role", "dev")
+	_, _, err = seats.Zm(t, "", "thread-dev", "task", "accept", "1", "--handoff", "pkt-a", "--role", "dev")
 	require.Error(t, err)
 	assert.ErrorContains(t, err, notConfirmed)
 
-	_, _, err = seats.zm(t, "", "thread-review", "task", "accept", "1", "--handoff", "pkt-a", "--role", "dev")
+	_, _, err = seats.Zm(t, "", "thread-review", "task", "accept", "1", "--handoff", "pkt-a", "--role", "dev")
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "caller role review cannot claim dev")
 
-	_, _, err = seats.zm(t, "", "thread-child", "task", "accept", "1", "--handoff", "pkt-a")
+	_, _, err = seats.Zm(t, "", "thread-child", "task", "accept", "1", "--handoff", "pkt-a")
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "only assigned role dev can accept this handoff", "a thread of no seat with no --role is codex-thread: not the assigned role")
 }

@@ -308,14 +308,3 @@ func TestRemindLsShowsAnAlarmThatCouldNotBeDelivered(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, out, "call the bank")
 }
-
-// due moves an alarm into the past, as if its time had come while nobody looked.
-func due(t *testing.T, crewFile, id string) {
-	t.Helper()
-
-	c, err := crew.Load(crewFile)
-	require.NoError(t, err)
-
-	_, err = cli.AlarmStore(c).Move(id, time.Now().Add(-time.Minute), "", time.Now())
-	require.NoError(t, err)
-}

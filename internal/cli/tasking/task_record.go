@@ -80,7 +80,7 @@ func RecordExample(kind string) string {
 
 	parts := make([]string, 0, 8)
 
-	for _, sec := range RecordShape(c.HandoffFor(&r)).Sections {
+	for _, sec := range cli.RecordShape(c.HandoffFor(&r)).Sections {
 		parts = append(parts, fmt.Sprintf("%q:%q", sec.Name, "..."))
 	}
 
@@ -148,7 +148,7 @@ func (a *area) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command
 		if lessonErr != nil {
 			fmt.Fprintln(a.Err, "zmina: lessons not filed:", lessonErr)
 		}
-		d := record.Document{Version: 1, Kind: kind, Task: t.ID, Role: t.Role, By: s.By, At: s.Now(), Shape: RecordShape(s.Crew.HandoffFor(r)), Values: values}
+		d := record.Document{Version: 1, Kind: kind, Task: t.ID, Role: t.Role, By: s.By, At: s.Now(), Shape: cli.RecordShape(s.Crew.HandoffFor(r)), Values: values}
 		ref, err := record.Save(s.Crew.StateDir(), d)
 		if err != nil {
 			return err
@@ -285,19 +285,4 @@ func recordGist(d record.Document) string {
 // rev whole: --revision takes a hash's start as well as the hash, as long as one record in all those places has it.
 func resolveRecord(s *shift.Shift, t task.Task, kind, rev string) (string, string, error) {
 	return record.Find(s.Crew.StateDir(), kind, t.RecordSources(kind), rev)
-}
-
-// RecordShape is the shape a record is held to: the role's handoff shape without its lessons section. A shape names
-// that section to ask the role for lessons; what it writes there is filed as lessons and leaves the record, so the
-// record has no such section to carry, and a role with nothing learned may leave it out.
-func RecordShape(shape crew.HandoffShape) crew.HandoffShape {
-	out := crew.HandoffShape{Sections: make([]crew.Section, 0, len(shape.Sections))}
-
-	for _, sec := range shape.Sections {
-		if sec.Name != "lessons" {
-			out.Sections = append(out.Sections, sec)
-		}
-	}
-
-	return out
 }

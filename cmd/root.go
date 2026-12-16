@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -12,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/cli/cockpit"
+	"github.com/iamnikolie/zmina/internal/cli/meshing"
 	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/cli/shifting"
 	"github.com/iamnikolie/zmina/internal/cli/spending"
@@ -25,22 +24,7 @@ var version = "dev"
 
 // app is one run of the command line as cmd's commands see it: the run (cli.App) and the seams of the areas that
 // have not moved out of cmd yet (docs/cli-layers.md).
-type app struct {
-	*cli.App
-	// moveFault is where a test makes a node's process die in the middle of a move: it names a phase and returns the error that ends the
-	// step there (nil: never).
-	moveFault func(phase string) error
-}
-
-// copy is a with a run of its own: a command that runs another one quietly changes the copy's writers, never a's.
-func (a *app) copy() app {
-	c := *a
-	run := *a.App
-	run.Compose, run.Root, run.Wire = nil, nil, nil // the copy is composed over itself (wired)
-	c.App = &run
-
-	return c
-}
+type app struct{ *cli.App }
 
 // wired is a's run with what cmd composes into each shift it builds: the version and Compose (composeShift).
 func (a *app) wired() *cli.App {
@@ -49,33 +33,10 @@ func (a *app) wired() *cli.App {
 		a.AnswerTurn = running.AnswerTurn
 	}
 
-	if a.Remote == nil {
-		a.Remote = func(run *cli.App, cmd *cobra.Command, args []string, interactive bool) (bool, []string, error) {
-			return (&app{App: run}).remote(cmd, args, interactive)
-		}
-	}
-	if a.FarSend == nil {
-		a.FarSend = func(run *cli.App, ref cli.FarRef, what, kind string, payload any, head string) error {
-			return (&app{App: run}).farSend(ref, what, kind, payload, head)
-		}
-	}
-
-	if a.SyncNode == nil {
-		a.SyncNode = func(run *cli.App, ctx context.Context, me *mesh.Node, node string) error {
-			return (&app{App: run}).waitRound(ctx, me, node)
-		}
-	}
-
-	if a.HandAcross == nil {
-		a.HandAcross = func(run *cli.App, ctx context.Context, x *cli.AcrossLine) { (&app{App: run}).handAcross(ctx, x) }
-	}
-
-	if a.TellCrew == nil {
-		a.TellCrew = func(run *cli.App, to, line string) (string, error) { return (&app{App: run}).tellAlarm(to, line) }
-	}
+	meshing.Wire(a.App)
 
 	if a.Local == nil {
-		a.Local = cockpit.Services
+		a.Local = func(run *cli.App) *mesh.TerminalServices { return (&app{App: run}).terminalServices() }
 	}
 
 	if a.Compose == nil {
@@ -97,19 +58,6 @@ func (a *app) wired() *cli.App {
 // gets. The areas' integration tests build their runs with it.
 func Wire(run *cli.App) *cli.App { return (&app{App: run}).wired() }
 
-// ForCrew is this run aimed at one crew file (cli.App.Aimed), as cmd's app.
-func (a *app) ForCrew(path string) *app { return &app{App: a.Aimed(path)} }
-
-// CrewApp resolves a page call's crew key to one of the crews found (cli.App.CrewRun), as cmd's app.
-func (a *app) CrewApp(key string) (*app, error) {
-	run, err := a.CrewRun(key)
-	if err != nil {
-		return nil, err
-	}
-
-	return &app{App: run}, nil
-}
-
 // NewShift, ReadState and WithState are the run's, over the wired run: every shift cmd builds is composed.
 func (a *app) NewShift() (*shift.Shift, error) { return a.wired().NewShift() }
 
@@ -126,7 +74,7 @@ func (a *app) composeShift(s *shift.Shift) {
 		s.Node = n.Name
 	}
 
-	s.ReconcileMessages = a.reconcileMessages
+	meshing.Compose(a.App, s)
 	s.OtherCrews = func() []string { return cli.OtherCrews(a.CrewKey(), mesh.Address{}) }
 	s.ScoutTask = spending.ScoutTask(a.App)
 
@@ -138,8 +86,6 @@ func (a *app) composeShift(s *shift.Shift) {
 		s.PeerHeld = func() map[string][]string { return cli.PeersHeld(a.CrewKey(), time.Now()) }
 	}
 
-	// A line another crew's role wrote goes only while the two crews still stand in one organization.
-	s.Admitted = orgLineAdmitted
 }
 
 // NewRoot builds the whole command tree writing to out and errw.
@@ -189,7 +135,6 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 		a.AliasCommand("stop", "down", "--shift"),
 		a.AliasCommand("start", "up", "--shift"),
 		a.terminalAliases(),
-		a.messageAliases(),
 		shifting.ExplainAlias(a.App, "explain"),
 		shifting.ExplainAlias(a.App, "why"),
 	)

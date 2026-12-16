@@ -1,10 +1,8 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,7 +15,6 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
-	"github.com/iamnikolie/zmina/internal/pass"
 	"github.com/iamnikolie/zmina/internal/word"
 )
 
@@ -228,62 +225,6 @@ func TestTodoAddRefusesARepeat(t *testing.T) {
 
 	_, errOut, err = zmLine("acme", "todo", "add", "when may we deploy", "--about", "deploy window", "--option", "Monday", "--option", "now")
 	require.NoError(t, err, "%s: a word that was not read refuses nothing", errOut)
-}
-
-// The dispatcher pass tells a refused repeat by todo add's exit code, through what runs it (passRun, passError), however
-// long the refusal: a long question and answer in Cyrillic push the words "not asked" out of the error it keeps, and the
-// batch is still acked, the refusal a step refused.
-func TestPassTakesARefusedRepeatWhateverItsLength(t *testing.T) {
-	labWorld(t)
-
-	long := strings.Repeat("Окно деплоя для клиента откладывается до понедельника, ", 12)
-
-	_, _, err := zmLine("acme", "said", long, "--about", "окно деплоя")
-	require.NoError(t, err)
-
-	_, _, err = zmLine("acme", "todo", "add", "Когда можно выкатывать? "+long, "--about", "Окно деплоя", "--option", "сейчас", "--option", "потом")
-
-	var ee *cli.ExitError
-	require.ErrorAs(t, err, &ee)
-	require.Equal(t, word.RefusedExit, ee.Code)
-
-	// todo add as a process: what it printed, and its exit code.
-	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "said"), []byte("Error: "+ee.Msg+"\n"), 0o600))
-	script := filepath.Join(dir, "zmina")
-	require.NoError(t, os.WriteFile(script, []byte(fmt.Sprintf("#!/bin/sh\ncat %q\nexit %d\n", filepath.Join(dir, "said"), ee.Code)), 0o700))
-
-	var kept string
-
-	o := pass.Options{Role: "dispatcher", Dir: t.TempDir(), Budget: 5,
-		Zmina: func(ctx context.Context, args ...string) (string, error) {
-			switch args[0] {
-			case "todo":
-				out, err := passRun(ctx, script, args...)
-				if err != nil {
-					kept = err.Error()
-				}
-
-				return out, err
-			case "ls":
-				return `[{"role":"dispatcher","state":"up"},{"role":"alex","state":"up"}]`, nil
-			}
-
-			return "", nil
-		},
-		Seat: func(_ context.Context, _, _ string, _ float64, out any) (float64, error) {
-			*(out.(*pass.Answer)) = pass.Answer{Actions: []pass.Action{{Op: pass.OpOwner, Title: "Окно", Text: "Когда можно выкатывать? " + long,
-				Options: []string{"сейчас", "потом"}, Why: "клиент ждёт"}}}
-
-			return 0.01, nil
-		},
-	}
-
-	res := pass.Handle(context.Background(), o, "[zmina] S-4 alex: when to deploy (zmina S-4)")
-
-	require.NotEmpty(t, kept, "todo add ran and failed")
-	assert.NotContains(t, kept, "not asked", "the refusal's first words are cut from the error")
-	assert.Equal(t, []string{"S-4"}, res.Acked, "refused: %v", res.Refused)
 }
 
 // Another crew's state that does not read is a line of said ls, never a warning on the stderr of a role that asks the owner.

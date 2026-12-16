@@ -9,7 +9,6 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/clitest"
-	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/codex"
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
@@ -17,10 +16,8 @@ import (
 // TestMain runs the package's tests in the sandbox the command areas share (clitest.Main), with what cmd itself turns
 // off for its tests.
 func TestMain(m *testing.M) {
-	os.Exit(clitest.Main(m, func() {
-		// The daily worktree sweep's pass runs in the beat that claims it: a spawn would start this test binary.
-		working.SweepInBeat()
-	}))
+	clitest.UseTree(NewRoot, Wire)
+	os.Exit(clitest.Main(m, Sandbox))
 }
 
 func TestTheSandboxHoldsNoLiveCrew(t *testing.T) {

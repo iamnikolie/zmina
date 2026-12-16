@@ -18,18 +18,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/usage"
 )
 
-// beat is one beat of a crew's ticker, as far as what others read of it goes.
-func beat(t *testing.T, file string) {
-	t.Helper()
-
-	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, a.WithState(func(s *shift.Shift) error {
-		s.State.LastTick = s.Now()
-
-		return nil
-	}))
-}
-
 func stopped(t *testing.T, file string, at time.Time) {
 	t.Helper()
 

@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"io"
 	"strings"
@@ -13,7 +12,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
-	"github.com/stretchr/testify/require"
 )
 
 // zm runs one command line against a crew file, as a fresh process would.
@@ -30,7 +28,6 @@ func zm(t *testing.T, crewFile string, args ...string) (string, string, error) {
 }
 
 // The fixtures every area's tests share (internal/cli/clitest), by their old names here.
-const fakeClaude = clitest.FakeClaude
 
 var (
 	mustRead      = clitest.MustRead
@@ -79,23 +76,10 @@ func doctorCheck(name string, c *crew.Crew, add func(name, level, format string,
 	Wire(&cli.App{Out: io.Discard, Err: io.Discard}).Check(name, c, nil, add)
 }
 
-// doctorReport is zmina doctor's report of the crew file, every line.
-func doctorReport(t *testing.T, file string) []cli.DoctorCheck {
-	t.Helper()
-
-	out, _, _ := zm(t, file, "doctor", "--json")
-
-	var checks []cli.DoctorCheck
-	require.NoError(t, json.Unmarshal([]byte(out), &checks), out)
-
-	return checks
-}
-
 // The crews under a home the tests make (internal/cli/clitest), by the names these tests use.
 var (
 	uiHome     = clitest.CrewsHome
 	crewPathOf = clitest.CrewPathOf
-	zminaItems = clitest.HousekeepingAsks
 )
 
 var getItems = clitest.GetItems
@@ -166,3 +150,56 @@ func zmCode(t *testing.T, file, stdin string, args ...string) (string, string, i
 
 	return out.String(), errb.String(), code
 }
+
+// Moved to the shared fixtures (internal/cli/clitest), by their old names here.
+type codexSeatCrew = clitest.CodexSeatCrew
+type nowPeer = clitest.NowPeer
+type nowReg = clitest.NowReg
+type nowRoles = clitest.NowRoles
+type nowTmux = clitest.NowTmux
+type seatTmux = clitest.SeatTmux
+type waitClock = clitest.WaitClock
+
+const (
+	stopFailure  = clitest.StopFailure
+	reviewRoutes = clitest.ReviewRoutes
+	reviewSeats  = clitest.ReviewSeats
+	testHandoff  = clitest.TestHandoff
+)
+
+var (
+	eventsNamed      = clitest.EventsNamed
+	as               = clitest.As
+	askerSignals     = clitest.AskerSignals
+	beat             = clitest.Beat
+	bodies           = clitest.Bodies
+	closeAs          = clitest.CloseAs
+	codexSeats       = clitest.CodexSeats
+	commit           = clitest.Commit
+	countIn          = clitest.CountIn
+	dispatcherLines  = clitest.DispatcherLines
+	due              = clitest.Due
+	eventsOf         = clitest.EventsOf
+	exitCode         = clitest.ExitCode
+	flat             = clitest.Flat
+	handoffFile      = clitest.HandoffFile
+	ids              = clitest.Ids
+	isUp             = clitest.IsUp
+	kept             = clitest.Kept
+	marker           = clitest.Marker
+	newCodexSeatCrew = clitest.NewCodexSeatCrew
+	newWaitClock     = clitest.NewWaitClock
+	readTask         = clitest.ReadTask
+	resolveLine      = clitest.ResolveLine
+	resultFile       = clitest.ResultFile
+	reviewBeatOutput = clitest.ReviewBeatOutput
+	reviewCrew       = clitest.ReviewCrew
+	reviewCrewRoutes = clitest.ReviewCrewRoutes
+	saveHandoff      = clitest.SaveHandoff
+	shellSplit       = clitest.ShellSplit
+	taskCount        = clitest.TaskCount
+	waitResultFile   = clitest.WaitResultFile
+	withRole         = clitest.WithRole
+	workTask         = clitest.WorkTask
+	zmIn             = clitest.ZmIn
+)

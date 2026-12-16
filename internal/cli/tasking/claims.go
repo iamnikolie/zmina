@@ -47,7 +47,7 @@ func (a *area) premark(id, kind string, values map[string]string) *premarked {
 	vals := maps.Clone(values)
 	delete(vals, "lessons") // filed as lessons, never part of the record
 
-	shape := RecordShape(c.HandoffFor(r))
+	shape := cli.RecordShape(c.HandoffFor(r))
 
 	return &premarked{basis: marksBasis(t, shape), marks: cli.JudgeRecord(t, record.Document{Kind: kind, Shape: shape, Values: vals})}
 }

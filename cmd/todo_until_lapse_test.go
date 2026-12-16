@@ -26,7 +26,7 @@ var untilT0 = time.Date(2026, 3, 10, 15, 0, 0, 0, time.UTC)
 func untilApp(file string, now *time.Time) *app {
 	return &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file, ShiftSeams: func(s *shift.Shift) {
 		s.Now = func() time.Time { return *now }
-		s.Tmux = nowTmux{s.Tmux}
+		s.Tmux = nowTmux{Tmux: s.Tmux}
 	}}}
 }
 

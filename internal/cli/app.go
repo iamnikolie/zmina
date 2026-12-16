@@ -45,6 +45,9 @@ type App struct {
 	// PushTransport reaches the node a crew file is pushed to, or a move is made to (nil: mesh.Exec, the address book's ssh or command;
 	// tests set pipes).
 	PushTransport mesh.Transport
+	// MoveFault is where a test makes a node's process die in the middle of a move: it names a phase and returns the
+	// error that ends the step there (nil: none).
+	MoveFault func(phase string) error
 	// Compose gives a new shift what the layers above the run own: its node, the messages it reconciles, the other
 	// crews of the organization, the scout's tasks, the machine's duties, the lines it admits (nil: none; cmd sets
 	// it for every run it builds).

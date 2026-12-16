@@ -27,14 +27,6 @@ const (
 	assignOn = "reconcile: {assign: true}\n"
 )
 
-// withRole changes a role's saved state, as a command holding the lock would.
-func withRole(t *testing.T, file, role string, fn func(rs *shift.RoleState)) {
-	t.Helper()
-
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	require.NoError(t, a.WithState(func(s *shift.Shift) error { fn(s.State.Role(role)); return nil }))
-}
-
 // A task given to a seat that is down starts it, in the task's place, with the packet queued: the first line stays what scripts read.
 func TestTaskNewStartsADownSeatWithReconcileAssign(t *testing.T) {
 	file := testCrew(t, assignSeats+assignOn)

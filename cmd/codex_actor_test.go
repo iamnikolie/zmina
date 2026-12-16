@@ -29,15 +29,15 @@ func TestACodexThreadOfNoSeatSignsAsCodexThreadWhereSeatsAreShared(t *testing.T)
 		"the plain shell":     {"", "", "hand"},
 		"a role":              {"dev2", "thread-child", "dev2"},
 	} {
-		_, errOut, err := seats.zm(t, c.role, c.thread, "note", "--if-up=false", "from "+who)
+		_, errOut, err := seats.Zm(t, c.role, c.thread, "note", "--if-up=false", "from "+who)
 		require.NoError(t, err, errOut)
 
 		assert.Contains(t, dispatcherLines(t, file), c.want+": from "+who, who)
 
-		_, errOut, err = seats.zm(t, c.role, c.thread, "todo", "add", "a question from "+who, "--title", "q")
+		_, errOut, err = seats.Zm(t, c.role, c.thread, "todo", "add", "a question from "+who, "--title", "q")
 		require.NoError(t, err, errOut)
 
-		_, errOut, err = seats.zm(t, c.role, c.thread, "lesson", "add", "a rule from "+who, "--why", "it holds")
+		_, errOut, err = seats.Zm(t, c.role, c.thread, "lesson", "add", "a rule from "+who, "--why", "it holds")
 		require.NoError(t, err, errOut)
 	}
 
@@ -80,17 +80,17 @@ func TestCodexThreadHoldsNoAuthorityOfTheOwnersAndSaysHowTheOwnerActs(t *testing
 	file := testCrew(t, codexSeats("dev")+"  dev2: {}\n")
 	seats := newCodexSeatCrew(t, file, map[string]string{"dev": "thread-1"})
 
-	_, _, err := seats.zm(t, "", "thread-child", "limits", "release", "claude")
+	_, _, err := seats.Zm(t, "", "thread-child", "limits", "release", "claude")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "only the owner or the dispatcher can lift a hold")
 	assert.Contains(t, err.Error(), "acts as codex-thread and not as the owner")
 	assert.Contains(t, err.Error(), "run from a plain terminal")
 
 	// The plain shell, and a seat's own thread (which is a role: the dispatcher alone otherwise), are as they were.
-	_, _, err = seats.zm(t, "", "", "limits", "release", "claude")
+	_, _, err = seats.Zm(t, "", "", "limits", "release", "claude")
 	assert.NotContains(t, errString(err), "only the owner or the dispatcher")
 
-	_, _, err = seats.zm(t, "", "thread-1", "limits", "release", "claude")
+	_, _, err = seats.Zm(t, "", "thread-1", "limits", "release", "claude")
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "run from a plain terminal", "a seat is a role: no word of the owner's shell")
 
@@ -102,26 +102,26 @@ func TestCodexThreadHoldsNoAuthorityOfTheOwnersAndSaysHowTheOwnerActs(t *testing
 		return nil
 	}))
 
-	out, errOut, err := seats.zm(t, "", "thread-child", "ack", "S-1")
+	out, errOut, err := seats.Zm(t, "", "thread-child", "ack", "S-1")
 	require.NoError(t, err)
 	assert.Equal(t, "nothing acked\n", out)
 	assert.Contains(t, errOut, "S-1 is dev's line, not codex-thread's: left for dev to ack")
 
-	out, _, err = seats.zm(t, "", "thread-1", "ack", "S-1")
+	out, _, err = seats.Zm(t, "", "thread-1", "ack", "S-1")
 	require.NoError(t, err)
 	assert.Equal(t, "acked S-1\n", out)
 
-	out, _, err = seats.zm(t, "", "thread-1", "ack", "--all")
+	out, _, err = seats.Zm(t, "", "thread-1", "ack", "--all")
 	require.NoError(t, err)
 	assert.Equal(t, "acked S-2\n", out)
 
 	// plugin deliver is the ticker's and the owner's: a thread of no seat is not the owner.
-	_, _, err = seats.zm(t, "", "thread-child", "plugin", "deliver")
+	_, _, err = seats.Zm(t, "", "thread-child", "plugin", "deliver")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "a role (codex-thread) does not run it")
 	assert.Contains(t, err.Error(), "run it from a plain terminal")
 
-	_, _, err = seats.zm(t, "", "thread-1", "plugin", "deliver")
+	_, _, err = seats.Zm(t, "", "thread-1", "plugin", "deliver")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "a role (dev) does not run it", "a seat's tool is the seat's")
 }
@@ -167,12 +167,12 @@ func TestCodexThreadSignsSeatEditsRestoresRetentionAndRefusedScreenRules(t *test
 			file := testCrew(t, codexSeats("dev")+"  dev2: {}\nnonsense_key: 1\n") // a file with a warning of its own
 			seats := newCodexSeatCrew(t, file, map[string]string{"dev": "thread-1"})
 
-			_, errOut, err := seats.zm(t, c.role, c.thread, "seat", "set", "dev2", "about=notes")
+			_, errOut, err := seats.Zm(t, c.role, c.thread, "seat", "set", "dev2", "about=notes")
 			require.NoError(t, err, errOut)
 			assert.Equal(t, c.want, lastBy(t, file, "crew-changed"), "seat set")
 
 			// Something to put back: the file before that edit is version 1.
-			_, errOut, err = seats.zm(t, c.role, c.thread, "crew", "history", "--restore", "1")
+			_, errOut, err = seats.Zm(t, c.role, c.thread, "crew", "history", "--restore", "1")
 			require.NoError(t, err, errOut)
 			assert.Equal(t, c.want, lastBy(t, file, "crew-changed"), "crew history --restore")
 
@@ -181,14 +181,14 @@ func TestCodexThreadSignsSeatEditsRestoresRetentionAndRefusedScreenRules(t *test
 			require.NotEmpty(t, versions)
 			assert.Equal(t, c.want, versions[0].By, "the history names who too")
 
-			_, errOut, err = seats.zm(t, c.role, c.thread, "retention")
+			_, errOut, err = seats.Zm(t, c.role, c.thread, "retention")
 			require.NoError(t, err, errOut)
 			assert.Equal(t, c.want, lastBy(t, file, "retention"), "retention")
 
 			require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(file), "screen-rules.yaml"), []byte(badScreenRules), 0o600))
 			asNewProcess()
 
-			_, errOut, err = seats.zm(t, c.role, c.thread, "ls")
+			_, errOut, err = seats.Zm(t, c.role, c.thread, "ls")
 			require.NoError(t, err, errOut)
 			assert.Equal(t, c.want, lastBy(t, file, cli.ScreenRulesEvent), "a refused screen-rules.yaml")
 			assert.Equal(t, 1, strings.Count(errOut, "is ignored and the embedded screen rules stay in force"), errOut)
@@ -209,7 +209,7 @@ func TestCodexThreadSignsRetire(t *testing.T) {
 			file := testCrew(t, codexSeats("dev")+"  dev2: {}\n")
 			seats := newCodexSeatCrew(t, file, nil)
 
-			_, errOut, err := seats.zm(t, c.role, c.thread, "crew", "retire")
+			_, errOut, err := seats.Zm(t, c.role, c.thread, "crew", "retire")
 			require.NoError(t, err, errOut)
 			assert.Equal(t, c.want, lastBy(t, file, "crew-changed"), "retire")
 		})

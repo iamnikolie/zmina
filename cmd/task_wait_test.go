@@ -3,9 +3,6 @@ package cmd
 import (
 	"bytes"
 	"context"
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,57 +14,17 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
-// waitClock is the time of a wait that spends none: each pause moves the clock on and runs onPause with its number, from one,
-// where a test does what another process does while the command waits.
-type waitClock struct {
-	now     time.Time
-	pauses  []time.Duration
-	onPause func(n int)
-}
-
-func newWaitClock() *waitClock {
-	return &waitClock{now: time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)}
-}
-
-func (w *waitClock) clock() *cli.PollClock {
-	return &cli.PollClock{
-		NowFunc: func() time.Time { return w.now },
-		SleepFunc: func(d time.Duration) {
-			w.pauses = append(w.pauses, d)
-			w.now = w.now.Add(d)
-
-			if w.onPause != nil {
-				w.onPause(len(w.pauses))
-			}
-		},
-	}
-}
-
 // runWaiting runs a command line on a crew file as $ZMINA_ROLE, over clk and ctx.
 func runWaiting(t *testing.T, ctx context.Context, file string, clk *waitClock, args ...string) (string, string, error) {
 	t.Helper()
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, Clock: clk.clock()}})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, Clock: clk.Clock()}})
 	root.SetArgs(append([]string{"--crew", file}, args...))
 	err := root.ExecuteContext(ctx)
 
 	return out.String(), errb.String(), err
-}
-
-// waitResultFile is a result's JSON with the crew's default sections, summary and done as given.
-func waitResultFile(t *testing.T, summary, done string) string {
-	t.Helper()
-
-	raw, err := json.Marshal(map[string]string{"summary": summary, "done": done, "remaining": "none", "open_questions": "none",
-		"artifacts": "none", "next_step": "none"})
-	require.NoError(t, err)
-
-	path := filepath.Join(t.TempDir(), "result.json")
-	require.NoError(t, os.WriteFile(path, raw, 0o600))
-
-	return path
 }
 
 // closeWaited closes task id on file as role ("" the owner's hand), with a result when summary is set, and goes back to being
@@ -105,7 +62,7 @@ func TestTaskNewWaitPrintsTheResultOfATaskClosedMeanwhile(t *testing.T) {
 	as(t, "alex")
 
 	clk := newWaitClock()
-	clk.onPause = func(n int) {
+	clk.OnPause = func(n int) {
 		if n == 3 {
 			closeWaited(t, file, "dev", "alex", "T-1", "The table has 12 rows.", "", task.Done)
 		}
@@ -116,7 +73,7 @@ func TestTaskNewWaitPrintsTheResultOfATaskClosedMeanwhile(t *testing.T) {
 
 	assert.Equal(t, "summary:\nThe table has 12 rows.\n\ndone:\nlooked it up\n\nremaining:\nnone\n\nopen_questions:\nnone\n\nartifacts:\nnone\n\n"+
 		"next_step:\nnone\n", out, "the result, each section that says something, whole and named, in the order of the role's shape")
-	assert.Equal(t, []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second}, clk.pauses)
+	assert.Equal(t, []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second}, clk.Pauses)
 	assert.Equal(t, 1, strings.Count(errOut, "waiting up to 5m0s for T-1 to close"), errOut)
 	assert.Contains(t, errOut, "T-1 · dev", "what the command says of the task it files goes to stderr")
 	assert.Contains(t, errOut, "Ctrl-C stops the wait, the task stays as it is")
@@ -139,7 +96,7 @@ func TestTaskNewWaitPrintsTheNoteAClosureCarries(t *testing.T) {
 			as(t, "alex")
 
 			clk := newWaitClock()
-			clk.onPause = func(int) { closeWaited(t, file, "", "alex", "T-1", "", "use the archive", tc.state) }
+			clk.OnPause = func(int) { closeWaited(t, file, "", "alex", "T-1", "", "use the archive", tc.state) }
 
 			out, errOut, err := runWaiting(t, context.Background(), file, clk, "task", "new", "dev", "Which", "source?", "--wait", "1m")
 			require.NoError(t, err, errOut)
@@ -160,7 +117,7 @@ func TestTaskNewWaitSaysAClosureWithNothingToPrint(t *testing.T) {
 	as(t, "alex")
 
 	clk := newWaitClock()
-	clk.onPause = func(int) { closeWaited(t, file, "", "alex", "T-1", "", "", task.Done) }
+	clk.OnPause = func(int) { closeWaited(t, file, "", "alex", "T-1", "", "", task.Done) }
 
 	out, errOut, err := runWaiting(t, context.Background(), file, clk, "task", "new", "dev", "Ping", "--wait", "1m")
 	require.NoError(t, err, errOut)
@@ -184,7 +141,7 @@ func TestTaskNewWaitTimesOutWithTheTaskAsItWas(t *testing.T) {
 		"zmina task result T-1 --full (zmina task show T-1 for where it is)")
 
 	// 2s, 4s, 8s, 15s, then what is left of the 30s.
-	assert.Equal(t, []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 15 * time.Second, time.Second}, clk.pauses)
+	assert.Equal(t, []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 15 * time.Second, time.Second}, clk.Pauses)
 	assert.Equal(t, task.Open, readTask(t, file, "T-1").State)
 }
 
@@ -197,7 +154,7 @@ func TestTaskNewWaitStoppedLeavesTheTaskAsItIs(t *testing.T) {
 	defer cancel()
 
 	clk := newWaitClock()
-	clk.onPause = func(n int) {
+	clk.OnPause = func(n int) {
 		if n == 2 {
 			cancel()
 		}
@@ -208,7 +165,7 @@ func TestTaskNewWaitStoppedLeavesTheTaskAsItIs(t *testing.T) {
 	assert.Equal(t, 130, exitCode(err))
 	assert.Contains(t, errOut, "stopped waiting: T-1 stays as it is; read it when it closes: zmina task result T-1 --full")
 	assert.Equal(t, task.Open, readTask(t, file, "T-1").State)
-	assert.Len(t, clk.pauses, 2)
+	assert.Len(t, clk.Pauses, 2)
 }
 
 // TestTaskNewWaitIsRefusedForATaskGivenToItsCaller: a role that waits for its own task would wait for itself. Nothing is made.
@@ -221,7 +178,7 @@ func TestTaskNewWaitIsRefusedForATaskGivenToItsCaller(t *testing.T) {
 	out, _, err := runWaiting(t, context.Background(), file, clk, "task", "new", "dev", "Do", "it", "--wait", "1m")
 	require.ErrorContains(t, err, "--wait: dev would wait for its own task")
 	assert.Empty(t, out)
-	assert.Empty(t, clk.pauses)
+	assert.Empty(t, clk.Pauses)
 	assert.Zero(t, taskCount(t, file), "nothing was filed")
 
 	// Without --wait it is the task it always was.
@@ -268,10 +225,10 @@ func TestTaskNewWaitDoesNotWaitOnATaskHeldForThePace(t *testing.T) {
 	assert.Equal(t, 1, exitCode(err))
 	assert.Empty(t, out)
 	assert.Contains(t, errOut, "T-1 · dev · waits for pace", "said on stderr, with the rest")
-	assert.Empty(t, clk.pauses)
+	assert.Empty(t, clk.Pauses)
 	assert.Equal(t, task.Waiting, readTask(t, file, "T-1").State)
 
-	clk.onPause = func(int) { closeWaited(t, file, "", "alex", "T-2", "", "done at once", task.Done) }
+	clk.OnPause = func(int) { closeWaited(t, file, "", "alex", "T-2", "", "done at once", task.Done) }
 
 	out, errOut, err = runWaiting(t, context.Background(), file, clk, "task", "new", "--class", "urgent", "dev", "The", "site",
 		"is", "down", "--wait", "5m")

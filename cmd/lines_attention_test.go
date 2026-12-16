@@ -26,8 +26,10 @@ func TestChatSnapshotCallsAnUnclearLineUnconfirmedNotFailed(t *testing.T) {
 	_, err = cockpit.Services(a.App).ChatSend("default", "dev", plain, "refused")
 	require.NoError(t, err)
 
-	c, err := a.CrewApp("default")
+	run, err := a.CrewRun("default")
 	require.NoError(t, err)
+
+	c := &app{App: run}
 	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
 		rs.LastSession, rs.LastRuntime = "session", "claude"

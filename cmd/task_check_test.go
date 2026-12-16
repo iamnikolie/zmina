@@ -56,17 +56,6 @@ func (c *checkCrew) task(t *testing.T, extra ...string) string {
 	return strings.Fields(strings.SplitN(out, "worktree ", 2)[1])[0]
 }
 
-// commit commits a new file in a worktree, so the task has a commit beyond its base.
-func commit(t *testing.T, wt, name string) string {
-	t.Helper()
-
-	require.NoError(t, os.WriteFile(filepath.Join(wt, name), []byte(name), 0o600))
-	testgit.Run(t, wt, "add", ".")
-	testgit.Run(t, wt, "commit", "-q", "-m", name)
-
-	return testgit.Run(t, wt, "rev-parse", "HEAD")
-}
-
 // exitCodeOf is the exit code an error ends the command with: its own, else 1.
 func exitCodeOf(t *testing.T, err error) int {
 	t.Helper()

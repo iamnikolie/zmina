@@ -245,12 +245,6 @@ func TestAutomaticSweepChecksAgainUnderTheLock(t *testing.T) {
 	assert.Equal(t, "T-9.json does not read", raced("dispatcher"))
 }
 
-func marker(t *testing.T, file string) cli.SweepMarker {
-	t.Helper()
-
-	return cli.ReadSweepMarker(mustCrew(t, file).Layout().LaterSweep())
-}
-
 // A failing attempt is not made again every beat: the marker keeps when the next may be, an hour on, and the log hears of each
 // reason once a day.
 func TestAutomaticSweepBacksOffAfterAFailureAndTellsEachReasonOnceADay(t *testing.T) {

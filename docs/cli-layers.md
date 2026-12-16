@@ -1,6 +1,6 @@
 # The command line in layers
 
-Status: steps 0, 1 and 2 are in (`internal/cli` with the run core: crew, shift, state, stores, actor, process table; `clitest`; the `reading` area). Step 4 has begun: `sim` (`internal/cli/simulate`), `learn` (`internal/cli/learning`) `doctor` with zmina's upkeep (`internal/cli/checkup`) what a crew spends (`internal/cli/spending`) the owner's rules and criteria (`internal/cli/ruling`) the work with its merge loop (`internal/cli/working`) the runtimes the roles run in, with their hooks and plugins (`internal/cli/running`), what waits on the owner: the to-do, decisions and the parked list (`internal/cli/asking`), the tasks with their reviews (`internal/cli/tasking`), show and doc (`internal/cli/showing`), zmina ui with its chat, terminals and plain words (`internal/cli/cockpit`), and the shift itself: init, ls, up, down, restart, peek, attach, the ticker and its units, watches, rotations, the state and its lock (`internal/cli/shifting`), and the crew file and its seats: its versions, push and pull, its clone shared over git, a seat added, changed, merged, placed or removed (`internal/cli/crewing`), and the lines a crew's roles are sent on this node: lines and their queue, acks, said, notes, reminders, alarms and sleep (`internal/cli/messaging`) are areas. The beat (`zmina tick`) stays in cmd: it runs every area's work in its order, which is composition. The move lands in steps, each one a pull request with every test green and no change in behaviour.
+Status: steps 0, 1 and 2 are in (`internal/cli` with the run core: crew, shift, state, stores, actor, process table; `clitest`; the `reading` area). Step 4 has begun: `sim` (`internal/cli/simulate`), `learn` (`internal/cli/learning`) `doctor` with zmina's upkeep (`internal/cli/checkup`) what a crew spends (`internal/cli/spending`) the owner's rules and criteria (`internal/cli/ruling`) the work with its merge loop (`internal/cli/working`) the runtimes the roles run in, with their hooks and plugins (`internal/cli/running`), what waits on the owner: the to-do, decisions and the parked list (`internal/cli/asking`), the tasks with their reviews (`internal/cli/tasking`), show and doc (`internal/cli/showing`), zmina ui with its chat, terminals and plain words (`internal/cli/cockpit`), and the shift itself: init, ls, up, down, restart, peek, attach, the ticker and its units, watches, rotations, the state and its lock (`internal/cli/shifting`), and the crew file and its seats: its versions, push and pull, its clone shared over git, a seat added, changed, merged, placed or removed (`internal/cli/crewing`), the lines a crew's roles are sent on this node: lines and their queue, acks, said, notes, reminders, alarms and sleep (`internal/cli/messaging`), and the mesh: the node, its certificates and peers, its sync and the courier, a role moved, taken, hopped or twinned to another node, the organization with its lines and dispatch, the shared space, and work and tasks across nodes (`internal/cli/meshing`) are areas. The beat (`zmina tick`) stays in cmd: it runs every area's work in its order, which is composition. The move lands in steps, each one a pull request with every test green and no change in behaviour.
 
 ## Why
 
@@ -100,15 +100,15 @@ fields stay with the `ui` area, outside `App`.
   children from several areas), adds aliases, help groups and the pre-run hook.
 - `sim` runs whole command lines through a fresh root. `cmd` puts its factories on the run: `App.Root` builds the
   whole tree over a run, `App.Wire` composes a run as cmd's own (version, `App.Compose`), so the simulated shift keeps
-  its seams, stdin and a fresh root a command. An area registers a child of `sys` or `task` with `Registry.AddUnder`; a command `cmd` still builds hangs under
-  an area's command with `registerUnder` (zmina seat move, until the mesh is an area); a command that
-  runs on the crew an address names goes through `App.RunRemote` (the mesh's addresses, set by cmd).
+  its seams, stdin and a fresh root a command. An area registers a child of another area's command (`sys`, `task`, `seat`) with `Registry.AddUnder`; a command that
+  runs on the crew an address names goes through `App.RunRemote` (the mesh's addresses: `meshing.Wire` sets the seams
+  other areas reach the mesh through, `App.Remote`, `App.FarSend`, `App.SyncNode`, `App.HandAcross`, `App.TellCrew`).
 - What a shift gets from areas still in `cmd` and from the mesh (its node, message reconciling, the other crews, the
   scout's tasks, duties, admitted lines) is composed by `cmd` through `App.Compose`; each piece moves down as its owner
   does.
 - The version stays stamped at `cmd.version` and is handed to `App`.
 - The run is shared by pointer: a command that copies its area's value to run another one quietly copies the run
-  too (`app.copy` in cmd), or the copy's writers become the original's.
+  too (`App.Copy`), or the copy's writers become the original's.
 - The lock and its transaction (`root.go`: lock, reread, unlock on panic, partial errors, flush, save, the final save
   error) move as one piece, unchanged.
 
@@ -130,8 +130,13 @@ list in the same commit: `TestProtectedPathsExist` sees a file that is gone, not
   integration test in the area's external test package (`package <area>_test`): it runs the whole tree through
   `cmd.NewRoot`, builds its runs with `cmd.Wire`, and reaches the area's internals and seams through the area's
   `export_test.go` (`learning.Over(run).LearnPass(...)`, `*learning.LearnSeat = ...`).
-- The whole-tree fixtures (a node home, a far node reached through a helper process, the outbox) take a
-  `clitest.Runner`, so `cmd`'s tests and the areas' integration tests share them.
+- The whole-tree fixtures (a node home, a far node reached through a helper process, the outbox, roles up in fake
+  tmux and registry, the review crews, codex seats, a wait's clock) live in `clitest`, so `cmd`'s tests and the areas'
+  integration tests share them. `clitest` cannot import `cmd`: the test package's `TestMain` hands it the tree
+  (`clitest.UseTree(cmd.NewRoot, cmd.Wire)`), over which `clitest.Zm`, `clitest.Wired` and `clitest.TreeOver` run, and
+  keeps the tree off the machine with `cmd.Sandbox` (the sweep in the beat, no login read).
+- A fixture that reaches an area's internals stays in that area's tests (the mesh's worlds of two nodes, in
+  `internal/cli/meshing`); the tests that build on it go with it.
 - An area's tests that build on fixtures of an area still in `cmd` (the rules' and the work's tests, which run task and todo
   commands alongside) stay in `cmd` until those fixtures move to `clitest`; they reach the area through what it exports for
   composition (`ruling.Pass`, `working.Loop`, `working.LoopPass`, `running.Look`, `running.Deliver`, `asking.LedgerScan`, `tasking.ReviewStep`) and the seams on `cli.App`.
