@@ -37,7 +37,7 @@ func (a *app) doctorCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			checks := a.diagnose()
-			checkNames(cmd.Root(), func(name, level, format string, args ...any) {
+			cli.CheckNames(cmd.Root(), func(name, level, format string, args ...any) {
 				checks = append(checks, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 			})
 
@@ -107,8 +107,8 @@ func (a *app) diagnose() []cli.DoctorCheck {
 	}
 
 	checkDisk(c, add)
-	checkScreenRules(c, add)
-	checkTurnDoctor(c, add)
+	cli.CheckScreenRules(c, add)
+	cli.CheckTurnDoctor(c, add)
 
 	hasClaude, hasCodex := false, false
 	for _, r := range c.Roles {
@@ -119,7 +119,7 @@ func (a *app) diagnose() []cli.DoctorCheck {
 		a.checkClaude(c, add)
 		a.checkRegistry(c, add)
 	}
-	checkSource(c, add)
+	cli.CheckSource(c, add)
 	doctor.CheckBoot(c, add)
 	doctor.CheckStart(c, time.Now(), add)
 	doctor.CheckContext(c, add)
@@ -247,15 +247,15 @@ func (a *app) diagnose() []cli.DoctorCheck {
 		}
 	}
 
-	checkPlanHolds(c, st, time.Now(), add)
-	doctor.CheckFailureHolds(c, st, supersededFailureHolds(c, st, doctor.FailureHolds(c, st, time.Now()), time.Now()), add)
+	cli.CheckPlanHolds(c, st, time.Now(), add)
+	doctor.CheckFailureHolds(c, st, cli.SupersededFailureHolds(c, st, doctor.FailureHolds(c, st, time.Now()), time.Now()), add)
 	doctor.CheckStores(c, time.Now(), add)
 	doctor.CheckRotations(c, time.Now(), add)
 	a.checkSockets(c, add)
 	checkVersions(c, st, add)
 	a.checkNode(add)
 	a.checkPlacement(c, st, add)
-	checkOrgDrift(c, a.CrewKey(), add)
+	cli.CheckOrgDrift(c, a.CrewKey(), add)
 
 	return out
 }
@@ -264,7 +264,7 @@ func (a *app) checkClaude(c *crew.Crew, add func(name, level, format string, arg
 	// Roles start with the caller's PATH less temp-dir shims: look claude up the same way.
 	rolePath := shift.RolePath(os.Getenv("PATH"))
 
-	bin, err := lookIn(rolePath, c.Claude)
+	bin, err := cli.LookIn(rolePath, c.Claude)
 	if err != nil {
 		add("claude", "fail", "%s is not on the roles' PATH (set claude: in the crew file)", c.Claude)
 
@@ -318,22 +318,6 @@ func (a *app) checkClaude(c *crew.Crew, add func(name, level, format string, arg
 	doctor.CheckLogin(bin, c.Namespace, time.Now(), add)
 }
 
-// lookIn finds an executable the way a process with that PATH would.
-func lookIn(path, name string) (string, error) {
-	if strings.Contains(name, "/") {
-		return exec.LookPath(name)
-	}
-
-	for _, d := range filepath.SplitList(path) {
-		p := filepath.Join(d, name)
-		if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
-			return p, nil
-		}
-	}
-
-	return "", exec.ErrNotFound
-}
-
 // checkRegistry reads Claude Code's session registry: zmina tells idle from busy by it, and it is not a public
 // interface.
 func (a *app) checkRegistry(c *crew.Crew, add func(name, level, format string, args ...any)) {
@@ -378,7 +362,7 @@ func (a *app) checkSockets(c *crew.Crew, add func(name, level, format string, ar
 }
 
 func (a *app) checkCodex(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	bin, err := lookIn(shift.RolePath(os.Getenv("PATH")), c.Codex)
+	bin, err := cli.LookIn(shift.RolePath(os.Getenv("PATH")), c.Codex)
 	if err != nil {
 		add("codex", "fail", "%s is not on the roles' PATH (set codex: in the crew file)", c.Codex)
 		return

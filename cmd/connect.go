@@ -10,11 +10,9 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"os/exec"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -41,9 +39,6 @@ const (
 	addrProxy   = "proxy"
 	addrLocal   = "this machine"
 )
-
-// interfaceAddrs is this machine's interface addresses (a variable for tests).
-var interfaceAddrs = net.InterfaceAddrs
 
 // tailnet is the address range Tailscale hands out (CGNAT space).
 var tailnet = &net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
@@ -80,7 +75,7 @@ func cockpitAddrs(bound string, allowHosts []string) []cockpitAddr {
 
 	switch ip := net.ParseIP(host); {
 	case ip != nil && ip.IsUnspecified():
-		addrs, _ := interfaceAddrs()
+		addrs, _ := cli.InterfaceAddrs()
 		for _, a := range addrs {
 			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil {
 				add(n.IP.To4())
@@ -283,50 +278,6 @@ func (a *app) connectFar(cmd *cobra.Command, node string, showQR bool) (bool, er
 	return true, nil
 }
 
-// localURL reports whether an address names this machine: loopback, or one of its interface addresses. A recorded
-// cockpit elsewhere (a LAN address this machine no longer holds) is not asked: the handoff secret would go to
-// whatever answers there now.
-func localURL(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "http" {
-		return false
-	}
-
-	host := u.Hostname()
-	if host == "localhost" {
-		return true
-	}
-
-	ip := net.ParseIP(host)
-	if ip == nil {
-		return false
-	}
-
-	if ip.IsLoopback() {
-		return true
-	}
-
-	addrs, _ := interfaceAddrs()
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
-			return true
-		}
-	}
-
-	return false
-}
-
-// alive reports whether a process runs under pid.
-func alive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-
-	err := syscall.Kill(pid, 0)
-
-	return err == nil || errors.Is(err, syscall.EPERM)
-}
-
 // startUIHint is how to start a cockpit a phone reaches.
 func startUIHint() string {
 	host := "<tailnet ip>"
@@ -345,7 +296,7 @@ func startUIHint() string {
 }
 
 func (a *app) connectHere(showQR bool) error {
-	r, ok := recordedCockpit()
+	r, ok := cli.RecordedCockpit()
 	if !ok {
 		return errors.New("no zmina ui runs on this machine; " + startUIHint())
 	}
@@ -379,7 +330,7 @@ func (a *app) connectHere(showQR bool) error {
 			"printed last", got.Wait)
 	case resp.StatusCode == http.StatusForbidden:
 		return fmt.Errorf("zmina ui on %s refused the handoff secret of %s: it is not the cockpit that wrote it; "+
-			"restart zmina ui", r.URL, uiStatePath())
+			"restart zmina ui", r.URL, cli.CockpitStatePath())
 	case resp.StatusCode != http.StatusOK || !parsed || len(got.Code) != 6:
 		return fmt.Errorf("zmina ui on %s makes no connect codes (an older zmina ui?): restart it with this zmina", r.URL)
 	}

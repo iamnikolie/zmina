@@ -8,10 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"math"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -523,4 +528,107 @@ func FirstLine(err error) error {
 	line, _, _ := strings.Cut(err.Error(), "\n")
 
 	return errors.New(line)
+}
+
+// CertLine says where a certificate stands, and what to run when it should be renewed. level is ok, warn or fail.
+func CertLine(c mesh.Cert, now time.Time) (level, text string) {
+	state, at := c.State(now)
+	renew := "on the owner's node run zmina node renew " + c.Name
+
+	switch state {
+	case mesh.CertValid:
+		return "ok", fmt.Sprintf("expires %s (%s)", at.UTC().Format(time.DateOnly), InDays(at, now))
+	case mesh.CertExpiring:
+		return "warn", fmt.Sprintf("expires %s (%s): %s", at.UTC().Format(time.DateOnly), InDays(at, now), renew)
+	case mesh.CertExpired:
+		if at.IsZero() {
+			return "fail", "its expiry does not read: " + renew
+		}
+
+		return "fail", fmt.Sprintf("expired %s (%s): it opens no session: %s", at.UTC().Format(time.DateOnly), InDays(at, now), renew)
+	}
+
+	return "warn", "no expiry (issued before certificates expired): it counts, and never runs out; once every node runs a " +
+		"zmina that reads expiries, " + renew
+}
+
+// InDays is how far off a time is, in whole days (to the nearest), in words.
+func InDays(at, now time.Time) string {
+	days := int(math.Round(at.Sub(now).Hours() / 24))
+
+	switch {
+	case days == 0:
+		return "today"
+	case days == 1:
+		return "in 1 day"
+	case days == -1:
+		return "1 day ago"
+	case days < 0:
+		return fmt.Sprintf("%d days ago", -days)
+	}
+
+	return fmt.Sprintf("in %d days", days)
+}
+
+// CourierLock is what a look at courier.lock found.
+type CourierLock struct {
+	// Held is that a courier holds the lock now.
+	Held bool
+	// PID is the pid the holder wrote into the file, for a message; 0 when there is none to read.
+	PID int
+	// Since is when the holder wrote it (the file's time of change: at its start, and never again while it lives); zero when
+	// nobody holds the lock.
+	Since time.Time
+}
+
+// ProbeCourierLock says whether a courier holds the lock at path without taking it for longer than the call: one
+// non-blocking shared lock, let go at once. It never makes, writes, truncates or removes the file, so a file that is not
+// there is a lock nobody holds, and the holder's pid is read only to be named. The one cost is that a courier that tries
+// for the lock in the instant the probe holds it finds it taken and ends with "already running"; its supervisor
+// starts it again.
+func ProbeCourierLock(path string) (CourierLock, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return CourierLock{}, nil
+	}
+
+	if err != nil {
+		return CourierLock{}, err
+	}
+
+	defer func() { _ = f.Close() }()
+
+	err = syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
+	if err == nil {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+
+		return CourierLock{}, nil
+	}
+
+	if !errors.Is(err, syscall.EWOULDBLOCK) {
+		return CourierLock{}, fmt.Errorf("lock: %w", err)
+	}
+
+	held := CourierLock{Held: true}
+
+	if raw, err := os.ReadFile(path); err == nil {
+		held.PID, _ = strconv.Atoi(strings.TrimSpace(string(raw)))
+	}
+
+	if st, err := f.Stat(); err == nil {
+		held.Since = st.ModTime()
+	}
+
+	return held, nil
+}
+
+// SeenWithin is how old what a peer told may be before it is said to be old, and before tell asks again.
+const SeenWithin = 2 * time.Minute
+
+func SeenAgo(at, now time.Time) string {
+	if d := now.Sub(at); d > SeenWithin {
+		return ", as of " + txt.Age(d) + " ago"
+	}
+
+	return ""
 }

@@ -16,7 +16,7 @@ import (
 // attaches to alex where the crew places it (attachLine). A line whose first word is a
 // command or names nothing is itself, so cobra runs it or suggests the command meant.
 func byName(root *cobra.Command, args []string) ([]string, error) {
-	n := cli.NameIndex{Commands: commandWords(root)}
+	n := cli.NameIndex{Commands: cli.CommandWords(root)}
 	if len(args) == 0 || n.Command(args[0]) {
 		// After the crew flags, a word close to an old name is told the command it is now, as a first word is below.
 		if w := firstWord(root, args); w != "" && !n.Command(w) {
@@ -235,20 +235,10 @@ func commandPath(c *cobra.Command) string {
 	return strings.Join(words, " ")
 }
 
-// commandWords are every top-level command name and alias, hidden ones too, and the ones cobra adds as it runs.
-func commandWords(root *cobra.Command) []string {
-	out := []string{"help", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd}
-	for _, c := range root.Commands() {
-		out = append(append(out, c.Name()), c.Aliases...)
-	}
-
-	return out
-}
-
 // nameLine is the names to type that zmina --help shows first: each organization with its crews' shorts, a lone crew as
 // itself; "" when this node has none. A name a command shadows is not one to type: doctor says it.
 func nameLine(root *cobra.Command) string {
-	n := cli.NameIndex{Commands: commandWords(root)}
+	n := cli.NameIndex{Commands: cli.CommandWords(root)}
 	n.Read()
 
 	orgs := n.OrgMembers()
@@ -274,30 +264,3 @@ func nameLine(root *cobra.Command) string {
 	return "Names to type, zmina <name> [<crew>] [<role> | <command>]: " + strings.Join(words, " · ")
 }
 
-// checkNames is doctor's look at the names: each word the way in by name reads otherwise than a reader could think.
-func checkNames(root *cobra.Command, add func(name, level, format string, args ...any)) {
-	n := cli.NameIndex{Commands: commandWords(root)}
-	paths := n.Read()
-	n.ReadRoles(paths, n.Crews)
-
-	clashes := n.Clashes()
-	for _, c := range n.Crews {
-		if files := paths[c]; len(files) > 1 {
-			clashes = append(clashes, fmt.Sprintf("two crews are named %s, %s: zmina %s runs in neither", c, strings.Join(files, " and "), c))
-		}
-	}
-
-	for _, c := range clashes {
-		add("names", "warn", "%s", c)
-	}
-
-	if len(clashes) == 0 {
-		add("names", "ok", "no organization, crew or role word is read two ways")
-	}
-
-	if n.Call != "" {
-		if far := n.FarCrews(n.Call); len(far) > 0 {
-			add("names", "ok", "%s here is the main crew; %s", n.Call, strings.Join(far, ", "))
-		}
-	}
-}

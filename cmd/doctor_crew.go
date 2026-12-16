@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -90,7 +91,7 @@ func checkToolVersions(c *crew.Crew, hasClaude, hasCodex bool, add func(name, le
 // checkRelease says the installed release against the range tested and returns it (2.1.336), empty when it could not
 // be read.
 func checkRelease(name, title, command, path string, tested versionRange, add func(name, level, format string, args ...any)) string {
-	bin, err := lookIn(path, command)
+	bin, err := cli.LookIn(path, command)
 	if err != nil {
 		return ""
 	}

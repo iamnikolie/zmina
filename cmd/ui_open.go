@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
 
@@ -23,16 +23,6 @@ import (
 
 // uiLoginTTL is how long a login code works.
 const uiLoginTTL = time.Minute
-
-func uiStatePath() string { return crew.ExpandHome("~/.zmina/ui.json") }
-
-type uiRunning struct {
-	URL     string `json:"url"`
-	PID     int    `json:"pid"`
-	Handoff string `json:"handoff"`
-	// Version is the cockpit's zmina version: it serves that one's code until it is started again.
-	Version string `json:"version,omitempty"`
-}
 
 // uiLogins hands out one-time login codes: to whoever shows the handoff secret, and to the server itself.
 type uiLogins struct {
@@ -93,12 +83,12 @@ func (l *uiLogins) take(code string) bool {
 
 // writeUIState records the running cockpit; dropUIState removes it while it is still this process's.
 func writeUIState(url string, l *uiLogins) error {
-	raw, err := json.Marshal(uiRunning{URL: url, PID: os.Getpid(), Handoff: l.handoff, Version: version})
+	raw, err := json.Marshal(cli.Cockpit{URL: url, PID: os.Getpid(), Handoff: l.handoff, Version: version})
 	if err != nil {
 		return err
 	}
 
-	path := uiStatePath()
+	path := cli.CockpitStatePath()
 	if err := fsx.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -107,18 +97,18 @@ func writeUIState(url string, l *uiLogins) error {
 }
 
 func dropUIState() {
-	var r uiRunning
+	var r cli.Cockpit
 
-	raw, err := os.ReadFile(uiStatePath())
+	raw, err := os.ReadFile(cli.CockpitStatePath())
 	if err == nil && json.Unmarshal(raw, &r) == nil && r.PID == os.Getpid() {
-		_ = os.Remove(uiStatePath())
+		_ = os.Remove(cli.CockpitStatePath())
 	}
 }
 
 // runningCockpit is the address to open when a cockpit already runs on this machine: its page with a one-time
 // login when it needs one. ok is false when none answers.
 func runningCockpit() (string, bool) {
-	r, ok := recordedCockpit()
+	r, ok := cli.RecordedCockpit()
 	if !ok {
 		return "", false
 	}
@@ -132,7 +122,7 @@ func runningCockpitAt(addr, token string) (string, bool) {
 	url := "http://" + addr + "/"
 
 	secret := ""
-	if r, ok := recordedCockpit(); ok && r.URL == url {
+	if r, ok := cli.RecordedCockpit(); ok && r.URL == url {
 		secret = r.Handoff
 	}
 
@@ -148,22 +138,6 @@ func runningCockpitAt(addr, token string) (string, bool) {
 func uiProbe() *http.Client {
 	return &http.Client{Timeout: 2 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-}
-
-func recordedCockpit() (uiRunning, bool) {
-	var r uiRunning
-
-	raw, err := os.ReadFile(uiStatePath())
-	if err != nil || json.Unmarshal(raw, &r) != nil || r.URL == "" || r.Handoff == "" {
-		return uiRunning{}, false
-	}
-
-	// The handoff secret goes only to a cockpit still running, at an address of this machine.
-	if !alive(r.PID) || !localURL(r.URL) {
-		return uiRunning{}, false
-	}
-
-	return r, true
 }
 
 // cockpitHandoff asks the cockpit at url for a one-time login code, showing the handoff secret or the token

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/duty"
@@ -43,7 +44,7 @@ func loginStampPath(dir string) string { return filepath.Join(dir, "login.json")
 // claude that could not tell leaves the todo as it is: only a definite answer opens or closes the item.
 func (a *app) loginBeat(now time.Time) {
 	c, err := crew.Load(a.CrewPath())
-	if err != nil || !hasClaudeRole(c) {
+	if err != nil || !cli.HasClaudeRole(c) {
 		return
 	}
 
@@ -76,7 +77,7 @@ func (a *app) loginBeat(now time.Time) {
 	}
 
 	// The claude roles start: the same binary, found the way a role finds it.
-	bin, err := lookIn(shift.RolePath(os.Getenv("PATH")), c.Claude)
+	bin, err := cli.LookIn(shift.RolePath(os.Getenv("PATH")), c.Claude)
 	if err != nil {
 		return
 	}

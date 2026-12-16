@@ -66,7 +66,7 @@ func (a *app) kitProbeCommand() *cobra.Command {
 				return err
 			}
 
-			bin, err := lookIn(shift.RolePath(os.Getenv("PATH")), c.Claude)
+			bin, err := cli.LookIn(shift.RolePath(os.Getenv("PATH")), c.Claude)
 			if err != nil {
 				return fmt.Errorf("%s is not on the roles' PATH (set claude: in the crew file)", c.Claude)
 			}

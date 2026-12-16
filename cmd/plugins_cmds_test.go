@@ -45,14 +45,14 @@ func TestPluginLs(t *testing.T) {
 	assert.Regexp(t, `pager +\S+ +ask,dialog +ask A-1 ok \w{3} \d\d:\d\d`, out)
 	assert.Regexp(t, `bad +\S+ +\S+ +ask A-1 failed \w{3} \d\d:\d\d: exit 1: no route to host · 1 waiting for a retry`, out)
 
-	var rows []pluginRow
+	var rows []cli.PluginRow
 
 	out, _, err = zm(t, file, "plugin", "ls", "--json")
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal([]byte(out), &rows))
 	require.Len(t, rows, 4)
 
-	by := map[string]pluginRow{}
+	by := map[string]cli.PluginRow{}
 	for _, r := range rows {
 		by[r.Name] = r
 	}
@@ -337,7 +337,7 @@ func TestPluginOnPathIsWarnedOf(t *testing.T) {
 	assert.Contains(t, out, filepath.Join(bin, "zmina-plugin-viapath")+" (on PATH)")
 	assert.Contains(t, out, filepath.Join(filepath.Dir(file), "plugins", "both"), "the crew's copy before PATH")
 
-	var rows []pluginRow
+	var rows []cli.PluginRow
 
 	out, _, err = zm(t, file, "plugin", "ls", "--json")
 	require.NoError(t, err)

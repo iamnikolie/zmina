@@ -10,6 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
+	"github.com/spf13/cobra"
 )
 
 // The way in by name: zmina <org> [<crew-short>] [role] [command ...]. This file is the rule that reads the words
@@ -448,4 +449,42 @@ func CrewWords(path, key string) []string {
 	}
 
 	return []string{"--config", key}
+}
+
+// CommandWords are every top-level command name and alias, hidden ones too, and the ones cobra adds as it runs.
+func CommandWords(root *cobra.Command) []string {
+	out := []string{"help", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd}
+	for _, c := range root.Commands() {
+		out = append(append(out, c.Name()), c.Aliases...)
+	}
+
+	return out
+}
+
+// CheckNames is doctor's look at the names: each word the way in by name reads otherwise than a reader could think.
+func CheckNames(root *cobra.Command, add func(name, level, format string, args ...any)) {
+	n := NameIndex{Commands: CommandWords(root)}
+	paths := n.Read()
+	n.ReadRoles(paths, n.Crews)
+
+	clashes := n.Clashes()
+	for _, c := range n.Crews {
+		if files := paths[c]; len(files) > 1 {
+			clashes = append(clashes, fmt.Sprintf("two crews are named %s, %s: zmina %s runs in neither", c, strings.Join(files, " and "), c))
+		}
+	}
+
+	for _, c := range clashes {
+		add("names", "warn", "%s", c)
+	}
+
+	if len(clashes) == 0 {
+		add("names", "ok", "no organization, crew or role word is read two ways")
+	}
+
+	if n.Call != "" {
+		if far := n.FarCrews(n.Call); len(far) > 0 {
+			add("names", "ok", "%s here is the main crew; %s", n.Call, strings.Join(far, ", "))
+		}
+	}
 }

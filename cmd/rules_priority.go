@@ -7,7 +7,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
-	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -18,7 +17,7 @@ import (
 
 // priorityFor is the priority rule as this crew's beat runs it; nil when the crew file sets the kind off (the default).
 func priorityFor(c *crew.Crew) *shift.Priority {
-	mode := priorityMode(c)
+	mode := cli.PriorityMode(c)
 	if mode == crew.RuleOff {
 		return nil
 	}
@@ -26,13 +25,6 @@ func priorityFor(c *crew.Crew) *shift.Priority {
 	return &shift.Priority{Mode: mode, Crew: cli.CrewKeyAt(c.Path), Others: func(now time.Time) ([]rule.PriorityCrew, []string) {
 		return priorityOthers(c.Path, now)
 	}}
-}
-
-// priorityMode is the mode the priority rule acts in: the crew file's, with on read as readRule reads it (on only when the owner's
-// hand set it, and only for a kind this build acts on: priority is not one of them yet, so on reads as shadow and nothing is held back
-// by the rule).
-func priorityMode(c *crew.Crew) crew.RuleMode {
-	return rulework.ReadRule(c, rule.KindPriority).Mode
 }
 
 // priorityOthers is every other crew of this machine that holds a seat start now (shift.State.HoldsStart), with its rank and oldest

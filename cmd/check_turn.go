@@ -7,7 +7,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/turn"
@@ -108,31 +107,4 @@ func checkTurnWords(crewPath, id string) string {
 	}
 
 	return ""
-}
-
-// checkTurnDoctor says, for a crew whose done check takes the machine's test turn, who holds it and who waits.
-func checkTurnDoctor(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	if c.DoneCheck == nil || !c.DoneCheck.Turn {
-		return
-	}
-
-	m, err := turn.FromEnv(os.Getenv)
-	if err != nil {
-		add("test turn", "warn", "%v", err)
-
-		return
-	}
-
-	st := m.Look()
-
-	var mine int
-
-	for _, w := range st.Waiting {
-		if w.Crew == c.Path {
-			mine++
-		}
-	}
-
-	add("test turn", "ok", "%d slot(s) at %s.<n>, %s; %d of this crew's checks waiting, each for %s at most", m.Slots,
-		m.Prefix, st, mine, donecheck.Span(c.DoneCheck.WaitLimit()))
 }

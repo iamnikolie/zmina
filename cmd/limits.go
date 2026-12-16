@@ -50,7 +50,7 @@ func (a *app) limitsCommand() *cobra.Command {
 			r.Thresholds = &marks
 
 			st, _ := shift.Read(c.StateDir())
-			r.Holds = planHolds(c, st, now)
+			r.Holds = cli.PlanHolds(c, st, now)
 
 			r = r.In(c.Location())
 

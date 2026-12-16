@@ -85,10 +85,10 @@ func TestVersionBeatNotifiesOwnerOnceADayPerSkew(t *testing.T) {
 	require.Len(t, notes, 1, "a day later it is told again while it lasts")
 
 	// Another skew is told at once and does not bring the first back.
-	raw, err := json.Marshal(uiRunning{URL: "http://127.0.0.1:7517/", PID: os.Getpid(), Handoff: "h", Version: "v1.0.0"})
+	raw, err := json.Marshal(cli.Cockpit{URL: "http://127.0.0.1:7517/", PID: os.Getpid(), Handoff: "h", Version: "v1.0.0"})
 	require.NoError(t, err)
-	require.NoError(t, os.MkdirAll(filepath.Dir(uiStatePath()), 0o700))
-	require.NoError(t, os.WriteFile(uiStatePath(), raw, 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Dir(cli.CockpitStatePath()), 0o700))
+	require.NoError(t, os.WriteFile(cli.CockpitStatePath(), raw, 0o600))
 
 	notes = beat(day.Add(25 * time.Hour))
 	require.Len(t, notes, 1)
@@ -97,7 +97,7 @@ func TestVersionBeatNotifiesOwnerOnceADayPerSkew(t *testing.T) {
 
 	// Restarted: the skew is forgotten, and one that comes back is told again at once.
 	set(func(st *shift.State) { st.Role("rev").Version = "v1.1.0" })
-	require.NoError(t, os.Remove(uiStatePath()))
+	require.NoError(t, os.Remove(cli.CockpitStatePath()))
 	assert.Empty(t, beat(day.Add(26*time.Hour)))
 
 	told := readVersionTold(dir)

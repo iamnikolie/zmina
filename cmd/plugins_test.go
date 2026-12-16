@@ -599,7 +599,7 @@ func TestPluginsAPartialLookWithholdsOnlyItsOwn(t *testing.T) {
 	deliver(t, file, now.Add(2*time.Minute))
 	assert.Equal(t, []string{"ask A-1", "ask A-2", "answered A-1"}, toldIDs(t, log), "A-1's end goes; A-2 is not judged")
 
-	var rows []pluginRow
+	var rows []cli.PluginRow
 
 	out, _, err := zm(t, file, "plugin", "ls", "--json")
 	require.NoError(t, err)

@@ -19,7 +19,7 @@ const pluginStuckMargin = 2 * time.Minute
 // checkPlugins is doctor's line for each plugin of the crew: where its program is (ok), that it is not found or is refused
 // (a program anyone could change is not run), or how its last run failed and when, with the events still waiting for a retry.
 func checkPlugins(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	rows, warns := pluginRows(c)
+	rows, warns := cli.PluginRows(c)
 
 	for _, w := range warns {
 		add("plugins", "warn", "%s", w)
@@ -59,7 +59,7 @@ func checkPlugins(c *crew.Crew, add func(name, level, format string, args ...any
 
 }
 
-func waitingWords(r pluginRow) string {
+func waitingWords(r cli.PluginRow) string {
 	out := ""
 
 	if r.Waiting > 0 {

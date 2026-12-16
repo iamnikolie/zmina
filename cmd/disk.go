@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -139,17 +140,6 @@ func withLevels(rs []diskReading) []diskReading {
 	return rs
 }
 
-// hasClaudeRole reports whether a role of the crew runs Claude Code.
-func hasClaudeRole(c *crew.Crew) bool {
-	for _, r := range c.Roles {
-		if r.IsClaude() {
-			return true
-		}
-	}
-
-	return false
-}
-
 // text is the reading as doctor says it: what, where, how much is left and, past a line, which one and what follows.
 func (r diskReading) text() string {
 	if r.Err != nil {
@@ -172,7 +162,7 @@ func (r diskReading) text() string {
 
 // checkDisk is doctor's look at the free space (see diskReadings), before the checks a full disk would explain.
 func checkDisk(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	for _, r := range diskReadings(c, hasClaudeRole(c)) {
+	for _, r := range diskReadings(c, cli.HasClaudeRole(c)) {
 		level := r.Level
 		if r.Err != nil {
 			level = "warn"
@@ -283,7 +273,7 @@ func (a *app) diskBeat(now time.Time) {
 
 	var low []diskReading
 
-	for _, r := range diskReadings(c, hasClaudeRole(c)) {
+	for _, r := range diskReadings(c, cli.HasClaudeRole(c)) {
 		if r.Err == nil && r.Level == "fail" {
 			low = append(low, r)
 		}

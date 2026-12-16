@@ -164,7 +164,7 @@ func TestNotifyArgvExpandsHome(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	require.NoError(t, notify(c, crew.NotifyReminder, "R-1", "~/not-a-path"))
+	require.NoError(t, cli.Notify(c, crew.NotifyReminder, "R-1", "~/not-a-path"))
 	assert.Equal(t, filepath.Join(home, "title")+" ~/not-a-path\n", string(mustRead(t, pushed)))
 }
 

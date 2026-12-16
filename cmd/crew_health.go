@@ -10,7 +10,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // otherCrews names the crews called key this node knows of, each with how it stands, leaving out skip. A node's
@@ -45,22 +44,11 @@ func otherCrews(key string, skip mesh.Address) []string {
 				continue
 			}
 
-			out = append(out, fmt.Sprintf("%s/%s (%s%s)", p.Name, key, h.Why(), seenAgo(p.CrewsAt, now)))
+			out = append(out, fmt.Sprintf("%s/%s (%s%s)", p.Name, key, h.Why(), cli.SeenAgo(p.CrewsAt, now)))
 		}
 	}
 
 	return out
-}
-
-// seenWithin is how old what a peer told may be before it is said to be old, and before tell asks again.
-const seenWithin = 2 * time.Minute
-
-func seenAgo(at, now time.Time) string {
-	if d := now.Sub(at); d > seenWithin {
-		return ", as of " + txt.Age(d) + " ago"
-	}
-
-	return ""
 }
 
 // warnStanding tells whoever reads a crew's ledger, on stderr, that it is retired or stood still.
@@ -109,7 +97,7 @@ func standingIn(node string, p mesh.Peer, to mesh.Address) (mesh.CrewHealth, tim
 // otherwise): one session. It reports false when that failed, so the caller does not wait for a dead peer twice.
 func (a *app) freshStanding(ctx context.Context, me *mesh.Node, to mesh.Address) bool {
 	p := cli.PeerOf(me, to.Node)
-	if to.Node == me.Name || len(p.Addrs) == 0 || time.Since(p.CrewsAt) <= seenWithin {
+	if to.Node == me.Name || len(p.Addrs) == 0 || time.Since(p.CrewsAt) <= cli.SeenWithin {
 		return true
 	}
 
@@ -124,7 +112,7 @@ func (a *app) freshStanding(ctx context.Context, me *mesh.Node, to mesh.Address)
 // said or a crew of its name is known, and how to queue on purpose.
 func notRunning(to mesh.Address, h mesh.CrewHealth, at time.Time) string {
 	line := fmt.Sprintf("%s is not running: %s%s; a line would wait there until someone starts it",
-		to, h.Why(), seenAgo(at, time.Now()))
+		to, h.Why(), cli.SeenAgo(at, time.Now()))
 
 	if h.MovedTo != "" {
 		line += ". Its live crew: " + h.MovedTo

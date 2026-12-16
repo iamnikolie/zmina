@@ -1,11 +1,11 @@
 package cmd
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -60,8 +60,8 @@ func joinStale(rs []staleRole) string {
 func checkVersions(c *crew.Crew, st *shift.State, add func(name, level, format string, args ...any)) {
 	add("versions", "ok", "this zmina is %s", version)
 
-	if r, ok := recordedCockpit(); ok && r.Version != version {
-		add("versions", "warn", "%s", cockpitSkew(r))
+	if r, ok := cli.RecordedCockpit(); ok && r.Version != version {
+		add("versions", "warn", "%s", cli.CockpitSkew(r, version))
 	}
 
 	if st == nil {
@@ -84,23 +84,5 @@ func checkVersions(c *crew.Crew, st *shift.State, add func(name, level, format s
 	if len(unknown) > 0 {
 		add("versions", "ok", "roles started by a zmina that did not record its version: %s",
 			strings.Join(unknown, ", "))
-	}
-}
-
-// cockpitSkew is what to say of a running cockpit of another version.
-func cockpitSkew(r uiRunning) string {
-	was := r.Version
-	if was == "" {
-		was = "an earlier version"
-	}
-
-	return fmt.Sprintf("zmina ui (pid %d) runs %s, this zmina is %s: stop it and run zmina ui again to serve "+
-		"this one", r.PID, was, version)
-}
-
-// noteCockpitSkew tells a zmina ui that found the cockpit running when that one is of another version.
-func (a *app) noteCockpitSkew() {
-	if r, ok := recordedCockpit(); ok && r.Version != version {
-		fmt.Fprintln(a.Err, "zmina:", cockpitSkew(r))
 	}
 }

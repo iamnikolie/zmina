@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/org"
 	"github.com/iamnikolie/zmina/internal/orgops"
@@ -39,39 +38,4 @@ func nodeLsOrgs(here string, owner ed25519.PublicKey, peers []mesh.Peer) []strin
 	}
 
 	return out
-}
-
-// checkOrgDrift is doctor's look at the organizations of this crew: the one its file names and each one this node holds a
-// declaration of that lists it, and whether the nodes that should hold that declaration hold this node's rev.
-func checkOrgDrift(c *crew.Crew, key string, add func(name, level, format string, args ...any)) {
-	me, err := cli.OpenNode()
-	if err != nil {
-		return
-	}
-
-	store := cli.OrgStore()
-
-	var names []string
-	if c.Org != "" && org.ValidName(c.Org) {
-		names = append(names, c.Org)
-	}
-
-	held, _ := store.Names()
-	for _, n := range held {
-		if d, err := store.Load(n, me.Owner); err == nil && slices.Contains(d.CrewNames(), key) && !slices.Contains(names, n) {
-			names = append(names, n)
-		}
-	}
-
-	if len(names) == 0 {
-		return
-	}
-
-	peers, _ := me.Peers()
-
-	for _, name := range names {
-		for _, n := range orgops.DriftOf(name, me.Name, me.Owner, peers) {
-			add("org", n.Level, "%s: %s", name, n.Text)
-		}
-	}
 }

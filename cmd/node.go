@@ -530,7 +530,7 @@ func (a *app) nodeLs() *cobra.Command {
 
 			fmt.Fprintf(a.Out, "node %s%s · crews: %s\n", v.Name, owner, strings.Join(crews, ", "))
 
-			level, text := certLine(me.Cert, now)
+			level, text := cli.CertLine(me.Cert, now)
 			fmt.Fprintf(a.Out, "  certificate%s: %s\n", map[string]string{"ok": "", "warn": " [warn]", "fail": " [fail]"}[level], text)
 
 			if v.Revoked != nil {
@@ -650,7 +650,7 @@ func peerLine(p mesh.Peer, now time.Time) string {
 			crews = append(crews, word)
 		}
 
-		parts = append(parts, "crews: "+strings.Join(crews, ", ")+seenAgo(p.CrewsAt, now))
+		parts = append(parts, "crews: "+strings.Join(crews, ", ")+cli.SeenAgo(p.CrewsAt, now))
 	}
 
 	return strings.Join(parts, " · ")
@@ -1412,7 +1412,7 @@ func peerCertNote(p mesh.Peer, now time.Time, revoked mesh.Revocations) string {
 
 	switch state, at := p.Cert.State(now); state {
 	case mesh.CertExpiring:
-		return " · certificate expires " + at.UTC().Format(time.DateOnly) + " (" + inDays(at, now) + ")"
+		return " · certificate expires " + at.UTC().Format(time.DateOnly) + " (" + cli.InDays(at, now) + ")"
 	case mesh.CertExpired:
 		return " · certificate expired (zmina node renew " + p.Name + ")"
 	}

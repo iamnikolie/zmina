@@ -798,7 +798,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				}
 
 				one := []task.Task{t}
-				withSetByFromLog(s.Crew, one)
+				cli.WithSetByFromLog(s.Crew, one)
 				t = one[0]
 				logged := func(was, now string) string {
 					if was == "" && now != "" {

@@ -144,16 +144,6 @@ func (a *app) beatReport(c *crew.Crew) {
 	}
 }
 
-// courierLog is where the courier's output goes when its service runs it: courier.log next to the crew file. The
-// retention pass cuts it as it cuts tick.log.
-func courierLog(c *crew.Crew) string { return c.Layout().CourierLog() }
-
-// courierRestartSeconds is the least time between two starts of the courier by its supervisor (launchd's
-// ThrottleInterval, systemd's RestartSec): launchd's own default, said out loud. A courier that ends at once
-// (a second one finds the first's lock; a crew file not there yet) is started again this often, each time one line in
-// courier.log; and one that ended for a new binary is back within it, the beat delivering meanwhile.
-const courierRestartSeconds = 10
-
 // courierOffSaid is what the ticker's install says of the courier when the crew file has courier: off.
 func courierOffSaid(removed bool) string {
 	if removed {
@@ -178,9 +168,3 @@ func courierNotLoaded(c *crew.Crew, there bool) string {
 	return "courier: not installed: zmina ticker install adds it"
 }
 
-// fileExists reports whether something is at path.
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-
-	return err == nil
-}

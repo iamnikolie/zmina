@@ -494,7 +494,7 @@ func laterBack(c *crew.Crew) map[string]time.Time {
 }
 
 // laterSummary is one line under the list when parked items pile up: how many have no day to come back and how many
-// are older than parkedAge, so the list gets taken, dropped or kept on purpose.
+// are older than cli.ParkedAge, so the list gets taken, dropped or kept on purpose.
 func laterSummary(items []later.Item, back map[string]time.Time, now time.Time) string {
 	undated, old := 0, 0
 
@@ -507,7 +507,7 @@ func laterSummary(items []later.Item, back map[string]time.Time, now time.Time) 
 			undated++
 		}
 
-		if now.Sub(it.Created) >= parkedAge {
+		if now.Sub(it.Created) >= cli.ParkedAge {
 			old++
 		}
 	}
@@ -516,6 +516,6 @@ func laterSummary(items []later.Item, back map[string]time.Time, now time.Time) 
 		return ""
 	}
 
-	return fmt.Sprintf("%d parked over %s, %d with no day to come back: take, drop or keep them", old, txt.Days(parkedAge),
+	return fmt.Sprintf("%d parked over %s, %d with no day to come back: take, drop or keep them", old, txt.Days(cli.ParkedAge),
 		undated)
 }

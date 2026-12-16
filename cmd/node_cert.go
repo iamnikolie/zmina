@@ -89,46 +89,6 @@ func viewCert(c mesh.Cert, now time.Time) certView {
 	return v
 }
 
-// certLine says where a certificate stands, and what to run when it should be renewed. level is ok, warn or fail.
-func certLine(c mesh.Cert, now time.Time) (level, text string) {
-	state, at := c.State(now)
-	renew := "on the owner's node run zmina node renew " + c.Name
-
-	switch state {
-	case mesh.CertValid:
-		return "ok", fmt.Sprintf("expires %s (%s)", at.UTC().Format(time.DateOnly), inDays(at, now))
-	case mesh.CertExpiring:
-		return "warn", fmt.Sprintf("expires %s (%s): %s", at.UTC().Format(time.DateOnly), inDays(at, now), renew)
-	case mesh.CertExpired:
-		if at.IsZero() {
-			return "fail", "its expiry does not read: " + renew
-		}
-
-		return "fail", fmt.Sprintf("expired %s (%s): it opens no session: %s", at.UTC().Format(time.DateOnly), inDays(at, now), renew)
-	}
-
-	return "warn", "no expiry (issued before certificates expired): it counts, and never runs out; once every node runs a " +
-		"zmina that reads expiries, " + renew
-}
-
-// inDays is how far off a time is, in whole days (to the nearest), in words.
-func inDays(at, now time.Time) string {
-	days := int(math.Round(at.Sub(now).Hours() / 24))
-
-	switch {
-	case days == 0:
-		return "today"
-	case days == 1:
-		return "in 1 day"
-	case days == -1:
-		return "1 day ago"
-	case days < 0:
-		return fmt.Sprintf("%d days ago", -days)
-	}
-
-	return fmt.Sprintf("in %d days", days)
-}
-
 // keyWord is a key as people name it: its first twelve hex digits.
 func keyWord(k []byte) string { return fmt.Sprintf("%x", k[:min(6, len(k))]) }
 
@@ -188,7 +148,7 @@ func (a *app) nodeRenew() *cobra.Command {
 // validWords is how long a fresh certificate counts, for the line that says it was made.
 func validWords(c mesh.Cert, now time.Time) string {
 	if at, has, _ := c.Expiry(); has {
-		return fmt.Sprintf("expires %s (%s)", at.UTC().Format(time.DateOnly), inDays(at, now))
+		return fmt.Sprintf("expires %s (%s)", at.UTC().Format(time.DateOnly), cli.InDays(at, now))
 	}
 
 	return "no expiry"
@@ -325,7 +285,7 @@ func (a *app) certBeat(me *mesh.Node, now time.Time) {
 			return
 		}
 
-		_, text := certLine(c, now)
+		_, text := cli.CertLine(c, now)
 		conds = append(conds, shift.Condition{Key: certKey + name, Title: "The mesh certificate of " + name + " " + certHeadline(c, now),
 			Text: who + " " + text + ".", Fix: "zmina node renew " + name + "  (on the owner's node)", Claim: certDuty})
 	}

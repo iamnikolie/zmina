@@ -17,9 +17,7 @@ import (
 const (
 	// askAge is how old an open ask for the owner gets before doctor names it.
 	askAge = 7 * 24 * time.Hour
-	// parkedAge is how old a parked item gets before doctor counts it.
-	parkedAge = 14 * 24 * time.Hour
-)
+	)
 
 // checkHygiene names what piles up while the plumbing is fine: old questions for the owner, old parked items, copies
 // of the crew file, worktrees of closed tasks. Each is one line with the command that shows it. st is the saved state
@@ -47,7 +45,7 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 	old = old[:0]
 
 	for _, it := range cli.LaterStore(c).Parked() {
-		if now.Sub(it.Created) >= parkedAge {
+		if now.Sub(it.Created) >= cli.ParkedAge {
 			old = append(old, it.ID)
 		}
 	}
@@ -58,7 +56,7 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 			sweep = "; later_sweep: {role: " + c.Dispatcher + "} in the crew file has the ticker hand them to a role for a verdict"
 		}
 
-		add("later", "warn", "%d parked over %s (%s): take, drop or keep them, zmina later ls%s", len(old), txt.Days(parkedAge),
+		add("later", "warn", "%d parked over %s (%s): take, drop or keep them, zmina later ls%s", len(old), txt.Days(cli.ParkedAge),
 			doctor.ClipList(old), sweep)
 	}
 
@@ -88,7 +86,7 @@ func checkRank(c *crew.Crew, add func(name, level, format string, args ...any)) 
 		return
 	}
 
-	switch priorityMode(c) {
+	switch cli.PriorityMode(c) {
 	case crew.RuleOff:
 		add("rank", "ok", "rank: %s · orders no start: rules: priority is off", c.Rank)
 	case crew.RuleOn:

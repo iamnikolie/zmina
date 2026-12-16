@@ -26,7 +26,7 @@ func (a *app) checkNode(add func(name, level, format string, args ...any)) {
 
 	now := time.Now()
 
-	level, text := certLine(me.Cert, now)
+	level, text := cli.CertLine(me.Cert, now)
 	add("node", level, "%s: certificate %s", me.Name, text)
 
 	list, err := me.Revocations()
@@ -51,7 +51,7 @@ func (a *app) checkNode(add func(name, level, format string, args ...any)) {
 		for _, h := range p.Crews {
 			if d := h.Silent(p.CrewsAt, now); d > 0 {
 				add("node", "warn", "%s/%s: %s%s (a ticker that died, or a node out of reach; zmina node ls)", p.Name, h.Crew,
-					mesh.SilentWords(d), seenAgo(p.CrewsAt, now))
+					mesh.SilentWords(d), cli.SeenAgo(p.CrewsAt, now))
 			}
 		}
 	}
@@ -88,7 +88,7 @@ func (a *app) checkNode(add func(name, level, format string, args ...any)) {
 		}
 
 		if state, _ := p.Cert.State(now); state == mesh.CertExpiring || state == mesh.CertExpired {
-			level, text := certLine(*p.Cert, now)
+			level, text := cli.CertLine(*p.Cert, now)
 			add("node", level, "%s: certificate %s", p.Name, text)
 		}
 	}

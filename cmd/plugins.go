@@ -34,77 +34,6 @@ func (a *app) pluginCommand() *cobra.Command {
 	return c
 }
 
-// pluginLast is how a plugin's newest run ended, for ls.
-type pluginLast struct {
-	At    time.Time `json:"at"`
-	Event string    `json:"event"`
-	ID    string    `json:"id"`
-	OK    bool      `json:"ok"`
-	Error string    `json:"error,omitempty"`
-}
-
-// pluginRow is one plugin in ls.
-type pluginRow struct {
-	Name string `json:"name"`
-	// Program is where its program is, empty when it is not found (Problem says why, and where it is looked for).
-	Program         string      `json:"program"`
-	Found           bool        `json:"found"`
-	Via             string      `json:"via,omitempty"`
-	Problem         string      `json:"problem,omitempty"`
-	Events          []string    `json:"events"`
-	QuietWhenActive string      `json:"quiet_when_active"`
-	Timeout         string      `json:"timeout"`
-	DialogAfter     string      `json:"dialog_after"`
-	Last            *pluginLast `json:"last,omitempty"`
-	// Open is what it was told of that is still open, Waiting the events waiting for another try. Partial is what the last
-	// look could not read, empty when it read all.
-	Open    int    `json:"open"`
-	Waiting int    `json:"waiting"`
-	Partial string `json:"partial,omitempty"`
-}
-
-// pluginRows reads every plugin of the crew: where its program is, and what its told file says of its last run.
-func pluginRows(c *crew.Crew) ([]pluginRow, []string) {
-	var (
-		rows  []pluginRow
-		warns []string
-	)
-
-	for _, pl := range c.Plugins {
-		row := pluginRow{Name: pl.Name, Events: pl.Events(), QuietWhenActive: spanOff(pl.QuietD()), Timeout: pl.TimeoutD().String(),
-			DialogAfter: pl.DialogAfterD().String()}
-
-		if prog, err := plugin.Resolve(pl, c.Layout().Dir); err != nil {
-			row.Problem = err.Error()
-		} else {
-			row.Program, row.Found, row.Via = prog.Path, true, prog.Via
-		}
-
-		st, err := plugin.Load(c.Layout().PluginTold(pl.Name))
-		if err != nil {
-			warns = append(warns, err.Error())
-		}
-
-		// What the told file says is data once it is read: quoted as any quotation, however it came to say it.
-		if l := st.Last; l != nil {
-			row.Last = &pluginLast{At: l.At, Event: shift.QuoteN(l.Event, 40), ID: shift.QuoteN(l.ID, 80), OK: l.OK, Error: shift.QuoteN(l.Err, 200)}
-		}
-
-		row.Open, row.Waiting, row.Partial = st.Open(), len(st.Queue), shift.QuoteN(st.Partial, 200)
-		rows = append(rows, row)
-	}
-
-	return rows, warns
-}
-
-func spanOff(d time.Duration) string {
-	if d <= 0 {
-		return "off"
-	}
-
-	return d.String()
-}
-
 func (a *app) pluginLsCommand() *cobra.Command {
 	var asJSON bool
 
@@ -118,14 +47,14 @@ func (a *app) pluginLsCommand() *cobra.Command {
 				return err
 			}
 
-			rows, warns := pluginRows(c)
+			rows, warns := cli.PluginRows(c)
 			for _, w := range warns {
 				fmt.Fprintln(a.Err, "zmina: warning:", w)
 			}
 
 			if asJSON {
 				if rows == nil {
-					rows = []pluginRow{}
+					rows = []cli.PluginRow{}
 				}
 
 				return a.PrintJSON(rows)
@@ -170,7 +99,7 @@ func (a *app) pluginLsCommand() *cobra.Command {
 }
 
 // lastWords is a plugin's last run in a few words: what it was about, how it ended, when; and what waits.
-func lastWords(c *crew.Crew, r pluginRow) string {
+func lastWords(c *crew.Crew, r cli.PluginRow) string {
 	out := "never run"
 
 	if l := r.Last; l != nil {

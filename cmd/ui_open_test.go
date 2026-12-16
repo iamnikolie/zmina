@@ -151,7 +151,7 @@ func TestSecondUIFindsTheRunningCockpit(t *testing.T) {
 	srv, a := tokenCockpit(t)
 	require.NoError(t, writeUIState(srv.URL+"/", a.uiLogins))
 
-	info, err := os.Stat(uiStatePath())
+	info, err := os.Stat(cli.CockpitStatePath())
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 
@@ -161,7 +161,7 @@ func TestSecondUIFindsTheRunningCockpit(t *testing.T) {
 	assert.NotContains(t, url, "example-token-1234")
 
 	dropUIState()
-	_, err = os.Stat(uiStatePath())
+	_, err = os.Stat(cli.CockpitStatePath())
 	assert.True(t, os.IsNotExist(err), "the running process removes its own record")
 
 	require.NoError(t, writeUIState(srv.URL+"/", a.uiLogins))
@@ -222,7 +222,7 @@ func TestExplicitAddrReopenSignsTheBrowserIn(t *testing.T) {
 	signsIn(url)
 
 	// The command itself: the address is busy, so it opens the running one, signed in.
-	require.NoError(t, os.Remove(uiStatePath()))
+	require.NoError(t, os.Remove(cli.CockpitStatePath()))
 
 	var opened []string
 	openBrowserWas := openBrowser
@@ -310,7 +310,7 @@ func TestNoCredentialFollowsARedirect(t *testing.T) {
 			assert.Empty(t, runningUI(addr, "example-token-1234"), what+": older-UI ping")
 
 			// The command: the address is taken, nothing there signs in, so it fails and opens nothing.
-			require.NoError(t, os.Remove(uiStatePath()))
+			require.NoError(t, os.Remove(cli.CockpitStatePath()))
 
 			var opened []string
 			openBrowserWas := openBrowser

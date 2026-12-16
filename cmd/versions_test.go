@@ -59,10 +59,10 @@ func TestDoctorVersions(t *testing.T) {
 	}
 
 	// A cockpit of an earlier zmina still serving.
-	raw, err := json.Marshal(uiRunning{URL: "http://127.0.0.1:7517/", PID: os.Getpid(), Handoff: "h", Version: "v1.0.0"})
+	raw, err := json.Marshal(cli.Cockpit{URL: "http://127.0.0.1:7517/", PID: os.Getpid(), Handoff: "h", Version: "v1.0.0"})
 	require.NoError(t, err)
-	require.NoError(t, os.MkdirAll(filepath.Dir(uiStatePath()), 0o700))
-	require.NoError(t, os.WriteFile(uiStatePath(), raw, 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Dir(cli.CockpitStatePath()), 0o700))
+	require.NoError(t, os.WriteFile(cli.CockpitStatePath(), raw, 0o600))
 
 	got = run(nil)
 	require.Len(t, got, 2)

@@ -16,7 +16,7 @@ func checkSelfJudged(c *crew.Crew, add func(name, level, format string, args ...
 	}
 
 	// Who set what on a task written before zmina kept it is read from the log.
-	withSetByFromLog(c, tasks)
+	cli.WithSetByFromLog(c, tasks)
 
 	items, badAsks, _ := cli.AskStore(c).Scan()
 

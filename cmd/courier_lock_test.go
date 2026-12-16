@@ -1,6 +1,8 @@
 package cmd
 
 import (
+
+	"github.com/iamnikolie/zmina/internal/cli"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -15,12 +17,12 @@ import (
 func TestProbeCourierLockOfAFileThatIsNotThere(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "courier.lock")
 
-	got, err := probeCourierLock(path)
+	got, err := cli.ProbeCourierLock(path)
 	require.NoError(t, err)
-	assert.Equal(t, courierLock{}, got)
+	assert.Equal(t, cli.CourierLock{}, got)
 	assert.NoFileExists(t, path, "a look makes nothing")
 
-	_, err = probeCourierLock(filepath.Join(path, "below-a-file-that-is-not-a-dir"))
+	_, err = cli.ProbeCourierLock(filepath.Join(path, "below-a-file-that-is-not-a-dir"))
 	assert.NoError(t, err, "a directory that is not there holds no lock either")
 }
 
@@ -42,7 +44,7 @@ func TestProbeCourierLockOfAFreeLockLeavesItAlone(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(raw), "\n", "the pid of the courier that ended is still written")
 
-	got, err := probeCourierLock(path)
+	got, err := cli.ProbeCourierLock(path)
 	require.NoError(t, err)
 	assert.False(t, got.Held, "the pid left in the file does not make a courier")
 	assert.Zero(t, got.PID)
@@ -77,7 +79,7 @@ func TestProbeCourierLockSeesTheCourierThatHoldsIt(t *testing.T) {
 	require.NoError(t, err)
 
 	for range 2 {
-		got, err := probeCourierLock(path)
+		got, err := cli.ProbeCourierLock(path)
 		require.NoError(t, err)
 		assert.True(t, got.Held)
 		assert.Equal(t, os.Getpid(), got.PID)
@@ -94,7 +96,7 @@ func TestProbeCourierLockSeesTheCourierThatHoldsIt(t *testing.T) {
 
 	release()
 
-	got, err := probeCourierLock(path)
+	got, err := cli.ProbeCourierLock(path)
 	require.NoError(t, err)
 	assert.False(t, got.Held)
 }
@@ -112,7 +114,7 @@ func TestProbeCourierLockLooksDoNotTakeEachOtherForACourier(t *testing.T) {
 
 	require.NoError(t, syscall.Flock(int(other.Fd()), syscall.LOCK_SH|syscall.LOCK_NB))
 
-	got, err := probeCourierLock(path)
+	got, err := cli.ProbeCourierLock(path)
 	require.NoError(t, err)
 	assert.False(t, got.Held)
 }
@@ -126,7 +128,7 @@ func TestProbeCourierLockSaysWhatItCannotOpen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "courier.lock")
 	require.NoError(t, os.WriteFile(path, []byte("1\n"), 0o000))
 
-	_, err := probeCourierLock(path)
+	_, err := cli.ProbeCourierLock(path)
 	require.Error(t, err)
 }
 
@@ -142,7 +144,7 @@ func TestProbeCourierLockHeldWithNoPidToRead(t *testing.T) {
 
 	require.NoError(t, syscall.Flock(int(holder.Fd()), syscall.LOCK_EX|syscall.LOCK_NB))
 
-	got, err := probeCourierLock(path)
+	got, err := cli.ProbeCourierLock(path)
 	require.NoError(t, err)
 	assert.True(t, got.Held)
 	assert.Zero(t, got.PID)

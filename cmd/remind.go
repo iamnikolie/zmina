@@ -1,12 +1,10 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -22,9 +20,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
-
-// notifyWait is how long the crew's notify command may take for one reminder.
-const notifyWait = 30 * time.Second
 
 // whenHelp is what every --until and <when> takes.
 const whenHelp = "morning (the next working day's start), today, tomorrow, a weekday (thu), a date (2026-11-08), " +
@@ -425,7 +420,7 @@ func (a *app) rang(r shift.Rung) (string, error) {
 
 	switch {
 	case r.Notify != "" && c.NotifiesOn(crew.NotifyReminder):
-		if err := notify(c, crew.NotifyReminder, r.ID, r.Notify); err != nil {
+		if err := cli.Notify(c, crew.NotifyReminder, r.ID, r.Notify); err != nil {
 			return fail("notify", err)
 		}
 
@@ -441,39 +436,6 @@ func (a *app) rang(r shift.Rung) (string, error) {
 
 	// No notify command any more (the crew file changed since the beat): nothing to run, so nothing is owed.
 	return "", nil
-}
-
-// notify runs the crew's notify command for one event (crew.NotifyReminder, NotifyBlocking, NotifyAsk, in
-// $ZMINA_EVENT): the text is its last argument (for a shell string, $1) and $ZMINA_REMIND; $ZMINA_ALARM is the id of
-// what it is about (the alarm's, the todo items' separated by spaces).
-func notify(c *crew.Crew, event, id, text string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), notifyWait)
-	defer cancel()
-
-	line := c.Notify.ExecLine()
-	if c.Notify.Argv != nil {
-		line = append(append([]string{}, line...), text)
-	} else {
-		line = append(line, "zmina", text)
-	}
-
-	cmd := exec.CommandContext(ctx, line[0], line[1:]...)
-	cmd.Dir = c.Dir
-	cmd.Env = append(os.Environ(), "ZMINA_REMIND="+text, "ZMINA_ALARM="+id, "ZMINA_EVENT="+event,
-		"ZMINA_CREW="+c.Path)
-
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		if msg := strings.TrimSpace(string(out)); msg != "" {
-			line, _, _ := strings.Cut(msg, "\n")
-
-			return fmt.Errorf("%w: %s", err, line)
-		}
-
-		return err
-	}
-
-	return nil
 }
 
 // tellAlarm queues an alarm's line for another crew's dispatcher, as zmina tell does: at once for a crew on this

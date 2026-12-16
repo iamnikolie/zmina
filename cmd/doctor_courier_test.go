@@ -12,13 +12,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 )
 
 // Every state the courier line tells apart, with its level and the words that say what to do.
 func TestCourierVerdict(t *testing.T) {
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
-	held := courierLock{Held: true, PID: 4242, Since: now.Add(-3 * time.Hour)}
+	held := cli.CourierLock{Held: true, PID: 4242, Since: now.Add(-3 * time.Hour)}
 	base := courierFacts{Now: now, Log: "/c/courier.log", Install: "zmina ticker install"}
 
 	with := func(edit func(f *courierFacts)) courierFacts {
@@ -56,10 +57,10 @@ func TestCourierVerdict(t *testing.T) {
 		{"the lock file cannot be opened", with(func(f *courierFacts) { f.Ticker, f.Unit, f.LockErr = true, true, errors.New("permission denied") }),
 			"warn", []string{"courier.lock could not be looked at: permission denied"}, nil},
 		{"a holder whose pid is not in the file", with(func(f *courierFacts) {
-			f.Ticker, f.Unit, f.Lock = true, true, courierLock{Held: true}
+			f.Ticker, f.Unit, f.Lock = true, true, cli.CourierLock{Held: true}
 		}), "ok", []string{"pid unknown"}, []string{", up"}},
 		{"a courier just started", with(func(f *courierFacts) {
-			f.Ticker, f.Unit, f.Lock = true, true, courierLock{Held: true, PID: 7, Since: now.Add(-5 * time.Second)}
+			f.Ticker, f.Unit, f.Lock = true, true, cli.CourierLock{Held: true, PID: 7, Since: now.Add(-5 * time.Second)}
 		}), "ok", []string{"pid 7, up under a minute"}, nil},
 		{"off beats a lock that cannot be read", with(func(f *courierFacts) { f.Off, f.LockErr = true, errors.New("x") }), "ok",
 			[]string{"off in the crew file"}, []string{"could not be looked at"}},
@@ -92,24 +93,24 @@ func putUnits(t *testing.T, c *crew.Crew, ticker, courier bool) {
 
 	switch runtime.GOOS {
 	case "darwin":
-		require.NoError(t, os.MkdirAll(filepath.Dir(plistPath("x")), 0o755))
+		require.NoError(t, os.MkdirAll(filepath.Dir(cli.PlistPath("x")), 0o755))
 
 		if ticker {
-			require.NoError(t, os.WriteFile(plistPath(c.LaunchdLabel()), nil, 0o644))
+			require.NoError(t, os.WriteFile(cli.PlistPath(c.LaunchdLabel()), nil, 0o644))
 		}
 
 		if courier {
-			require.NoError(t, os.WriteFile(plistPath(c.CourierLabel()), nil, 0o644))
+			require.NoError(t, os.WriteFile(cli.PlistPath(c.CourierLabel()), nil, 0o644))
 		}
 	case "linux":
-		require.NoError(t, os.MkdirAll(systemdDir(), 0o755))
+		require.NoError(t, os.MkdirAll(cli.SystemdDir(), 0o755))
 
 		if ticker {
-			require.NoError(t, os.WriteFile(filepath.Join(systemdDir(), c.SystemdUnit()+".timer"), nil, 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(cli.SystemdDir(), c.SystemdUnit()+".timer"), nil, 0o644))
 		}
 
 		if courier {
-			require.NoError(t, os.WriteFile(filepath.Join(systemdDir(), c.CourierUnit()+".service"), nil, 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(cli.SystemdDir(), c.CourierUnit()+".service"), nil, 0o644))
 		}
 	default:
 		t.Skip("no ticker on " + runtime.GOOS)
@@ -150,7 +151,7 @@ func TestCheckCourierReadsTheUnitsAndTheLock(t *testing.T) {
 	level, detail = line()
 	assert.Equal(t, "warn", level)
 	assert.Contains(t, detail, "unit is installed but no courier runs")
-	assert.Contains(t, detail, courierLog(c))
+	assert.Contains(t, detail, cli.CourierLog(c))
 
 	release, err := lockCourier(filepath.Dir(c.Path))
 	require.NoError(t, err)

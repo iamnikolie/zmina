@@ -330,25 +330,6 @@ func (a *app) sourceFetchBeat(now time.Time) {
 	}
 }
 
-// checkSource is doctor's line for the crew file against git: a fail when the crew would start nothing, a warning for a clone
-// behind or ahead of its remote and for folders of settings not committed.
-func checkSource(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	if cli.SourceOf == nil {
-		return
-	}
-
-	src := cli.SourceOf(c)
-	if err := src.StartErr(); err != nil {
-		add("source", "fail", "%s", err)
-	} else {
-		add("source", "ok", "%s", src.Line())
-	}
-
-	for _, l := range src.Drift() {
-		add("source", "warn", "%s", l)
-	}
-}
-
 // sourceFooter is what zmina ls says of the crew file against git: nothing while it is committed and level with its remote, else
 // why no role starts and each drift, a line each.
 func sourceFooter(s *shift.Shift) []string {

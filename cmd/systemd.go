@@ -20,7 +20,7 @@ import (
 
 func systemdInstall(w io.Writer, c *crew.Crew, bin string) error {
 	unit := c.SystemdUnit()
-	dir := systemdDir()
+	dir := cli.SystemdDir()
 
 	if err := fsx.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -72,7 +72,7 @@ func systemdCourier(w io.Writer, c *crew.Crew, bin string) error {
 		return nil
 	}
 
-	if err := fsx.WriteFile(filepath.Join(systemdDir(), unit+".service"), systemdCourierService(bin, c.Path, courierLog(c)),
+	if err := fsx.WriteFile(filepath.Join(cli.SystemdDir(), unit+".service"), systemdCourierService(bin, c.Path, cli.CourierLog(c)),
 		0o644); err != nil {
 		return fmt.Errorf("courier: %w", err)
 	}
@@ -83,15 +83,15 @@ func systemdCourier(w io.Writer, c *crew.Crew, bin string) error {
 		}
 	}
 
-	fmt.Fprintf(w, "courier installed: %s.service in %s · log %s\n", unit, systemdDir(), courierLog(c))
+	fmt.Fprintf(w, "courier installed: %s.service in %s · log %s\n", unit, cli.SystemdDir(), cli.CourierLog(c))
 
 	return nil
 }
 
 // systemdUnload stops a service and removes its unit file; removed says whether there was one.
 func systemdUnload(unit string) (removed bool, err error) {
-	file := filepath.Join(systemdDir(), unit+".service")
-	if !fileExists(file) {
+	file := filepath.Join(cli.SystemdDir(), unit+".service")
+	if !cli.FileExists(file) {
 		return false, nil
 	}
 
@@ -111,7 +111,7 @@ func systemdUninstall(w io.Writer, c *crew.Crew, _ string) error {
 	_ = systemctl("disable", "--now", unit+".timer")
 
 	for _, ext := range []string{".timer", ".service"} {
-		if err := os.Remove(filepath.Join(systemdDir(), unit+ext)); err != nil && !os.IsNotExist(err) {
+		if err := os.Remove(filepath.Join(cli.SystemdDir(), unit+ext)); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}
@@ -136,7 +136,7 @@ func systemdStatus(w io.Writer, c *crew.Crew, _ string) error {
 
 	out, err := host.RunTool(host.ServiceTimeout, true, "systemctl", "--user", "show", unit+".timer", "-p", "ActiveState",
 		"-p", "LastTriggerUSec", "-p", "NextElapseUSecRealtime")
-	if err != nil || bytes.Contains(out, []byte("ActiveState=inactive")) && !unitExists(unit) {
+	if err != nil || bytes.Contains(out, []byte("ActiveState=inactive")) && !cli.UnitExists(unit) {
 		fmt.Fprintln(w, "ticker not installed")
 		systemdCourierStatus(w, c)
 
@@ -161,7 +161,7 @@ func systemdStatus(w io.Writer, c *crew.Crew, _ string) error {
 func systemdCourierStatus(w io.Writer, c *crew.Crew) {
 	unit := c.CourierUnit()
 
-	if !fileExists(filepath.Join(systemdDir(), unit+".service")) {
+	if !cli.FileExists(filepath.Join(cli.SystemdDir(), unit+".service")) {
 		fmt.Fprintln(w, courierNotLoaded(c, false))
 
 		return
@@ -241,7 +241,7 @@ StandardError=append:%s
 [Install]
 WantedBy=default.target
 `, unitEsc(crewFile), unitArg(bin), unitArg(crewFile), unitArg("PATH="+os.Getenv("PATH")),
-		unitArg("HOME="+os.Getenv("HOME")), unitArg("LANG="+lang), courierRestartSeconds, unitEsc(log), unitEsc(log))
+		unitArg("HOME="+os.Getenv("HOME")), unitArg("LANG="+lang), cli.CourierRestartSeconds, unitEsc(log), unitEsc(log))
 }
 
 // systemdTimer starts the service at the start of every minute.
@@ -265,25 +265,6 @@ func unitArg(s string) string {
 	s = strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(unitEsc(s))
 
 	return `"` + s + `"`
-}
-
-func systemdDir() string {
-	if x := os.Getenv("XDG_CONFIG_HOME"); x != "" {
-		return filepath.Join(x, "systemd", "user")
-	}
-
-	return crew.ExpandHome("~/.config/systemd/user")
-}
-
-func unitExists(unit string) bool {
-	_, err := os.Stat(filepath.Join(systemdDir(), unit+".timer"))
-
-	return err == nil
-}
-
-// systemdUnits says whether the crew's ticker timer and courier service are on disk.
-func systemdUnits(c *crew.Crew) (ticker, courier bool) {
-	return unitExists(c.SystemdUnit()), fileExists(filepath.Join(systemdDir(), c.CourierUnit()+".service"))
 }
 
 // lingering asks logind whether this user's services outlive a logout. $USER is often unset under systemd: the

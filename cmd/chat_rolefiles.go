@@ -145,15 +145,6 @@ func asSent(st os.FileInfo, sent registry.SentFile) bool {
 	return ok && st.Size() == sent.Size && !st.ModTime().After(sent.At) && !changed.After(sent.At) && links == 1
 }
 
-// within is true when path is root or under it.
-func within(path, root string) bool {
-	if root == string(filepath.Separator) {
-		return true
-	}
-
-	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
-}
-
 // roleFile opens a path a role named when zmina may serve it: absolute (or ~/…), a regular file under one of roots
 // after its symlinks are resolved, or one the role sent (sent, by its path as sent) while it is that file — a path
 // with no link anywhere on it, of the size sent, not written or relinked since the send — a kind of fileKinds by its extension
@@ -187,7 +178,7 @@ func roleFile(path string, roots []string, sent map[string]registry.SentFile) (*
 	inside := false
 
 	for _, root := range roots {
-		if within(real, root) {
+		if cli.Within(real, root) {
 			inside = true
 
 			break

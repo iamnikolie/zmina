@@ -105,7 +105,7 @@ func (a *app) uiCommand() *cobra.Command {
 			if !cmd.Flags().Changed("addr") && a.uiDev == "" {
 				if url, ok := runningCockpit(); ok {
 					fmt.Fprintln(a.Out, "zmina ui already runs on", strings.SplitN(url, "?", 2)[0])
-					a.noteCockpitSkew()
+					a.NoteCockpitSkew()
 
 					if !noOpen {
 						openBrowser(url)
@@ -120,7 +120,7 @@ func (a *app) uiCommand() *cobra.Command {
 				// One page for every crew: a second zmina ui opens the one that runs, signed in.
 				if url, ok := runningCockpitAt(addr, token); ok {
 					fmt.Fprintln(a.Out, "zmina ui already runs on", strings.SplitN(url, "?", 2)[0])
-					a.noteCockpitSkew()
+					a.NoteCockpitSkew()
 
 					if !noOpen {
 						openBrowser(url)

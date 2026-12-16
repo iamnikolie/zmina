@@ -228,3 +228,12 @@ func TildeHome(p string) string {
 
 	return p
 }
+
+// Within is true when path is root or under it.
+func Within(path, root string) bool {
+	if root == string(filepath.Separator) {
+		return true
+	}
+
+	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+}

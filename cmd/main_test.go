@@ -40,7 +40,7 @@ func TestTheSandboxHoldsNoLiveCrew(t *testing.T) {
 	}
 
 	// What reads them falls back inside the sandbox.
-	if dir := systemdDir(); !strings.HasPrefix(dir, home+string(os.PathSeparator)) {
+	if dir := cli.SystemdDir(); !strings.HasPrefix(dir, home+string(os.PathSeparator)) {
 		t.Errorf("systemd units go to %s, outside the sandbox", dir)
 	}
 

@@ -78,7 +78,7 @@ func (a *app) pushTick(now time.Time) {
 	}
 
 	text := pushText(due)
-	sendErr := notify(c, event, strings.Join(ids, " "), text)
+	sendErr := cli.Notify(c, event, strings.Join(ids, " "), text)
 
 	_ = a.WithState(func(s *shift.Shift) error {
 		if sendErr != nil {
