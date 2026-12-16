@@ -1,4 +1,4 @@
-package cmd
+package crewing
 
 import (
 	"io"
@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // zmina seat place add --up on one node is the whole of placing a role's copy on another: the edit is committed and pushed, and the
@@ -36,7 +36,7 @@ func TestPlaceAddUpStartsTheCopyOnTheOtherNode(t *testing.T) {
 	fileB := filepath.Join(t.TempDir(), "crew.yaml")
 	require.NoError(t, os.Symlink(filepath.Join(cloneB, "crew", "crew.yaml"), fileB))
 
-	beta := &app{App: &cli.App{CrewFile: fileB, Out: io.Discard, Err: io.Discard}}
+	beta := &area{App: &cli.App{CrewFile: fileB, Out: io.Discard, Err: io.Discard}}
 	now := time.Now()
 
 	asNode(t, "beta")
@@ -82,7 +82,7 @@ func TestUpRequestBeatSkipsAnOldAsk(t *testing.T) {
 	_, _, err := zm(t, file, "crew", "source", filepath.Join(clone, "crew", "crew.yaml"))
 	require.NoError(t, err)
 
-	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
+	a := &area{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	require.Empty(t, a.upRequestBeat(file, time.Now()))
 
 	testgit.Run(t, clone, "commit", "-q", "--allow-empty", "-m", "x\n\nZmina-Up: analyst@beta")
@@ -105,11 +105,10 @@ func TestPeerWithAnotherFileIsFetchedForAgainWhileItLasts(t *testing.T) {
 	_, _, err := zm(t, file, "crew", "source", filepath.Join(clone, "crew", "crew.yaml"))
 	require.NoError(t, err)
 
-	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
+	a := &area{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	key := a.CrewKey()
 
-	_, _, err = zm(t, file, "node", "init", "--name", "alpha", "--owner")
-	require.NoError(t, err)
+	clitest.OwnerNode(t, "alpha")
 
 	me, err := mesh.Open(cli.MeshDir())
 	require.NoError(t, err)
@@ -148,15 +147,14 @@ func TestLeftoverCommitNamesTheNodeNotTheHost(t *testing.T) {
 	_, _, err := zm(t, file, "crew", "source", filepath.Join(clone, "crew", "crew.yaml"))
 	require.NoError(t, err)
 
-	_, _, err = zm(t, file, "node", "init", "--name", "alpha", "--owner")
-	require.NoError(t, err)
+	clitest.OwnerNode(t, "alpha")
 
 	old := time.Now().Add(-2 * time.Hour)
 	note := filepath.Join(clone, "notes.md")
 	require.NoError(t, os.WriteFile(note, []byte("left here\n"), 0o644))
 	require.NoError(t, os.Chtimes(note, old, old))
 
-	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
+	a := &area{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	lines := a.shareRepos(file, crew.ReadSource(file), time.Now())
 	require.NotEmpty(t, lines)
 

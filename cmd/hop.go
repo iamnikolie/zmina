@@ -23,6 +23,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
+// It hangs under zmina seat, which the crew area builds.
+func init() { registerUnder("seat", (*app).seatHopCommand) }
+
 // A hop sends a roaming role (roam: true) from the node that holds it to another node of its place, with its tasks and its
 // conversation; the place does not change, only the holder (crew/roam.go). Only the role itself or the owner's hand asks for one,
 // on the node that holds the role: the command keeps the request and returns. The ticker there begins the hop at the role's next

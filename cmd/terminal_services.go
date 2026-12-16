@@ -4,6 +4,7 @@ import (
 	"io"
 
 	"github.com/iamnikolie/zmina/internal/cli/cockpit"
+	"github.com/iamnikolie/zmina/internal/cli/crewing"
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -13,7 +14,7 @@ import (
 // services, and the mesh's moves, takes and hops of crews, roles and the organization.
 func (a *app) terminalServices() *mesh.TerminalServices {
 	svc := cockpit.Services(a.App)
-	svc.CrewPut, svc.RoleMove, svc.RoleTake, svc.OrgPut = a.localCrewPut, a.localRoleMove, a.localRoleTake, a.localOrgPut
+	svc.CrewPut, svc.RoleMove, svc.RoleTake, svc.OrgPut = crewing.CrewPut(a.App), a.localRoleMove, a.localRoleTake, a.localOrgPut
 	svc.Space, svc.RoleHop, svc.Twin, svc.CallsFor = spaceHome{}, a.localRoleHop, a.localTwin, a.callsFor
 
 	return svc

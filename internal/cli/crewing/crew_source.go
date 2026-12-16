@@ -1,4 +1,4 @@
-package cmd
+package crewing
 
 import (
 	"bytes"
@@ -25,7 +25,7 @@ const (
 	sourceFetchTimeout = 30 * time.Second
 )
 
-func (a *app) crewSourceCommand() *cobra.Command {
+func (a *area) crewSourceCommand() *cobra.Command {
 	var (
 		asJSON   bool
 		fetch    bool
@@ -74,7 +74,7 @@ func (a *app) crewSourceCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) printSource(src crew.Source, asJSON bool) error {
+func (a *area) printSource(src crew.Source, asJSON bool) error {
 	if asJSON {
 		type folder struct {
 			What    string   `json:"what"`
@@ -141,7 +141,7 @@ func (a *app) printSource(src crew.Source, asJSON bool) error {
 // loads is the clone's: the file goes there when nothing is, and is committed; a file there already must be the same bytes (two
 // files that differ are made one by the owner first, never by zmina, unless he says the clone's is the one: useClone). The link is checked by loading the crew through it; a crew
 // that would not load gets its file back.
-func (a *app) adoptSource(target string, useClone bool) error {
+func (a *area) adoptSource(target string, useClone bool) error {
 	path := a.CrewPath()
 
 	abs, err := filepath.Abs(crew.ExpandHome(target))
@@ -278,7 +278,7 @@ func (a *app) adoptSource(target string, useClone bool) error {
 }
 
 // commitAdopted commits the crew file at abs in its clone when it is not committed as it is.
-func (a *app) commitAdopted(abs string) error {
+func (a *area) commitAdopted(abs string) error {
 	committed, err := crew.CommitSource(abs, "crew: the crew file, from zmina's folder\n\nby zmina crew source")
 	if err != nil {
 		return fmt.Errorf("not committed: %w", err)
@@ -303,7 +303,7 @@ func mustReadlink(p string) string {
 // sourceFetchBeat fetches, now and then, the remote of the clone the crew file is in, so that the beat after sees a clone behind
 // it (sourceBeat moves a clean one level, or tells the owner). The fetch changes no file of the work tree: only sourceBeat's
 // fast-forward of a clean clone does, and only a hand in it otherwise.
-func (a *app) sourceFetchBeat(now time.Time) {
+func (a *area) sourceFetchBeat(now time.Time) {
 	if cli.SourceOf == nil {
 		return
 	}

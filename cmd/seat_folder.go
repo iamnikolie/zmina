@@ -16,6 +16,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
+// It hangs under zmina seat, which the crew area builds.
+func init() { registerUnder("seat", (*app).seatFolderCommand) }
+
 // A seat folder (folder: on a role placed on two or more nodes) is one folder over the role's nodes, carried through the
 // organization's shared space on the crew's shelf <crew>/seats/<role>/ (internal/seatfolder). Each node syncs its own folder on
 // its beat, after the space's refresh.

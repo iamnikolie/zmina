@@ -177,8 +177,8 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"rules key yaml", "rules", "examples/acme.yaml (rules: key)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "examples/acme.yaml", Lines: []string{"rules:", "  accept: shadow"}})
 		}},
-		{"rules key go", "rules", "cmd/seat.go (rules: key)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/seat.go", Lines: []string{"\tcase \"rules\":"}})
+		{"rules key go", "rules", "internal/cli/crewing/seat.go (rules: key)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/crewing/seat.go", Lines: []string{"\tcase \"rules\":"}})
 		}},
 		{"skill rules section", "rules", "cmd/skill.md (Rules section)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "cmd/skill.md", Lines: []string{"x"},
@@ -342,8 +342,8 @@ func TestProtectedHoldsTheBatchWritersAndCrewHooks(t *testing.T) {
 		{"internal/cli/tasking/task_land.go", true},
 		{"internal/cli/tasking/review_branch.go", true},
 		{"internal/worktree/land.go", true},
-		{"cmd/crew_pull.go", true},
-		{"cmd/crew_push.go", true},
+		{"internal/cli/crewing/crew_pull.go", true},
+		{"internal/cli/crewing/crew_push.go", true},
 		{"internal/crew/put.go", true},
 		{"internal/crew/edit.go", true},
 		{"cmd/task_land_test.go", false},

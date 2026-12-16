@@ -105,3 +105,12 @@ func ContextLines(t *testing.T, path string) []string {
 
 	return lines
 }
+
+// InboxOf is what waits in a role's queue, as the saved state has it.
+func InboxOf(t *testing.T, file, role string) []string {
+	t.Helper()
+
+	st := StateOf(t, file)
+
+	return append([]string(nil), st.Role(role).Inbox...)
+}

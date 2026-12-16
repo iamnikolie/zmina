@@ -20,28 +20,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/testgit"
 )
 
-// spreadDecl is the declaration of a crew over two nodes, appended after the roles of a test crew.
-const spreadDecl = "home: alpha\nnodes:\n  alpha: {}\n  beta: {}\n"
-
-// asNode makes this machine the node of that name for the test: its node.json says who it is.
-func asNode(t *testing.T, name string) {
-	t.Helper()
-
-	dir := filepath.Dir(crew.ThisNodeFile())
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-	require.NoError(t, os.WriteFile(crew.ThisNodeFile(), []byte(`{"name":"`+name+`"}`), 0o600))
-}
-
-// spreadCrew is a crew of dev (beta's), ops (home's) and the dispatcher, read on the node named.
-func spreadCrew(t *testing.T, node string) string {
-	t.Helper()
-
-	file := testCrew(t, "  dev:\n    place: beta\n  ops: {}\n"+spreadDecl)
-	asNode(t, node)
-
-	return file
-}
-
 func needTmux(t *testing.T) {
 	t.Helper()
 

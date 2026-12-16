@@ -105,15 +105,6 @@ func TestRetireWithARoleDirGone(t *testing.T) {
 	require.ErrorContains(t, err, "not saved")
 }
 
-func readString(t *testing.T, file string) string {
-	t.Helper()
-
-	raw, err := os.ReadFile(file)
-	require.NoError(t, err)
-
-	return string(raw)
-}
-
 // TestTellRefusesACrewThatIsNotRunning: stopped, silent or retired, the sender hears it before anything is queued,
 // and queues only on purpose; what it reads then does not say the line reached anyone.
 func TestTellRefusesACrewThatIsNotRunning(t *testing.T) {

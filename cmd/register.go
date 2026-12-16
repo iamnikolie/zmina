@@ -31,6 +31,16 @@ func register(group string, build func(*app) *cobra.Command) {
 	topCommands = append(topCommands, topCommand{group: group, build: build})
 }
 
+// underCommands are the commands cmd still builds that hang under an area's top-level command (zmina seat move): by
+// the parent's name, written only by registerUnder at init.
+var underCommands = map[string][]func(*app) *cobra.Command{}
+
+// registerUnder adds a command cmd builds under the top-level command parent, which an area builds. Call it from an init
+// function in the command's own file.
+func registerUnder(parent string, build func(*app) *cobra.Command) {
+	underCommands[parent] = append(underCommands[parent], build)
+}
+
 // addTopCommands builds every registered command over a and adds it to root in its help group. The groups are added too, and a
 // command no file registered (an old name, sys) is listed under Setup.
 func (a *app) addTopCommands(root *cobra.Command) {
@@ -62,6 +72,10 @@ func (a *app) addAreaChildren(root *cobra.Command) {
 			if err := cli.AddChildren(top, a.App, r.Commands()); err != nil {
 				panic(err)
 			}
+		}
+
+		for _, build := range underCommands[top.Name()] {
+			top.AddCommand(build(a))
 		}
 	}
 }

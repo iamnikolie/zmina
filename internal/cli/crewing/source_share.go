@@ -1,4 +1,4 @@
-package cmd
+package crewing
 
 import (
 	"encoding/json"
@@ -40,7 +40,7 @@ func sourceSeenHead(path string) string { return filepath.Join(filepath.Dir(path
 
 // shareCrewEdit pushes the commit a seat command just made of the crew file, and says what came of it: the line that tells the
 // owner what is left to do, if anything. It runs after the state lock is let go: a push goes to the network.
-func (a *app) shareCrewEdit() {
+func (a *area) shareCrewEdit() {
 	path := a.CrewPath()
 	src := crew.ReadSource(path)
 
@@ -65,7 +65,7 @@ func (a *app) shareCrewEdit() {
 // sourceShareBeat is the beat's part of carrying the crew file: a push of commits not pushed yet, a fetch when a peer of the crew
 // holds another file, and the starts asked of this node by the commits it took. Each is cheap when there is nothing to do: a
 // look at the clone and a small file or two.
-func (a *app) sourceShareBeat(now time.Time) []string {
+func (a *area) sourceShareBeat(now time.Time) []string {
 	if cli.SourceOf == nil {
 		return nil
 	}
@@ -100,7 +100,7 @@ func (a *app) sourceShareBeat(now time.Time) []string {
 // shareRepos commits the work left uncommitted in each clone the crew's settings come from (the crew file's, its agents and kit
 // folders'), once it has lain untouched for crew.LeftoverIdle, and pushes what each has committed that its remote has not. A line
 // for each that did something or was refused.
-func (a *app) shareRepos(path string, src crew.Source, now time.Time) []string {
+func (a *area) shareRepos(path string, src crew.Source, now time.Time) []string {
 	node := ""
 
 	repos := []string{src.Repo}
@@ -164,7 +164,7 @@ func markOlder(mark string, now time.Time, every time.Duration) bool {
 // sees whether it is this clone that is behind. The file a peer tells need not change when its commit is pushed (a push after the
 // edit), so a fetch is made again every sourcePeerRefetch while the peer tells the same other file, for sourcePeerWindow after it
 // was first heard; past that the quarter-hour fetch is left to find it.
-func (a *app) peerHoldsOther(path string, src crew.Source, now time.Time) bool {
+func (a *area) peerHoldsOther(path string, src crew.Source, now time.Time) bool {
 	if src.Upstream == "" {
 		return false
 	}
@@ -242,7 +242,7 @@ type peerFetch struct {
 
 // upRequestBeat starts the copies of roles that the crew file's commits this node took since the last beat ask of it
 // (crew.UpTrailer). The first beat that runs it only notes where the clone is: nothing asked before is started.
-func (a *app) upRequestBeat(path string, now time.Time) []string {
+func (a *area) upRequestBeat(path string, now time.Time) []string {
 	src := crew.ReadSource(path)
 	if src.Head == "" {
 		return nil
@@ -286,7 +286,7 @@ func (a *app) upRequestBeat(path string, now time.Time) []string {
 
 // startAsked starts this node's copy of the role a commit asked for, handing it its first line: where it is and how to get the
 // work from a copy on another node. "" when the ask is not this node's.
-func (a *app) startAsked(r crew.UpRequest) string {
+func (a *area) startAsked(r crew.UpRequest) string {
 	var line string
 
 	err := a.WithState(func(s *shift.Shift) error {

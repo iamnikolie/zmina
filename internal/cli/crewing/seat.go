@@ -1,4 +1,4 @@
-package cmd
+package crewing
 
 import (
 	"errors"
@@ -16,21 +16,21 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-func init() { register(groupDispatcher, (*app).seatCommand) }
+func init() { commands.Add(cli.GroupDispatcher, build((*area).seatCommand)) }
 
-func (a *app) seatCommand() *cobra.Command {
+func (a *area) seatCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "seat",
 		Short: "Add, change, merge or remove a role in the crew file, comments kept, checked before it is written; place it on nodes, move it to another",
 	}
 
 	c.AddCommand(a.seatAddCommand(), a.seatSetCommand(), a.seatRemoteCommand(), a.seatRmCommand(), a.seatMergeCommand(), a.seatPlaceCommand(),
-		a.moveCommand(), a.seatHopCommand(), a.seatPromoteCommand(), a.seatFolderCommand())
+		a.seatPromoteCommand())
 
 	return c
 }
 
-func (a *app) seatAddCommand() *cobra.Command {
+func (a *area) seatAddCommand() *cobra.Command {
 	values := map[string]*string{}
 
 	var temp bool
@@ -124,7 +124,7 @@ func tempKeys(set map[string]string, adding bool) error {
 
 // tempAddCheck refuses a temporary role where it may not be made: by anyone but the owner's hand, on a machine that is no node of a
 // crew over nodes or a node that is not its home, and under a name the crew has already.
-func (a *app) tempAddCheck(s *shift.Shift, name string) error {
+func (a *area) tempAddCheck(s *shift.Shift, name string) error {
 	if err := a.OwnerHandIn(s, "zmina seat add --temp"); err != nil {
 		return err
 	}
@@ -143,7 +143,7 @@ func (a *app) tempAddCheck(s *shift.Shift, name string) error {
 	return nil
 }
 
-func (a *app) seatSetCommand() *cobra.Command {
+func (a *area) seatSetCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "set <role> <key=value...>",
 		Short: "Change keys of a role; key= removes the key (keys: " + strings.Join(crew.SeatKeys, ", ") + ")",
@@ -198,7 +198,7 @@ func (a *app) seatSetCommand() *cobra.Command {
 // seatRemoteCommand opens a Claude role to Remote Control or closes it: the role's remote_control key in the crew file,
 // which every later start carries, and what its running session does now (shift.RemoteLive). A copy (dev#2) is refused:
 // it runs on its role's key.
-func (a *app) seatRemoteCommand() *cobra.Command {
+func (a *area) seatRemoteCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "remote <role> on|off",
 		Short: "Open a Claude role to Remote Control or close it: its crew-file key, and a running session opened at once",
@@ -283,7 +283,7 @@ func ownContextKeys(s *shift.Shift, role string, set map[string]string) error {
 		role, strings.Join(own, ", "))
 }
 
-func (a *app) seatRmCommand() *cobra.Command {
+func (a *area) seatRmCommand() *cobra.Command {
 	var force bool
 
 	c := &cobra.Command{
@@ -338,13 +338,13 @@ func (a *app) seatRmCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) editSeat(role, detail string, fn func(s *shift.Shift, e *crew.Edit) (string, error)) error {
+func (a *area) editSeat(role, detail string, fn func(s *shift.Shift, e *crew.Edit) (string, error)) error {
 	return a.editSeatIn(role, detail, false, fn)
 }
 
 // editSeatIn is editSeat; temp edits this node's temporary roles (crew.OpenTemp) instead of the crew file, as it does anyway for a
 // role that is temporary.
-func (a *app) editSeatIn(role, detail string, temp bool, fn func(s *shift.Shift, e *crew.Edit) (string, error)) error {
+func (a *area) editSeatIn(role, detail string, temp bool, fn func(s *shift.Shift, e *crew.Edit) (string, error)) error {
 	committed := false
 
 	err := a.WithState(func(s *shift.Shift) error {
@@ -396,7 +396,7 @@ func (a *app) editSeatIn(role, detail string, temp bool, fn func(s *shift.Shift,
 }
 
 // savedSeat tells what a saved edit of the crew file did: its versions and event, and where the change has still to go.
-func (a *app) savedSeat(s *shift.Shift, e *crew.Edit, role, did, detail string) {
+func (a *area) savedSeat(s *shift.Shift, e *crew.Edit, role, did, detail string) {
 	crew.LogVersions(cli.EventLog(s.Crew), e.Saved.Versions)
 	a.WarnCrewHistory(e.Saved)
 
@@ -418,7 +418,7 @@ func (a *app) savedSeat(s *shift.Shift, e *crew.Edit, role, did, detail string) 
 }
 
 // tempSetCheck holds a set of a temporary role to tempKeys; its expires and budget are the owner's hand's to change.
-func (a *app) tempSetCheck(s *shift.Shift, set map[string]string) error {
+func (a *area) tempSetCheck(s *shift.Shift, set map[string]string) error {
 	if err := tempKeys(set, false); err != nil {
 		return err
 	}
@@ -436,7 +436,7 @@ func (a *app) tempSetCheck(s *shift.Shift, set map[string]string) error {
 // seatPromoteCommand makes a temporary role permanent: its entry goes into the crew file through the crew file's own edit (checked,
 // kept in its history, committed in its clone), without expires, and then leaves the store. A promote cut short between the two
 // leaves the role in both; the file wins at every load, and the next beat, or the promote run again, drops the entry.
-func (a *app) seatPromoteCommand() *cobra.Command {
+func (a *area) seatPromoteCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "promote <role>",
 		Short: "Make a temporary role permanent: written into the crew file and committed, its expires dropped (owner's hand)",

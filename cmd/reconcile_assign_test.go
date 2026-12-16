@@ -27,23 +27,6 @@ const (
 	assignOn = "reconcile: {assign: true}\n"
 )
 
-// inboxOf is what waits in a role's queue, as the saved state has it.
-func inboxOf(t *testing.T, file, role string) []string {
-	t.Helper()
-
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-
-	var got []string
-
-	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
-		got = append(got, s.State.Role(role).Inbox...)
-
-		return nil
-	}))
-
-	return got
-}
-
 // withRole changes a role's saved state, as a command holding the lock would.
 func withRole(t *testing.T, file, role string, fn func(rs *shift.RoleState)) {
 	t.Helper()

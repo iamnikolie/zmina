@@ -1,4 +1,4 @@
-package cmd
+package crewing
 
 import (
 	"errors"
@@ -16,7 +16,7 @@ import (
 // the role's place, the pair's entry goes and its name stays as was:, so what it held (tasks, queued lines, state, delivery,
 // rotations, its last conversation) is the role's. A copy is checked on its own node: the pair must be placed here only and
 // be down, and so must the role's copy here.
-func (a *app) seatMergeCommand() *cobra.Command {
+func (a *area) seatMergeCommand() *cobra.Command {
 	var into string
 
 	c := &cobra.Command{
@@ -103,7 +103,7 @@ func mergeCheck(s *shift.Shift, pair, into string) ([]string, error) {
 	return places, nil
 }
 
-func (a *app) seatPlaceCommand() *cobra.Command {
+func (a *area) seatPlaceCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "place",
 		Short: "Add a node to a role's place or drop one: each node it lists runs its own copy of the role",
@@ -114,7 +114,7 @@ func (a *app) seatPlaceCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) seatPlaceAddCommand() *cobra.Command {
+func (a *area) seatPlaceAddCommand() *cobra.Command {
 	var up bool
 
 	c := &cobra.Command{
@@ -172,7 +172,7 @@ func (a *app) seatPlaceAddCommand() *cobra.Command {
 }
 
 // startPlacedHere starts this node's new copy of a role, with the first line of a new copy.
-func (a *app) startPlacedHere(role string) error {
+func (a *area) startPlacedHere(role string) error {
 	return a.WithState(func(s *shift.Shift) error {
 		r, err := s.Role(role)
 		if err != nil {
@@ -199,7 +199,7 @@ func (a *app) startPlacedHere(role string) error {
 	})
 }
 
-func (a *app) seatPlaceRmCommand() *cobra.Command {
+func (a *area) seatPlaceRmCommand() *cobra.Command {
 	var force bool
 
 	c := &cobra.Command{

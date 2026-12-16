@@ -116,3 +116,21 @@ func screenHas(t *testing.T, file, role, text string) {
 	t.Helper()
 	clitest.ScreenHas(t, zm, file, role, text)
 }
+
+// A crew over nodes and the node this machine is (internal/cli/clitest), by the names these tests use.
+const spreadDecl = clitest.SpreadDecl
+
+var (
+	asNode     = clitest.AsNode
+	spreadCrew = clitest.SpreadCrew
+	readString = clitest.ReadString
+)
+
+var inboxOf = clitest.InboxOf
+
+// The crew file's history and clone (internal/cli/clitest), by the names these tests use.
+var (
+	crewChanged = clitest.CrewChanged
+	withSource  = clitest.WithSource
+	officeClone = clitest.OfficeClone
+)

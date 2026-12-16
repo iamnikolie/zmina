@@ -1,4 +1,4 @@
-package cmd
+package crewing
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-func (a *app) crewPullCommand() *cobra.Command {
+func (a *area) crewPullCommand() *cobra.Command {
 	var (
 		write, diff bool
 	)

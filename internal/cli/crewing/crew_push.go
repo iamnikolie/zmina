@@ -1,4 +1,4 @@
-package cmd
+package crewing
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-func (a *app) crewPushCommand() *cobra.Command {
+func (a *area) crewPushCommand() *cobra.Command {
 	var (
 		create bool
 		base   string
@@ -170,7 +170,7 @@ func tickerInstallLine(key string) string {
 // pushConflict is what a refused push shows: which file the node holds against which this node sent, and the difference. The
 // error carries the way on, never a flag to overrule it blindly. What the node sent (its file, so the diff) is text of a peer and goes
 // to the terminal made plain; basis says in words why the file there is not the one the push was based on.
-func (a *app) pushConflict(c *mesh.CrewConflict, local []byte, key, basis string) error {
+func (a *area) pushConflict(c *mesh.CrewConflict, local []byte, key, basis string) error {
 	mine := crew.SumOf(local)
 
 	fmt.Fprintf(a.Out, "%s holds file %s; this node's is %s; the push was based on %s\n", c.Node, txt.Short12(txt.OrNone(c.Have)), txt.Short12(mine),
@@ -197,7 +197,7 @@ func (a *app) pushConflict(c *mesh.CrewConflict, local []byte, key, basis string
 // the size and with plain names: it finds the crew by its key among this node's own crews (never by a path), or makes it
 // under the zmina home when the owner said create and nothing of that name is there, and puts the file in place (crew.Put:
 // it must load here, and replace the file the owner based the push on, else it is a conflict and nothing is written).
-func (a *app) localCrewPut(key string, payload []byte, base string, create bool, by string) (mesh.CrewPutResult, error) {
+func (a *area) localCrewPut(key string, payload []byte, base string, create bool, by string) (mesh.CrewPutResult, error) {
 	me, err := cli.OpenNode()
 	if err != nil {
 		return mesh.CrewPutResult{}, err
@@ -235,33 +235,7 @@ func (a *app) localCrewPut(key string, payload []byte, base string, create bool,
 		}
 	}
 
-	return putAnswer(res, err, base)
-}
-
-// putAnswer turns what crew.Put did into what the node tells the owner: a file that is not the one the push was based on is a
-// conflict that carries the file there (an answer, not an error), a file already in place is "same", anything else that went
-// wrong is the error.
-func putAnswer(res crew.PutResult, err error, base string) (mesh.CrewPutResult, error) {
-	var be *crew.BaseError
-
-	switch {
-	case errors.As(err, &be):
-		out := mesh.CrewPutResult{Status: mesh.PutConflict, Sum: be.Have, Line: "the file here is not the one the push was based on"}
-		if len(be.Current) <= mesh.CrewFileMax {
-			out.Current = be.Current
-		}
-
-		return out, nil
-	case errors.Is(err, crew.ErrNoCrew):
-		return mesh.CrewPutResult{}, errors.New("no such crew here: zmina crew push --create makes it")
-	case err != nil:
-		return mesh.CrewPutResult{}, err
-	case !res.Wrote:
-		return mesh.CrewPutResult{Status: mesh.PutSame, Sum: res.Sum, Warnings: res.Warnings, Line: "already this file"}, nil
-	}
-
-	return mesh.CrewPutResult{Status: mesh.PutDone, Sum: res.Sum, Was: base, Warnings: res.Warnings,
-		Line: "crew file replaced, its previous version kept in crew.d/history"}, nil
+	return cli.PutAnswer(res, err, base)
 }
 
 // newCrewPath is where a crew made by a push lives: ~/.zmina/<key>/crew.yaml (the default crew: ~/.zmina/crew.yaml). It is a

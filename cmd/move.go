@@ -20,6 +20,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
+// It hangs under zmina seat, which the crew area builds.
+func init() { registerUnder("seat", (*app).moveCommand) }
+
 const (
 	// moveTakeTimeout is how long a take may take on the node the role goes to: a fetch from origin and a start.
 	moveTakeTimeout = 10 * time.Minute

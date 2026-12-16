@@ -1,4 +1,4 @@
-package cmd
+package crewing
 
 import (
 	"errors"
@@ -17,10 +17,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-func init() { register(groupSetup, (*app).crewCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).crewCommand)) }
 
 // crewCommand is the crew file itself, as against the roles in it (zmina seat).
-func (a *app) crewCommand() *cobra.Command {
+func (a *area) crewCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "crew",
 		Short: "The crew file itself: the versions it has had, putting one back, sending it to another node, retiring the crew",
@@ -34,7 +34,7 @@ func (a *app) crewCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) crewHistoryCommand() *cobra.Command {
+func (a *area) crewHistoryCommand() *cobra.Command {
 	var (
 		diff, restore int
 		asJSON        bool
@@ -131,7 +131,7 @@ func (a *app) crewHistoryCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) listCrewVersions(vs []crew.Version, first int, asJSON bool) error {
+func (a *area) listCrewVersions(vs []crew.Version, first int, asJSON bool) error {
 	if asJSON {
 		type row struct {
 			N int `json:"n"`
@@ -175,7 +175,7 @@ func whenLocal(v crew.Version) string { return v.At.Local().Format("2006-01-02 1
 
 // restoreCrewVersion puts version n back. It takes the state lock like every other change of the crew file, and does
 // not need the crew file to load: it is what a file that no longer does is mended with.
-func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick func(int) (crew.Version, error), n int) error {
+func (a *area) restoreCrewVersion(path string, now []byte, h *crew.History, pick func(int) (crew.Version, error), n int) error {
 	if n == 0 {
 		return errors.New("0 is the file as it is now; --restore 1 puts the version before it back")
 	}
