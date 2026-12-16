@@ -45,6 +45,22 @@ func TestSSHCallsAskIfTheLinkIsAlive(t *testing.T) {
 	assert.Equal(t, []string{"sh", "-c", "ssh box zmina ls"}, line.Args)
 }
 
+// A call a caller outside the package collects the output of (OwnerCommand, then OwnGroup) is in a group of its own, killed
+// whole at the end of its context, and gives up on the pipes after waitDelay, for a command line as for ssh.
+func TestOwnGroupMakesAGroupOfItsOwnWithAFiniteWaitDelay(t *testing.T) {
+	for _, addr := range []Addr{{SSH: "box"}, {Cmd: "far-zmina"}} {
+		c, err := OwnerCommand(context.Background(), addr, false, "ls")
+		require.NoError(t, err)
+
+		OwnGroup(c)
+
+		require.NotNil(t, c.SysProcAttr, addr.String())
+		assert.True(t, c.SysProcAttr.Setpgid, addr.String())
+		assert.Equal(t, waitDelay, c.WaitDelay, addr.String())
+		assert.NotNil(t, c.Cancel, addr.String())
+	}
+}
+
 // A command that never answers and never exits ends with the call's context: Read returns, Close returns.
 func TestDialEndsAtTheDeadlineOfAChildThatNeverExits(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)

@@ -21,11 +21,13 @@ const (
 // fake is an Upload that records what it was asked for and answers with a path under /far.
 type fake struct {
 	paths []string
+	datas [][]byte
 	err   error
 }
 
-func (f *fake) upload(_ context.Context, path string) (string, error) {
+func (f *fake) upload(_ context.Context, path string, data []byte) (string, error) {
 	f.paths = append(f.paths, path)
+	f.datas = append(f.datas, data)
 	if f.err != nil {
 		return "", f.err
 	}
@@ -72,12 +74,19 @@ func (w *world) fresh() {
 	})
 }
 
-// image writes a file of the given size into dir and returns its path.
+// image writes a file of the given size into dir and returns its path. What is in it is made from its name, so two
+// images of a world are the same image only when they are given the same name.
 func (w *world) image(dir, name string, size int) string {
 	w.t.Helper()
 
 	path := filepath.Join(dir, name)
-	require.NoError(w.t, os.WriteFile(path, make([]byte, size), 0o600))
+	data := make([]byte, size)
+
+	for i := range data {
+		data[i] = name[i%len(name)]
+	}
+
+	require.NoError(w.t, os.WriteFile(path, data, 0o600))
 
 	return path
 }
@@ -268,6 +277,46 @@ func TestSameFileIsSentOnce(t *testing.T) {
 	assert.Len(t, w.up.paths, 2)
 }
 
+// A file is the image it holds, not its name, size and time: one replaced by another of the same size, its time put
+// back, is sent again, and what is sent is what was read.
+func TestReplacedFileOfTheSameSizeAndTimeIsSentAgain(t *testing.T) {
+	w := newWorld(t)
+	png := w.image(w.root, "x.png", 10)
+
+	info, err := os.Stat(png)
+	require.NoError(t, err)
+
+	assert.Equal(t, "/far/x.png", w.feed(png))
+	require.Len(t, w.up.paths, 1)
+
+	replacement := []byte("0123456789")
+	require.NoError(t, os.WriteFile(png, replacement, 0o600))
+	require.NoError(t, os.Chtimes(png, info.ModTime(), info.ModTime()))
+
+	again, err := os.Stat(png)
+	require.NoError(t, err)
+	require.Equal(t, info.Size(), again.Size())
+	require.True(t, info.ModTime().Equal(again.ModTime()), "the premise: same size, same time, other bytes")
+
+	assert.Equal(t, "/far/x.png", w.feed(png))
+	require.Len(t, w.up.paths, 2, "the replacement is not taken for the first image")
+	assert.Equal(t, replacement, w.up.datas[1])
+
+	// The same bytes under another name are the same image: sent once, whatever file they are read from.
+	copied := filepath.Join(w.root, "copy.png")
+	require.NoError(t, os.WriteFile(copied, replacement, 0o600))
+
+	assert.Equal(t, "/far/x.png", w.feed(copied))
+	assert.Len(t, w.up.paths, 2)
+
+	// Another kind of file with the same bytes is another image: the other node names it by both.
+	jpg := filepath.Join(w.root, "copy.jpg")
+	require.NoError(t, os.WriteFile(jpg, replacement, 0o600))
+
+	assert.Equal(t, "/far/copy.jpg", w.feed(jpg))
+	assert.Len(t, w.up.paths, 3)
+}
+
 // What cannot be sent goes as typed, the paste whole, and is told.
 func TestFailureForwardsTheTextAsTyped(t *testing.T) {
 	w := newWorld(t)
@@ -306,6 +355,28 @@ func TestNoMoreThanEightImagesAPaste(t *testing.T) {
 	assert.Equal(t, append(want[:8:8], in[8:]...), got)
 }
 
+// An upload that fails still takes one of the eight: twelve copies of a path are eight tries at most, not twelve, and the
+// rest of the paste goes on as typed.
+func TestFailingUploadsAreCountedAgainstThePasteToo(t *testing.T) {
+	w := newWorld(t)
+	png := w.image(w.root, "x.png", 10)
+	in := begin + strings.TrimSpace(strings.Repeat(png+" ", 12)) + end
+
+	w.up.err = errors.New("no route to node-b")
+
+	assert.Equal(t, in, w.feed(in))
+	assert.Len(t, w.up.paths, maxPerText)
+	assert.Len(t, w.failed, maxPerText)
+
+	// What is not read as an image path does not take one.
+	w.up.paths, w.failed, w.up.err = nil, nil, nil
+	gone := filepath.Join(w.root, "gone.png")
+	in = begin + strings.Repeat(gone+" ", 12) + png + end
+
+	assert.Equal(t, begin+strings.Repeat(gone+" ", 12)+"/far/x.png"+end, w.feed(in))
+	assert.Len(t, w.up.paths, 1)
+}
+
 func TestTooLongPasteGoesOnAsItWas(t *testing.T) {
 	w := newWorld(t)
 	png := w.image(w.root, "x.png", 10)
@@ -323,6 +394,34 @@ func TestTooLongPasteGoesOnAsItWas(t *testing.T) {
 	out += string(w.r.Feed(context.Background(), []byte("01~"+png)))
 
 	assert.Equal(t, begin+long+"more\x1b[201~/far/x.png", out, "after the end the text is read as typed again")
+}
+
+// The limit holds for a paste whose end comes in the read that brought its start, or in the one that brings it over the
+// limit, as it does for one whose end is late: the body goes on as it was, and what is typed after its end is read as usual.
+func TestOversizedPasteWithItsEndInHandGoesOnAsItWas(t *testing.T) {
+	w := newWorld(t)
+	inside := w.image(w.root, "in.png", 10)
+	after := w.image(w.root, "after.png", 10)
+	body := strings.Repeat("l", 4095) + " " + Quote(inside)
+	in := begin + body + end + " " + Quote(after)
+	want := begin + body + end + " /far/after.png"
+
+	// One write: the opening mark, the body over MaxPaste and the closing mark together.
+	assert.Equal(t, want, w.feed(in))
+
+	// The end comes with the read that takes the body over the limit.
+	w.fresh()
+	assert.Equal(t, want, w.feed(begin+body[:4000], body[4000:]+end+" "+Quote(after)))
+
+	// A body at the limit is still read.
+	w.fresh()
+
+	exact := strings.Repeat("l", 4096-1-len(Quote(inside))) + " " + Quote(inside)
+	require.Len(t, exact, 4096)
+	assert.Equal(t, begin+strings.Repeat("l", 4096-1-len(Quote(inside)))+" /far/in.png"+end, w.feed(begin+exact+end))
+
+	assert.Equal(t, []string{after, after, inside}, w.up.paths[:3], "only what is read is sent")
+	assert.Len(t, w.up.paths, 3)
 }
 
 func TestPasteThatNeverEndsGoesOnAfterItsHold(t *testing.T) {

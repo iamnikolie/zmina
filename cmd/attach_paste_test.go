@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"image"
 	"image/png"
@@ -16,6 +17,7 @@ import (
 	"github.com/creack/pty"
 	"github.com/iamnikolie/zmina/internal/chat"
 	"github.com/iamnikolie/zmina/internal/imgpaste"
+	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/term"
@@ -71,9 +73,11 @@ func TestPastePutStoresTheImageForTheRole(t *testing.T) {
 
 	// It is a file of the store Chat's attachments are in, found by its ID, and named as an attach's.
 	id := filepath.Base(filepath.Dir(path))
-	meta, _, err := chat.FileStore{Dir: filepath.Dir(filepath.Dir(filepath.Dir(path))), Role: "alex"}.Get(id)
+	store := chat.FileStore{Dir: filepath.Dir(filepath.Dir(filepath.Dir(path))), Role: "alex"}
+	meta, _, err := store.Get(id)
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(meta.Name, chat.PastePrefix), meta.Name)
+	assert.True(t, store.Pasted(id), "marked as pasted: that, not its name, is what the weekly tidy-up goes by")
 }
 
 func TestPastePutRefuses(t *testing.T) {
@@ -103,6 +107,40 @@ func TestPastePutRefuses(t *testing.T) {
 
 	// None of them stored anything.
 	assert.NoDirExists(t, filepath.Join(filepath.Dir(file), "chat-files"))
+}
+
+// The weekly tidy-up removes what _paste-put stored, and not what Chat keeps under a name that starts alike.
+func TestPastePutTidiesOnlyWhatItStored(t *testing.T) {
+	file := testCrew(t, "  alex: {}\n")
+	data := tinyPNG(t)
+
+	out, _, err := zmStdin(t, file, data, "_paste-put", "alex", "--ext=png")
+	require.NoError(t, err)
+
+	pasted := filepath.Dir(strings.TrimSpace(out))
+	store := chat.FileStore{Dir: filepath.Dir(filepath.Dir(pasted)), Role: "alex"}
+
+	// An upload of Chat's under a name a pasted image's could have.
+	kept, err := store.Put(chat.Upload{ID: "abcdefab-1234-1234-1234-123456789abc", Name: "paste-notes.txt", Data: []byte("notes")})
+	require.NoError(t, err)
+
+	_, keptPath, err := store.Get(kept.ID)
+	require.NoError(t, err)
+
+	keptDir := filepath.Dir(keptPath)
+	then := time.Now().Add(-8 * 24 * time.Hour)
+
+	for _, dir := range []string{pasted, keptDir} {
+		require.NoError(t, os.Chtimes(dir, then, then))
+	}
+
+	// The next image tidies up first.
+	other := append(bytes.Clone(data), 0)
+	_, _, err = zmStdin(t, file, other, "_paste-put", "alex", "--ext=png")
+	require.NoError(t, err)
+
+	assert.NoDirExists(t, pasted, "an image pasted a week ago and more is removed")
+	assert.DirExists(t, keptDir, "a file of Chat's is not")
 }
 
 func TestPastePutRefusesARolePlacedAway(t *testing.T) {
@@ -289,6 +327,51 @@ func TestRemoteAttachLeavesOtherInputAlone(t *testing.T) {
 	assert.Contains(t, shown, "got:"+begin+"no image here /etc/hosts"+end)
 	assert.Empty(t, said)
 	assert.NotContains(t, calls, "_paste-put")
+}
+
+// A file that has an image's name and holds none is not sent: the far node is never asked, the paste goes as typed, and
+// the owner is told why once the terminal is back.
+func TestRemoteAttachDoesNotSendAFileThatIsNoImage(t *testing.T) {
+	var typedPath string
+
+	shown, said, calls, got := attachPasting(t, false, func(local string) string {
+		require.NoError(t, os.WriteFile(local, []byte("these are notes, not a screenshot"), 0o600))
+
+		typedPath = imgpaste.Quote(local)
+
+		return begin + typedPath + end + "\n"
+	})
+
+	assert.Contains(t, shown, "got:"+begin+typedPath+end)
+	assert.Contains(t, said, "zmina: pasted image Screenshot 2026-12-16 at 12.58.23.png not sent to beta: the file is no image "+
+		"(its path went to the role as typed)")
+	assert.NotContains(t, calls, "_paste-put", "no command ran on the far node")
+	assert.Empty(t, got, "and no byte of the file was sent")
+}
+
+// What is told to upload is checked before any command runs, whoever asks.
+func TestPasteUploadChecksTheBytesBeforeRunningAnything(t *testing.T) {
+	dir := t.TempDir()
+	ran := filepath.Join(dir, "ran")
+	far := filepath.Join(dir, "far")
+	require.NoError(t, os.WriteFile(far, []byte("#!/bin/sh\ncat > "+ran+"\necho /srv/x/data.png\n"), 0o700))
+
+	to := &pasteTarget{node: "node-b", addr: mesh.Addr{Cmd: far}, role: "alex"}
+
+	for name, data := range map[string][]byte{
+		"text":  []byte("hello"),
+		"empty": nil,
+		"huge":  append(tinyPNG(t), make([]byte, chat.MaxFileBytes)...),
+	} {
+		_, err := to.upload(context.Background(), "/x/Screenshot.png", data)
+		require.Error(t, err, name)
+		assert.NoFileExists(t, ran, name)
+	}
+
+	path, err := to.upload(context.Background(), "/x/Screenshot.png", tinyPNG(t))
+	require.NoError(t, err)
+	assert.Equal(t, "/srv/x/data.png", path)
+	assert.Equal(t, tinyPNG(t), mustRead(t, ran))
 }
 
 // ZMINA_ATTACH_PASTE=off is the way back: ssh on the terminal itself, nothing looked at.

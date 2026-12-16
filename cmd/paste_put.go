@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -74,25 +72,35 @@ func (a *app) pastePutCommand() *cobra.Command {
 	return c
 }
 
+// checkPasteImage is what an image that attach carries must be: some bytes, at most what Chat keeps of a file, and an
+// image by what its first bytes say. The far end checks it so, and so does the near end before it sends anything.
+func checkPasteImage(data []byte) error {
+	switch {
+	case len(data) == 0:
+		return errors.New("no image came on stdin")
+	case len(data) > chat.MaxFileBytes:
+		return fmt.Errorf("image is over %d MiB", chat.MaxFileBytes>>20)
+	case !strings.HasPrefix(http.DetectContentType(data), "image/"):
+		return errors.New("the file is no image")
+	}
+
+	return nil
+}
+
 // pasteStore puts an image a terminal pasted into the chat-files store of role (the crew's dispatcher when role is "")
 // and returns the path of the file there. The file is named by its content, so the same image sent again (a retry, the
-// same screenshot pasted twice) is the same file; the role's images older than pasteKeep are removed first.
+// same screenshot pasted twice) is the same file; the role's pasted images older than pasteKeep (those the store marks
+// as pasted, not every file named alike) are removed first.
 func (a *app) pasteStore(role, ext string, data []byte) (string, error) {
 	if ext == "" || imgpaste.ImageExt("."+ext) != "."+ext {
 		return "", fmt.Errorf("an image of kind %q is not one attach carries (png, jpg, jpeg, gif, webp)", ext)
 	}
 
-	switch {
-	case len(data) == 0:
-		return "", errors.New("no image came on stdin")
-	case len(data) > chat.MaxFileBytes:
-		return "", fmt.Errorf("image is over %d MiB", chat.MaxFileBytes>>20)
-	case !strings.HasPrefix(http.DetectContentType(data), "image/"):
-		return "", errors.New("the file is no image")
+	if err := checkPasteImage(data); err != nil {
+		return "", err
 	}
 
-	sum := sha256.Sum256(append([]byte(ext+"\x00"), data...))
-	id := hex.EncodeToString(sum[:])
+	id := imgpaste.Digest(ext, data)
 
 	var path string
 
@@ -114,7 +122,7 @@ func (a *app) pasteStore(role, ext string, data []byte) (string, error) {
 		// Failing to tidy up is no reason to lose the paste.
 		_ = store.PrunePasted(s.Now().Add(-pasteKeep))
 
-		meta, err := store.Put(chat.Upload{ID: id, Name: chat.PastePrefix + id[:12] + "." + ext, Data: data})
+		meta, err := store.PutPasted(chat.Upload{ID: id, Name: chat.PastePrefix + id[:12] + "." + ext, Data: data})
 		if err != nil {
 			return err
 		}

@@ -8,7 +8,10 @@ package imgpaste
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,8 +20,17 @@ import (
 	"time"
 )
 
-// Upload copies the file at path (a path of this machine) to the other node and returns the path it has there.
-type Upload func(ctx context.Context, path string) (string, error)
+// Upload copies an image to the other node and returns the path it has there. The image is the file at path (a path of
+// this machine) as the Rewriter read it, data: what is sent is what was looked at, whatever the file does meanwhile.
+type Upload func(ctx context.Context, path string, data []byte) (string, error)
+
+// Digest names an image by its content: the extension (png, without its dot) and its bytes. The other node files a copy
+// under it, so the same image again is the same file there, and a Rewriter knows by it what it has sent already.
+func Digest(ext string, data []byte) string {
+	sum := sha256.Sum256(append([]byte(ext+"\x00"), data...))
+
+	return hex.EncodeToString(sum[:])
+}
 
 // The marks a terminal puts around a paste when the program on the other end asked for them (bracketed paste, mode 2004).
 var (
@@ -97,14 +109,9 @@ type Rewriter struct {
 	paste []byte
 	// tail is, in stateThrough, the last bytes sent, so an end mark split between two reads is seen.
 	tail []byte
-	sent map[sentKey]string
-}
-
-// sentKey is a file as it was when it was sent: a paste of the same file, unchanged, is not sent again.
-type sentKey struct {
-	path string
-	size int64
-	mod  int64
+	// sent is the path the other node has for each image sent so far, by its Digest: the same image again, whatever
+	// file it is read from, is not sent again; a file that changed, even to the same size and time, is another image.
+	sent map[string]string
 }
 
 // New is a Rewriter over opt.
@@ -113,7 +120,7 @@ func New(opt Options) *Rewriter {
 		opt.MaxPaste = DefaultMaxPaste
 	}
 
-	r := &Rewriter{opt: opt, sent: map[sentKey]string{}}
+	r := &Rewriter{opt: opt, sent: map[string]string{}}
 
 	for _, root := range opt.Roots {
 		if real, err := filepath.EvalSymlinks(root); err == nil {
@@ -166,8 +173,16 @@ func (r *Rewriter) Feed(ctx context.Context, p []byte) []byte {
 			}
 
 			j += from
+			body := r.paste[:j]
+
+			// The limit holds when the end comes with the rest of the paste as when it comes later: a body over it is
+			// no paste to look at, and goes on as it was, its end mark and what follows read as usual.
+			if len(body) <= r.opt.MaxPaste {
+				body = r.text(ctx, body)
+			}
+
 			out = append(out, startMark...)
-			out = append(out, r.text(ctx, r.paste[:j])...)
+			out = append(out, body...)
 			out = append(out, endMark...)
 			data = bytes.Clone(r.paste[j+len(endMark):])
 			r.paste = r.paste[:0]
@@ -244,7 +259,9 @@ func markPrefix(data, mark []byte) int {
 	return 0
 }
 
-// text is b with the image paths of this machine in it swapped for the other node's.
+// text is b with the image paths of this machine in it swapped for the other node's. Each path that names an image to
+// send takes one of the maxPerText a paste may carry, whether the copy goes through or not: a copy that fails is not
+// tried again for the next of a dozen paths, each of which may keep the input waiting for a minute.
 func (r *Rewriter) text(ctx context.Context, b []byte) []byte {
 	if len(b) == 0 || r.opt.Upload == nil || bytes.IndexByte(b, '/') < 0 || bytes.IndexByte(b, '.') < 0 {
 		return b
@@ -252,19 +269,21 @@ func (r *Rewriter) text(ctx context.Context, b []byte) []byte {
 
 	var out []byte
 
-	last, sent := 0, 0
+	last, taken := 0, 0
 
 	for _, w := range scanPaths(b) {
-		if sent == maxPerText {
+		if taken == maxPerText {
 			break
 		}
 
-		far, ok := r.carry(ctx, w.value)
+		far, ok, took := r.carry(ctx, w.value)
+		if took {
+			taken++
+		}
+
 		if !ok {
 			continue
 		}
-
-		sent++
 
 		out = append(out, b[last:w.start]...)
 		out = append(out, Quote(far)...)
@@ -280,42 +299,69 @@ func (r *Rewriter) text(ctx context.Context, b []byte) []byte {
 
 // carry sends the file the path names, when it is an image of this machine that may be sent, and returns the path it
 // has on the other node. A path that names no such file is no image path: that is no failure. One that does and could
-// not be sent is told to Failed.
-func (r *Rewriter) carry(ctx context.Context, value string) (string, bool) {
-	path, info, ok := r.local(value)
-	if !ok {
-		return "", false
+// not be sent is told to Failed. Of its three results the second is whether the path was replaced, the third whether it
+// named an image to send (true for a failure too).
+func (r *Rewriter) carry(ctx context.Context, value string) (string, bool, bool) {
+	path, info, found := r.local(value)
+	if !found || info.Size() == 0 {
+		return "", false, false
 	}
 
-	fail := func(err error) (string, bool) {
+	fail := func(err error) (string, bool, bool) {
 		if r.opt.Failed != nil {
 			r.opt.Failed(path, err)
 		}
 
-		return "", false
-	}
-
-	if info.Size() == 0 {
-		return "", false
+		return "", false, true
 	}
 
 	if r.opt.MaxBytes > 0 && info.Size() > r.opt.MaxBytes {
 		return fail(fmt.Errorf("image is %s, over the limit of %s", size(info.Size()), size(r.opt.MaxBytes)))
 	}
 
-	key := sentKey{path, info.Size(), info.ModTime().UnixNano()}
-	if far, ok := r.sent[key]; ok {
-		return far, true
+	data, err := r.read(path)
+	if err != nil {
+		return fail(err)
 	}
 
-	far, err := r.opt.Upload(ctx, path)
+	if len(data) == 0 {
+		return "", false, false
+	}
+
+	if r.opt.MaxBytes > 0 && int64(len(data)) > r.opt.MaxBytes {
+		return fail(fmt.Errorf("image is over the limit of %s", size(r.opt.MaxBytes)))
+	}
+
+	key := Digest(ImageExt(path)[1:], data)
+	if far, ok := r.sent[key]; ok {
+		return far, true, true
+	}
+
+	far, err := r.opt.Upload(ctx, path, data)
 	if err != nil {
 		return fail(err)
 	}
 
 	r.sent[key] = far
 
-	return far, true
+	return far, true, true
+}
+
+// read is the file's bytes, one more than MaxBytes at most: a file that grew since it was looked at is not read whole.
+func (r *Rewriter) read(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { _ = f.Close() }()
+
+	var src io.Reader = f
+	if r.opt.MaxBytes > 0 {
+		src = io.LimitReader(f, r.opt.MaxBytes+1)
+	}
+
+	return io.ReadAll(src)
 }
 
 // local is the file an image path of the input names, its links followed: a regular file of this machine in one of the

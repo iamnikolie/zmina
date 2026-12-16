@@ -1,12 +1,13 @@
 package chat
 
 import (
-	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestFilesAreImmutableRoleScopedAndKeepOriginalBytes(t *testing.T) {
@@ -49,8 +50,15 @@ func TestFilesRefuseTraversalControlCharactersAndOversize(t *testing.T) {
 func TestPrunePastedRemovesOnlyOldPastedImagesOfTheRole(t *testing.T) {
 	dir := t.TempDir()
 	store := FileStore{Dir: dir, Role: "dev"}
-	put := func(s FileStore, id, name string) string {
-		meta, err := s.Put(Upload{ID: id, Name: name, Data: []byte("\x89PNG\r\n\x1a\nx")})
+	png := []byte("\x89PNG\r\n\x1a\nx")
+	put := func(s FileStore, id, name string, pasted bool) string {
+		upload := Upload{ID: id, Name: name, Data: png}
+		put := s.Put
+		if pasted {
+			put = s.PutPasted
+		}
+
+		meta, err := put(upload)
 		require.NoError(t, err)
 
 		return filepath.Dir(mustPath(t, s, meta.ID))
@@ -60,13 +68,15 @@ func TestPrunePastedRemovesOnlyOldPastedImagesOfTheRole(t *testing.T) {
 		require.NoError(t, os.Chtimes(dir, then, then))
 	}
 
-	oldPasted := put(store, "aaaaaaaaaaaaaaaa", PastePrefix+"1.png")
-	newPasted := put(store, "bbbbbbbbbbbbbbbb", PastePrefix+"2.png")
-	oldAttached := put(store, "cccccccccccccccc", "photo.png")
-	oldOther := put(FileStore{Dir: dir, Role: "other"}, "dddddddddddddddd", PastePrefix+"3.png")
+	oldPasted := put(store, "aaaaaaaaaaaaaaaa", PastePrefix+"1.png", true)
+	newPasted := put(store, "bbbbbbbbbbbbbbbb", PastePrefix+"2.png", true)
+	oldAttached := put(store, "cccccccccccccccc", "photo.png", false)
+	oldOther := put(FileStore{Dir: dir, Role: "other"}, "dddddddddddddddd", PastePrefix+"3.png", true)
+	// Chat keeps the name the owner gave a file: one of his that starts as a pasted image's name does is still his.
+	oldAlike := put(store, "eeeeeeeeeeeeeeee", "paste-notes.txt", false)
 
-	for _, d := range []string{oldPasted, oldAttached, oldOther} {
-		age(d, 30*24*time.Hour)
+	for _, d := range []string{oldPasted, oldAttached, oldOther, oldAlike} {
+		age(d, 8*24*time.Hour)
 	}
 
 	require.NoError(t, store.PrunePasted(time.Now().Add(-7*24*time.Hour)))
@@ -74,10 +84,52 @@ func TestPrunePastedRemovesOnlyOldPastedImagesOfTheRole(t *testing.T) {
 	require.NoDirExists(t, oldPasted, "an old pasted image goes")
 	require.DirExists(t, newPasted, "a new one stays")
 	require.DirExists(t, oldAttached, "what the owner attached in Chat is never pruned")
+	require.DirExists(t, oldAlike, "nor what he attached under a name like a pasted image's")
 	require.DirExists(t, oldOther, "another role's is not this one's")
 
 	// A store that has nothing yet is no error.
 	require.NoError(t, (FileStore{Dir: t.TempDir(), Role: "dev"}).PrunePasted(time.Now()))
+}
+
+// Entries stored before the mark was kept have none: they stay readable, and are not pasted images.
+func TestPrunePastedLeavesEntriesWithoutAMark(t *testing.T) {
+	store := FileStore{Dir: t.TempDir(), Role: "dev"}
+	meta, err := store.Put(Upload{ID: "aaaaaaaaaaaaaaaa", Name: PastePrefix + "1.png", Data: []byte("\x89PNG\r\n\x1a\nx")})
+	require.NoError(t, err)
+
+	_, path, err := store.Get(meta.ID)
+	require.NoError(t, err)
+	require.False(t, store.Pasted(meta.ID), "no mark is written for an upload")
+
+	then := time.Now().Add(-30 * 24 * time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Dir(path), then, then))
+	require.NoError(t, store.PrunePasted(time.Now()))
+	require.DirExists(t, filepath.Dir(path))
+
+	// Stored again as pasted, it is the entry that was there: its mark is what it had.
+	again, err := store.PutPasted(Upload{ID: meta.ID, Name: meta.Name, Data: []byte("\x89PNG\r\n\x1a\nx")})
+	require.NoError(t, err)
+	require.Equal(t, meta, again)
+	require.False(t, store.Pasted(meta.ID))
+}
+
+func TestPutPastedMarksTheEntry(t *testing.T) {
+	store := FileStore{Dir: t.TempDir(), Role: "dev"}
+	file := Upload{ID: "aaaaaaaaaaaaaaaa", Name: PastePrefix + "1.png", Data: []byte("\x89PNG\r\n\x1a\nx")}
+
+	meta, err := store.PutPasted(file)
+	require.NoError(t, err)
+	require.True(t, store.Pasted(file.ID))
+
+	// The metadata is an upload's: messages and the shift's receipts carry it, the mark is the store's.
+	plain, err := (FileStore{Dir: t.TempDir(), Role: "dev"}).Put(file)
+	require.NoError(t, err)
+	require.Equal(t, plain, meta)
+
+	// The same image again is the same entry.
+	again, err := store.PutPasted(file)
+	require.NoError(t, err)
+	require.Equal(t, meta, again)
 }
 
 func mustPath(t *testing.T, s FileStore, id string) string {

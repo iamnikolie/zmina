@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -19,8 +18,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/ptyproxy"
 )
 
-// pasteUploadTimeout is how long copying one pasted image to the far node may take.
-const pasteUploadTimeout = 60 * time.Second
+// pasteUploadTimeout is how long copying one pasted image to the far node may take. A variable so that a test can shorten it.
+var pasteUploadTimeout = 60 * time.Second
 
 // pasteOffEnv set to "off" runs a remote attach on the terminal itself, as before the paste was carried.
 const pasteOffEnv = "ZMINA_ATTACH_PASTE"
@@ -115,28 +114,18 @@ func pasteName(path string) string {
 	return path
 }
 
-// upload copies the image at path to the far node: its bytes go on stdin of the far zmina's _paste-put, through the
-// address the attach itself uses, and the path it stores them at comes back.
-func (t *pasteTarget) upload(ctx context.Context, path string) (string, error) {
+// upload copies the image at path, whose bytes are data, to the far node: they go on stdin of the far zmina's _paste-put,
+// through the address the attach itself uses, and the path it stores them at comes back.
+func (t *pasteTarget) upload(ctx context.Context, path string, data []byte) (string, error) {
 	ext := imgpaste.ImageExt(path)
 	if ext == "" {
 		return "", errors.New("no image")
 	}
 
-	f, err := os.Open(path)
-	if err != nil {
+	// The far zmina refuses what is no image, but only after the bytes have crossed the link: a file that merely has an
+	// image's name (or one that changed since it was looked at) is told here, before anything starts.
+	if err := checkPasteImage(data); err != nil {
 		return "", err
-	}
-
-	defer func() { _ = f.Close() }()
-
-	data, err := io.ReadAll(io.LimitReader(f, chat.MaxFileBytes+1))
-	if err != nil {
-		return "", err
-	}
-
-	if len(data) > chat.MaxFileBytes {
-		return "", fmt.Errorf("image is over %d MiB", chat.MaxFileBytes>>20)
 	}
 
 	// The words that go to the far command line: the selector and the role are checked as every address word is, the
@@ -164,11 +153,20 @@ func (t *pasteTarget) upload(ctx context.Context, path string) (string, error) {
 		return "", err
 	}
 
+	// The terminal's input waits for this call, so it ends with its deadline whatever the command line started: with
+	// the output on pipes of ours no terminal is involved, and the group may be killed whole.
+	mesh.OwnGroup(c)
+
 	var out, errb bytes.Buffer
 
 	c.Stdin, c.Stdout, c.Stderr = bytes.NewReader(data), &out, &errb
 
 	if err := c.Run(); err != nil {
+		// A command the deadline killed reports the kill (signal: killed), not the deadline.
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+
 		return "", t.explain(err, errb.String())
 	}
 
