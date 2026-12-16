@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/record"
 )
@@ -165,11 +166,11 @@ func TestTaskRecordExamplesCarryTheDefaultShape(t *testing.T) {
 		r crew.Role
 	)
 
-	shape := recordShape(c.HandoffFor(&r))
+	shape := tasking.RecordShape(c.HandoffFor(&r))
 	require.NotEmpty(t, shape.Sections)
 
 	for _, kind := range []string{"checkpoint", "result"} {
-		example := recordExample(kind)
+		example := tasking.RecordExample(kind)
 
 		_, afterEcho, ok := strings.Cut(example, "echo '")
 		require.True(t, ok, kind)

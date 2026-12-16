@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 // relocateRepairTimeout is the most `git worktree repair` may take after a relocation.
 var relocateRepairTimeout = time.Minute
 
-func (a *app) taskRelocateCommand() *cobra.Command {
+func (a *area) taskRelocateCommand() *cobra.Command {
 	var dryRun bool
 
 	c := &cobra.Command{
@@ -86,7 +86,7 @@ func (a *app) taskRelocateCommand() *cobra.Command {
 }
 
 // printRelocation is a line for each task relocated, and the count.
-func (a *app) printRelocation(r ledger.Relocation, dryRun bool) {
+func (a *area) printRelocation(r ledger.Relocation, dryRun bool) {
 	for _, t := range r.Tasks {
 		if dryRun {
 			fmt.Fprintf(a.Out, "%s · %s: would point at %s (now %s)\n", t.ID, t.Status(), r.New, r.Old)

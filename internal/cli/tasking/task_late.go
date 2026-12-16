@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"fmt"
@@ -14,7 +14,7 @@ import (
 
 // closer is the caller of a change to state st: a close (done, dropped) ends the work, and is the close a worker's filer makes
 // (ledger.Caller.Close).
-func (a *app) closer(s *shift.Shift, handoff string, st task.State) *ledger.Caller {
+func (a *area) closer(s *shift.Shift, handoff string, st task.State) *ledger.Caller {
 	c := a.Caller(s, handoff, st == task.Done || st == task.Dropped)
 	c.Close = c.Work
 
@@ -34,7 +34,7 @@ func closeWhat(st task.State) string {
 }
 
 // printLate says the late reports of a task: the newest five, all with full.
-func (a *app) printLate(t task.Task, full bool) {
+func (a *area) printLate(t task.Task, full bool) {
 	late := t.Late
 	if !full && len(late) > 5 {
 		late = late[len(late)-5:]
@@ -90,7 +90,7 @@ func sameRevision(t task.Task, l task.Late) bool {
 }
 
 // printClosedGen says the hand-out a closed task was closed under, and that no identity tied the closing to it (Unbound).
-func (a *app) printClosedGen(t task.Task) {
+func (a *area) printClosedGen(t task.Task) {
 	k := t.Closed
 	if k == nil || k.Gen == 0 {
 		return

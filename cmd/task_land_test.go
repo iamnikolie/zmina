@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
@@ -111,14 +112,14 @@ func TestTaskLandRecordsOnARetryALandingWhoseRecordFailed(t *testing.T) {
 	dir := cli.TaskStore(mustCrew(t, file)).Dir
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
-	landMoved = func() { require.NoError(t, os.Chmod(dir, 0o500)) }
-	t.Cleanup(func() { landMoved = func() {} })
+	tasking.LandMoved = func() { require.NoError(t, os.Chmod(dir, 0o500)) }
+	t.Cleanup(func() { tasking.LandMoved = func() {} })
 
 	_, _, err = zm(t, file, "task", "land", "T-1", "--into", "next")
 	require.ErrorContains(t, err, "landing is not recorded")
 	assert.Equal(t, head, testgit.Run(t, repo, "rev-parse", "next"), "the branch moved")
 
-	landMoved = func() {}
+	tasking.LandMoved = func() {}
 	require.NoError(t, os.Chmod(dir, 0o700))
 
 	tk := afterMergeTask(t, file, "T-1")

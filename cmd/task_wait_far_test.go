@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/remotereq"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -57,7 +58,7 @@ func (w *linesWorld) waitOnApp(node, role string, a *app, clk *waitClock, args .
 
 	var out, errb bytes.Buffer
 
-	a.Out, a.Err, a.clock = &out, &errb, clk.clock()
+	a.Out, a.Err, a.Clock = &out, &errb, clk.clock()
 
 	root := newRoot(a)
 	root.SetArgs(append([]string{"--crew", file}, args...))
@@ -73,10 +74,10 @@ func (w *linesWorld) waitOnApp(node, role string, a *app, clk *waitClock, args .
 func everyLookSyncs(t *testing.T) {
 	t.Helper()
 
-	keep := taskWaitSync
-	taskWaitSync = 0
+	keep := tasking.TaskWaitSync
+	tasking.TaskWaitSync = 0
 
-	t.Cleanup(func() { taskWaitSync = keep })
+	t.Cleanup(func() { tasking.TaskWaitSync = keep })
 }
 
 // answered is beta doing what it does after dev's request: its ticker makes T-1, analyst closes it as role with a result, its

@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"errors"
@@ -21,8 +21,8 @@ const (
 // acceptWaiting runs try (one acceptance, under the state lock it takes itself) and, while its only refusal is that the
 // submission is not recorded yet, runs it again every acceptStep for up to acceptWait. The later tries say nothing on the error
 // stream that the first did not (crew file warnings), and the last refusal carries how long it waited.
-func (a *app) acceptWaiting(try func() error) error {
-	start := a.clock.Now()
+func (a *area) acceptWaiting(try func() error) error {
+	start := a.Clock.Now()
 	quiet := a.Err
 
 	defer func() { a.Err = quiet }()
@@ -33,17 +33,17 @@ func (a *app) acceptWaiting(try func() error) error {
 			return err
 		}
 
-		waited := a.clock.Now().Sub(start)
+		waited := a.Clock.Now().Sub(start)
 		if waited >= acceptWait {
 			return fmt.Errorf("%w (waited %s for zmina to record that the packet was typed)", err, waited.Round(time.Second))
 		}
 
-		a.clock.Sleep(acceptStep)
+		a.Clock.Sleep(acceptStep)
 		a.Err = io.Discard
 	}
 }
 
-func (a *app) taskAcceptCommand() *cobra.Command {
+func (a *area) taskAcceptCommand() *cobra.Command {
 	var handoff, role string
 	c := &cobra.Command{Use: "accept <id> --handoff <revision>", Short: "Accept the exact handed task in its assigned live role session", Args: cobra.ExactArgs(1), Example: `  zmina task accept T-1 --handoff <revision>   # the revision on the handoff line you were handed
   # refused as changed or not confirmed: zmina task handoff T-1 --queue, then accept the new line`, RunE: func(cmd *cobra.Command, args []string) error {

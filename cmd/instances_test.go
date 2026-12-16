@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -157,7 +158,7 @@ func TestAReopenedTaskWaitsForTheInstanceIdleInAnotherConversation(t *testing.T)
 				root, err := s.Tasks.Get("T-1")
 				require.NoError(t, err)
 
-				_, err = a.reviewRejected(s, root, task.Task{ID: "T-2", Role: "dispatcher", State: task.Done, Review: &task.Review{Of: "T-1", Round: 1}}, 2)
+				_, err = tasking.ReviewRejected(a.App, s, root, task.Task{ID: "T-2", Role: "dispatcher", State: task.Done, Review: &task.Review{Of: "T-1", Round: 1}}, 2)
 
 				return err
 			}))

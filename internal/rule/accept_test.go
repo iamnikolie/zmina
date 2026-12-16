@@ -339,8 +339,8 @@ func TestProtectedHoldsTheBatchWritersAndCrewHooks(t *testing.T) {
 		path string
 		want bool
 	}{
-		{"cmd/task_land.go", true},
-		{"cmd/review_branch.go", true},
+		{"internal/cli/tasking/task_land.go", true},
+		{"internal/cli/tasking/review_branch.go", true},
 		{"internal/worktree/land.go", true},
 		{"cmd/crew_pull.go", true},
 		{"cmd/crew_push.go", true},

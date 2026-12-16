@@ -50,6 +50,22 @@ func (a *app) addTopCommands(root *cobra.Command) {
 	}
 }
 
+// addAreaChildren adds the areas' commands that hang under another top-level command (zmina task after-merge, zmina lines
+// show) to it, whichever area or cmd builds it: once every top-level command is on root.
+func (a *app) addAreaChildren(root *cobra.Command) {
+	for _, top := range root.Commands() {
+		if top.Name() == "sys" {
+			continue // sysCommands hangs them itself: each one is also kept under its old top-level name
+		}
+
+		for _, r := range areas {
+			if err := cli.AddChildren(top, a.App, r.Commands()); err != nil {
+				panic(err)
+			}
+		}
+	}
+}
+
 // groupRest lists under Setup every top-level command that is in no group.
 func groupRest(root *cobra.Command) {
 	for _, c := range root.Commands() {

@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"fmt"
@@ -28,7 +28,7 @@ type premarked struct {
 
 // premark marks a record of kind with values for task id as the task stands now, without the lock; nil when the task or its role
 // cannot be read (the save under the lock says why).
-func (a *app) premark(id, kind string, values map[string]string) *premarked {
+func (a *area) premark(id, kind string, values map[string]string) *premarked {
 	c, err := a.LoadCrew()
 	if err != nil {
 		return nil
@@ -47,7 +47,7 @@ func (a *app) premark(id, kind string, values map[string]string) *premarked {
 	vals := maps.Clone(values)
 	delete(vals, "lessons") // filed as lessons, never part of the record
 
-	shape := recordShape(c.HandoffFor(r))
+	shape := RecordShape(c.HandoffFor(r))
 
 	return &premarked{basis: marksBasis(t, shape), marks: cli.JudgeRecord(t, record.Document{Kind: kind, Shape: shape, Values: vals})}
 }

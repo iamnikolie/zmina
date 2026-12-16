@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"fmt"
@@ -61,7 +61,7 @@ func branchReview(s *shift.Shift, n *ledger.NewTask, branch string) error {
 // branchReviewClosed says, when a review of a branch is closed with its verdict, whether the branch still stands at the head the
 // review is of. One that moved since the review was filed has a head the review never read: the review does not count for it,
 // and the closer is told so. The verdict is logged (review-verdict) with the head it is of and, moved, the head the branch has now.
-func (a *app) branchReviewClosed(s *shift.Shift, t task.Task) {
+func (a *area) branchReviewClosed(s *shift.Shift, t task.Task) {
 	r := t.Review
 	if r == nil || r.Branch == "" || t.State != task.Done || r.Verdict == "" {
 		return

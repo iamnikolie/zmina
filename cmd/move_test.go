@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/host"
 
 	"github.com/stretchr/testify/assert"
@@ -531,7 +532,7 @@ func TestMoveCarriesARoleWithItsTaskToTheOtherNode(t *testing.T) {
 
 	w.as("alpha", func() {
 		c := mustCrew(t, w.file("alpha"))
-		shape := recordShape(c.HandoffFor(c.Roles["dev"]))
+		shape := tasking.RecordShape(c.HandoffFor(c.Roles["dev"]))
 
 		values := map[string]string{}
 		for _, s := range shape.Sections {

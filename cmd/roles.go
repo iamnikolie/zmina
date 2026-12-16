@@ -1625,7 +1625,7 @@ func (a *app) tickCommand() *cobra.Command {
 				a.Beat("rules", time.Now())
 				a.Beat("seat-back", time.Now())
 				a.Beat("todo", time.Now())
-				a.reviewBeat()
+				a.Beat("review", time.Now())
 				a.Beat("work", time.Now())
 				a.loginBeat(time.Now())
 				a.dispatchBeat(time.Now())

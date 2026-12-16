@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"context"
@@ -27,7 +27,7 @@ var landGit = 30 * time.Second
 // taskLandCommand is zmina task land T-n --into <branch>: the task's work, checked out in this worktree (the task's own, when it
 // has one) with the branch merged in, becomes the branch's head. The branch moves only from the commit it had when read, and only to a HEAD that holds it; the
 // task records the landing, which is what tells zmina which tasks a batch on that branch is made of.
-func (a *app) taskLandCommand() *cobra.Command {
+func (a *area) taskLandCommand() *cobra.Command {
 	var into, handoff string
 
 	c := &cobra.Command{
@@ -128,7 +128,7 @@ func (a *app) taskLandCommand() *cobra.Command {
 					return fmt.Errorf("%s not landed: %w", t.ID, err)
 				}
 
-				landMoved()
+				LandMoved()
 
 				return a.recordLanding(s, t, *t.Landing, "")
 			})
@@ -177,11 +177,11 @@ func landState(t task.Task, head string) error {
 	return fmt.Errorf("%s is %s: its work does not land", t.ID, t.State)
 }
 
-// landMoved runs after the branch moved and before the landing is recorded; a test makes the record fail there.
-var landMoved = func() {}
+// LandMoved runs after the branch moved and before the landing is recorded; a test makes the record fail there.
+var LandMoved = func() {}
 
 // recordLanding records the landing l on the task in place of the landing under way, and logs and prints it with how it came.
-func (a *app) recordLanding(s *shift.Shift, t task.Task, l task.Landed, how string) error {
+func (a *area) recordLanding(s *shift.Shift, t task.Task, l task.Landed, how string) error {
 	l.At = s.Now()
 	t.Landed, t.Landing = &l, nil
 
@@ -201,7 +201,7 @@ func (a *app) recordLanding(s *shift.Shift, t task.Task, l task.Landed, how stri
 
 // landedAtHead answers a landing refused because the branch is already at HEAD (refused, with l read): this task's landing
 // under way to this very commit moved the branch and was not recorded, so it is recorded now; anything else keeps the refusal.
-func (a *app) landedAtHead(s *shift.Shift, t task.Task, l worktree.Landing, refused error) error {
+func (a *area) landedAtHead(s *shift.Shift, t task.Task, l worktree.Landing, refused error) error {
 	if w := t.Landing; w != nil && w.Into == l.Into && w.Commit == l.Commit && l.Prev == l.Commit {
 		return a.recordLanding(s, t, *w, ", recorded on a retry")
 	}

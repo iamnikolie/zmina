@@ -388,7 +388,7 @@ func TestVerifyOffLeavesTheLoopAsItWas(t *testing.T) {
 		var beat bytes.Buffer
 
 		a := &app{App: &cli.App{Out: &beat, Err: &beat, CrewFile: file}}
-		a.reviewBeat()
+		a.wired().Beat("review", time.Now())
 		outs = append(outs, beat.String())
 
 		return normalized(t, file, outs)

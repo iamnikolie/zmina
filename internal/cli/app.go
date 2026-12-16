@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"io"
 	"time"
 
@@ -81,6 +82,16 @@ type App struct {
 
 	// FarSend sends a line about a far id to the node it is kept on, through the crew lines (set by cmd from the mesh).
 	FarSend func(a *App, ref FarRef, what, kind string, payload any, head string) error
+
+	// SyncNode is one round of the mesh's sync with a node, as task wait takes it to bring a far task's news (set by cmd
+	// from the mesh).
+	SyncNode func(a *App, ctx context.Context, me *mesh.Node, node string) error
+
+	// HandAcross hands a line for another crew to the mesh once the crew lock is let go (set by cmd from the mesh).
+	HandAcross func(a *App, ctx context.Context, x *AcrossLine)
+
+	// Clock is the time a command that waits tells and spends (nil: the real one; tests set a fake that waits for nothing).
+	Clock *PollClock
 
 	// Checks are the areas' doctor checks by name (Registry.AddCheck), set by cmd.
 	Checks map[string]func(a *App, c *crew.Crew, st *shift.State, add Add)

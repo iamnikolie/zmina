@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"context"
@@ -26,9 +26,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/workops"
 )
 
-func init() { register(groupDispatcher, (*app).taskCommand) }
+func init() { commands.Add(cli.GroupDispatcher, build((*area).taskCommand)) }
 
-func (a *app) taskCommand() *cobra.Command {
+func (a *area) taskCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "task",
 		Short: "The work ledger: who holds what, kept outside any session's memory",
@@ -37,13 +37,6 @@ func (a *app) taskCommand() *cobra.Command {
 	c.AddCommand(a.taskNewCommand(), a.taskLsCommand(), a.taskShowCommand(), a.taskSetCommand(),
 		a.taskCloseCommand("done", task.Done), a.taskCloseCommand("drop", task.Dropped), a.taskParkCommand(),
 		a.taskGCCommand(), a.taskForCommand(), a.taskRelocateCommand(), a.taskHandoffCommand(), a.taskRecordCommand("result"), a.taskRecordCommand("checkpoint"), a.taskAcceptCommand(), a.taskLandCommand(), a.taskReachedCommand())
-
-	// What the areas that moved out of cmd hang under task (zmina task after-merge).
-	for _, r := range areas {
-		if err := cli.AddChildren(c, a.App, r.Commands()); err != nil {
-			panic(err)
-		}
-	}
 
 	return c
 }
@@ -69,7 +62,7 @@ type taskNewOpts struct {
 	unwaited string
 }
 
-func (a *app) taskNewCommand() *cobra.Command {
+func (a *area) taskNewCommand() *cobra.Command {
 	var o taskNewOpts
 
 	c := &cobra.Command{
@@ -131,7 +124,7 @@ func (a *app) taskNewCommand() *cobra.Command {
 
 // parseTaskNew checks task new's flags and arguments before the state is touched and finishes the options: the task's
 // check and its class.
-func (a *app) parseTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) error {
+func (a *area) parseTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) error {
 	if err := o.ask.CheckBranch(); err != nil {
 		return err
 	}
@@ -178,12 +171,12 @@ func (a *app) parseTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) er
 
 // createTaskNew records the task parseTaskNew checked: on this node, or asked of the node the role is placed on, which is
 // handed over once the crew lock is let go. With --wait it then holds until the task is closed and prints its answer.
-func (a *app) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) error {
+func (a *area) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) error {
 	maker := a
 
 	// The answer is all that stdout holds of a command that waits for it: what it says of the task it files goes to stderr.
 	if o.wait > 0 {
-		quiet := a.copy()
+		quiet := area{a.Copy()}
 		quiet.Out = a.Err
 		maker = &quiet
 	}
@@ -192,7 +185,7 @@ func (a *app) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) e
 
 	// Handed over once the crew lock is let go: the same session may bring a receipt for this crew.
 	if err == nil && across != nil {
-		maker.handAcross(cmd.Context(), across)
+		maker.HandAcross(maker.App, cmd.Context(), across)
 	}
 
 	switch {
@@ -211,7 +204,7 @@ func (a *app) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) e
 
 // makeTaskNew makes the task, under the crew lock: on this node, or the request for the node the role is placed on, which it
 // returns to be handed over once the lock is let go.
-func (a *app) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*cli.AcrossLine, error) {
+func (a *area) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*cli.AcrossLine, error) {
 	var across *cli.AcrossLine
 
 	err := a.WithState(func(s *shift.Shift) error {
@@ -267,7 +260,7 @@ func (a *app) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*c
 // taskNewAway asks the task of another node's ledger when the crew file places the role there (a copy of it, or the whole
 // role): it returns what to hand over once the lock is let go. It returns nil for a role on this node, and sets args[0] to the
 // role without its node.
-func (a *app) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o *taskNewOpts) (*cli.AcrossLine, error) {
+func (a *area) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o *taskNewOpts) (*cli.AcrossLine, error) {
 	// A role the crew file places on another node of the crew: the task is asked of that node's ledger, signed,
 	// from the calling role, and made there by its ticker; its id comes back as a receipt.
 	// role@node: one node's copy of a role. Another node's is asked as below; this node's is the bare name.
@@ -316,7 +309,7 @@ func (a *app) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o *
 }
 
 // taskNewHere makes the task on this node: the role is picked, the task recorded, handed out and said.
-func (a *app) taskNewHere(s *shift.Shift, args []string, o *taskNewOpts) error {
+func (a *area) taskNewHere(s *shift.Shift, args []string, o *taskNewOpts) error {
 	pick, err := a.taskNewPick(s, args, o)
 	if err != nil {
 		return err
@@ -340,7 +333,7 @@ func (a *app) taskNewHere(s *shift.Shift, args []string, o *taskNewOpts) error {
 }
 
 // taskNewPick picks the role for the task: the review of a branch is read first, and the routes or the name given pick.
-func (a *app) taskNewPick(s *shift.Shift, args []string, o *taskNewOpts) (cli.RolePick, error) {
+func (a *area) taskNewPick(s *shift.Shift, args []string, o *taskNewOpts) (cli.RolePick, error) {
 	o.ask.Repo, o.ask.Project = o.n.Repo, o.n.Project
 
 	if err := a.refuseHandReview(s, o.ask); err != nil {
@@ -360,7 +353,7 @@ func (a *app) taskNewPick(s *shift.Shift, args []string, o *taskNewOpts) (cli.Ro
 }
 
 // taskNewPaced settles the task's pace for the role picked. It says stop when the loop work is not made, the reason said.
-func (a *app) taskNewPaced(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (stop bool, err error) {
+func (a *area) taskNewPaced(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (stop bool, err error) {
 	// Loop work (a cron's, a script's) is made only while its class goes at its role's plan's pace; other work whose class
 	// waits is made waiting for the pace (task.Paced), and not handed.
 	cl := task.Task{Class: o.n.Class, By: s.By}.ClassOf()
@@ -383,7 +376,7 @@ func (a *app) taskNewPaced(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (s
 
 // taskNewOpen records the task for the role picked, in the work it is a step of. It says stop when the task waits for the pace,
 // said as the answer.
-func (a *app) taskNewOpen(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (t task.Task, pane tmux.Pane, stop bool, err error) {
+func (a *area) taskNewOpen(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (t task.Task, pane tmux.Pane, stop bool, err error) {
 	inheritedFrom := ""
 
 	if o.n.Works, inheritedFrom, err = a.TaskWorks(s, o.works); err != nil {
@@ -436,7 +429,7 @@ func (a *app) taskNewOpen(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (t 
 
 // taskNewHandOut hands the recorded task to its role when it is up, starts a role that is down when the crew file says so,
 // and prints the answer.
-func (a *app) taskNewHandOut(s *shift.Shift, pick cli.RolePick, o *taskNewOpts, t task.Task, pane tmux.Pane) error {
+func (a *area) taskNewHandOut(s *shift.Shift, pick cli.RolePick, o *taskNewOpts, t task.Task, pane tmux.Pane) error {
 	var err error
 
 	if pane.State == tmux.Up {
@@ -483,7 +476,7 @@ func (a *app) taskNewHandOut(s *shift.Shift, pick cli.RolePick, o *taskNewOpts, 
 // that starts it, with why zmina did not when it tried (reconcile: assign). A role that is up has nothing to say. With asJSON the
 // output on stdout is the task's, so the start is said on stderr and the command is not said at all, as before. A seat that was
 // started and not handed its packet is said to be up, and the packet is named as the thing that is missing.
-func (a *app) saidAssigned(s *shift.Shift, t task.Task, pane tmux.Pane, started bool, why string, asJSON bool) {
+func (a *area) saidAssigned(s *shift.Shift, t task.Task, pane tmux.Pane, started bool, why string, asJSON bool) {
 	switch {
 	case pane.State == tmux.Up:
 		return
@@ -554,7 +547,7 @@ func (f *checkFlags) spec(cmd *cobra.Command) (spec *donecheck.Spec, cleared boo
 	return &donecheck.Spec{Run: f.run, Timeout: f.timeout, Commit: f.commit, EnvFaultRC: f.envRC}, false, nil
 }
 
-func (a *app) taskLsCommand() *cobra.Command {
+func (a *area) taskLsCommand() *cobra.Command {
 	var (
 		all    bool
 		role   string
@@ -569,7 +562,7 @@ func (a *app) taskLsCommand() *cobra.Command {
   zmina task ls node1/acme`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			done, args, err := a.remote(cmd, args, false)
+			done, args, err := a.RunRemote(cmd, args, false)
 			if done || err != nil {
 				return err
 			}
@@ -633,7 +626,7 @@ func (a *app) taskLsCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) taskShowCommand() *cobra.Command {
+func (a *area) taskShowCommand() *cobra.Command {
 	var asJSON, full bool
 
 	c := &cobra.Command{
@@ -658,7 +651,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				}
 			}
 
-			done, args, err := a.remote(cmd, args, false)
+			done, args, err := a.RunRemote(cmd, args, false)
 			if done || err != nil {
 				return err
 			}
@@ -906,7 +899,7 @@ func ranSetter(s *shift.Shift, t task.Task, source, logged string) string {
 // printCheck says what closing the task as done runs, for a task still active, and how a closed one was checked: what ran
 // and at which commit, or that it was closed past its check. The tail of the output goes with --full. A check says that
 // its command exited 0 at that commit, which is all it says.
-func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogged string) {
+func (a *area) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogged string) {
 	if spec, source, ok := a.Ledger(s).CheckFor(t); ok && t.State.Active() {
 		fmt.Fprintf(a.Out, "check: %s · %s's, run by zmina task done; it passing says the command exited 0, not that the work is right%s\n",
 			spec, source, checkSetter(s, t, source, logged))
@@ -978,7 +971,7 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogg
 	}
 }
 
-func (a *app) taskSetCommand() *cobra.Command {
+func (a *area) taskSetCommand() *cobra.Command {
 	var (
 		o     cli.TaskChange
 		check checkFlags
@@ -1026,7 +1019,7 @@ func (a *app) taskSetCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) taskCloseCommand(use string, st task.State) *cobra.Command {
+func (a *area) taskCloseCommand(use string, st task.State) *cobra.Command {
 	var o cli.TaskChange
 	var resultFile, findingsFile string
 
@@ -1098,7 +1091,7 @@ func replacementCriteria(values []string) ([]string, error) {
 	return list, nil
 }
 
-func (a *app) taskParkCommand() *cobra.Command {
+func (a *area) taskParkCommand() *cobra.Command {
 	var note, handoff string
 
 	c := &cobra.Command{
@@ -1150,28 +1143,28 @@ func (a *app) taskParkCommand() *cobra.Command {
 	return c
 }
 
-// exitCheckFailed is the exit code of a task done that its check refused: the command failed or timed out, or the
+// ExitCheckFailed is the exit code of a task done that its check refused: the command failed or timed out, or the
 // commit it asks for is not there.
-const exitCheckFailed = 4
+const ExitCheckFailed = 4
 
-// exitCheckEnv is the exit code of a task done whose check could not run: the environment is broken (the shell's 126 or
+// ExitCheckEnv is the exit code of a task done whose check could not run: the environment is broken (the shell's 126 or
 // 127, a shell that did not start, or the check's env_fault_rc), so the work was not judged and the task is open, with no
 // failed check recorded.
-const exitCheckEnv = 6
+const ExitCheckEnv = 6
 
 // doneCheck runs the check that closing task id as done needs, before the close takes the state lock, and holds no lock
 // while it runs: it can take minutes, and the ticker and every other command wait for that lock. It first refuses what
 // the close would refuse anyway (a change that is no good, a task already done aside), reads the task and its worktree,
 // runs the command, and hands the result to the close, which writes it only if the task, its commit and its check are
 // still the ones it ran against. nil: nothing to run (not a close as done, no check, a task that is done, or --force).
-func (a *app) doneCheck(id string, st task.State, o cli.TaskChange) (*ledger.Checked, error) {
+func (a *area) doneCheck(id string, st task.State, o cli.TaskChange) (*ledger.Checked, error) {
 	if st != task.Done || o.Force {
 		return nil, nil //nolint:nilnil // no check to run is not an error
 	}
 
 	// The crew file and the state are read here without the lock; the crew file's warnings are said once, by the close. The
 	// state names the role's live conversation, which a delivery not yet submitted to one is held by.
-	quiet := a.copy()
+	quiet := area{a.Copy()}
 	quiet.Err = io.Discard
 
 	var (
@@ -1219,11 +1212,11 @@ func (a *app) doneCheck(id string, st task.State, o cli.TaskChange) (*ledger.Che
 }
 
 // checkEnvFault keeps a check that could not run on its task and queues a note to the dispatcher once for each task and cause
-// (shift.RecordCheckEnv), then ends the command with exitCheckEnv: the task stays open and nothing is recorded as a failed
+// (shift.RecordCheckEnv), then ends the command with ExitCheckEnv: the task stays open and nothing is recorded as a failed
 // check. The dispatcher is said to have been told only when the note was queued and the state that holds it was saved; the
 // cause is marked told after that, so a note or a save that failed is tried again by the next run of the check. The error is
 // partial: the state, which holds the note, is saved.
-func (a *app) checkEnvFault(f *ledger.EnvFault) error {
+func (a *area) checkEnvFault(f *ledger.EnvFault) error {
 	var tell shift.CheckEnvTell
 
 	msg := f.Error()
@@ -1239,7 +1232,7 @@ func (a *app) checkEnvFault(f *ledger.EnvFault) error {
 		return err
 	})
 	if err != nil {
-		return &cli.ExitError{Code: exitCheckEnv, Msg: msg + "\nthe fault could not be kept on the task, and the dispatcher was not told: " + err.Error()}
+		return &cli.ExitError{Code: ExitCheckEnv, Msg: msg + "\nthe fault could not be kept on the task, and the dispatcher was not told: " + err.Error()}
 	}
 
 	switch {
@@ -1255,13 +1248,13 @@ func (a *app) checkEnvFault(f *ledger.EnvFault) error {
 		}
 	}
 
-	return &cli.ExitError{Code: exitCheckEnv, Msg: msg}
+	return &cli.ExitError{Code: ExitCheckEnv, Msg: msg}
 }
 
 // checkExit gives a refusal by the check its own exit code.
 func checkExit(err error) error {
 	if errors.Is(err, ledger.ErrCheckFailed) {
-		return &cli.ExitError{Code: exitCheckFailed, Msg: err.Error()}
+		return &cli.ExitError{Code: ExitCheckFailed, Msg: err.Error()}
 	}
 
 	return err
@@ -1269,7 +1262,7 @@ func checkExit(err error) error {
 
 // changeOf is the ledger's change that a close or set of a task with these flags is, made by whoever runs this command: it
 // is held to the task's current hand-out (ledger.Current).
-func (a *app) changeOf(s *shift.Shift, st task.State, o cli.TaskChange) ledger.Change {
+func (a *area) changeOf(s *shift.Shift, st task.State, o cli.TaskChange) ledger.Change {
 	if o.On != "" {
 		o.On = a.CoordWait(o.On)
 	}
@@ -1280,7 +1273,7 @@ func (a *app) changeOf(s *shift.Shift, st task.State, o cli.TaskChange) ledger.C
 
 // alreadyDone says a task closed as done again, with nothing new, is done already: no event, no line for the
 // dispatcher, exit 0. A role and the dispatcher that both close a task do not make two closures of it.
-func (a *app) alreadyDone(id string) error {
+func (a *area) alreadyDone(id string) error {
 	return a.ReadState(func(s *shift.Shift) error {
 		t, err := s.Tasks.Get(id)
 		if err != nil {
@@ -1299,7 +1292,7 @@ func (a *app) alreadyDone(id string) error {
 	})
 }
 
-func (a *app) setTask(id string, st task.State, o cli.TaskChange) error {
+func (a *area) setTask(id string, st task.State, o cli.TaskChange) error {
 	// A worker's task its lead filed on another node is closed or reopened there (lead_across.go).
 	if ref, far, err := a.FarID(id, "T-"); err != nil {
 		return err
@@ -1478,7 +1471,7 @@ func (a *app) setTask(id string, st task.State, o cli.TaskChange) error {
 	return err
 }
 
-func (a *app) taskGCCommand() *cobra.Command {
+func (a *area) taskGCCommand() *cobra.Command {
 	var dryRun, force, dropGone, noPreserve bool
 
 	c := &cobra.Command{
@@ -1529,7 +1522,7 @@ func (a *app) taskGCCommand() *cobra.Command {
 
 // printCollected is what `task gc` says: a line for each task, one line for each repository that is not where its
 // tasks record it, and a summary.
-func (a *app) printCollected(got []ledger.Collected, dryRun, dropGone bool) {
+func (a *area) printCollected(got []ledger.Collected, dryRun, dropGone bool) {
 	rest, missing := ledger.GroupMissing(got)
 
 	removed, dropped, kept := 0, 0, 0
@@ -1602,7 +1595,7 @@ func (a *app) printCollected(got []ledger.Collected, dryRun, dropGone bool) {
 
 // printPreserved says where the work of a collected task was kept before its worktree went, and how to get it back: a
 // branch for the commits, a worktree that checks the uncommitted changes out. Nothing for a task that had none.
-func (a *app) printPreserved(c ledger.Collected) {
+func (a *area) printPreserved(c ledger.Collected) {
 	p := c.Preserved
 	if p.Empty() {
 		return

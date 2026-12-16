@@ -16,6 +16,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/ruling"
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -194,7 +195,7 @@ func reviewBeatOutput(t *testing.T, file string) string {
 	var out bytes.Buffer
 
 	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
-	a.reviewBeat()
+	a.wired().Beat("review", time.Now())
 
 	return out.String()
 }
@@ -860,7 +861,7 @@ func TestReviewStepIsIdempotent(t *testing.T) {
 
 	for range 3 {
 		require.NoError(t, a.WithState(func(s *shift.Shift) error {
-			said, err := a.reviewStep(s, id)
+			said, err := tasking.ReviewStep(a.App, s, id)
 			assert.Empty(t, said)
 
 			return err

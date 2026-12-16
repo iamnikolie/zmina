@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"errors"
@@ -29,7 +29,7 @@ func minorsKey(c *crew.Crew, root task.Task) string {
 // review's minors once (the state remembers it), and files nothing when the review has no F line marked minor. A result that does not
 // read or does not split never holds the verdict back: the event says so and the loop goes on. An accept that says it deferred
 // minors, with no F line marked minor to park, says so too (minorsNamed). It says what it parked, one line.
-func (a *app) parkMinors(s *shift.Shift, root, rev task.Task) []string {
+func (a *area) parkMinors(s *shift.Shift, root, rev task.Task) []string {
 	minors, said, err := a.acceptMinors(s, rev)
 	if err != nil {
 		s.Log(rev.Role, "review-minors", rev.ID, "not read, nothing parked: "+cli.RefusalReason(err))
@@ -84,7 +84,7 @@ func (a *app) parkMinors(s *shift.Shift, root, rev task.Task) []string {
 // acceptMinors is the minor findings of review rev's accept, read from its result's sections, else from its note; a result with
 // none gives the note's. said is every text the review wrote, for minorsNamed. The error is the review's text that does not read or
 // does not split; a review with no F line at all is none, no error.
-func (a *app) acceptMinors(s *shift.Shift, rev task.Task) (minors []findings.Minor, said []string, err error) {
+func (a *area) acceptMinors(s *shift.Shift, rev task.Task) (minors []findings.Minor, said []string, err error) {
 	said, err = a.reviewParts(s, rev)
 	if err != nil {
 		return nil, nil, err
@@ -131,7 +131,7 @@ func noteAfterResult(rev task.Task) []string {
 // minorsNamed is for an accept with no minor finding to park, whose text says it deferred some (findings.NamesMinors: "1 minor
 // deferred"): the reviewer wrote them in no form zmina reads, so nothing was parked. The event `review-minors` says so, and one
 // line on stderr tells the reviewer who closed the review the form. Once for each review: a retry of the accept says nothing again.
-func (a *app) minorsNamed(s *shift.Shift, rev task.Task, said []string) {
+func (a *area) minorsNamed(s *shift.Shift, rev task.Task, said []string) {
 	key := "review-minors-named/" + rev.ID
 	if s.State.RecordNotified[key] || !findings.NamesMinors(said...) {
 		return

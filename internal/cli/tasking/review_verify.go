@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"fmt"
@@ -25,7 +25,7 @@ import (
 
 // reviewVerify is the loop's step for a reject while the crew verifies findings: it makes the verify task, or decides on the
 // one that was closed or timed out, and acts on what was decided.
-func (a *app) reviewVerify(s *shift.Shift, root, rev task.Task, byID map[string]task.Task, rounds int) ([]string, error) {
+func (a *area) reviewVerify(s *shift.Shift, root, rev task.Task, byID map[string]task.Task, rounds int) ([]string, error) {
 	if review.VerifyDecided(rev) {
 		return a.verifyAct(s, root, rev, byID, rounds)
 	}
@@ -89,7 +89,7 @@ func (a *app) reviewVerify(s *shift.Shift, root, rev task.Task, byID map[string]
 
 // reviewFindings are the findings of review rev: split from its result's sections, in the order of its shape, else from the
 // note it was closed with.
-func (a *app) reviewFindings(s *shift.Shift, rev task.Task) ([]task.Finding, error) {
+func (a *area) reviewFindings(s *shift.Shift, rev task.Task) ([]task.Finding, error) {
 	parts, err := a.reviewParts(s, rev)
 	if err != nil {
 		return nil, err
@@ -99,7 +99,7 @@ func (a *app) reviewFindings(s *shift.Shift, rev task.Task) ([]task.Finding, err
 }
 
 // reviewParts is what review rev wrote: its result's sections, in the order of its shape, else the note it was closed with.
-func (a *app) reviewParts(s *shift.Shift, rev task.Task) ([]string, error) {
+func (a *area) reviewParts(s *shift.Shift, rev task.Task) ([]string, error) {
 	if rev.Result != nil {
 		d, err := record.Load(s.Crew.StateDir(), "result", cli.RecordTask(rev, "result", rev.Result.Revision), rev.Result.Revision)
 		if err != nil {
@@ -123,7 +123,7 @@ func (a *app) reviewParts(s *shift.Shift, rev task.Task) ([]string, error) {
 
 // startVerify makes the verify task of rev's findings for the seat route.Verifier picks, and gives it to the seat as the review
 // was given. No seat, or a task that could not be made: the findings go unverified.
-func (a *app) startVerify(s *shift.Shift, root, rev task.Task, found []task.Finding, rounds int, byID map[string]task.Task) ([]string, error) {
+func (a *area) startVerify(s *shift.Shift, root, rev task.Task, found []task.Finding, rounds int, byID map[string]task.Task) ([]string, error) {
 	unverified := func(why string) ([]string, error) {
 		return a.verifyRecord(s, root, rev, byID, rounds, task.ReviewVerify{Outcome: task.VerifyUnverified, Why: why, Findings: len(found)})
 	}
@@ -178,7 +178,7 @@ func (a *app) startVerify(s *shift.Shift, root, rev task.Task, found []task.Find
 
 // verifyRecord writes what became of the findings of rev on it, with its event, and acts on it. Written first, the outcome is
 // acted on once more after a crash, and decided only once.
-func (a *app) verifyRecord(s *shift.Shift, root, rev task.Task, byID map[string]task.Task, rounds int, rv task.ReviewVerify) ([]string, error) {
+func (a *area) verifyRecord(s *shift.Shift, root, rev task.Task, byID map[string]task.Task, rounds int, rv task.ReviewVerify) ([]string, error) {
 	rev.Review.Verify = &rv
 	if err := s.Tasks.Put(rev); err != nil {
 		return nil, err
@@ -198,7 +198,7 @@ func (a *app) verifyRecord(s *shift.Shift, root, rev task.Task, byID map[string]
 
 // verifyAct does what the recorded outcome of rev's findings says: a pass is told as an accept is, a reopen hands the author
 // the confirmed findings alone, and unverified findings are a reject as without the key.
-func (a *app) verifyAct(s *shift.Shift, root, rev task.Task, byID map[string]task.Task, rounds int) ([]string, error) {
+func (a *area) verifyAct(s *shift.Shift, root, rev task.Task, byID map[string]task.Task, rounds int) ([]string, error) {
 	rv := rev.Review.Verify
 
 	switch rv.Outcome {

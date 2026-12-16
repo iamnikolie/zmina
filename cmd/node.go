@@ -1408,3 +1408,40 @@ func peerCertNote(p mesh.Peer, now time.Time, revoked mesh.Revocations) string {
 
 	return ""
 }
+
+// taskWaitRound is the longest round of a task wait's sync with the node its task is on (a variable so a test makes it
+// short).
+var taskWaitRound = 10 * time.Second
+
+// waitRound is one round of a wait on a task of node: a session with node (or, when this node knows no address of its own for it,
+// with each peer that has one, a relay among them carrying for it), at most taskWaitRound long, that takes what node reported and
+// hands what is for it, as task new's hand-over does. It takes no sync lock and does not stamp the node's last sync: the ticker's
+// own round, paced by that stamp, is neither skipped nor late for the wait. It fails when no session went through, with why.
+func (a *app) waitRound(ctx context.Context, me *mesh.Node, node string) error {
+	only := node
+	if len(cli.PeerOf(me, node).Addrs) == 0 {
+		only = ""
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, taskWaitRound)
+	defer cancel()
+
+	me.CrewLines = a.crewLinesFrom()
+	me.OrgLines = true
+
+	var why []string
+
+	for _, s := range me.Sync(ctx, a.Transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only, taskWaitRound, 0, time.Now) {
+		if s.Err == nil {
+			return nil
+		}
+
+		why = append(why, strings.TrimSpace(s.Peer+": "+s.Err.Error()))
+	}
+
+	if len(why) == 0 {
+		return fmt.Errorf("no peer with an address to reach %s through", node)
+	}
+
+	return errors.New(strings.Join(why, "; "))
+}

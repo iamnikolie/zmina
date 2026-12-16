@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/ruling"
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -334,14 +335,14 @@ func TestRuleAcceptBatchHoldsAnUnrecordedLanding(t *testing.T) {
 			}
 
 			t.Chdir(f.next)
-			t.Cleanup(func() { landMoved = func() {}; _ = os.Chmod(store.Dir, 0o700) })
+			t.Cleanup(func() { tasking.LandMoved = func() {}; _ = os.Chmod(store.Dir, 0o700) })
 
-			landMoved = func() { require.NoError(t, os.Chmod(store.Dir, 0o500)) }
+			tasking.LandMoved = func() { require.NoError(t, os.Chmod(store.Dir, 0o500)) }
 			checkedAtHead(t, f.file, "T-1")
 			_, _, err := zm(t, f.file, "task", "land", "T-1", "--into", "next")
 			require.ErrorContains(t, err, "landing is not recorded")
 
-			landMoved = func() {}
+			tasking.LandMoved = func() {}
 			require.NoError(t, os.Chmod(store.Dir, 0o700))
 			f.commit("second.go")
 			checkedAtHead(t, f.file, "T-2")
@@ -409,14 +410,14 @@ func TestRuleAcceptBatchHoldsAnUnreadLandingCommit(t *testing.T) {
 			}
 
 			t.Chdir(f.next)
-			t.Cleanup(func() { landMoved = func() {}; _ = os.Chmod(store.Dir, 0o700) })
+			t.Cleanup(func() { tasking.LandMoved = func() {}; _ = os.Chmod(store.Dir, 0o700) })
 
-			landMoved = func() { require.NoError(t, os.Chmod(store.Dir, 0o500)) }
+			tasking.LandMoved = func() { require.NoError(t, os.Chmod(store.Dir, 0o500)) }
 			checkedAtHead(t, f.file, "T-1")
 			_, _, err := zm(t, f.file, "task", "land", "T-1", "--into", "next")
 			require.ErrorContains(t, err, "landing is not recorded")
 
-			landMoved = func() {}
+			tasking.LandMoved = func() {}
 			require.NoError(t, os.Chmod(store.Dir, 0o700))
 			f.commit("second.go")
 			checkedAtHead(t, f.file, "T-2")

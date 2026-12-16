@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 
 // taskReachedCommand is zmina task reached T-n <commit>: the lander records a landing git cannot show (a squash, a merge that
 // rewrote the work), the commit of the line that holds it. It is refused while the task has a record.
-func (a *app) taskReachedCommand() *cobra.Command {
+func (a *area) taskReachedCommand() *cobra.Command {
 	var into string
 
 	c := &cobra.Command{

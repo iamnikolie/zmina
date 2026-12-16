@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -1011,7 +1012,7 @@ func (w *moveWorld) checkpoint() {
 
 	w.as("alpha", func() {
 		c := mustCrew(w.t, w.file("alpha"))
-		shape := recordShape(c.HandoffFor(c.Roles["dev"]))
+		shape := tasking.RecordShape(c.HandoffFor(c.Roles["dev"]))
 
 		values := map[string]string{}
 		for _, s := range shape.Sections {

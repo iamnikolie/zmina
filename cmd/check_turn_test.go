@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/turn"
 )
 
@@ -68,7 +69,7 @@ func TestTaskDoneThatGetsNoTurnIsNotAFailedCheck(t *testing.T) {
 
 	_, _, err := zm(t, c.file, "task", "done", "1")
 	require.Error(t, err)
-	assert.Equal(t, exitCheckEnv, exitCodeOf(t, err))
+	assert.Equal(t, tasking.ExitCheckEnv, exitCodeOf(t, err))
 	assert.ErrorContains(t, err, "no turn on the machine in 1s of waiting for it, so it did not run")
 	assert.ErrorContains(t, err, "the task stays open and no failed check is recorded")
 	assert.NoFileExists(t, filepath.Join(wt, "ran"))

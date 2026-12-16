@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/findings"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -268,7 +269,7 @@ func TestAnAcceptThatNamesMinorsInNoFLineSaysSo(t *testing.T) {
 	a := &app{App: &cli.App{Out: io.Discard, Err: &again, CrewFile: file}}
 	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		root, rev := readTask(t, file, "T-1"), readTask(t, file, "T-2")
-		assert.Empty(t, a.parkMinors(s, root, rev))
+		assert.Empty(t, tasking.ParkMinors(a.App, s, root, rev))
 
 		return nil
 	}))

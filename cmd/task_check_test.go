@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
 )
@@ -100,7 +101,7 @@ func TestTaskDoneRunsTheCrewCheckAndRecordsIt(t *testing.T) {
 	// No commit on the branch: refused before anything runs.
 	_, _, err = zm(t, c.file, "task", "done", "1")
 	require.ErrorContains(t, err, "nothing beyond main, and nothing since the worktree was made")
-	assert.Equal(t, exitCheckFailed, exitCodeOf(t, err))
+	assert.Equal(t, tasking.ExitCheckFailed, exitCodeOf(t, err))
 
 	head := commit(t, wt, "b")
 
@@ -155,7 +156,7 @@ func TestTaskDoneFailingCheckRefusesTheClose(t *testing.T) {
 		assert.ErrorContains(t, err, "exit 7")
 		assert.ErrorContains(t, err, "FAIL-DETAIL")
 		assert.ErrorContains(t, err, "--force")
-		assert.Equal(t, exitCheckFailed, exitCodeOf(t, err))
+		assert.Equal(t, tasking.ExitCheckFailed, exitCodeOf(t, err))
 	}
 
 	assert.Equal(t, "open", readTaskFile(t, c.file, "T-1")["state"])
@@ -176,11 +177,11 @@ func TestTaskDoneEnvironmentFaultIsNotAFailedCheck(t *testing.T) {
 		code int
 		why  string
 	}{
-		{name: "not found", key: "done_check: \"echo FAULT-DETAIL; exit 127\"\n", code: exitCheckEnv, why: "exit 127: the shell did not find the command"},
-		{name: "not executable", key: "done_check: \"exit 126\"\n", code: exitCheckEnv, why: "exit 126: the shell found the command and could not execute it"},
-		{name: "the crew's status", key: "done_check: {run: \"echo FAULT-DETAIL; exit 9\", env_fault_rc: 9}\n", code: exitCheckEnv, why: "exit 9: the status the check names"},
-		{name: "another status", key: "done_check: {run: \"exit 8\", env_fault_rc: 9}\n", code: exitCheckFailed},
-		{name: "a plain failure", key: "done_check: \"exit 1\"\n", code: exitCheckFailed},
+		{name: "not found", key: "done_check: \"echo FAULT-DETAIL; exit 127\"\n", code: tasking.ExitCheckEnv, why: "exit 127: the shell did not find the command"},
+		{name: "not executable", key: "done_check: \"exit 126\"\n", code: tasking.ExitCheckEnv, why: "exit 126: the shell found the command and could not execute it"},
+		{name: "the crew's status", key: "done_check: {run: \"echo FAULT-DETAIL; exit 9\", env_fault_rc: 9}\n", code: tasking.ExitCheckEnv, why: "exit 9: the status the check names"},
+		{name: "another status", key: "done_check: {run: \"exit 8\", env_fault_rc: 9}\n", code: tasking.ExitCheckFailed},
+		{name: "a plain failure", key: "done_check: \"exit 1\"\n", code: tasking.ExitCheckFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newCheckCrew(t, tc.key)
@@ -192,7 +193,7 @@ func TestTaskDoneEnvironmentFaultIsNotAFailedCheck(t *testing.T) {
 			assert.Equal(t, "open", readTaskFile(t, c.file, "T-1")["state"])
 			assert.NotContains(t, readTaskFile(t, c.file, "T-1"), "closed")
 
-			if tc.code == exitCheckFailed {
+			if tc.code == tasking.ExitCheckFailed {
 				assert.ErrorContains(t, err, "check failed")
 				assert.NotContains(t, readTaskFile(t, c.file, "T-1"), "check_env")
 				assert.Empty(t, stateOf(t, c.file).Signals, "a failed check tells nobody, as it always did")
@@ -227,7 +228,7 @@ func TestTaskDoneEnvironmentFaultIsNotAFailedCheck(t *testing.T) {
 			// Again: the same cause is kept and not told again.
 			_, _, err = zm(t, c.file, "task", "set", "1", "done")
 			require.Error(t, err)
-			assert.Equal(t, exitCheckEnv, exitCodeOf(t, err))
+			assert.Equal(t, tasking.ExitCheckEnv, exitCodeOf(t, err))
 			assert.ErrorContains(t, err, "the dispatcher was told of this cause already")
 			assert.Len(t, stateOf(t, c.file).Signals, 1)
 
@@ -258,7 +259,7 @@ func TestTaskCheckEnvRCFlag(t *testing.T) {
 
 	_, _, err := zm(t, c.file, "task", "done", "1")
 	require.Error(t, err)
-	assert.Equal(t, exitCheckEnv, exitCodeOf(t, err))
+	assert.Equal(t, tasking.ExitCheckEnv, exitCodeOf(t, err))
 
 	shown, _, err := zm(t, c.file, "task", "show", "1")
 	require.NoError(t, err)
@@ -306,7 +307,7 @@ func TestTaskDoneCheckThatTimesOutRefusesTheClose(t *testing.T) {
 
 	require.ErrorContains(t, err, "timed out after 1s")
 	assert.ErrorContains(t, err, "before")
-	assert.Equal(t, exitCheckFailed, exitCodeOf(t, err))
+	assert.Equal(t, tasking.ExitCheckFailed, exitCodeOf(t, err))
 	assert.Less(t, time.Since(began), 15*time.Second)
 	assert.Equal(t, "open", readTaskFile(t, c.file, "T-1")["state"])
 }
@@ -379,7 +380,7 @@ func TestTaskDoneWithNoCheckIsAsBefore(t *testing.T) {
 
 	_, _, err = zm(t, c.file, "task", "done", "2")
 	require.ErrorContains(t, err, "uncommitted changes")
-	assert.NotEqual(t, exitCheckFailed, exitCodeOf(t, err))
+	assert.NotEqual(t, tasking.ExitCheckFailed, exitCodeOf(t, err))
 
 	_, _, err = zm(t, c.file, "task", "done", "2", "--force")
 	require.NoError(t, err)
@@ -686,7 +687,7 @@ func TestTaskDoneSignalEndsTheCheckAndIsNotAFailure(t *testing.T) {
 			case err := <-done:
 				require.ErrorContains(t, err, "check interrupted")
 				assert.NotContains(t, err.Error(), "check failed")
-				assert.NotEqual(t, exitCheckFailed, exitCodeOf(t, err), "it did not fail")
+				assert.NotEqual(t, tasking.ExitCheckFailed, exitCodeOf(t, err), "it did not fail")
 			case <-time.After(30 * time.Second):
 				t.Fatal("task done did not end")
 			}
@@ -712,7 +713,7 @@ func TestTaskDoneCheckThatLeavesFilesBehind(t *testing.T) {
 
 	_, _, err := zm(t, c.file, "task", "done", "1")
 	require.Error(t, err)
-	assert.Equal(t, exitCheckFailed, exitCodeOf(t, err))
+	assert.Equal(t, tasking.ExitCheckFailed, exitCodeOf(t, err))
 	assert.ErrorContains(t, err, "check failed")
 	assert.ErrorContains(t, err, "left 6 file(s) in the clean worktree")
 	assert.ErrorContains(t, err, "?? a.tmp, ?? b.tmp, ?? build.o, ?? c.tmp, ?? d.tmp and 1 more")
@@ -819,7 +820,7 @@ func TestTaskDoneCommitCheckAfterTheBranchWasMerged(t *testing.T) {
 	_, _, err = zm(t, c.file, "task", "done", "2")
 	require.ErrorContains(t, err, "a commit of the task's own, and")
 	assert.ErrorContains(t, err, "has none: nothing beyond main, and nothing since the worktree was made")
-	assert.Equal(t, exitCheckFailed, exitCodeOf(t, err))
+	assert.Equal(t, tasking.ExitCheckFailed, exitCodeOf(t, err))
 }
 
 // A dispatcher that cannot be told is not said to have been: a queue that takes no more signals leaves the fault on the task
@@ -842,7 +843,7 @@ func TestTaskDoneEnvironmentFaultSaysWhenTheDispatcherCouldNotBeTold(t *testing.
 
 	_, _, err := zm(t, c.file, "task", "done", "1")
 	require.Error(t, err)
-	assert.Equal(t, exitCheckEnv, exitCodeOf(t, err))
+	assert.Equal(t, tasking.ExitCheckEnv, exitCodeOf(t, err))
 	assert.ErrorContains(t, err, "the dispatcher could not be told: ")
 	assert.ErrorContains(t, err, "it is not reading them")
 	assert.NotContains(t, err.Error(), "has been told")

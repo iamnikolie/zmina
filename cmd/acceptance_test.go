@@ -97,7 +97,7 @@ func (r *acceptRace) accept() (string, string, error) {
 	var out, errb bytes.Buffer
 
 	a := r.n.app(&out, &errb)
-	a.clock = &cli.PollClock{
+	a.Clock = &cli.PollClock{
 		NowFunc: func() time.Time { return r.now },
 		SleepFunc: func(d time.Duration) {
 			r.now = r.now.Add(d)

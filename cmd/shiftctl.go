@@ -9,7 +9,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -149,13 +148,6 @@ func (a *app) linesCommand() *cobra.Command {
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
 	c.Flags().BoolVar(&full, "full", false, "every line whole")
 	c.AddCommand(ls, retry, drop, a.unackedCommand(), a.receiptsCommand())
-
-	// What the areas that moved out of cmd hang under lines (zmina lines show).
-	for _, r := range areas {
-		if err := cli.AddChildren(c, a.App, r.Commands()); err != nil {
-			panic(err)
-		}
-	}
 
 	return c
 }

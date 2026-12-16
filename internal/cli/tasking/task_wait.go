@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"context"
@@ -37,14 +37,13 @@ const (
 	taskWaitStopped  = 130
 )
 
-// The pace of a wait: the first look after taskWaitFirst, each next one after twice as long, never past taskWaitLast; a task on
-// another node is also asked of that node, by a round of at most taskWaitRound, taskWaitSync after the last one ended. Variables
-// so a test makes them short.
+// The pace of a wait: the first look after TaskWaitFirst, each next one after twice as long, never past TaskWaitLast; a task on
+// another node is also asked of that node, by a round of the mesh (App.SyncNode), TaskWaitSync after the last one ended.
+// Variables so a test makes them short.
 var (
-	taskWaitFirst = 2 * time.Second
-	taskWaitLast  = 15 * time.Second
-	taskWaitSync  = 15 * time.Second
-	taskWaitRound = 10 * time.Second
+	TaskWaitFirst = 2 * time.Second
+	TaskWaitLast  = 15 * time.Second
+	TaskWaitSync  = 15 * time.Second
 )
 
 // parseTaskWait checks --wait before anything is made: a duration of at most taskWaitMax, and nothing that has no task to wait on.
@@ -70,9 +69,9 @@ var waitSignals = []os.Signal{os.Interrupt, syscall.SIGTERM}
 
 // waitLoop runs look now and again after each pause of the pace until it says it is done, span has passed on the clock (the
 // timeout) or ctx ends (stopped). No lock is held across a pause.
-func (a *app) waitLoop(ctx context.Context, span time.Duration, look func() (done bool, err error)) (timedOut bool, err error) {
-	deadline := a.clock.Now().Add(span)
-	step := taskWaitFirst
+func (a *area) waitLoop(ctx context.Context, span time.Duration, look func() (done bool, err error)) (timedOut bool, err error) {
+	deadline := a.Clock.Now().Add(span)
+	step := TaskWaitFirst
 
 	for {
 		done, err := look()
@@ -80,16 +79,16 @@ func (a *app) waitLoop(ctx context.Context, span time.Duration, look func() (don
 			return false, err
 		}
 
-		left := deadline.Sub(a.clock.Now())
+		left := deadline.Sub(a.Clock.Now())
 		if left <= 0 {
 			return true, nil
 		}
 
-		if err := a.clock.Wait(ctx, min(step, left)); err != nil {
+		if err := a.Clock.Wait(ctx, min(step, left)); err != nil {
 			return false, err
 		}
 
-		step = min(step*2, taskWaitLast)
+		step = min(step*2, TaskWaitLast)
 	}
 }
 
@@ -104,7 +103,7 @@ func waitStopped(err error, left string) error {
 
 // waitTask waits for task id of the crew at path, made on this node, to close, then prints its answer. No lock is held: each look
 // reads the task's file.
-func (a *app) waitTask(parent context.Context, path, id string, span time.Duration) error {
+func (a *area) waitTask(parent context.Context, path, id string, span time.Duration) error {
 	c, err := crew.Load(path)
 	if err != nil {
 		return err
@@ -145,7 +144,7 @@ func (a *app) waitTask(parent context.Context, path, id string, span time.Durati
 
 // saidClosed prints what a closed task answered: the answer on stdout, and on stderr what is not an answer (a task that did not end done,
 // an answer that is empty, a result that did not read). A task closed as dropped or parked is a closed task, and exit 0.
-func (a *app) saidClosed(what, role, state, answer string, aerr error, closed *task.Closure) error {
+func (a *area) saidClosed(what, role, state, answer string, aerr error, closed *task.Closure) error {
 	if aerr != nil {
 		fmt.Fprintln(a.Err, "zmina: "+aerr.Error())
 	}
@@ -174,8 +173,8 @@ func (a *app) saidClosed(what, role, state, answer string, aerr error, closed *t
 
 // waitAcross waits for the task a request x asked of another node to close there, then prints its answer. The look reads the
 // record this node keeps of the request, which the node's receipts and outcomes fill; between looks the command runs a round with
-// that node itself (every taskWaitSync), as zmina node sync does, so the answer is not left to the ticker's next minute.
-func (a *app) waitAcross(parent context.Context, path string, x *cli.AcrossLine, span time.Duration) error {
+// that node itself (every TaskWaitSync), as zmina node sync does, so the answer is not left to the ticker's next minute.
+func (a *area) waitAcross(parent context.Context, path string, x *cli.AcrossLine, span time.Duration) error {
 	c, err := crew.Load(path)
 	if err != nil {
 		return err
@@ -188,9 +187,9 @@ func (a *app) waitAcross(parent context.Context, path string, x *cli.AcrossLine,
 		store  = cli.CrewLineStore(c)
 		id     = x.Rec.RequestID
 		rec    message.CrewLineOut
-		synced = a.clock.Now()
+		synced = a.Clock.Now()
 		fails  int
-		quiet  = a.copy()
+		quiet  = area{a.Copy()}
 	)
 
 	quiet.Out, quiet.Err = io.Discard, io.Discard
@@ -229,19 +228,19 @@ func (a *app) waitAcross(parent context.Context, path string, x *cli.AcrossLine,
 			return done, err
 		}
 
-		if a.clock.Now().Sub(synced) < taskWaitSync {
+		if a.Clock.Now().Sub(synced) < TaskWaitSync {
 			return false, nil
 		}
 
 		if me, err := cli.OpenNode(); err != nil {
 			failed(err)
-		} else if err := quiet.waitRound(ctx, me, x.Node); err != nil {
+		} else if err := quiet.SyncNode(quiet.App, ctx, me, x.Node); err != nil {
 			failed(err)
 		} else {
 			fails = 0
 		}
 
-		synced = a.clock.Now()
+		synced = a.Clock.Now()
 
 		return read()
 	})
@@ -273,37 +272,4 @@ func (a *app) waitAcross(parent context.Context, path string, x *cli.AcrossLine,
 	o := rec.Closure
 
 	return a.saidClosed(txt.IfEmpty(o.TaskID, far)+" on "+x.Node, x.Rec.ToRole, o.Event, mesh.PlainText(strings.TrimSpace(o.Answer)), nil, nil)
-}
-
-// waitRound is one round of a wait on a task of node: a session with node (or, when this node knows no address of its own for it,
-// with each peer that has one, a relay among them carrying for it), at most taskWaitRound long, that takes what node reported and
-// hands what is for it, as task new's hand-over does. It takes no sync lock and does not stamp the node's last sync: the ticker's
-// own round, paced by that stamp, is neither skipped nor late for the wait. It fails when no session went through, with why.
-func (a *app) waitRound(ctx context.Context, me *mesh.Node, node string) error {
-	only := node
-	if len(cli.PeerOf(me, node).Addrs) == 0 {
-		only = ""
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, taskWaitRound)
-	defer cancel()
-
-	me.CrewLines = a.crewLinesFrom()
-	me.OrgLines = true
-
-	var why []string
-
-	for _, s := range me.Sync(ctx, a.Transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), only, taskWaitRound, 0, time.Now) {
-		if s.Err == nil {
-			return nil
-		}
-
-		why = append(why, strings.TrimSpace(s.Peer+": "+s.Err.Error()))
-	}
-
-	if len(why) == 0 {
-		return fmt.Errorf("no peer with an address to reach %s through", node)
-	}
-
-	return errors.New(strings.Join(why, "; "))
 }

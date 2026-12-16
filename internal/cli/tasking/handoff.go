@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"fmt"
@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func (a *app) taskHandoffCommand() *cobra.Command {
+func (a *area) taskHandoffCommand() *cobra.Command {
 	var asJSON, queue bool
 	c := &cobra.Command{Use: "handoff <id>", Short: "Render the current task and its role's handoff shape", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		return a.WithState(func(s *shift.Shift) error {

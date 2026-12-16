@@ -49,7 +49,7 @@ func runWaiting(t *testing.T, ctx context.Context, file string, clk *waitClock, 
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}, clock: clk.clock()})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, Clock: clk.clock()}})
 	root.SetArgs(append([]string{"--crew", file}, args...))
 	err := root.ExecuteContext(ctx)
 

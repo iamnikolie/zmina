@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"fmt"
@@ -12,12 +12,12 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// exitNoHolder is task for's exit code when no task holds the ref (1 is any other failure).
-const exitNoHolder = 2
+// ExitNoHolder is task for's exit code when no task holds the ref (1 is any other failure).
+const ExitNoHolder = 2
 
 // taskForCommand is zmina task for: the task that holds a ref (an MR, an issue, a question, a thread), so that what comes later
 // of it goes to the task, and the seat, that knows it.
-func (a *app) taskForCommand() *cobra.Command {
+func (a *area) taskForCommand() *cobra.Command {
 	var activeOnly, asJSON bool
 
 	c := &cobra.Command{
@@ -56,7 +56,7 @@ func (a *app) taskForCommand() *cobra.Command {
 						what = "no active task holds " + ref
 					}
 
-					return &cli.ExitError{Code: exitNoHolder, Msg: what}
+					return &cli.ExitError{Code: ExitNoHolder, Msg: what}
 				}
 
 				if asJSON {

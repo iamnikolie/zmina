@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"encoding/json"
@@ -17,10 +17,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func (a *app) taskRecordCommand(kind string) *cobra.Command {
+func (a *area) taskRecordCommand(kind string) *cobra.Command {
 	var file, revision, handoff string
 	var asJSON, full bool
-	c := &cobra.Command{Use: kind + " <id>", Short: "Read or save a role-shaped worker " + kind, Args: cobra.ExactArgs(1), Example: recordExample(kind), RunE: func(cmd *cobra.Command, args []string) error {
+	c := &cobra.Command{Use: kind + " <id>", Short: "Read or save a role-shaped worker " + kind, Args: cobra.ExactArgs(1), Example: RecordExample(kind), RunE: func(cmd *cobra.Command, args []string) error {
 		if file != "" {
 			return a.saveRecordFile(args[0], kind, file, handoff, cmd)
 		}
@@ -69,10 +69,10 @@ func (a *app) taskRecordCommand(kind string) *cobra.Command {
 	return c
 }
 
-// recordExample is the help example of task result and task checkpoint: the JSON to save, one string for each section of
+// RecordExample is the help example of task result and task checkpoint: the JSON to save, one string for each section of
 // the role's handoff shape. The sections are the crew's own, so the example names the ones a crew file with no handoff:
-// gets (crew.HandoffFor, the lessons section left out as recordShape does), and says where the role's own are shown.
-func recordExample(kind string) string {
+// gets (crew.HandoffFor, the lessons section left out as RecordShape does), and says where the role's own are shown.
+func RecordExample(kind string) string {
 	var (
 		c crew.Crew
 		r crew.Role
@@ -80,7 +80,7 @@ func recordExample(kind string) string {
 
 	parts := make([]string, 0, 8)
 
-	for _, sec := range recordShape(c.HandoffFor(&r)).Sections {
+	for _, sec := range RecordShape(c.HandoffFor(&r)).Sections {
 		parts = append(parts, fmt.Sprintf("%q:%q", sec.Name, "..."))
 	}
 
@@ -107,7 +107,7 @@ func noteFetched(s *shift.Shift, t task.Task) {
 	_ = shift.RecordRotationEvidence(s.Crew.Layout(), t.Role, shift.EvidenceNoteFetched, t.ID, t.Role, cli.CallerSession(s, t.Role), s.Now())
 }
 
-func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command) error {
+func (a *area) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command) error {
 	raw, err := cli.ReadSmallFile(file, cmd)
 	if err != nil {
 		return err
@@ -148,7 +148,7 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 		if lessonErr != nil {
 			fmt.Fprintln(a.Err, "zmina: lessons not filed:", lessonErr)
 		}
-		d := record.Document{Version: 1, Kind: kind, Task: t.ID, Role: t.Role, By: s.By, At: s.Now(), Shape: recordShape(s.Crew.HandoffFor(r)), Values: values}
+		d := record.Document{Version: 1, Kind: kind, Task: t.ID, Role: t.Role, By: s.By, At: s.Now(), Shape: RecordShape(s.Crew.HandoffFor(r)), Values: values}
 		ref, err := record.Save(s.Crew.StateDir(), d)
 		if err != nil {
 			return err
@@ -218,12 +218,12 @@ const (
 	recordLine
 )
 
-func (a *app) printTaskRecord(s *shift.Shift, t task.Task, kind, revision string, view int) error {
+func (a *area) printTaskRecord(s *shift.Shift, t task.Task, kind, revision string, view int) error {
 	return a.printRecord(s, t, kind, cli.RecordTask(t, kind, revision), revision, view)
 }
 
 // printRecord prints revision of the record kept under task src (t's own id, or the task it was carried from).
-func (a *app) printRecord(s *shift.Shift, t task.Task, kind, src, revision string, view int) error {
+func (a *area) printRecord(s *shift.Shift, t task.Task, kind, src, revision string, view int) error {
 	d, err := record.Load(s.Crew.StateDir(), kind, src, revision)
 	if err != nil {
 		return err
@@ -287,10 +287,10 @@ func resolveRecord(s *shift.Shift, t task.Task, kind, rev string) (string, strin
 	return record.Find(s.Crew.StateDir(), kind, t.RecordSources(kind), rev)
 }
 
-// recordShape is the shape a record is held to: the role's handoff shape without its lessons section. A shape names
+// RecordShape is the shape a record is held to: the role's handoff shape without its lessons section. A shape names
 // that section to ask the role for lessons; what it writes there is filed as lessons and leaves the record, so the
 // record has no such section to carry, and a role with nothing learned may leave it out.
-func recordShape(shape crew.HandoffShape) crew.HandoffShape {
+func RecordShape(shape crew.HandoffShape) crew.HandoffShape {
 	out := crew.HandoffShape{Sections: make([]crew.Section, 0, len(shape.Sections))}
 
 	for _, sec := range shape.Sections {

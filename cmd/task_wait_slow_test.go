@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/crew"
 )
 
@@ -25,10 +26,10 @@ func TestTaskNewWaitHoldsNoLockWhileItWaits(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	as(t, "")
 
-	first, last := taskWaitFirst, taskWaitLast
-	taskWaitFirst, taskWaitLast = 5*time.Millisecond, 20*time.Millisecond
+	first, last := tasking.TaskWaitFirst, tasking.TaskWaitLast
+	tasking.TaskWaitFirst, tasking.TaskWaitLast = 5*time.Millisecond, 20*time.Millisecond
 
-	t.Cleanup(func() { taskWaitFirst, taskWaitLast = first, last })
+	t.Cleanup(func() { tasking.TaskWaitFirst, tasking.TaskWaitLast = first, last })
 
 	var wg sync.WaitGroup
 

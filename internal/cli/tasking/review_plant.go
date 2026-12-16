@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"fmt"
@@ -15,18 +15,18 @@ import (
 	"github.com/iamnikolie/zmina/internal/worktree"
 )
 
-// plantDraw is auto_review's plant's random draw: plantDraw(k) is in [0, k). Tests set it.
-var plantDraw = rand.IntN
+// PlantDraw is auto_review's plant's random draw: PlantDraw(k) is in [0, k). Tests set it.
+var PlantDraw = rand.IntN
 
-// plantCopyKey names the directory a review copy is made in: random, so that the path says nothing of the review. Tests set it.
-var plantCopyKey = func() string { return fmt.Sprintf("%08x", rand.Uint32()) }
+// PlantCopyKey names the directory a review copy is made in: random, so that the path says nothing of the review. Tests set it.
+var PlantCopyKey = func() string { return fmt.Sprintf("%08x", rand.Uint32()) }
 
 // plantPrepare readies the count for a round-1 review of root that is about to be made and, when the draw plants this one, makes
 // its review copy with the defect in it. A plant made for a review that could not be made waits in plants/pending and is taken
 // again by the next try, with no new draw and no new copy. nil: the plant is off or this is no round-1 review. A ready with no
 // Rec: no plant (not drawn, nothing in the change to plant in, or a step that failed, which is logged and leaves the window
 // open); the review then reads the work itself.
-func (a *app) plantPrepare(s *shift.Shift, root task.Task, round int) *review.PlantReady {
+func (a *area) plantPrepare(s *shift.Shift, root task.Task, round int) *review.PlantReady {
 	every := s.Crew.AutoReviewPlant()
 	if every == 0 || round != 1 || root.Closed == nil || root.Closed.Review == nil || !isDir(root.Worktree) {
 		return nil
@@ -59,7 +59,7 @@ func (a *app) plantPrepare(s *shift.Shift, root task.Task, round int) *review.Pl
 		review.DropPending(s, r)
 	}
 
-	if !plant.Due(n, every, taken, plantDraw) {
+	if !plant.Due(n, every, taken, PlantDraw) {
 		return ready
 	}
 
@@ -70,12 +70,12 @@ func (a *app) plantPrepare(s *shift.Shift, root task.Task, round int) *review.Pl
 		return ready
 	}
 
-	p, ok := plant.Pick(plant.Added(diff), plantDraw)
+	p, ok := plant.Pick(plant.Added(diff), PlantDraw)
 	if !ok {
 		return ready
 	}
 
-	dst := review.PlantCopyPath(s, root, plantCopyKey())
+	dst := review.PlantCopyPath(s, root, PlantCopyKey())
 
 	planted, err := review.MakePlantCopy(root, dst, head, p)
 	if err == nil {
@@ -97,7 +97,7 @@ func (a *app) plantPrepare(s *shift.Shift, root task.Task, round int) *review.Pl
 // plantDecide records what became of the plant of review rev once the review is closed (caught, missed, unread, or void when
 // it ended with no verdict) and takes its copy away; an accept's findings are read too, a minor one may name the plant. A review that is not planted, still open, or
 // decided already: nothing.
-func (a *app) plantDecide(s *shift.Shift, rev task.Task) []string {
+func (a *area) plantDecide(s *shift.Shift, rev task.Task) []string {
 	r, ok, err := review.LoadPlant(s, rev.ID)
 	if err != nil || !ok || r.Outcome != "" || rev.State.Active() {
 		return nil
@@ -160,7 +160,7 @@ func (a *app) plantDecide(s *shift.Shift, rev task.Task) []string {
 // plantSweep decides the plants of reviews that were closed and that the loop did not reach (a review of a task reopened by
 // hand, one dropped or parked), voids those of reviews that are gone, takes away the copies of the decided ones and moves their
 // records to done, and takes away the plants made for reviews that were never made.
-func (a *app) plantSweep(s *shift.Shift) []string {
+func (a *area) plantSweep(s *shift.Shift) []string {
 	var said []string
 
 	for _, r := range review.PlantRecords(s) {

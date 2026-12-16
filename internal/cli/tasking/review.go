@@ -1,4 +1,4 @@
-package cmd
+package tasking
 
 import (
 	"errors"
@@ -25,7 +25,7 @@ import (
 // reviewStep is the loop's one step for task id, a task a role closed or a review that was closed: what is due for it is done,
 // and what is done is not done twice. It runs under the state lock, from the close and from the ticker's beat, which finds what
 // a crash left. It says what it did, one line each; a failure is the error, and the next beat tries again.
-func (a *app) reviewStep(s *shift.Shift, id string) (said []string, err error) {
+func (a *area) reviewStep(s *shift.Shift, id string) (said []string, err error) {
 	rounds := s.Crew.AutoReviewRounds()
 	if rounds == 0 {
 		return nil, nil
@@ -97,7 +97,7 @@ func (a *app) reviewStep(s *shift.Shift, id string) (said []string, err error) {
 }
 
 // reviewDo does act, what review.Decide found due for root.
-func (a *app) reviewDo(s *shift.Shift, root task.Task, act review.Act, byID map[string]task.Task, rounds int) ([]string, error) {
+func (a *area) reviewDo(s *shift.Shift, root task.Task, act review.Act, byID map[string]task.Task, rounds int) ([]string, error) {
 	switch act.Do {
 	case "make":
 		return a.startReview(s, root, byID, rounds)
@@ -125,7 +125,7 @@ func (a *app) reviewDo(s *shift.Shift, root task.Task, act review.Act, byID map[
 
 // reviewLoop runs reviewStep for a close and says what it did on the command's output; its failure is a warning, since the
 // close is done and the ticker's beat takes the step again.
-func (a *app) reviewLoop(s *shift.Shift, id string) {
+func (a *area) reviewLoop(s *shift.Shift, id string) {
 	said, err := a.reviewStep(s, id)
 
 	for _, line := range said {
@@ -140,7 +140,7 @@ func (a *app) reviewLoop(s *shift.Shift, id string) {
 // startReview makes the review of root for the seat the routes' review rule picks, and gives it to the seat: its hand-out
 // when the seat is up, else the seat is started on it. The seat that did the work never reviews it, nor a copy of that seat. When
 // no seat takes it the dispatcher is told once, and the next beat asks again.
-func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.Task, rounds int) ([]string, error) {
+func (a *area) startReview(s *shift.Shift, root task.Task, byID map[string]task.Task, rounds int) ([]string, error) {
 	round := root.Closed.Review.Round
 
 	// The routes are asked for a review, not for the work's repo or project: a project's owner or another crew's repo would
@@ -233,13 +233,13 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 
 // reviewRejected hands a reject back: the author's task is reopened with the reviewer's notes, and the author gets it. A
 // reject in the last round, or of a task whose worktree is gone, reopens nothing and tells the dispatcher once.
-func (a *app) reviewRejected(s *shift.Shift, root, rev task.Task, rounds int) ([]string, error) {
+func (a *area) reviewRejected(s *shift.Shift, root, rev task.Task, rounds int) ([]string, error) {
 	return a.reviewReopen(s, root, rev, rounds, nil)
 }
 
 // reviewReopen is reviewRejected with what a verify left of the findings: nil hands the reject back as the reviewer wrote it;
 // otherwise only v's confirmed findings are handed to the author, and the rest is counted, not quoted.
-func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *review.VerifiedFindings) ([]string, error) {
+func (a *area) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *review.VerifiedFindings) ([]string, error) {
 	round := rev.Review.Round
 
 	var why string
@@ -349,7 +349,7 @@ func isDir(path string) bool {
 // reviewBeat is the ticker's step for the loop: it finds what a crash left (a closing with its review due and no review made,
 // a verdict nobody acted on) and runs reviewStep for each, and sweeps the plants of reviews the loop did not reach (plantSweep).
 // With auto_review off it reads nothing but the crew file, the state and the plants' directory.
-func (a *app) reviewBeat() {
+func (a *area) reviewBeat() {
 	var (
 		ids   []string
 		sweep bool
@@ -383,7 +383,7 @@ func (a *app) reviewBeat() {
 }
 
 // reviewDue are the done tasks whose review has something due, read with no lock held.
-func (a *app) reviewDue(s *shift.Shift) []string {
+func (a *area) reviewDue(s *shift.Shift) []string {
 	rounds := s.Crew.AutoReviewRounds()
 	if rounds == 0 || s.Crew.IsRetired() {
 		return nil
@@ -419,7 +419,7 @@ func (a *app) reviewDue(s *shift.Shift) []string {
 // auto_review on, a role's worktree task is reviewed when it is closed, and one made by hand beside it is the same review twice.
 // A task still open has its review to come; a closed one has it while it is due or under way. Once the loop is over (or the
 // task was closed with none) a review by hand is the owner's or the dispatcher's own, and made.
-func (a *app) refuseHandReview(s *shift.Shift, ask cli.RouteAsk) error {
+func (a *area) refuseHandReview(s *shift.Shift, ask cli.RouteAsk) error {
 	if strings.TrimSpace(ask.Kind) != route.ReviewKind || ask.Of == "" || s.Crew.AutoReviewRounds() == 0 {
 		return nil
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/plant"
 	"github.com/iamnikolie/zmina/internal/review"
@@ -32,14 +33,14 @@ const limitGo = "package api\n\nfunc ok(n int) bool { return n < 3 }\n"
 func drawFirst(t *testing.T) {
 	t.Helper()
 
-	was, key := plantDraw, plantCopyKey
-	plantDraw = func(int) int { return 0 }
-	plantCopyKey = func() string { return "k1" }
+	was, key := tasking.PlantDraw, tasking.PlantCopyKey
+	tasking.PlantDraw = func(int) int { return 0 }
+	tasking.PlantCopyKey = func() string { return "k1" }
 
-	t.Cleanup(func() { plantDraw, plantCopyKey = was, key })
+	t.Cleanup(func() { tasking.PlantDraw, tasking.PlantCopyKey = was, key })
 }
 
-// copyOf is where the review copy of the work in worktree wt is made (plantCopyKey k1): named as the work's worktree.
+// copyOf is where the review copy of the work in worktree wt is made (tasking.PlantCopyKey k1): named as the work's worktree.
 func copyOf(file, wt string) string {
 	return filepath.Join(filepath.Dir(file), "worktrees", ".review", "k1", filepath.Base(wt))
 }

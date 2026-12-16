@@ -2,6 +2,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -39,8 +40,6 @@ type app struct {
 	// moveFault is where a test makes a node's process die in the middle of a move: it names a phase and returns the error that ends the
 	// step there (nil: never).
 	moveFault func(phase string) error
-	// clock is the time a command that waits tells and spends (nil: the real one; tests set a fake that waits for nothing).
-	clock *cli.PollClock
 }
 
 // copy is a with a run of its own: a command that runs another one quietly changes the copy's writers, never a's.
@@ -69,6 +68,16 @@ func (a *app) wired() *cli.App {
 		a.FarSend = func(run *cli.App, ref cli.FarRef, what, kind string, payload any, head string) error {
 			return (&app{App: run}).farSend(ref, what, kind, payload, head)
 		}
+	}
+
+	if a.SyncNode == nil {
+		a.SyncNode = func(run *cli.App, ctx context.Context, me *mesh.Node, node string) error {
+			return (&app{App: run}).waitRound(ctx, me, node)
+		}
+	}
+
+	if a.HandAcross == nil {
+		a.HandAcross = func(run *cli.App, ctx context.Context, x *cli.AcrossLine) { (&app{App: run}).handAcross(ctx, x) }
 	}
 
 	if a.Compose == nil {
@@ -190,6 +199,8 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 		a.explainAlias("why"),
 	)
 	root.AddCommand(a.sysCommands()...)
+	// Before the moved names, which find the command they run on root as it is then.
+	a.addAreaChildren(root)
 	root.AddCommand(movedCommands(a)...)
 	groupRest(root)
 	cli.RefuseStrayWords(root)

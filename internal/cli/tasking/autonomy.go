@@ -1,17 +1,18 @@
-package cmd
+package tasking
 
 import (
 	"fmt"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/autonomy"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
 )
 
-func init() { register(groupOwner, (*app).autonomyCommand) }
+func init() { commands.Add(cli.GroupOwner, build((*area).autonomyCommand)) }
 
-func (a *app) autonomyCommand() *cobra.Command {
+func (a *area) autonomyCommand() *cobra.Command {
 	var asJSON bool
 	c := &cobra.Command{Use: "autonomy", Short: "Show today's shared allowance for autonomous tasks and external operations", Args: cobra.NoArgs, RunE: func(_ *cobra.Command, _ []string) error {
 		return a.ReadState(func(s *shift.Shift) error {

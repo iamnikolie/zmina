@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -21,10 +22,10 @@ import (
 func setSampleDraw(t *testing.T, v int) {
 	t.Helper()
 
-	old := sampleDraw
-	sampleDraw = func(int) int { return v }
+	old := tasking.SampleDraw
+	tasking.SampleDraw = func(int) int { return v }
 
-	t.Cleanup(func() { sampleDraw = old })
+	t.Cleanup(func() { tasking.SampleDraw = old })
 }
 
 // acceptedRuns has dev close n worktree tasks that reviewer accepts in round 1, and returns the id of the last review.
