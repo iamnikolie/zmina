@@ -26,7 +26,7 @@ func (a *app) stopShift(clear bool) error {
 
 // downEveryRole puts every role that is up or dead down, the dispatcher too.
 func (a *app) downEveryRole(clear bool) error {
-	return a.downRoles(func(s *shift.Shift) ([]string, error) {
+	return a.DownRoles(func(s *shift.Shift) ([]string, error) {
 		var names []string
 
 		for _, v := range s.Views() {

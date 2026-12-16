@@ -22,7 +22,7 @@ holds (`terminalRequest`, `HoldsOwnerKey`). On the owner's node, zmina signs a f
 thread only when `actAs` makes it the hand and no crew of the node could own it (`codexThreadOfNoCrew`). On top of
 that, `$ZMINA_CREW` must be unset. A session zmina started for a crew carries it, and `entered()` already marks such a
 session's hand answers as `owner, entered by a session of crew X` (cmd/entered_test.go `TestEnteredFromAnotherCrew`),
-so it is no console of the owner. This leaves the cockpit seat (`ZMINA_SEAT=ui`, cmd/ui_seat.go), the owner's plain
+so it is no console of the owner. This leaves the cockpit seat (`ZMINA_SEAT=ui`, internal/cli/cockpit/ui_seat.go), the owner's plain
 terminal, and the cockpit itself (`s.By == "ui"`, a later page button). Each passes because the owner types there.
 
 **(b) A role carrying the owner's own yes:** `--yes A-n`, an ask of the caller's crew on the owner's node, which must be:

@@ -15,17 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The page's "today" is on the clock the cells' days are: the crew's. With the machine 14 hours ahead of UTC and the crew
-// 12 behind, the two are never on one date, and a reply made now is today's.
-func TestUICostTodayIsTheCrewsDay(t *testing.T) {
-	crewFile := usageZoneCrew(t, time.FixedZone("far east", 14*3600), "timezone: Etc/GMT+12\n", time.Now())
-
-	got := (&app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}).readUICost()
-
-	assert.InDelta(t, 0.080016, got.Today, 1e-9)
-	assert.InDelta(t, 0.080016, got.Week, 1e-9)
-}
-
 // zmina usage says each role's questions to the owner of the last 7 days against its ask_budget, and how many lapsed
 // unanswered; a role with a budget that asked nothing shows at 0; --role, --json and a peer's cells carry it.
 func TestUsageShowsAsks(t *testing.T) {

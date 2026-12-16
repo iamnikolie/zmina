@@ -727,7 +727,7 @@ func (a *app) downCommand() *cobra.Command {
 				return errors.New("--note is what a role is told when it wakes: zmina down <role> --until <when> --note <file>")
 			}
 
-			return a.downRoles(func(s *shift.Shift) ([]string, error) {
+			return a.DownRoles(func(s *shift.Shift) ([]string, error) {
 				if cmd.Flags().Changed("as") {
 					if all || len(args) != 1 || as < 2 || as > 9 || strings.Contains(args[0], "#") {
 						return nil, errors.New("--as ends copy N (2-9) of one role: zmina down dev --as 2 (or zmina down 'dev#2')")
@@ -750,75 +750,6 @@ func (a *app) downCommand() *cobra.Command {
 	c.Flags().StringVar(&note, "note", "", "with --until: a markdown file with what it is told when it wakes (- reads stdin)")
 
 	return c
-}
-
-// downRoles ends roles in three steps so the wait for /exit happens outside the lock: begin every down under it,
-// wait up to ExitWait without it, then finish under it again. quietNotUp skips roles that were not up.
-func (a *app) downRoles(names func(s *shift.Shift) ([]string, error), o shift.DownOptions, quietNotUp, routine bool) error {
-	var (
-		begun, waitFor []string
-		errs           []error
-	)
-
-	err := a.WithState(func(s *shift.Shift) error {
-		list, err := names(s)
-		if err != nil {
-			return err
-		}
-
-		for _, n := range list {
-			wait, err := s.BeginDown(n, o)
-			if err != nil {
-				if !quietNotUp || !errors.Is(err, shift.ErrNotUp) {
-					errs = append(errs, err)
-				}
-
-				continue
-			}
-
-			// A down by a seat of the crew of a seat with no open task is a routine one, not a down on purpose (zmina down only).
-			if routine {
-				s.ReleaseRoutineDown(n)
-			}
-
-			begun = append(begun, n)
-			if wait {
-				waitFor = append(waitFor, n)
-			}
-		}
-
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-
-	if len(waitFor) > 0 {
-		s, err := a.NewShift()
-		if err != nil {
-			return err
-		}
-
-		s.WaitGone(waitFor, shift.ExitWait)
-	}
-
-	if len(begun) > 0 {
-		err = a.WithState(func(s *shift.Shift) error {
-			for _, n := range begun {
-				if err := s.FinishDown(n); err != nil {
-					errs = append(errs, err)
-
-					continue
-				}
-
-				fmt.Fprintln(a.Out, n, "down")
-			}
-
-			return nil
-		})
-	}
-
-	return errors.Join(append(errs, err)...)
 }
 
 func (a *app) restartCommand() *cobra.Command {
@@ -865,7 +796,7 @@ func (a *app) restartCommand() *cobra.Command {
 				return a.handOwnRestart(name, asked, fresh, continueLast, clear)
 			}
 
-			return a.restart(name, opts, clear)
+			return a.Restart(name, opts, clear)
 		},
 	}
 
@@ -881,71 +812,6 @@ func (a *app) restartCommand() *cobra.Command {
 	_ = c.Flags().MarkHidden("started")
 
 	return c
-}
-
-// restart ends a role and starts it again with opts, in three steps like downRoles so that the wait for /exit happens
-// outside the lock: begin the down (with the record of the rotation it is), wait, then finish it and start the role in one hold
-// of the lock. A role that is not up is only started. A fresh start of a role that holds tasks hands them to it.
-func (a *app) restart(name string, opts shift.UpOptions, clear bool) error {
-	var (
-		begun, wait bool
-		claim       time.Time
-	)
-
-	err := a.WithState(func(s *shift.Shift) error {
-		if _, err := s.Role(name); err != nil {
-			return err
-		}
-
-		var err error
-
-		wait, claim, err = s.BeginRotationDown(name, shift.KindManual, shift.DownOptions{Force: true, Clear: clear})
-
-		switch {
-		case errors.Is(err, shift.ErrNotUp):
-			return nil
-		case err != nil:
-			return err
-		}
-
-		begun = true
-
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-
-	if wait {
-		s, err := a.NewShift()
-		if err != nil {
-			return err
-		}
-
-		s.WaitGone([]string{name}, shift.ExitWait)
-	}
-
-	return a.WithState(func(s *shift.Shift) error {
-		id := ""
-
-		if begun {
-			var err error
-
-			if id, err = s.FinishRotationDown(name, claim); err != nil {
-				return err
-			}
-
-			fmt.Fprintln(a.Out, name, "down")
-		}
-
-		err := s.StartRotation(name, id, opts, shift.KindManual)
-		if err == nil || errors.Is(err, shift.ErrPartial) {
-			// Up: a hand-out that failed is the error, and what was done is kept.
-			fmt.Fprintln(a.Out, name, "restarted")
-		}
-
-		return err
-	})
 }
 
 // ownRestartWait is the longest the detached half of a restart a role ran from its own session waits for that turn
@@ -1615,7 +1481,7 @@ func (a *app) tickCommand() *cobra.Command {
 				a.Beat("prune", time.Now())
 				a.Beat("learn", time.Now())
 				a.Beat("memory", time.Now())
-				a.plainBeat(time.Now())
+				a.Beat("plain", time.Now())
 				a.Beat("worktrees", time.Now())
 				a.Beat("later-sweep", time.Now())
 				a.Beat("after-merge", time.Now())
@@ -1627,7 +1493,7 @@ func (a *app) tickCommand() *cobra.Command {
 				a.Beat("todo", time.Now())
 				a.Beat("review", time.Now())
 				a.Beat("work", time.Now())
-				a.loginBeat(time.Now())
+				a.Beat("login", time.Now())
 				a.dispatchBeat(time.Now())
 			}
 

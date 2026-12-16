@@ -8,7 +8,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/orgops"
@@ -128,7 +127,7 @@ func (a *app) glanceHere(file string) glance {
 		items, problems := todolist.Todo(s.Crew, s.Now(), views)
 
 		g.up, g.partial = orgops.RolesUp(views), problems
-		g.asks = openAsks(items)
+		g.asks = cli.OpenAsks(items)
 
 		return nil
 	})
@@ -162,7 +161,7 @@ func glanceFar(me *mesh.Node, p orgops.Place) glance {
 		return g
 	}
 
-	g.up, g.asks = orgops.RolesUp(views), openAsks(list.Items)
+	g.up, g.asks = orgops.RolesUp(views), cli.OpenAsks(list.Items)
 	if list.Complete != nil && !*list.Complete {
 		g.partial = list.Problems
 		if len(g.partial) == 0 {
@@ -171,19 +170,6 @@ func glanceFar(me *mesh.Node, p orgops.Place) glance {
 	}
 
 	return g
-}
-
-// openAsks are the asks that wait on the owner: decisions and checks, not what a role decided or a task waiting.
-func openAsks(items []todolist.Item) []todolist.Item {
-	var out []todolist.Item
-
-	for _, it := range items {
-		if it.Waits() && (it.Kind == string(asks.Decision) || it.Kind == string(asks.Check)) {
-			out = append(out, it)
-		}
-	}
-
-	return out
 }
 
 // printRecentShared names the newest files of the space, newest first, with how long ago they changed and who changed

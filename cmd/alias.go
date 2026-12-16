@@ -1,8 +1,9 @@
 package cmd
 
 import (
-	"github.com/iamnikolie/zmina/internal/cli"
 	"strings"
+
+	"github.com/iamnikolie/zmina/internal/cli"
 
 	"github.com/spf13/cobra"
 )

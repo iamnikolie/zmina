@@ -432,3 +432,16 @@ func ViewOf(s *shift.Shift, role string) *shift.View {
 	}
 	return nil
 }
+
+// DialogMatches reports whether the active dialog's rows are the part's options, in order, by number.
+func DialogMatches(rows []DialogOption, labels []string) bool {
+	if len(rows) < len(labels) {
+		return false
+	}
+	for i, l := range labels {
+		if rows[i].Label != strings.Join(strings.Fields(l), " ") {
+			return false
+		}
+	}
+	return true
+}

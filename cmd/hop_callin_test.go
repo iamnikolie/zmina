@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -83,7 +84,7 @@ func (w *moveWorld) callInCut(cut bool) error {
 				return res, errors.New("the laptop was closed")
 			}
 
-			w.as("beta", func() { res, err = pa.localTranscript(c) })
+			w.as("beta", func() { res, err = cockpit.Services(pa.App).Transcript(c) })
 
 			return
 		},

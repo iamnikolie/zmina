@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -25,18 +25,6 @@ var version = "dev"
 // have not moved out of cmd yet (docs/cli-layers.md).
 type app struct {
 	*cli.App
-	// cockpitPeers reads the mesh's other nodes for zmina ui (nil: the mesh's own; tests set a fake).
-	cockpitPeers *board.PeerCache
-	// uiLogins hands out one-time login codes for zmina ui (nil: none).
-	uiLogins *uiLogins
-	// uiSignin sends one-time sign-in codes through the owner's notifier for zmina ui (nil: none).
-	uiSignin *uiSignin
-	// uiSessions keeps the browsers signed in to zmina ui (nil: the file under ~/.zmina; tests set their own).
-	uiSessions *uiSessions
-	// uiDev is the folder zmina ui --dev serves the page's files from ("": the ones built in).
-	uiDev string
-	// uiVite is the Vite dev server zmina ui --vite takes the board page from ("": the page built in).
-	uiVite string
 	// moveFault is where a test makes a node's process die in the middle of a move: it names a phase and returns the error that ends the
 	// step there (nil: never).
 	moveFault func(phase string) error
@@ -78,6 +66,10 @@ func (a *app) wired() *cli.App {
 
 	if a.HandAcross == nil {
 		a.HandAcross = func(run *cli.App, ctx context.Context, x *cli.AcrossLine) { (&app{App: run}).handAcross(ctx, x) }
+	}
+
+	if a.Local == nil {
+		a.Local = cockpit.Services
 	}
 
 	if a.Compose == nil {
@@ -192,8 +184,8 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 		a.AliasCommand("stop", "down", "--shift"),
 		a.AliasCommand("start", "up", "--shift"),
 		a.queueAliases(),
-		a.messageAliases(),
 		a.terminalAliases(),
+		a.messageAliases(),
 		a.AliasCommand("pending", "lines", "unacked"),
 		a.explainAlias("explain"),
 		a.explainAlias("why"),

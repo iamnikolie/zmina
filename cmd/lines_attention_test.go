@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -180,9 +181,9 @@ func TestChatSnapshotCallsAnUnclearLineUnconfirmedNotFailed(t *testing.T) {
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	unclear, plain := "aaaaaaaa-1234-1234-1234-123456789abc", "bbbbbbbb-1234-1234-1234-123456789abc"
 
-	_, err := a.localChatSend("default", "dev", unclear, "maybe delivered")
+	_, err := cockpit.Services(a.App).ChatSend("default", "dev", unclear, "maybe delivered")
 	require.NoError(t, err)
-	_, err = a.localChatSend("default", "dev", plain, "refused")
+	_, err = cockpit.Services(a.App).ChatSend("default", "dev", plain, "refused")
 	require.NoError(t, err)
 
 	c, err := a.CrewApp("default")
@@ -200,13 +201,13 @@ func TestChatSnapshotCallsAnUnclearLineUnconfirmedNotFailed(t *testing.T) {
 		return nil
 	}))
 
-	snapshot, err := a.localChatRead("default", "dev")
+	snapshot, err := cockpit.Services(a.App).ChatRead("default", "dev")
 	require.NoError(t, err)
 	require.Len(t, snapshot.Pending, 2)
 	assert.Equal(t, "unconfirmed", snapshot.Pending[0].State)
 	assert.Equal(t, "failed", snapshot.Pending[1].State)
 
-	_, err = a.localChatAction("default", "dev", "dismiss:"+unclear)
+	_, err = cockpit.Services(a.App).ChatAction("default", "dev", "dismiss:"+unclear)
 	require.NoError(t, err, "the owner can set a line aside that may have reached the role")
 
 	// Looked at and set aside: it no longer counts as a line that needs attention; the one that only failed stays.

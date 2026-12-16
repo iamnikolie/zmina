@@ -164,7 +164,7 @@ func TestDispatchGoesHomeOverTheMesh(t *testing.T) {
 		c, err := crew.LoadFor(w.fileB, "beta")
 		require.NoError(t, err)
 		assert.Equal(t, "standing in on beta since "+last.Add(pass.Takeover).Format("15:04")+", home unreachable",
-			dispatchOf("acme", c, time.Now()).Dispatches)
+			cli.DispatchStandOf(c, "acme", time.Now()).Line(c.Location()))
 	})
 }
 
@@ -388,6 +388,6 @@ func TestNoOrganizationNoDispatchLine(t *testing.T) {
 
 	c, err := crew.LoadFor(w.fileA, "alpha")
 	require.NoError(t, err)
-	assert.Empty(t, dispatchOf("acme", c, time.Now()).Dispatches)
+	assert.Empty(t, cli.DispatchStandOf(c, "acme", time.Now()).Line(c.Location()))
 	assert.Equal(t, pass.ModeOwn, cli.DispatchStandOf(c, "acme", time.Now()).Mode)
 }

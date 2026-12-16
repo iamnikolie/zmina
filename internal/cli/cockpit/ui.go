@@ -1,0 +1,759 @@
+package cockpit
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+	"unicode/utf8"
+
+	"github.com/spf13/cobra"
+
+	"github.com/iamnikolie/zmina/internal/alarm"
+	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/todolist"
+	"github.com/iamnikolie/zmina/internal/ui"
+)
+
+const (
+	// uiPing keeps an idle stream open through proxies and tells the page it is still connected.
+	uiPing = 15 * time.Second
+	// uiCookie carries a session's id once a browser signed in; never the token.
+	uiCookie = "zmina_ui"
+	// uiTokenMin is the shortest token an owner may give: a guessable secret is no use behind a login.
+	uiTokenMin = 16
+)
+
+func init() { commands.Add(cli.GroupOwner, build((*area).uiCommand)) }
+
+func (a *area) uiCommand() *cobra.Command {
+	var (
+		addr, token string
+		codeCommand string
+		noOpen      bool
+		allowHosts  []string
+	)
+
+	c := &cobra.Command{
+		Use:   "ui",
+		Short: "Serve a live status page of every crew under ~/.zmina on 127.0.0.1 and open it in the browser",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if token == "" {
+				token = os.Getenv("ZMINA_UI_TOKEN")
+			}
+			if token != "" && utf8.RuneCountInString(token) < uiTokenMin {
+				return fmt.Errorf("the token is %d characters: use at least %d (for example $(openssl rand -hex 24) in "+
+					"$ZMINA_UI_TOKEN); with none given zmina ui makes a long one for the run", utf8.RuneCountInString(token), uiTokenMin)
+			}
+			if len(allowHosts) > 0 && token == "" {
+				return errors.New("--allow-host needs --token (or $ZMINA_UI_TOKEN)")
+			}
+			if codeCommand == "" {
+				codeCommand = os.Getenv("ZMINA_UI_CODE_COMMAND")
+			}
+			if codeCommand != "" && token == "" {
+				return errors.New("--code-command needs --token (or $ZMINA_UI_TOKEN): a code signs a device in to it")
+			}
+
+			if a.uiVite != "" {
+				if a.uiDev != "" {
+					return errors.New("--vite and --dev do not go together: --vite serves the built-in pages beside Vite's")
+				}
+
+				if _, err := uiViteTarget(a.uiVite); err != nil {
+					return err
+				}
+			}
+
+			// A page under work has a port of its own, beside the cockpit that runs.
+			if a.uiDev != "" && !cmd.Flags().Changed("addr") {
+				addr = uiDevAddr
+			}
+
+			host, _, err := net.SplitHostPort(addr)
+			if err != nil {
+				return fmt.Errorf("--addr %s: %w", addr, err)
+			}
+
+			loopback := isLoopback(host)
+			if !loopback && token == "" {
+				return fmt.Errorf("--addr %s is not a loopback address: the page writes notes to the dispatcher, so "+
+					"it needs --token (or $ZMINA_UI_TOKEN) there", addr)
+			}
+
+			// One cockpit per machine: plain zmina ui opens the one that runs, wherever it listens.
+			if !cmd.Flags().Changed("addr") && a.uiDev == "" {
+				if url, ok := runningCockpit(); ok {
+					fmt.Fprintln(a.Out, "zmina ui already runs on", strings.SplitN(url, "?", 2)[0])
+					a.NoteCockpitSkew()
+
+					if !noOpen {
+						openBrowser(url)
+					}
+
+					return nil
+				}
+			}
+
+			ln, err := net.Listen("tcp", addr)
+			if err != nil {
+				// One page for every crew: a second zmina ui opens the one that runs, signed in.
+				if url, ok := runningCockpitAt(addr, token); ok {
+					fmt.Fprintln(a.Out, "zmina ui already runs on", strings.SplitN(url, "?", 2)[0])
+					a.NoteCockpitSkew()
+
+					if !noOpen {
+						openBrowser(url)
+					}
+
+					return nil
+				}
+
+				if url := runningUI(addr, token); url != "" {
+					fmt.Fprintln(a.Out, "zmina ui already runs on", url)
+					if token != "" {
+						fmt.Fprintln(a.Err, "zmina: it is an older zmina ui with no login codes: a browser not signed in "+
+							"there opens it with ?token= once")
+					}
+
+					if !noOpen {
+						openBrowser(url)
+					}
+
+					return nil
+				}
+
+				return err
+			}
+
+			// The page always needs a token. Loopback keeps out other machines, not another account or process of
+			// this one, and the page types into every role. With none given, one made for this run that nobody types:
+			// the browser opened here signs in with a one-time code, as does a second zmina ui, another browser with a
+			// code from zmina connect.
+			made := token == ""
+			if made {
+				token = randomHex(32)
+			}
+
+			a.uiLogins = newUILogins()
+			// A device signs in with a code: from zmina connect, and from the notifier when there is one.
+			a.uiSignin = newUISignin(codeCommand, func(line string) { fmt.Fprintln(a.Err, "zmina ui:", line) })
+			srv := &http.Server{Handler: a.uiHandler(ln.Addr().String(), loopback, token, allowHosts...),
+				ReadHeaderTimeout: 10 * time.Second}
+
+			url := "http://" + ln.Addr().String() + "/"
+
+			// A page under work stays out of the way of the cockpit that runs: zmina ui keeps opening that one.
+			if a.uiDev == "" {
+				if err := writeUIState(url, a.Version, a.uiLogins); err != nil {
+					fmt.Fprintln(a.Err, "zmina: warning: a second zmina ui will not find this one:", err)
+				}
+				defer dropUIState()
+			}
+
+			fmt.Fprintln(a.Out, "zmina ui on", url, "(Ctrl-C stops it)")
+			switch {
+			case a.uiDev != "":
+				fmt.Fprintln(a.Out, "  the page reloads itself on every change under", a.uiDev)
+			case a.uiVite != "":
+				fmt.Fprintln(a.Out, "  the board page comes from Vite at", a.uiVite, "while it runs (make ui-vite), else the built one")
+			case made:
+				fmt.Fprintln(a.Out, "  sign in: zmina ui again opens it signed in; another browser takes a code from zmina ui connect")
+			}
+
+			if !noOpen {
+				openBrowser(url + "?login=" + a.uiLogins.code())
+			}
+
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+
+			go func() {
+				<-ctx.Done()
+
+				shut, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				defer cancel()
+
+				_ = srv.Shutdown(shut)
+			}()
+
+			if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+				return err
+			}
+
+			return nil
+		},
+	}
+
+	c.Flags().StringVar(&addr, "addr", "127.0.0.1:7517", "address to listen on; a non-loopback one needs --token")
+	c.Flags().StringVar(&token, "token", "", "secret the page needs (at least 16 characters; ?token= on a page signs a "+
+		"browser in once, then it holds a session); default $ZMINA_UI_TOKEN, else one made for this run (signed in by a "+
+		"one-time code)")
+	c.Flags().StringVar(&a.uiDev, "dev", "", "serve the page's files from this folder (internal/ui/static of a checkout) "+
+		"and reload an open page when one changes; it listens on "+uiDevAddr+" unless --addr says otherwise")
+	c.Flags().StringVar(&a.uiVite, "vite", "", "take the board page from the Vite dev server at this loopback address "+
+		"(http://127.0.0.1:5173, make ui-vite), so a change to it shows at once; the built page while Vite is not running")
+	c.Flags().BoolVar(&noOpen, "no-open", false, "print the address, do not open a browser")
+	c.Flags().StringSliceVar(&allowHosts, "allow-host", nil, "additional exact Host for a private reverse proxy; requires a token")
+	c.Flags().StringVar(&codeCommand, "code-command", "", "shell command that sends a sign-in code to the owner (the "+
+		"message on its stdin), so a new device signs in with a code; requires a token; default $ZMINA_UI_CODE_COMMAND")
+
+	c.AddCommand(a.uiSessionsCommand(), a.connectCommand())
+
+	return c
+}
+
+func isLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+
+	ip := net.ParseIP(host)
+
+	return ip != nil && ip.IsLoopback()
+}
+
+// runningUI is the page's address when a zmina ui already answers on addr, else empty: an older one, which hands out
+// no login codes.
+func runningUI(addr, token string) string {
+	// The token goes in no address, this ping's or the one opened, and in no cookie: it is the Bearer header of this
+	// one call. A browser signed in has its session, another signs in once.
+	url := "http://" + addr + "/"
+
+	req, err := http.NewRequest(http.MethodGet, url+"api/ping", nil)
+	if err != nil {
+		return ""
+	}
+
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+
+	resp, err := uiProbe().Do(req)
+	if err != nil {
+		return ""
+	}
+
+	defer func() { _ = resp.Body.Close() }()
+
+	var body [16]byte
+
+	n, _ := resp.Body.Read(body[:])
+	if resp.StatusCode != http.StatusOK || string(body[:n]) != "zmina" {
+		return ""
+	}
+
+	return url
+}
+
+// openBrowser opens url in the browser; a test replaces it to see what would be opened.
+var openBrowser = func(url string) {
+	name := "xdg-open"
+	if runtime.GOOS == "darwin" {
+		name = "open"
+	}
+
+	_ = exec.Command(name, url).Start()
+}
+
+// uiHandler serves the page, its stream and its few calls. bound is the listener's host:port.
+func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts ...string) http.Handler {
+	mux := http.NewServeMux()
+
+	switch {
+	case a.uiDev != "":
+		uiDevRoutes(mux, a.uiDev)
+	default:
+		static, _ := fs.Sub(ui.Files, "static")
+		// The page's files carry no date (they are embedded): without no-cache a browser may keep an old app.css next
+		// to a new chat.js — the home-screen app did. They are small and local; each load asks again.
+		files := http.FileServerFS(static)
+		var page http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-cache")
+			files.ServeHTTP(w, r)
+		})
+
+		if target, err := uiViteTarget(a.uiVite); a.uiVite != "" && err == nil {
+			page = uiVite(target, page)
+		}
+
+		mux.Handle("GET /", page)
+	}
+	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "zmina") })
+	peers := a.cockpitPeers
+	if peers == nil {
+		peers = board.NewPeerCache(cli.MeshPeers, cli.MeshFetch)
+	}
+
+	snapshot := func() board.Snapshot { return a.cockpitSnapshot(peers) }
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { cli.WriteJSON(w, snapshot()) })
+	hub := board.NewHub(snapshot)
+	mux.HandleFunc("GET /api/stream", func(w http.ResponseWriter, r *http.Request) { a.uiStream(w, r, hub.Get) })
+	a.uiMapRoutes(mux, hub.Get)
+	a.uiBoardRoutes(mux, hub.Get)
+	a.uiTalkRoute(mux, hub.Get)
+	a.uiAskRoute(mux, hub.Get)
+	a.uiContextRoute(mux, hub.Get)
+	uiSettingsRoutes(mux)
+	a.uiWorkRoute(mux, hub.Get)
+	a.uiTerminals(mux)
+	a.uiSeatRoutes(mux)
+	a.uiSeatActRoute(mux)
+	a.uiSeatViewRoute(mux)
+	a.uiChat(mux)
+	a.uiItems(mux)
+	a.uiDocs(mux)
+	a.uiDispatch(mux)
+
+	costs := &board.CostCache{Read: a.readUICost}
+	mux.HandleFunc("GET /api/cost", func(w http.ResponseWriter, r *http.Request) {
+		cli.WriteJSON(w, board.CockpitCost(costs.Get(), peers))
+	})
+	people := &board.PeopleCache{Read: a.readUIPeople}
+	mux.HandleFunc("GET /api/people", func(w http.ResponseWriter, r *http.Request) {
+		cli.WriteJSON(w, people.Get())
+	})
+	mux.HandleFunc("GET /api/peek", func(w http.ResponseWriter, r *http.Request) {
+		var text string
+
+		c, err := a.crewArea(r.URL.Query().Get("crew"))
+		if err == nil {
+			err = c.ReadState(func(s *shift.Shift) error {
+				var err error
+				text, err = s.Peek(r.URL.Query().Get("role"), 30)
+
+				return err
+			})
+		}
+
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprint(w, text)
+	})
+	mux.HandleFunc("GET /api/task", func(w http.ResponseWriter, r *http.Request) {
+		var out struct {
+			Task        task.Task        `json:"task"`
+			Result      *record.Document `json:"result,omitempty"`
+			ResultError string           `json:"result_error,omitempty"`
+			Log         []events.Event   `json:"log"`
+			// Cost is the task's cost line (task show's, without its word), empty when no turn is found.
+			Cost string `json:"cost"`
+		}
+
+		c, err := a.crewArea(r.URL.Query().Get("crew"))
+		if err == nil {
+			err = c.ReadState(func(s *shift.Shift) error {
+				t, err := cli.TaskStore(s.Crew).Get(r.URL.Query().Get("id"))
+				if err != nil {
+					return err
+				}
+
+				out.Task = t
+				if t.Result != nil {
+					d, err := record.Load(s.Crew.StateDir(), "result", t.ID, t.Result.Revision)
+					if err != nil {
+						out.ResultError = "Result unavailable: " + err.Error()
+					} else {
+						out.Result = &d
+					}
+				}
+				out.Log, _ = cli.EventLog(s.Crew).Read(events.Filter{Task: t.ID, Last: 50})
+
+				if line := c.TaskCost(t, s); !strings.HasSuffix(line, cli.NoTurns) {
+					out.Cost = strings.TrimPrefix(line, "cost: ")
+				}
+
+				return nil
+			})
+		}
+
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+
+			return
+		}
+
+		cli.WriteJSON(w, out)
+	})
+	mux.HandleFunc("POST /api/todo", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Crew, ID, Action, Text string
+		}
+
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+
+			return
+		}
+
+		if !todoActions[in.Action] {
+			http.Error(w, "action: yes, done, answer, park, ignore, back, drop or mine", http.StatusBadRequest)
+
+			return
+		}
+
+		var line string
+
+		var err error
+		if node, crew, ok := cli.PeerCrew(in.Crew); ok {
+			line, err = a.PeerAct(r.Context(), node, "todo/act", mesh.TerminalRequest{Crew: crew, Action: in.Action, ID: in.ID, Text: in.Text})
+		} else {
+			line, err = a.localTodoAct(ownCrewKey(in.Crew), in.Action, in.ID, in.Text)
+		}
+
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+
+			return
+		}
+
+		cli.WriteJSON(w, map[string]string{"done": line})
+	})
+
+	mux.HandleFunc("POST /api/alarm", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Crew, ID, Action, When, Text, Role string
+		}
+
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+
+			return
+		}
+
+		var line string
+
+		var err error
+		if node, crew, ok := cli.PeerCrew(in.Crew); ok {
+			line, err = a.PeerAct(r.Context(), node, "alarm/act", mesh.TerminalRequest{Crew: crew, Action: in.Action, ID: in.ID,
+				When: in.When, Text: in.Text, Role: in.Role})
+		} else {
+			line, err = a.localAlarmAct(in.Crew, in.Action, in.ID, in.When, in.Text, in.Role)
+		}
+
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+
+			return
+		}
+
+		cli.WriteJSON(w, map[string]string{"done": line})
+	})
+
+	auth := newUIAuth(token, a.uiLogins, a.uiSignin, a.uiSessions)
+	// Sign-out: this browser's session ends, and its cookie with it. A call signed in by the token alone has no session.
+	mux.HandleFunc("POST /api/signout", func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie(uiCookie); err == nil && c.Value != "" {
+			if err := auth.sessions.end(c.Value); err != nil {
+				http.Error(w, "the session could not be ended", http.StatusInternalServerError)
+
+				return
+			}
+		}
+
+		dropStaleCookie(w, r, allowHosts)
+		cli.WriteJSON(w, map[string]bool{"ok": true})
+	})
+
+	return guardLogins(hub.DropAfterChanges(mux), bound, loopback, auth, allowHosts...)
+}
+
+// alarmAction is the page's set, move and off; the caller holds the lock. set is a reminder for the owner, or for a
+// role when one is named.
+func alarmAction(s *shift.Shift, action, id, when, text, role string) (string, error) {
+	switch action {
+	case "move":
+		return cli.MoveAlarm(s, id, when)
+	case "off":
+		return cli.AlarmOff(s, id)
+	case "set":
+	default:
+		return "", errors.New("action: set, move or off")
+	}
+
+	text = strings.Join(strings.Fields(text), " ")
+	if text == "" {
+		return "", errors.New("a reminder needs words")
+	}
+
+	if role != "" {
+		if err := cli.AlarmRole(s, role); err != nil {
+			return "", err
+		}
+	}
+
+	at, err := alarm.When(when, s.Now(), s.Clock())
+	if err != nil {
+		return "", err
+	}
+
+	al, err := s.Alarms.Add(alarm.Alarm{Kind: alarm.Remind, At: at, When: when, Text: text, Role: role, By: s.By}, s.Now())
+	if err != nil {
+		return "", err
+	}
+
+	s.Log(role, "alarm", "", al.ID+" set for "+al.For()+": "+text)
+
+	return al.ID + " · " + al.For(), nil
+}
+
+// takeBack is `task set <id> waiting --on -` from the page: a task waiting on a person, or set aside, waits on the
+// owner again and comes back to the todo.
+func (a *area) takeBack(s *shift.Shift, id string) (string, error) {
+	t, err := cli.TaskStore(s.Crew).Get(asks.Normalize(id))
+	if err != nil {
+		return "", err
+	}
+
+	if t.State != task.Waiting {
+		return "", fmt.Errorf("%s is %s, not waiting", t.ID, t.State)
+	}
+
+	if t, err = a.Ledger(s).Set(t.ID, ledger.Change{State: task.Waiting, On: "-"}); err != nil {
+		return "", err
+	}
+
+	return t.ID + " · mine · waits on you", nil
+}
+
+// guardLogins keeps the page to its owner. On loopback: the Host header must name this server (a DNS-rebinding page
+// cannot read or write through the owner's browser). With a token, every request must be signed in (auth.gate): a
+// session cookie, or the token as a Bearer header; ?token= on a page signs a browser in once, and a one-time login
+// code (?login=, and POST /api/handoff that hands them out to a second zmina ui showing the handoff secret) or a
+// six-digit sign-in code does the same, the browser landing on the sign-in page when it has none. A write must carry
+// X-Zmina, which a cross-site form or fetch cannot send without a preflight this server never answers.
+func guardLogins(next http.Handler, bound string, loopback bool, auth *uiAuth, allowHosts ...string) http.Handler {
+	_, port, _ := net.SplitHostPort(bound)
+	hosts := map[string]bool{bound: true, "localhost:" + port: true, "127.0.0.1:" + port: true, "[::1]:" + port: true}
+	if auth.token != "" {
+		for _, host := range allowHosts {
+			hosts[host] = true
+		}
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if loopback && !hosts[r.Host] {
+			http.Error(w, "unknown host", http.StatusForbidden)
+
+			return
+		}
+
+		if serveLogin(w, r, auth, allowHosts) || serveConnect(w, r, auth.logins, auth.signin, bound, allowHosts) {
+			return
+		}
+
+		if auth.token != "" {
+			sid, ok, answered := auth.gate(w, r, allowHosts)
+			if answered {
+				return
+			}
+
+			if !ok {
+				dropStaleCookie(w, r, allowHosts)
+
+				if auth.signin != nil {
+					if serveSignin(w, r, auth, allowHosts) {
+						return
+					}
+					if r.Method == http.MethodGet && signinAsset(r.URL.Path) {
+						w.Header().Set("X-Content-Type-Options", "nosniff")
+						next.ServeHTTP(w, r)
+
+						return
+					}
+					if isPage(r) {
+						signinPage(w)
+
+						return
+					}
+					http.Error(w, "sign in first", http.StatusUnauthorized)
+
+					return
+				}
+
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+				w.WriteHeader(http.StatusUnauthorized)
+				fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Token needed · zmina</title><h1>Token needed</h1><p>Open your private link with <code>?token=…</code> once to sign in on this device.</p></html>`)
+
+				return
+			}
+
+			var done context.CancelFunc
+
+			r, done = auth.watched(r, sid)
+			defer done()
+		}
+
+		if r.Method != http.MethodGet && r.Header.Get("X-Zmina") != "1" {
+			http.Error(w, "missing X-Zmina header", http.StatusForbidden)
+
+			return
+		}
+
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		// Only Chat (the talk panel) and Terminals (the Workspace's terminal tabs, in embed mode) may be framed, and only by
+		// the cockpit itself; every other page by nobody.
+		ancestors := "'none'"
+		if framedByCockpit(r.URL.Path) {
+			ancestors = "'self'"
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "+
+			"img-src 'self' data:; frame-ancestors "+ancestors)
+		next.ServeHTTP(w, r)
+	})
+}
+
+// framedByCockpit is the pages the cockpit itself frames: Chat, in its talk panel and the Workspace, and Terminals, in the
+// Workspace's terminal tabs. Every other page may be framed by nobody.
+func framedByCockpit(path string) bool { return path == "/chat.html" || path == "/terminals.html" }
+
+// setUICookie signs the browser in: the cookie holds a session's id, never the token. It outlives every session (90
+// days, the longest one lasts); the server decides when a session ends.
+func setUICookie(w http.ResponseWriter, r *http.Request, sessionID string, allowHosts []string) {
+	http.SetCookie(w, &http.Cookie{Name: uiCookie, Value: sessionID, Path: "/", HttpOnly: true,
+		MaxAge: int(uiSessionMax / time.Second), Expires: time.Now().Add(uiSessionMax).UTC(),
+		Secure: secureUIRequest(r, allowHosts), SameSite: http.SameSiteStrictMode})
+}
+
+// Forwarded TLS is trusted only from a local proxy using an explicitly allowed
+// hostname. Ordinary clients cannot make plain HTTP cookies Secure by spoofing a header.
+func secureUIRequest(r *http.Request, proxyHosts []string) bool {
+	if r.TLS != nil {
+		return true
+	}
+	if r.Header.Get("X-Forwarded-Proto") != "https" {
+		return false
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || !ip.IsLoopback() {
+		return false
+	}
+	for _, allowed := range proxyHosts {
+		if r.Host == allowed {
+			return true
+		}
+	}
+	return false
+}
+
+// uiStream sends the snapshot as server-sent events: at once, then whenever it changes. snapshot is its JSON, shared
+// by every stream open (board.Hub).
+func (a *area) uiStream(w http.ResponseWriter, r *http.Request, snapshot func() []byte) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+
+	poll, ping := time.NewTicker(board.Poll), time.NewTicker(uiPing)
+	defer poll.Stop()
+	defer ping.Stop()
+
+	var last []byte
+
+	send := func() {
+		raw := snapshot()
+		// The clock moves every poll; compare without it.
+		if body := board.WithoutNow(raw); !bytes.Equal(body, last) {
+			last = body
+			fmt.Fprintf(w, "event: state\ndata: %s\n\n", raw)
+			flusher.Flush()
+		}
+	}
+
+	send()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-poll.C:
+			send()
+		case <-ping.C:
+			fmt.Fprint(w, ": ping\n\n")
+			flusher.Flush()
+		}
+	}
+}
+
+// uiSnapshot reads every crew as `zmina ls`, `todo ls`, `task ls` and `log` would, without the lock. The todo is
+// one list across crews in the todo order; tasks, the parked list and the log are merged, newest first.
+func (a *area) uiSnapshot() board.Snapshot {
+	snap := board.Snapshot{Version: a.Version, Now: time.Now(), Work: []board.Work{}, Works: []board.WorkItem{}, Crews: []board.CrewView{}, Todo: []todolist.Item{},
+		Later: []board.Later{}, Alarms: []board.Alarm{}, Tasks: []board.Task{}, Log: []board.Event{}, Tints: map[string]string{}}
+	pinned := map[string]string{}
+
+	for _, uc := range cli.LocalCrews(a.ExtraCrew()) {
+		cv := board.CrewView{Key: uc.Key, Name: uc.Key, Roles: []board.Role{}}
+
+		err := a.forCrew(uc.Path).ReadState(func(s *shift.Shift) error {
+			if s.Crew.Name != "" {
+				cv.Name = s.Crew.Name
+			}
+
+			cv.LastTick, cv.Stopped, cv.Stuck = s.State.LastTick, s.State.Stopped, s.Crew.StuckMinutes
+			cv.Spare, cv.Retired, cv.MovedTo, cv.Dispatcher = s.Crew.Spare, s.Crew.IsRetired(), s.Crew.MovedTo, s.Crew.Dispatcher
+			cv.Org = s.Crew.Org
+
+			// The first crew to pin a project's tint has it.
+			for p, tint := range s.Crew.Tints() {
+				if _, ok := pinned[p]; !ok {
+					pinned[p] = tint
+				}
+			}
+
+			board.ReadCrew(s, uc.Key, &cv, &snap)
+
+			return nil
+		})
+		if err != nil {
+			cv.Error = err.Error()
+		}
+
+		snap.Crews = append(snap.Crews, cv)
+	}
+
+	snap.SortAll()
+
+	for _, p := range snap.Projects() {
+		snap.Tints[p] = ui.Tint(p, pinned)
+	}
+
+	return snap
+}

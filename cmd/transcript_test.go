@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/transcript"
@@ -144,7 +145,7 @@ func TestLocalTranscriptRefusesASenderThatIsNoPlaceOfTheRole(t *testing.T) {
 
 	w.as("beta", func() {
 		a := w.peerApp()
-		_, err = a.localTranscript(mesh.TranscriptCall{Node: "alpha", Crew: "ops", Role: "dev", Session: transcriptSID,
+		_, err = cockpit.Services(a.App).Transcript(mesh.TranscriptCall{Node: "alpha", Crew: "ops", Role: "dev", Session: transcriptSID,
 			Transfer: "tr-0123456789ab", SHA256: strings.Repeat("a", 64), Size: 10, Data: []byte("x")})
 	})
 

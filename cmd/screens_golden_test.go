@@ -568,8 +568,8 @@ func TestGoldenActiveDialog(t *testing.T) {
 					labels[i] = r.Label
 				}
 
-				assert.True(t, dialogMatches(rows, labels))
-				assert.False(t, dialogMatches(rows, append([]string{"Another first choice"}, labels[1:]...)), "a different first choice is another dialog")
+				assert.True(t, cli.DialogMatches(rows, labels))
+				assert.False(t, cli.DialogMatches(rows, append([]string{"Another first choice"}, labels[1:]...)), "a different first choice is another dialog")
 			}
 		})
 	}

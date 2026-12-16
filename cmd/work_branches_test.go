@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -201,7 +202,7 @@ func TestWorkPageListsItsBranches(t *testing.T) {
 
 	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
 
-	p, err := a.workPage("here", "W-1", nil)
+	p, err := cockpit.WorkPage(a.App, "here", "W-1", nil)
 	require.NoError(t, err)
 	require.Len(t, p.Branches, 1)
 	assert.Equal(t, "T-1", p.Branches[0].Task)

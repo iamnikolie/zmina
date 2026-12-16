@@ -93,6 +93,10 @@ type App struct {
 	// Clock is the time a command that waits tells and spends (nil: the real one; tests set a fake that waits for nothing).
 	Clock *PollClock
 
+	// Local are this machine's own terminals, chat and page services, as the mesh serves them (set by cmd from the
+	// cockpit).
+	Local func(a *App) *mesh.TerminalServices
+
 	// Checks are the areas' doctor checks by name (Registry.AddCheck), set by cmd.
 	Checks map[string]func(a *App, c *crew.Crew, st *shift.State, add Add)
 	Wire   func(run *App)

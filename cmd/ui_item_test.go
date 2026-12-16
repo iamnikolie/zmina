@@ -4,36 +4,32 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func getItems(t *testing.T, base, node, crew, ids string) (map[string]board.ItemCard, int) {
-	t.Helper()
-
-	resp, err := http.Get(base + "/api/items?" + url.Values{"node": {node}, "crew": {crew}, "ids": {ids}}.Encode())
+// A peer's ids resolve on its own node, over the owner-signed mesh.
+func TestItemsOfAPeer(t *testing.T) {
+	homeA := uiHome(t)
+	from := crewPathOf(t, "default")
+	_, _, err := zm(t, from, "node", "init", "--name", "laptop", "--owner")
+	require.NoError(t, err)
+	far := farBox(t, homeA, from)
+	_, _, err = zm(t, far, "todo", "add", "Ship it?", "--rec", "yes")
 	require.NoError(t, err)
 
-	defer func() { _ = resp.Body.Close() }()
+	srv, _ := uiServer(t, true, "")
+	items, code := getItems(t, srv.URL, "box", "ops", "A-1")
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, "need", items["A-1"].State)
 
-	if resp.StatusCode != http.StatusOK {
-		return nil, resp.StatusCode
-	}
-
-	var out struct {
-		Items map[string]board.ItemCard `json:"items"`
-	}
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&out))
-
-	return out.Items, resp.StatusCode
 }
 
 // A task parked and taken again is one piece of work: every id of it opens the same chain, the root's title first,
@@ -119,7 +115,7 @@ func TestItemsQueuedThenInWork(t *testing.T) {
 	require.NoError(t, err)
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
-	data, err := a.localItems("default", "T-1")
+	data, err := cockpit.Services(a.App).Items("default", "T-1")
 	require.NoError(t, err)
 
 	var out struct {
@@ -128,23 +124,6 @@ func TestItemsQueuedThenInWork(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &out))
 	assert.Contains(t, []string{"with", "queued"}, out.Items["T-1"].State, "its role is not working on it")
 	assert.Equal(t, "dev", out.Items["T-1"].Who)
-}
-
-// A peer's ids resolve on its own node, over the owner-signed mesh.
-func TestItemsOfAPeer(t *testing.T) {
-	homeA := uiHome(t)
-	from := crewPathOf(t, "default")
-	_, _, err := zm(t, from, "node", "init", "--name", "laptop", "--owner")
-	require.NoError(t, err)
-	far := farBox(t, homeA, from)
-	_, _, err = zm(t, far, "todo", "add", "Ship it?", "--rec", "yes")
-	require.NoError(t, err)
-
-	srv, _ := uiServer(t, true, "")
-	items, code := getItems(t, srv.URL, "box", "ops", "A-1")
-	require.Equal(t, http.StatusOK, code)
-	assert.Equal(t, "need", items["A-1"].State)
-
 }
 
 // A line (S-), a reminder (R-) and a lesson (LS-) open as cards too: the same lines zmina show prints, from the same

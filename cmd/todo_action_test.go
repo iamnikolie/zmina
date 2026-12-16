@@ -16,6 +16,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
@@ -326,7 +327,7 @@ func TestActionYesIsNeverARolesNorTheTerminalsNorThePages(t *testing.T) {
 	require.ErrorContains(t, err, "is a crew push")
 
 	// The page.
-	_, err = (&app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}}).localTodoAct(w.key, "yes", id, "")
+	_, err = cockpit.Services(&cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).TodoAct(w.key, "yes", id, "")
 	require.ErrorContains(t, err, "is a crew push")
 
 	// A plugin the crew file does not allow the action, and a plugin's plain yes.
@@ -517,7 +518,7 @@ func TestActionAskHasNoCockpitYes(t *testing.T) {
 	w := newActionWorld(t)
 	id, _ := w.ask()
 
-	data, err := (&app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}}).localItems(w.key, id)
+	data, err := cockpit.Services(&cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).Items(w.key, id)
 	require.NoError(t, err)
 
 	var out struct {

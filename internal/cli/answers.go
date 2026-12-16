@@ -6,7 +6,9 @@ import (
 	"os"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/todoflow"
+	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/spf13/cobra"
 
@@ -133,4 +135,17 @@ func (a *App) LiftAsk(s *shift.Shift, id string) (string, error) {
 	}
 
 	return out, nil
+}
+
+// OpenAsks are the asks that wait on the owner: decisions and checks, not what a role decided or a task waiting.
+func OpenAsks(items []todolist.Item) []todolist.Item {
+	var out []todolist.Item
+
+	for _, it := range items {
+		if it.Waits() && (it.Kind == string(asks.Decision) || it.Kind == string(asks.Check)) {
+			out = append(out, it)
+		}
+	}
+
+	return out
 }

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -29,7 +31,7 @@ type fakeMesh struct {
 }
 
 func (f *fakeMesh) cache() *board.PeerCache {
-	c := board.NewPeerCache(meshPeers, meshFetch)
+	c := board.NewPeerCache(cli.MeshPeers, cli.MeshFetch)
 	c.Now = func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.now }
 	c.Peers = func() (string, []mesh.Peer, string) {
 		return "node-a", []mesh.Peer{{Name: "node-b"}, {Name: "node-c", OK: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}}, f.why
@@ -51,9 +53,10 @@ func (f *fakeMesh) cache() *board.PeerCache {
 func cockpitServer(t *testing.T, peers *board.PeerCache) *httptest.Server {
 	t.Helper()
 
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}, cockpitPeers: peers}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	srv := httptest.NewUnstartedServer(nil)
-	srv.Config.Handler = a.uiHandler(srv.Listener.Addr().String(), true, "")
+	srv.Config.Handler = cockpit.Handler(a.wired(), srv.Listener.Addr().String(), true, "",
+		filepath.Join(t.TempDir(), "ui-sessions.json"), peers)
 	srv.Start()
 	t.Cleanup(srv.Close)
 
@@ -89,7 +92,7 @@ func TestCockpitMergesPeersAndNeverWaitsForOne(t *testing.T) {
 	// The peer's own answer to crew/status: its local crews, here the same two, live.
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	var peer board.Snapshot
-	raw, err := a.localStatus("")
+	raw, err := cockpit.Services(a.App).Status("")
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(raw, &peer))
 	require.Len(t, peer.Crews, 2)
@@ -98,7 +101,7 @@ func TestCockpitMergesPeersAndNeverWaitsForOne(t *testing.T) {
 	}
 	raw, _ = json.Marshal(peer)
 
-	_, err = a.localStatus("anything")
+	_, err = cockpit.Services(a.App).Status("anything")
 	require.Error(t, err)
 
 	block := make(chan struct{})

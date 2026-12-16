@@ -10,6 +10,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/clitest"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/stretchr/testify/require"
@@ -43,7 +44,6 @@ var (
 	usageCrew     = clitest.UsageCrew
 	usageTurn     = clitest.UsageTurn
 	usageWrite    = clitest.UsageWrite
-	usageZoneCrew = clitest.UsageZoneCrew
 	flowCrew      = clitest.FlowCrew
 	mustScan      = clitest.MustScan
 	stateOf       = clitest.StateOf
@@ -59,9 +59,9 @@ func testCrew(t *testing.T, roles string) string {
 	path := clitest.Crew(t, roles)
 
 	// Nor does the claude of the machine say whether its login holds: the ticker asks nothing of it unless a test says so.
-	keepLogin := loginRead
-	loginRead = func(string, string) (doctor.Login, error) { return doctor.Login{}, errors.New("not asked in tests") }
-	t.Cleanup(func() { loginRead = keepLogin })
+	keepLogin := cockpit.LoginRead
+	cockpit.LoginRead = func(string, string) (doctor.Login, error) { return doctor.Login{}, errors.New("not asked in tests") }
+	t.Cleanup(func() { cockpit.LoginRead = keepLogin })
 
 	return path
 }
@@ -106,3 +106,12 @@ func contextLines(t *testing.T, path string) []string {
 
 	return lines
 }
+
+// The crews under a home the tests make (internal/cli/clitest), by the names these tests use.
+var (
+	uiHome     = clitest.CrewsHome
+	crewPathOf = clitest.CrewPathOf
+	zminaItems = clitest.HousekeepingAsks
+)
+
+var getItems = clitest.GetItems

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/host"
 
@@ -308,7 +309,7 @@ func (w *moveWorld) Dial(ctx context.Context, a mesh.Addr) (io.ReadWriteCloser, 
 					return
 				},
 				Transcript: func(c mesh.TranscriptCall) (res mesh.TranscriptResult, err error) {
-					w.as(w.peer, func() { res, err = pa.localTranscript(c) })
+					w.as(w.peer, func() { res, err = cockpit.Services(pa.App).Transcript(c) })
 
 					return
 				},
