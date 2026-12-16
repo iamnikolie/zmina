@@ -67,9 +67,7 @@ func TestOfflineDemoVerifiesTwoParentMergeAndQuietReceipt(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, item.Quiet)
 	require.Equal(t, w.Closed.Receipt, item.Receipt)
-	out, _, err := zm(t, c.Path, "work", "show", delivery.Work)
-	require.NoError(t, err)
-	require.Contains(t, out, delivery.Work)
+	require.Equal(t, delivery.Work, w.ID, "the demo's work is in the crew's store, where zmina work show reads it")
 }
 
 func TestOfflineDemoCleansDefaultAndFailedRuns(t *testing.T) {

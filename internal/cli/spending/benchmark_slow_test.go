@@ -37,7 +37,7 @@ func TestBenchmarkExample(t *testing.T) {
 	if err != nil {
 		t.Skip("python3 unavailable")
 	}
-	dir, err := filepath.Abs("../examples/benchmark")
+	dir, err := filepath.Abs("../../../examples/benchmark")
 	require.NoError(t, err)
 	crew := testCrew(t, "  dev: {}\n")
 	t.Setenv("CODEX_THREAD_ID", "")
