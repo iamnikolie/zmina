@@ -3,16 +3,13 @@ package cmd
 import (
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/board"
 	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
@@ -250,147 +247,23 @@ func itemState(c board.ItemCard) string {
 
 // lineText is a line that waits, or waited, for its reader's ack.
 func (a *app) lineText(s *shift.Shift, id string) string {
-	c, _ := lineCard(s, id)
+	c, _ := cli.LineCard(s, id)
 
 	return c.String()
-}
-
-// lineCard is lineText's lines; false when the line waits for no ack and is not in the log.
-func lineCard(s *shift.Shift, id string) (board.TextCard, bool) {
-	if ack, ok := s.State.Acks[id]; ok {
-		state := "queued for " + ack.Role + ", not delivered yet"
-		if !ack.First.IsZero() {
-			state = "delivered to " + ack.Role + " " + txt.Age(s.Now().Sub(ack.First)) + " ago, waits for its ack"
-			if ack.Renotes > 0 {
-				state += fmt.Sprintf(" (said again %d×)", ack.Renotes)
-			}
-		}
-
-		return board.TextCard{Head: id + " · " + txt.Clip(cli.OneLine(ack.Text), 120), Lines: []string{"a line · " + state},
-			Act: "zmina lines --role " + ack.Role}, true
-	}
-
-	evs, err := cli.EventLog(s.Crew).Read(events.Filter{})
-	if err == nil {
-		for _, e := range slices.Backward(evs) {
-			if (e.Event == "acked" || e.Event == "ack-dropped") && strings.HasPrefix(e.Detail, id+" ") {
-				text := strings.TrimPrefix(e.Detail, id+" ")
-				state := e.Event + " by " + txt.Dash(e.By)
-				if e.Event == "ack-dropped" {
-					state = "dropped unacked (too many waiting)"
-				}
-
-				return board.TextCard{Head: id + " · " + txt.Clip(cli.OneLine(text), 120),
-					Lines: []string{"a line for " + txt.Dash(e.Role) + " · " + state + " · " + e.TS.Local().Format(time.DateTime)},
-					Act:   "zmina log --role " + e.Role}, true
-			}
-		}
-	}
-
-	return board.TextCard{Head: id + " · waits for no ack and is not in the log"}, false
 }
 
 // alarmText is a reminder or alarm.
 func alarmText(s *shift.Shift, id string) string {
-	c, _ := alarmCard(s, id)
+	c, _ := cli.AlarmCard(s, id)
 
 	return c.String()
-}
-
-// alarmCard is alarmText's lines; false when the alarm does not read.
-func alarmCard(s *shift.Shift, id string) (board.TextCard, bool) {
-	al, err := cli.AlarmStore(s.Crew).Get(id)
-	if err != nil {
-		return board.TextCard{Head: id + " · " + err.Error()}, false
-	}
-
-	when := al.At.In(s.Crew.Location()).Format("Mon 2 Jan 15:04")
-	state := "rings " + when + " (in " + txt.Age(al.At.Sub(s.Now())) + ")"
-
-	switch al.State {
-	case alarm.Rang:
-		state = "rang " + when + txt.IfSet(" → ", al.Ask)
-	case alarm.Off:
-		state = "taken off"
-	case alarm.Failed:
-		state = "failed, not delivered after " + alarm.Tries(al.Tries) + " · was due " + when
-	default:
-		if al.Owed != "" {
-			state = "due " + when + ", not delivered yet (" + alarm.Tries(al.Tries) + ")"
-		}
-	}
-
-	what := map[alarm.Kind]string{alarm.Later: "brings back " + al.Later}[al.Kind]
-	if what == "" {
-		what = string(al.Kind)
-	}
-
-	act := "zmina remind ls"
-	if al.Pending() || al.State == alarm.Failed {
-		act = "zmina remind off " + al.ID
-	}
-
-	return board.TextCard{Head: al.ID + " · " + txt.Clip(cli.OneLine(al.Text), 160), Lines: []string{
-		what + " · for " + al.For() + " · " + state,
-		txt.IfSet("error: ", al.Err),
-		txt.IfSet("last try failed: ", al.TryErr),
-	}, Act: act}, true
 }
 
 // lessonText is a lesson.
 func lessonText(s *shift.Shift, id string) string {
-	c, _ := lessonCard(s, id)
+	c, _ := cli.LessonCard(s, id)
 
 	return c.String()
-}
-
-// lessonCard is lessonText's lines; false when the lesson does not read.
-func lessonCard(s *shift.Shift, id string) (board.TextCard, bool) {
-	l, err := cli.LessonStore(s.Crew).Get(id)
-	if err != nil {
-		return board.TextCard{Head: id + " · " + err.Error()}, false
-	}
-
-	from := "from " + txt.Dash(l.Role)
-	if l.Task != "" {
-		from += " · " + l.Task
-	}
-
-	return board.TextCard{Head: l.ID + " · " + txt.Clip(cli.OneLine(l.Rule), 160), Lines: []string{
-		"lesson · " + string(l.State) + " · " + txt.Age(s.Now().Sub(l.At)) + " · " + from,
-		txt.IfSet("why: ", txt.Clip(cli.OneLine(l.Why), 300)),
-	}, Act: "zmina lesson show " + l.ID}, true
-}
-
-// plainCard is the card of an id of the families that have no chain: a line (S-), a reminder or alarm (R-), a lesson
-// (LS-), the same lines zmina show prints. The cockpit's /api/items serves it.
-func plainCard(s *shift.Shift, id string) board.ItemCard {
-	c := board.ItemCard{ID: id}
-
-	var (
-		card board.TextCard
-		ok   bool
-	)
-
-	switch {
-	case strings.HasPrefix(id, "LS-"):
-		c.Kind = "lesson"
-		card, ok = lessonCard(s, id)
-	case strings.HasPrefix(id, "S-"):
-		c.Kind = "line"
-		card, ok = lineCard(s, id)
-	default:
-		c.Kind = "alarm"
-		card, ok = alarmCard(s, id)
-	}
-
-	if !ok {
-		return board.ItemCard{ID: id}
-	}
-
-	c.Found, c.Plain = true, &card
-
-	return c
 }
 
 func firstOf(s ...string) string {

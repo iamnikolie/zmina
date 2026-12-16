@@ -33,7 +33,7 @@ func (a *app) localItems(key, list string) ([]byte, error) {
 
 		for _, id := range ids {
 			if board.PlainID(id) {
-				out[id] = plainCard(s, id)
+				out[id] = cli.PlainCard(s, id)
 
 				continue
 			}

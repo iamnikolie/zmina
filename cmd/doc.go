@@ -37,17 +37,6 @@ func (a *app) docStore() doc.Store {
 	return doc.Store{Dir: crew.Layout{Dir: filepath.Dir(a.CrewPath())}.Docs()}
 }
 
-// docSession is the conversation a revision is saved from, when the runtime says it.
-func docSession() string {
-	for _, k := range []string{"CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"} {
-		if v := os.Getenv(k); v != "" {
-			return v
-		}
-	}
-
-	return ""
-}
-
 // docURL is the document's page on the cockpit, as a path under the address zmina ui serves.
 func (a *app) docURL(slug string) string {
 	key := "default"
@@ -98,7 +87,7 @@ func (a *app) docSaveCommand() *cobra.Command {
 				}
 
 				r, changed, err := a.docStore().Save(args[0], string(raw), doc.SaveOpts{Base: base, Force: force,
-					By: s.By, Session: docSession(), Task: taskID, Note: note, At: s.Now()})
+					By: s.By, Session: cli.DocSession(), Task: taskID, Note: note, At: s.Now()})
 				if err != nil {
 					return err
 				}

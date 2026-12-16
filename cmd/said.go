@@ -52,7 +52,7 @@ func (a *app) saidCommand() *cobra.Command {
 					w.Task = task.Normalize(w.Task)
 				}
 
-				w.Session, w.Entered, w.At = docSession(), s.Entered, s.Now()
+				w.Session, w.Entered, w.At = cli.DocSession(), s.Entered, s.Now()
 
 				added, err := cli.SaidStore(s.Crew).Add(w)
 				if err != nil {
