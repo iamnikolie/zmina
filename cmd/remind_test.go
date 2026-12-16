@@ -9,12 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/alarm"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSleepNoteFromStdinAppearsInRemindLs(t *testing.T) {
@@ -38,17 +37,6 @@ func TestSleepNoteFromStdinAppearsInRemindLs(t *testing.T) {
 	require.Len(t, list, 1)
 	assert.Equal(t, "Finish the review.\nThen check the tests.", list[0].Note)
 	assert.Contains(t, list[0].Text, "you were put to sleep", "JSON preserves the stored fields")
-}
-
-// due moves an alarm into the past, as if its time had come while nobody looked.
-func due(t *testing.T, crewFile, id string) {
-	t.Helper()
-
-	c, err := crew.Load(crewFile)
-	require.NoError(t, err)
-
-	_, err = cli.AlarmStore(c).Move(id, time.Now().Add(-time.Minute), "", time.Now())
-	require.NoError(t, err)
 }
 
 func TestRemindTheOwner(t *testing.T) {
@@ -111,25 +99,6 @@ func TestRemindTheOwner(t *testing.T) {
 	out, _, err = zm(t, crewFile, "remind", "ls")
 	require.NoError(t, err)
 	assert.Equal(t, "no alarms set\n", out)
-}
-
-func TestRemindMoveOff(t *testing.T) {
-	crewFile := testCrew(t, "")
-
-	_, _, err := zm(t, crewFile, "remind", "tomorrow", "standup")
-	require.NoError(t, err)
-
-	out, _, err := zm(t, crewFile, "remind", "move", "1", "tomorrow", "11:30")
-	require.NoError(t, err)
-	assert.Contains(t, out, "R-1 · you · ")
-	assert.Contains(t, out, "11:30")
-
-	out, _, err = zm(t, crewFile, "remind", "off", "r-1")
-	require.NoError(t, err)
-	assert.Equal(t, "R-1 · off\n", out)
-
-	_, _, err = zm(t, crewFile, "remind", "move", "1", "+1h")
-	require.ErrorContains(t, err, "R-1 already off")
 }
 
 func TestRoleAlarmAndSleep(t *testing.T) {
@@ -213,34 +182,6 @@ func TestLaterUntilComesBack(t *testing.T) {
 	out, _, err = zm(t, crewFile, "later", "ls")
 	require.NoError(t, err)
 	assert.Contains(t, out, "L-1")
-}
-
-// remind ls leads with the alarm's words, clipped, and puts the id after them; --full keeps them whole; --json is the
-// stored alarms as before.
-func TestRemindLsWordsBeforeIds(t *testing.T) {
-	crewFile := testCrew(t, "")
-	long := "check the rollout " + strings.Repeat("and then look again ", 8) + "at the very end"
-
-	_, _, err := zm(t, crewFile, "remind", "tomorrow", long)
-	require.NoError(t, err)
-
-	out, _, err := zm(t, crewFile, "remind", "ls")
-	require.NoError(t, err)
-	assert.Regexp(t, `^check the rollout and then look again[^\n]{20,}…\s+R-1\s+\w{3} \d+ \w{3} \d\d:\d\d \(in \d+h\)\s+you\s+remind\n$`, out)
-
-	out, _, err = zm(t, crewFile, "remind", "ls", "--full")
-	require.NoError(t, err)
-	assert.Contains(t, out, "at the very end  ", "the whole text, the id after it")
-	assert.Regexp(t, `at the very end\s+R-1\s`, out)
-
-	text, _, err := zm(t, crewFile, "remind", "ls", "--json")
-	require.NoError(t, err)
-
-	var list []alarm.Alarm
-	require.NoError(t, json.Unmarshal([]byte(text), &list))
-	require.Len(t, list, 1)
-	assert.Equal(t, "R-1", list[0].ID)
-	assert.Equal(t, long, list[0].Text, "JSON keeps the stored text whole")
 }
 
 // A parked item's return shows its words, then its alarm and the item.
@@ -366,4 +307,15 @@ func TestRemindLsShowsAnAlarmThatCouldNotBeDelivered(t *testing.T) {
 	out, _, err = zm(t, crewFile, "remind", "ls")
 	require.NoError(t, err)
 	assert.NotContains(t, out, "call the bank")
+}
+
+// due moves an alarm into the past, as if its time had come while nobody looked.
+func due(t *testing.T, crewFile, id string) {
+	t.Helper()
+
+	c, err := crew.Load(crewFile)
+	require.NoError(t, err)
+
+	_, err = cli.AlarmStore(c).Move(id, time.Now().Add(-time.Minute), "", time.Now())
+	require.NoError(t, err)
 }

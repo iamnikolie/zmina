@@ -1,10 +1,11 @@
-package cmd
+package messaging
 
 import (
 	"fmt"
 	"slices"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/spf13/cobra"
@@ -15,11 +16,11 @@ type linesView struct {
 	Queues  []shift.QueueView `json:"queues"`
 }
 
-func init() { register(groupDispatcher, (*app).linesCommand) }
+func init() { commands.Add(cli.GroupDispatcher, build((*area).linesCommand)) }
 
 // linesCommand is zmina lines: a role's lines, the ones delivered and not acked and the ones waiting to be typed or failed
 // (once zmina pending and zmina queue, whose old names run these).
-func (a *app) linesCommand() *cobra.Command {
+func (a *area) linesCommand() *cobra.Command {
 	var asJSON, all, full bool
 
 	// mine is a run of lines itself: the lines of one role (role, the caller by default) or of each (every), its unacked ones
@@ -83,7 +84,7 @@ func (a *app) linesCommand() *cobra.Command {
 	c.Flags().BoolVar(&every, "all", false, "every role's lines")
 	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
 	c.Flags().BoolVar(&full, "full", false, "every line whole")
-	c.AddCommand(ls, retry, drop, a.unackedCommand(), a.receiptsCommand())
+	c.AddCommand(ls, retry, drop, a.unackedCommand())
 
 	return c
 }
@@ -95,7 +96,7 @@ type linesLsOpts struct {
 }
 
 // linesLs is lines ls: the queues, and with mine the caller's unacked lines before them.
-func (a *app) linesLs(s *shift.Shift, o linesLsOpts) error {
+func (a *area) linesLs(s *shift.Shift, o linesLsOpts) error {
 	qs := s.Queues()
 
 	var unacked []shift.Ack
@@ -149,7 +150,7 @@ func (a *app) linesLs(s *shift.Shift, o linesLsOpts) error {
 }
 
 // linesRetry is lines retry: a role's failed lines back at the head of its inbox.
-func (a *app) linesRetry(s *shift.Shift, role string, unclear bool) error {
+func (a *area) linesRetry(s *shift.Shift, role string, unclear bool) error {
 	n, skipped, err := s.Retry(role, unclear)
 	if err == nil {
 		fmt.Fprintf(a.Out, "%s: %d lines back in the inbox\n", role, n)
@@ -165,7 +166,7 @@ func (a *app) linesRetry(s *shift.Shift, role string, unclear bool) error {
 }
 
 // linesDrop is lines drop: a role's failed lines dropped, and with all its inbox too.
-func (a *app) linesDrop(s *shift.Shift, role string, all bool) error {
+func (a *area) linesDrop(s *shift.Shift, role string, all bool) error {
 	n, err := s.Drop(role, all)
 	if err == nil {
 		fmt.Fprintf(a.Out, "%s: %d lines dropped\n", role, n)
@@ -179,7 +180,7 @@ func (a *app) linesDrop(s *shift.Shift, role string, all bool) error {
 
 // linesPrinter writes a role's queue as lines ls shows it: now is the time its ages are told from, full says every line whole.
 type linesPrinter struct {
-	a    *app
+	a    *area
 	full bool
 	now  time.Time
 }
@@ -347,7 +348,7 @@ func (p linesPrinter) failed(q shift.QueueView, unclear bool, heading string) {
 }
 
 // queueAliases are the old names of lines ls, retry and drop, under zmina queue as they were.
-func (a *app) queueAliases() *cobra.Command {
+func (a *area) queueAliases() *cobra.Command {
 	c := &cobra.Command{Use: "queue", Short: "Old name of zmina lines", Hidden: true}
 	c.AddCommand(a.AliasCommand("ls", "lines", "ls"), a.AliasCommand("retry", "lines", "retry"), a.AliasCommand("drop", "lines", "drop"))
 

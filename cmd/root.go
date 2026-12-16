@@ -70,6 +70,10 @@ func (a *app) wired() *cli.App {
 		a.HandAcross = func(run *cli.App, ctx context.Context, x *cli.AcrossLine) { (&app{App: run}).handAcross(ctx, x) }
 	}
 
+	if a.TellCrew == nil {
+		a.TellCrew = func(run *cli.App, to, line string) (string, error) { return (&app{App: run}).tellAlarm(to, line) }
+	}
+
 	if a.Local == nil {
 		a.Local = cockpit.Services
 	}
@@ -182,13 +186,10 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 	// The old names kept for commands that moved or were renamed: each runs the new command.
 	root.AddCommand(
 		a.AliasCommand("note", "send", cli.DispatcherWord, "--when-idle", "--signal"),
-		a.InboxAliases(),
 		a.AliasCommand("stop", "down", "--shift"),
 		a.AliasCommand("start", "up", "--shift"),
-		a.queueAliases(),
 		a.terminalAliases(),
 		a.messageAliases(),
-		a.AliasCommand("pending", "lines", "unacked"),
 		shifting.ExplainAlias(a.App, "explain"),
 		shifting.ExplainAlias(a.App, "why"),
 	)

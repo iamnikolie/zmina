@@ -913,7 +913,7 @@ func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPu
 	body := strings.Join(strings.Fields(strings.Join(words, " ")), " ")
 	from := mesh.Address{Node: me.Name, Crew: a.CrewKey()}
 
-	if !a.ownCrew(me, to) {
+	if !a.OwnCrew(me, to) {
 		a.sayContent(body, to)
 	}
 
@@ -1410,4 +1410,43 @@ func (a *app) waitRound(ctx context.Context, me *mesh.Node, node string) error {
 	}
 
 	return errors.New(strings.Join(why, "; "))
+}
+
+// tellAlarm queues an alarm's line for another crew's dispatcher, as zmina tell does: at once for a crew on this
+// node, signed in the outbox for another node (the mesh round after the beat hands it over).
+func (a *app) tellAlarm(to, line string) (string, error) {
+	addr, err := mesh.ParseAddress(to)
+	if err != nil {
+		return "", err
+	}
+
+	me, err := cli.OpenNode()
+	if err != nil {
+		return "", err
+	}
+
+	from := mesh.Address{Node: me.Name, Crew: a.CrewKey()}
+
+	if addr.Node == me.Name {
+		if _, err := a.deliverHere(addr.Crew, from, "", line); err != nil {
+			return "", err
+		}
+
+		return "told " + addr.String(), nil
+	}
+
+	if err := cli.KnownNode(me, addr, "an alarm's line"); err != nil {
+		return "", err
+	}
+
+	e, err := me.NewEnvelope(from.Crew, addr, line, time.Now())
+	if err != nil {
+		return "", err
+	}
+
+	if err := me.Queue(e); err != nil {
+		return "", err
+	}
+
+	return "queued for " + addr.String(), nil
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/messaging"
 	"github.com/iamnikolie/zmina/internal/cli/shifting"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/host"
@@ -108,7 +109,7 @@ func (a *app) tickCommand() *cobra.Command {
 				}
 			}
 
-			err = shift.RunTick(lockedLooked, shifting.RunWatches, a.rang, a.PrintTick)
+			err = shift.RunTick(lockedLooked, shifting.RunWatches, messaging.Rang(a.App), a.PrintTick)
 			if errors.Is(err, shift.ErrStateFuture) {
 				// The state is a newer zmina's: the rest of the beat would run on an empty one.
 				return err

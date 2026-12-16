@@ -1,4 +1,4 @@
-package cmd
+package messaging
 
 import (
 	"errors"
@@ -13,9 +13,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-func init() { register(groupPlumbing, (*app).ackCommand) }
+func init() { commands.Add(cli.GroupPlumbing, build((*area).ackCommand)) }
 
-func (a *app) ackCommand() *cobra.Command {
+func (a *area) ackCommand() *cobra.Command {
 	var (
 		all  bool
 		role string
@@ -75,7 +75,7 @@ func linesRole(s *shift.Shift, role string, every bool) string {
 
 // unackedCommand is zmina lines unacked, once zmina pending (its old name runs it, and the session-start hook still says
 // pending --brief).
-func (a *app) unackedCommand() *cobra.Command {
+func (a *area) unackedCommand() *cobra.Command {
 	var (
 		role                 string
 		brief, every, capped bool

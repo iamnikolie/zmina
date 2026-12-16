@@ -1,4 +1,4 @@
-package cmd
+package messaging
 
 import (
 	"cmp"
@@ -22,9 +22,9 @@ import (
 // where and when; every node of the organization reads those records and his answers on the todo (said ls), and a new
 // question to him that repeats one of them is refused with it (todo add).
 
-func init() { register(groupDispatcher, (*app).saidCommand) }
+func init() { commands.Add(cli.GroupDispatcher, build((*area).saidCommand)) }
 
-func (a *app) saidCommand() *cobra.Command {
+func (a *area) saidCommand() *cobra.Command {
 	var w word.Word
 
 	c := &cobra.Command{
@@ -75,7 +75,7 @@ func (a *app) saidCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) saidLsCommand() *cobra.Command {
+func (a *area) saidLsCommand() *cobra.Command {
 	var (
 		about        string
 		here, asJSON bool
@@ -132,7 +132,7 @@ func (a *app) saidLsCommand() *cobra.Command {
 
 // printSaid prints the owner's word a line each, newest first, every cell one printable line (a far crew's text is data);
 // then what was not read.
-func (a *app) printSaid(all []word.Said, problems []string) error {
+func (a *area) printSaid(all []word.Said, problems []string) error {
 	if len(all) == 0 {
 		fmt.Fprintln(a.Out, "no word of the owner's recorded")
 	}

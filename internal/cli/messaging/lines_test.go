@@ -1,4 +1,4 @@
-package cmd
+package messaging
 
 import (
 	"bytes"
@@ -17,47 +17,18 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-// linesFixture is a crew of dev and qa, each with an unacked line, a waiting one and a failed one.
-// Its lines are an hour older than now.
-func linesFixture(t *testing.T, now time.Time) string {
-	t.Helper()
-
-	file := testCrew(t, "  dev: {}\n  qa: {}\n")
-
-	failedLines(t, file, "dev", nil, shift.Failed{Line: "[dispatcher] refused for dev", Error: "tmux refused", At: now.Add(-time.Hour)})
-	failedLines(t, file, "qa", nil, shift.Failed{Line: "[dispatcher] refused for qa", Error: "tmux refused", At: now.Add(-time.Hour)})
-
-	c, err := crew.Load(file)
-	require.NoError(t, err)
-
-	l, err := shift.Lock(c.StateDir())
-	require.NoError(t, err)
-
-	l.Role("dev").Inbox = []string{"[dispatcher] waits for dev"}
-	l.Role("qa").Inbox = []string{"[dispatcher] waits for qa"}
-
-	if l.Acks == nil {
-		l.Acks = map[string]*shift.Ack{}
-	}
-
-	l.Acks["S-1"] = &shift.Ack{ID: "S-1", Role: "dev", Text: "merge the login page", First: now.Add(-time.Hour), Last: now.Add(-time.Hour)}
-	l.Acks["S-2"] = &shift.Ack{ID: "S-2", Role: "qa", Text: "check the acme form", First: now.Add(-time.Hour), Last: now.Add(-time.Hour)}
-	require.NoError(t, l.Save())
-
-	return file
-}
-
 // zmCode runs one command line and gives its stdout, its stderr and its exit code.
 func zmCode(t *testing.T, file, stdin string, args ...string) (string, string, int) {
 	t.Helper()
 
 	var out, errb bytes.Buffer
 
-	root := NewRoot(&out, &errb)
+	root := newRoot(over(&cli.App{Out: &out, Err: &errb}))
 	root.SetIn(strings.NewReader(stdin))
+	root.SetArgs(append([]string{"--crew", file}, args...))
 
 	code := 0
-	if err := runLine(root, append([]string{"--crew", file}, args...)); err != nil {
+	if err := root.Execute(); err != nil {
 		code = 1
 
 		var ee *cli.ExitError
@@ -177,7 +148,7 @@ func TestLinesOldNamesRunTheNewOnes(t *testing.T) {
 
 // The hook still says pending --brief, and a hook line resolves through the old name to the new command's flags.
 func TestPendingBriefStaysAHookRun(t *testing.T) {
-	root := newRoot(&app{App: &cli.App{Out: io.Discard, Err: io.Discard}})
+	root := newRoot(&area{App: &cli.App{Out: io.Discard, Err: io.Discard}})
 
 	c, _, err := root.Find([]string{"lines", "unacked"})
 	require.NoError(t, err)

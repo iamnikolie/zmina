@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"github.com/spf13/cobra"
 )
 
@@ -70,7 +72,7 @@ func (a *app) ownerHelp(root *cobra.Command) {
 		GroupID: "setup",
 		// The topics a word may complete to, as cobra's own help command offers them, and all.
 		ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
-			parent, err := findCommand(root, args)
+			parent, err := cli.FindCommand(root, args)
 			if err != nil {
 				return nil, cobra.ShellCompDirectiveNoFileComp
 			}
@@ -96,7 +98,7 @@ func (a *app) ownerHelp(root *cobra.Command) {
 				return nil
 			}
 
-			c, err := findCommand(root, args)
+			c, err := cli.FindCommand(root, args)
 			if c == nil || err != nil {
 				return fmt.Errorf("no command %q: zmina help all lists them", strings.Join(args, " "))
 			}

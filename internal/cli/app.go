@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"io"
 	"time"
 
@@ -90,6 +91,10 @@ type App struct {
 	// HandAcross hands a line for another crew to the mesh once the crew lock is let go (set by cmd from the mesh).
 	HandAcross func(a *App, ctx context.Context, x *AcrossLine)
 
+	// TellCrew queues a line for the dispatcher of the crew at the address to, as zmina tell does, and says what became of
+	// it (set by cmd from the mesh; an alarm's tell: rings it).
+	TellCrew func(a *App, to, line string) (string, error)
+
 	// Clock is the time a command that waits tells and spends (nil: the real one; tests set a fake that waits for nothing).
 	Clock *PollClock
 
@@ -130,6 +135,15 @@ func (a *App) Copy() *App {
 	}
 
 	return &run
+}
+
+// Tell is App.TellCrew over this run; with none set (a run cmd did not compose) the line is refused.
+func (a *App) Tell(to, line string) (string, error) {
+	if a.TellCrew == nil {
+		return "", errors.New("no mesh here to tell " + to + " through")
+	}
+
+	return a.TellCrew(a, to, line)
 }
 
 // RunRemote is App.Remote over this run; with none set, args go on here as they are.

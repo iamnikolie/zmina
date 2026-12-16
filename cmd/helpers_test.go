@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/cli"
@@ -134,3 +135,34 @@ var (
 	withSource  = clitest.WithSource
 	officeClone = clitest.OfficeClone
 )
+
+// A role's doorbells and delivery cards (internal/cli/clitest), by the names these tests use.
+var (
+	putBellAt    = clitest.PutBellAt
+	writeCards   = clitest.WriteCards
+	cardAt       = clitest.CardAt
+	failedLines  = clitest.FailedLines
+	linesFixture = clitest.LinesFixture
+)
+
+// zmCode runs one command line and gives its stdout, its stderr and its exit code.
+func zmCode(t *testing.T, file, stdin string, args ...string) (string, string, int) {
+	t.Helper()
+
+	var out, errb bytes.Buffer
+
+	root := NewRoot(&out, &errb)
+	root.SetIn(strings.NewReader(stdin))
+
+	code := 0
+	if err := runLine(root, append([]string{"--crew", file}, args...)); err != nil {
+		code = 1
+
+		var ee *cli.ExitError
+		if errors.As(err, &ee) {
+			code = ee.Code
+		}
+	}
+
+	return out.String(), errb.String(), code
+}

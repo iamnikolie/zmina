@@ -22,6 +22,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// zmina lines receipts hangs under lines, which the messaging area builds.
+func init() { registerUnder("lines", (*app).receiptsCommand) }
+
 // reportID is a report's id: a line sent has its envelope id.
 var reportID = regexp.MustCompile(`^[a-f0-9]{64}$`)
 

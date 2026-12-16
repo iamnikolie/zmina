@@ -1,4 +1,4 @@
-package cmd
+package messaging
 
 import (
 	"errors"
@@ -19,9 +19,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-func init() { register(groupOwner, (*app).remindCommand) }
+func init() { commands.Add(cli.GroupOwner, build((*area).remindCommand)) }
 
-func (a *app) remindCommand() *cobra.Command {
+func (a *area) remindCommand() *cobra.Command {
 	var (
 		note, role, to string
 	)
@@ -69,8 +69,8 @@ func (a *app) remindCommand() *cobra.Command {
 						}
 					}
 
-					if !a.ownCrew(me, addr) {
-						if err := crossCrewSender(s.Crew, s.By, "zmina remind --to", addr); err != nil {
+					if !a.OwnCrew(me, addr) {
+						if err := cli.CrossCrewSender(s.Crew, s.By, "zmina remind --to", addr); err != nil {
 							return err
 						}
 					}
@@ -107,7 +107,7 @@ func (a *app) remindCommand() *cobra.Command {
 // remindWords is how many characters of an alarm's words remind ls shows, unless --full.
 const remindWords = 72
 
-func (a *app) remindLsCommand() *cobra.Command {
+func (a *area) remindLsCommand() *cobra.Command {
 	var all, asJSON, full bool
 
 	c := &cobra.Command{
@@ -185,7 +185,7 @@ func (a *app) remindLsCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) remindMoveCommand() *cobra.Command {
+func (a *area) remindMoveCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "move <id> <when>",
 		Short: "Move an alarm to another time (a reminder, a role's wake-up, a parked item's return)",
@@ -207,7 +207,7 @@ func (a *app) remindMoveCommand() *cobra.Command {
 	}
 }
 
-func (a *app) remindOffCommand() *cobra.Command {
+func (a *area) remindOffCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "off <id>",
 		Short: "Take an alarm off; a sleeping role then stays down until started by hand",
@@ -227,11 +227,11 @@ func (a *app) remindOffCommand() *cobra.Command {
 	}
 }
 
-func init() { register(groupSetup, (*app).sleepCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).sleepCommand)) }
 
 // sleepCommand is the old name of zmina down <role> --until: it keeps its own run, for without --until it refuses what down
 // would do, put the role down. Its help is down's, as an old name's is.
-func (a *app) sleepCommand() *cobra.Command {
+func (a *area) sleepCommand() *cobra.Command {
 	var (
 		until, note string
 		clear       bool
@@ -258,7 +258,7 @@ func (a *app) sleepCommand() *cobra.Command {
 	c.Flags().StringVar(&note, "note", "", "a markdown file with what it is told when it wakes (- reads stdin)")
 	c.Flags().BoolVar(&clear, "clear", false, "drop a draft (C-c) or close a dialog (Escape) first instead of refusing")
 	c.SetHelpFunc(func(cmd *cobra.Command, _ []string) {
-		if down, err := findCommand(cmd.Root(), []string{"sleep"}); err == nil && down != cmd {
+		if down, err := cli.FindCommand(cmd.Root(), []string{"sleep"}); err == nil && down != cmd {
 			down.InitDefaultHelpFlag()
 			_ = down.Help()
 		}
@@ -271,7 +271,7 @@ func (a *app) sleepCommand() *cobra.Command {
 // notify command, a line for another crew is queued for it (the mesh round after the beat takes it). It returns a
 // line for the log and how it ended: an error leaves the alarm to be tried again (shift.RunTick records it); a
 // failure is also in the event log.
-func (a *app) rang(r shift.Rung) (string, error) {
+func (a *area) rang(r shift.Rung) (string, error) {
 	c, err := a.LoadCrew()
 	if err != nil {
 		return "alarms: " + err.Error(), err
@@ -293,7 +293,7 @@ func (a *app) rang(r shift.Rung) (string, error) {
 
 		return r.ID + ": notified", nil
 	case r.Tell != "":
-		line, err := a.tellAlarm(r.Tell, r.Line)
+		line, err := a.Tell(r.Tell, r.Line)
 		if err != nil {
 			return fail("tell "+r.Tell, err)
 		}
@@ -303,43 +303,4 @@ func (a *app) rang(r shift.Rung) (string, error) {
 
 	// No notify command any more (the crew file changed since the beat): nothing to run, so nothing is owed.
 	return "", nil
-}
-
-// tellAlarm queues an alarm's line for another crew's dispatcher, as zmina tell does: at once for a crew on this
-// node, signed in the outbox for another node (the mesh round after the beat hands it over).
-func (a *app) tellAlarm(to, line string) (string, error) {
-	addr, err := mesh.ParseAddress(to)
-	if err != nil {
-		return "", err
-	}
-
-	me, err := cli.OpenNode()
-	if err != nil {
-		return "", err
-	}
-
-	from := mesh.Address{Node: me.Name, Crew: a.CrewKey()}
-
-	if addr.Node == me.Name {
-		if _, err := a.deliverHere(addr.Crew, from, "", line); err != nil {
-			return "", err
-		}
-
-		return "told " + addr.String(), nil
-	}
-
-	if err := cli.KnownNode(me, addr, "an alarm's line"); err != nil {
-		return "", err
-	}
-
-	e, err := me.NewEnvelope(from.Crew, addr, line, time.Now())
-	if err != nil {
-		return "", err
-	}
-
-	if err := me.Queue(e); err != nil {
-		return "", err
-	}
-
-	return "queued for " + addr.String(), nil
 }
