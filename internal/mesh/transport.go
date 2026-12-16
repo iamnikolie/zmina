@@ -138,6 +138,15 @@ func ownGroup(c *exec.Cmd) {
 	}
 }
 
+// OwnGroup is ownGroup for a call that only collects its output (OwnerCommand without a terminal, all three of its
+// standard streams on pipes of the caller's), made by a caller outside this package. Whatever the command line starts
+// dies with it when ctx ends, and Wait returns within waitDelay even if a process that left the group still holds the
+// pipes: a command line (a --cmd address runs through sh -c) is not trusted to end its children.
+func OwnGroup(c *exec.Cmd) {
+	ownGroup(c)
+	c.WaitDelay = waitDelay
+}
+
 // OwnerCommand runs the peer's zmina at a with args for the owner at this terminal (zmina ls/peek/attach <node>/<crew>),
 // never letting ssh ask for a password: ssh, the --ssh address or a command line whose first word is ssh, runs with
 // BatchMode=yes ahead of the line's own options (ssh takes an option's first value), and with tty a terminal is
