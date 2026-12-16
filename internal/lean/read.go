@@ -13,7 +13,7 @@ import (
 )
 
 // DefaultMax is a call's output cap in characters: about 3k tokens, near what one more turn costs to re-read the
-// context (design/READER.md: below this, an outline and a second read cost more than the read itself).
+// context: below this, an outline and a second read cost more than the read itself.
 const DefaultMax = 12000
 
 // Options shape one read call.
