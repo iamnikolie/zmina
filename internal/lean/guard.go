@@ -10,7 +10,7 @@ import (
 )
 
 // GuardMax is the size above which the guard steps in: below it a whole read is cheaper than an outline and a second
-// read (design/READER.md, "an extra turn costs ~7k characters").
+// read (an extra turn costs ~7k characters).
 const GuardMax = DefaultMax
 
 // HookInput is what Claude Code (and Codex) give a PreToolUse hook on stdin; only the fields the guard reads.

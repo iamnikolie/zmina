@@ -19,7 +19,7 @@ import (
 )
 
 // The dispatcher's steps are a closed list, and none of them changes the crew: seats, keys, role files and the crew file change
-// by the owner's word, through the UI seat or the crew's own consultant seat (docs/dispatch-plan.md, principle 5, item 24).
+// by the owner's word, through the UI seat or the crew's own consultant seat.
 // The test pins it in three ways: the ops the model may name, each op's commands, and the pass's reach into the crew package.
 
 // The model may name six ops and no other; the schema it answers by lists exactly them.

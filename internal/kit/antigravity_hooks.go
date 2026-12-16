@@ -27,7 +27,7 @@ func AntigravityHookName(dir string) string { return AntigravityHookPrefix + fil
 const AntigravityHookCommand = "_agyhook"
 
 // AntigravityTools are the Claude Code tools a kit hook's matcher may name for an Antigravity role, and agy's tool for
-// each: what the probe saw agy run (docs/antigravity-acp-probe.md).
+// each: what agy was seen to run over ACP.
 var AntigravityTools = map[string]string{
 	"Bash":  "run_command",
 	"Read":  "read_file",
