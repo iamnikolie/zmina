@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFilesAreImmutableRoleScopedAndKeepOriginalBytes(t *testing.T) {
@@ -43,4 +44,47 @@ func TestFilesRefuseTraversalControlCharactersAndOversize(t *testing.T) {
 	require.Error(t, err)
 	_, err = store.Put(Upload{ID: "abcdefab-1234-1234-1234-123456789abc", Name: "big.bin", Data: make([]byte, MaxFileBytes+1)})
 	require.Error(t, err)
+}
+
+func TestPrunePastedRemovesOnlyOldPastedImagesOfTheRole(t *testing.T) {
+	dir := t.TempDir()
+	store := FileStore{Dir: dir, Role: "dev"}
+	put := func(s FileStore, id, name string) string {
+		meta, err := s.Put(Upload{ID: id, Name: name, Data: []byte("\x89PNG\r\n\x1a\nx")})
+		require.NoError(t, err)
+
+		return filepath.Dir(mustPath(t, s, meta.ID))
+	}
+	age := func(dir string, by time.Duration) {
+		then := time.Now().Add(-by)
+		require.NoError(t, os.Chtimes(dir, then, then))
+	}
+
+	oldPasted := put(store, "aaaaaaaaaaaaaaaa", PastePrefix+"1.png")
+	newPasted := put(store, "bbbbbbbbbbbbbbbb", PastePrefix+"2.png")
+	oldAttached := put(store, "cccccccccccccccc", "photo.png")
+	oldOther := put(FileStore{Dir: dir, Role: "other"}, "dddddddddddddddd", PastePrefix+"3.png")
+
+	for _, d := range []string{oldPasted, oldAttached, oldOther} {
+		age(d, 30*24*time.Hour)
+	}
+
+	require.NoError(t, store.PrunePasted(time.Now().Add(-7*24*time.Hour)))
+
+	require.NoDirExists(t, oldPasted, "an old pasted image goes")
+	require.DirExists(t, newPasted, "a new one stays")
+	require.DirExists(t, oldAttached, "what the owner attached in Chat is never pruned")
+	require.DirExists(t, oldOther, "another role's is not this one's")
+
+	// A store that has nothing yet is no error.
+	require.NoError(t, (FileStore{Dir: t.TempDir(), Role: "dev"}).PrunePasted(time.Now()))
+}
+
+func mustPath(t *testing.T, s FileStore, id string) string {
+	t.Helper()
+
+	_, path, err := s.Get(id)
+	require.NoError(t, err)
+
+	return path
 }

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -165,6 +166,52 @@ func (s FileStore) Put(upload Upload) (Attachment, error) {
 		return Attachment{}, err
 	}
 	return meta, nil
+}
+
+// PastePrefix starts the name of an image zmina attach carried from the owner's terminal to this store (the terminal
+// had typed the path of a file of the owner's machine, which the role on this node cannot open).
+const PastePrefix = "paste-"
+
+// PrunePasted removes the images attach stored for this role (PastePrefix) before cutoff: the role has read them by the
+// time they are a week old, and a store that only grows would, with a screenshot a day, fill the room the owner's
+// attachments need. Files the owner attached in Chat are never touched. Call it under the crew state lock, as Put.
+func (s FileStore) PrunePasted(cutoff time.Time) error {
+	dir := filepath.Join(s.Dir, Hash(s.Role))
+
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	var errs []error
+
+	for _, entry := range entries {
+		if !entry.IsDir() || !ValidID(entry.Name()) {
+			continue
+		}
+
+		raw, err := os.ReadFile(filepath.Join(dir, entry.Name(), "metadata.json"))
+		if err != nil {
+			continue
+		}
+
+		var meta Attachment
+		if json.Unmarshal(raw, &meta) != nil || !strings.HasPrefix(meta.Name, PastePrefix) {
+			continue
+		}
+
+		if info, err := entry.Info(); err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+
+		errs = append(errs, os.RemoveAll(filepath.Join(dir, entry.Name())))
+	}
+
+	return errors.Join(errs...)
 }
 
 // Sized fills in the size of the images among attachments stored before sizes were kept (D-21 s1): read once from the

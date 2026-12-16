@@ -134,6 +134,10 @@ func (a *app) remote(cmd *cobra.Command, args []string, interactive bool) (bool,
 	words = append(selector, words...)
 
 	var c *exec.Cmd
+
+	// paste is where an image pasted into the terminal is sent: an attach has it (runRemote), nothing else is interactive.
+	var paste *pasteTarget
+
 	if interactive {
 		if !term.IsTerminal(int(os.Stdin.Fd())) {
 			return false, nil, fmt.Errorf("no terminal here; run it in one: zmina %s %s", cmd.Name(),
@@ -145,19 +149,35 @@ func (a *app) remote(cmd *cobra.Command, args []string, interactive bool) (bool,
 		}
 
 		c.Stdin = os.Stdin
+
+		if cmd.Name() == "attach" && os.Getenv(pasteOffEnv) != "off" {
+			paste = &pasteTarget{node: ad.Node, addr: addr, selector: selector}
+			if d, _ := cmd.Flags().GetBool("dispatcher"); d {
+				paste.dispatcher = true
+			} else {
+				paste.role = rest[0]
+			}
+		}
 	} else if c, err = mesh.OwnerCommand(context.Background(), addr, false, words...); err != nil {
 		return false, nil, fmt.Errorf("%s: %w", ad.Node, err)
 	}
 
 	c.Stdout, c.Stderr = a.out, a.err
 
-	if err := c.Run(); err != nil {
+	if err := a.runRemote(c, paste); err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) && ee.ExitCode() > 0 {
 			// The far zmina said why on stderr already.
 			cmd.SilenceErrors, cmd.SilenceUsage = true, true
 
 			return true, nil, &exitError{code: ee.ExitCode(), msg: fmt.Sprintf("%s: exit %d", ad, ee.ExitCode())}
+		}
+
+		// Stopped by a signal of this terminal's: the exit code of a shell for it, the far zmina's attach hung up.
+		if code, ok := signalExit(err); ok {
+			cmd.SilenceErrors, cmd.SilenceUsage = true, true
+
+			return true, nil, &exitError{code: code, msg: fmt.Sprintf("%s: %v", ad, err)}
 		}
 
 		return true, nil, fmt.Errorf("%s: %w", ad, err)
