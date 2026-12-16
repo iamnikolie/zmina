@@ -363,7 +363,8 @@ var (
 )
 
 // skillFile is the agent reference whose Rules section describes the rules, as one file (before it was split); isSkillFile is it
-// either way: that file, or one of its sections, cmd/skill_<order>_<topic>.md, each starting with its section's heading.
+// any way: that file, or one of its sections, each starting with its section's heading, where they lie now
+// (internal/reference/skill/skill_<order>_<topic>.md) or lay before (cmd/skill_<order>_<topic>.md).
 const skillFile = "cmd/skill.md"
 
 func isSkillFile(p string) bool {
@@ -371,9 +372,13 @@ func isSkillFile(p string) bool {
 		return true
 	}
 
-	name, ok := strings.CutPrefix(p, "cmd/skill_")
+	for _, dir := range []string{"internal/reference/skill/skill_", "cmd/skill_"} {
+		if name, ok := strings.CutPrefix(p, dir); ok {
+			return !strings.Contains(name, "/") && strings.HasSuffix(name, ".md")
+		}
+	}
 
-	return ok && !strings.Contains(name, "/") && strings.HasSuffix(name, ".md")
+	return false
 }
 
 // protected is every path of the rules engine and of what it stands on, each with why: a change to one is always the owner's,
@@ -382,35 +387,48 @@ func isSkillFile(p string) bool {
 // one too.
 var protected = []struct{ path, why string }{
 	{"internal/rule/", "rules engine"},
-	{"cmd/rules_*", "rules engine: modes, facts, takes, journal"},
+	{"internal/cli/ruling/rules_*", "rules engine: modes, facts, takes, journal"},
+	{"internal/cli/ruling/criteria*", "criteria and checker"},
+	{"internal/cli/ruling/area.go", "rules engine: registration and passes"},
+	{"internal/cli/shifting/priority.go", "priority inputs from other crews"},
+	{"internal/cli/running/action.go", "crew push in-flight window"},
+	{"internal/cli/tasking/loop.go", "merge loop result shown on a task"},
+	{"internal/cli/rules.go", "rules engine: priority mode"},
 	{"internal/crew/rules.go", "rules: key and who wrote it"},
 	{"internal/crew/history.go", "crew history: who wrote each version"},
 	{"internal/crew/rank.go", "rank: key, owner-only keys"},
 	{"internal/asks/rule.go", "verdict on the ask"},
-	{"cmd/owner_hand.go", "the owner's hand"},
-	{"cmd/crew_history.go", "crew history restore"},
-	{"cmd/todo_action.go", "crew push checks"},
+	{"internal/cli/actor.go", "the owner's hand: who acts"},
+	{"internal/cli/crewing/crew_history.go", "crew history restore"},
+	{"internal/cli/crew_history.go", "crew history: a version not kept, a file noticed"},
+	{"internal/cli/asking/todo_action.go", "crew push checks"},
+	{"internal/cli/ops/crewpush/", "crew file transfers and owner approval"},
+	{"internal/cli/ops/verdict/", "rule environment and answers"},
 	// Where the engine hooks into answers and the ledger: a redo's demotion and a verdict compared with the answer, an ask closed
 	// by the rule and the views that hide its verdict, who closed a task and whether that close was bound to its hand-out.
-	{"cmd/todo.go", "answers: a redo's demotion, a verdict compared"},
-	{"cmd/todo_lead.go", "a lead's answers: a verdict compared"},
+	{"internal/cli/asking/todo.go", "answers: a redo's demotion, a verdict compared"},
+	{"internal/cli/ask_store.go", "asks: store used by rules and answers"},
+	{"internal/cli/asking/todo_lead.go", "a lead's answers: a verdict compared"},
 	{"internal/asks/", "asks: closed by the rule, a verdict hidden"},
 	{"internal/ledger/", "ledger: who closed a task, bound or not"},
 	// What writes the facts a batch is read by (its landings and the review bound to its branch), and where a crew file comes in
 	// from another node or a role's command, with who wrote it.
-	{"cmd/task_land.go", "batch facts: a landing"},
-	{"cmd/review_branch.go", "batch facts: a review bound to a branch"},
+	{"internal/cli/tasking/task_land.go", "batch facts: a landing"},
+	{"internal/cli/tasking/review_branch.go", "batch facts: a review bound to a branch"},
+	{"internal/taskproof/binding.go", "a review of a branch: what its close compares"},
 	{"internal/worktree/land.go", "batch facts: a landing"},
-	{"cmd/crew_pull.go", "crew file in from a node: rules carried"},
-	{"cmd/crew_push.go", "crew file in from a node: a push put"},
+	{"internal/cli/crewing/crew_pull.go", "crew file in from a node: rules carried"},
+	{"internal/cli/crewing/crew_push.go", "crew file in from a node: a push put"},
+	{"internal/cli/crew_sync.go", "crew file transfers: transport and peer checks"},
 	{"internal/crew/put.go", "crew file put, with who wrote it"},
 	{"internal/crew/edit.go", "crew file edited by a command, with who"},
 	// The owner's criteria, the checker that holds drafts to them and the flow that accepts by them decide as the rules do.
 	{"internal/criteria/", "criteria and checker"},
-	{"cmd/criteria*", "criteria and checker"},
 	// The gate: the merge it builds and takes, and the check it runs on it.
 	{"internal/loop/", "merge loop and its gate"},
-	{"cmd/loop.go", "merge loop and its gate's check"},
+	{"internal/cli/working/loop.go", "merge loop and its gate's check"},
+	{"internal/cli/ops/itemview/after_merge.go", "after-merge check display"},
+	{"internal/loophost/", "merge loop's git, make and gate check on this machine"},
 	{"internal/donecheck/", "the check the gate runs"},
 	// What a check of this repository runs.
 	{"Makefile", "verify definition"},

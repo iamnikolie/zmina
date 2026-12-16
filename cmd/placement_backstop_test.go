@@ -5,10 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/localnode"
+	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
 // An edit of a seat of a crew over nodes changes the file on this node only: said, naming what shows it and what flags it.
@@ -41,7 +42,7 @@ func TestSeatEditOnASpreadCrewWarnsThatItDiffers(t *testing.T) {
 func TestPeersHeldReadsTheBook(t *testing.T) {
 	w := newPushWorld(t)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	now := time.Now()
@@ -56,25 +57,25 @@ func TestPeersHeldReadsTheBook(t *testing.T) {
 			mesh.Peer{Name: "eps", Cert: &cert, Crews: []mesh.CrewHealth{{Crew: "ops", Held: []string{"dev"}}}})
 	}))
 
-	got := peersHeld("ops", now)
+	got := localnode.PeersHeld("ops", now)
 	assert.Equal(t, map[string][]string{"dev": {"beta"}, "docs": {"beta"}}, got, "a stale word and a peer that never told are no evidence")
 
-	assert.Empty(t, peersHeld("nonesuch", now))
+	assert.Empty(t, localnode.PeersHeld("nonesuch", now))
 }
 
 // The ticker's shift of a crew over nodes reads that book; one of a crew that is not spread never does.
 func TestShiftOfASpreadCrewAsksTheBook(t *testing.T) {
 	spread := spreadCrew(t, "alpha")
-	a := &app{out: io.Discard, err: io.Discard, crew: spread}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: spread}}
 
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	require.NoError(t, err)
 	assert.NotNil(t, s.PeerHeld)
 
 	plain := testCrew(t, "  dev: {}\n")
-	b := &app{out: io.Discard, err: io.Discard, crew: plain}
+	b := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: plain}}
 
-	s, err = b.newShift()
+	s, err = b.NewShift()
 	require.NoError(t, err)
 	assert.Nil(t, s.PeerHeld)
 }

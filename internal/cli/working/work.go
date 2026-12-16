@@ -1,0 +1,972 @@
+package working
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
+	"github.com/iamnikolie/zmina/internal/ledger"
+	"github.com/iamnikolie/zmina/internal/localnode"
+	"github.com/iamnikolie/zmina/internal/mesh"
+	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/iamnikolie/zmina/internal/workops"
+	"github.com/spf13/cobra"
+)
+
+// A work is an outcome the owner receives; its steps are tasks that name it, its parts works that name it as their
+// parent. The commands here keep what was said of a work; what it is now is worked out from its steps (work.Derive).
+
+func init() { commands.Add(cli.GroupSetup, build((*area).workCommand)) }
+
+func (a *area) workCommand() *cobra.Command {
+	c := &cobra.Command{
+		Use:   "work",
+		Short: "Works: outcomes the owner receives, each holding its steps (tasks) and its parts (other works)",
+	}
+
+	c.AddCommand(a.workNewCommand(), a.workLsCommand(), a.workShowCommand(), a.workAddCommand(), a.workPartCommand(),
+		a.workSetCommand(), a.workWaitCommand(), a.workCloseCommand("done", work.Done), a.workCloseCommand("drop", work.Dropped),
+		a.workReopenCommand(), a.workBackfillCommand(), a.workOutCommand(), a.workAdoptCommand(), a.workOwnerlessCommand())
+
+	return c
+}
+
+func (a *area) workNewCommand() *cobra.Command {
+	var (
+		w                 work.Work
+		asIs              bool
+		asJSON            bool
+		step, asked, plan string
+	)
+
+	c := &cobra.Command{
+		Use:   "new --title <what changes> --why <why> --done-when <check>",
+		Short: "File a work: what changes for the owner (--title), why (--why), and a check that says it is done (--done-when)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			w.Title, w.Why, w.DoneWhen = strings.TrimSpace(w.Title), strings.TrimSpace(w.Why), strings.TrimSpace(w.DoneWhen)
+			if w.Budget < 0 {
+				return errors.New("--budget: a positive number of dollars")
+			}
+
+			if !work.ValidReview(w.Review) {
+				return errors.New("--review: off, or 1 to 5 rounds")
+			}
+
+			if err := work.Check(w, asIs); err != nil {
+				cmd.SilenceUsage = true
+
+				return err
+			}
+
+			switch {
+			case step != "" && plan != "":
+				return errors.New("--step or --plan, not both")
+			case step != "" && strings.TrimSpace(asked) == "":
+				return errors.New("--step needs --asked: what the role is asked to do")
+			case step == "" && plan == "" && asked != "":
+				return errors.New("--asked goes with --step")
+			}
+
+			return a.WithState(func(s *shift.Shift) error {
+				if err := a.checkParents(s, "", w.Parents); err != nil {
+					return err
+				}
+
+				w.By = s.By
+				if w.Lang == "" {
+					w.Lang = s.Crew.OwnerLang
+				}
+
+				made, err := worklist.WorkStore(s.Crew).Add(w, s.Now())
+				if err != nil {
+					return err
+				}
+
+				s.Log("", "work", made.ID, "new: "+made.Title)
+
+				first := ""
+
+				if role, text := work.FirstStep(made, step, asked, plan); role != "" {
+					t, err := a.workStep(s, made, role, text)
+					if err != nil {
+						return fmt.Errorf("%s is filed, its first step is not: %w", made.ID, err)
+					}
+
+					first = t.ID + " · " + t.Role
+				}
+
+				if asJSON {
+					return a.PrintJSON(made)
+				}
+
+				fmt.Fprintf(a.Out, "%s · %s\n", made.ID, made.Title)
+
+				if first != "" {
+					fmt.Fprintln(a.Out, first)
+				}
+
+				return nil
+			})
+		},
+	}
+
+	c.Flags().StringVar(&w.Title, "title", "", "what changes for the owner, in a short plain sentence in his language")
+	c.Flags().StringVar(&w.Why, "why", "", "why it is wanted, and who asked")
+	c.Flags().StringVar(&w.Delivery, "delivery", "", "evidence for automatic completion: auto, artifact, merge or out")
+	c.Flags().StringVar(&w.DoneWhen, "done-when", "", "a check anyone can run that says it is done")
+	c.Flags().StringArrayVar(&w.Parents, "parent", nil, "a work this one is a part of: W-<n>, <crew>/W-<n> or <node>/<crew>/W-<n> (repeatable)")
+	c.Flags().StringVar(&w.Project, "project", "", "the product or project it is for")
+	c.Flags().Float64Var(&w.Budget, "budget", 0, "what it may cost, API-equivalent dollars, before it goes to the owner")
+	c.Flags().StringVar(&w.Review, "review", "", "how its steps are reviewed: off, or at most 1-5 rounds (default: the crew file's auto_review)")
+	c.Flags().StringVar(&w.Lang, "lang", "", "the language the owner reads it in (default: the crew file's owner_lang)")
+	c.Flags().BoolVar(&asIs, "as-is", false, "keep a title that names the doing or an id (the owner's own words)")
+	c.Flags().StringVar(&step, "step", "", "the role of its first step, asked with --asked")
+	c.Flags().StringVar(&asked, "asked", "", "what the first step's role is asked to do")
+	c.Flags().StringVar(&plan, "plan", "", "a broad work: its first step is this role's plan, the outcomes it needs filed as its parts for the owner to trim")
+	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
+
+	return c
+}
+
+// checkDependency reads the local graph under the same state lock as the write.
+func (a *area) checkDependency(s *shift.Shift, from, to string) error {
+	works, _, err := worklist.WorkStore(s.Crew).Scan()
+	if err != nil {
+		return err
+	}
+	b := work.Book{Node: localnode.NodeHere(), Crew: a.CrewKey(), Works: works}
+	return b.CheckDependency(from, to)
+}
+
+// checkParents checks the parents a work names: each reads, a local one exists and is not the work itself, and none
+// makes the work a part of itself.
+func (a *area) checkParents(s *shift.Shift, self string, parents []string) error {
+	node, key := localnode.NodeHere(), a.CrewKey()
+
+	for _, p := range parents {
+		r, err := work.ParseRef(p)
+		if err != nil {
+			return err
+		}
+
+		if !r.Local(node, key) {
+			continue
+		}
+
+		if r.ID == self {
+			return fmt.Errorf("%s cannot be a part of itself", self)
+		}
+
+		if _, err := worklist.WorkStore(s.Crew).Get(r.ID); err != nil {
+			return err
+		}
+
+		if self != "" {
+			if err := a.checkDependency(s, r.ID, self); err != nil {
+				return fmt.Errorf("%s is already a part of or waiting on %s: %w", r.ID, self, err)
+			}
+		}
+	}
+
+	return nil
+}
+
+// Row is one line of work ls --json: the work with what it is now.
+type Row struct {
+	work.Work
+
+	Status work.Status `json:"status"`
+	Top    bool        `json:"top"`
+}
+
+func (a *area) workLsCommand() *cobra.Command {
+	var all, top, asJSON bool
+
+	c := &cobra.Command{
+		Use:   "ls [<node>/<crew>]",
+		Short: "Open works and what each is now (--all: closed too; --top: only works that are no part of another here)",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			done, args, err := a.RunRemote(cmd, args, false)
+			if done || err != nil {
+				return err
+			}
+
+			if len(args) != 0 {
+				return fmt.Errorf("unknown argument %q: work ls takes only a <node>/<crew> address", args[0])
+			}
+
+			return a.ReadState(func(s *shift.Shift) error {
+				b, err := worklist.WorkBook(a.App, s)
+				if err != nil {
+					return err
+				}
+
+				rows := []Row{}
+
+				for _, w := range b.Works {
+					st := b.Status(w.ID, s.Now())
+					if !all && !st.State.Open() || top && !b.Top(w) {
+						continue
+					}
+
+					rows = append(rows, Row{Work: w, Status: st, Top: b.Top(w)})
+				}
+
+				if asJSON {
+					return a.PrintJSON(rows)
+				}
+
+				if len(rows) == 0 {
+					fmt.Fprintln(a.Out, "no works")
+
+					return nil
+				}
+
+				tw := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
+				fmt.Fprintln(tw, "ID\tSTATE\tSTEPS\tPARTS\tAGE\tWORK\tNOW")
+
+				for _, r := range rows {
+					fmt.Fprintf(tw, "%s\t%s\t%d/%d\t%d/%d\t%s\t%s\t%s\n", r.ID, r.Status.State, r.Status.StepsDone, r.Status.Steps,
+						r.Status.PartsDone, r.Status.Parts, txt.Age(s.Now().Sub(r.Created)), txt.Clip(r.Title, 60), txt.Clip(r.Status.Now, 70))
+				}
+
+				return tw.Flush()
+			})
+		},
+	}
+
+	c.Flags().BoolVar(&all, "all", false, "also done and dropped works")
+	c.Flags().BoolVar(&top, "top", false, "only works that are no part of another work of this crew")
+	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
+
+	return c
+}
+
+// View is work show --json: the work, what it is now, its steps, its parts, and the branches and worktrees its steps made.
+type View struct {
+	Work     work.Work            `json:"work"`
+	Status   work.Status          `json:"status"`
+	Steps    []task.Task          `json:"steps"`
+	Parts    []Row                `json:"parts"`
+	Branches []workops.WorkBranch `json:"branches"`
+}
+
+func (a *area) workShowCommand() *cobra.Command {
+	var asJSON bool
+
+	c := &cobra.Command{
+		Use:   "show [<node>/<crew>] <id>",
+		Short: "One work: what changes, why, the done check, what it is now, its steps and its parts",
+		Args:  cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			done, args, err := a.RunRemote(cmd, args, false)
+			if done || err != nil {
+				return err
+			}
+
+			if len(args) != 1 {
+				return errors.New("work show takes one id")
+			}
+
+			return a.ReadState(func(s *shift.Shift) error {
+				b, err := worklist.WorkBook(a.App, s)
+				if err != nil {
+					return err
+				}
+
+				w, ok := b.Get(args[0])
+				if !ok {
+					return fmt.Errorf("no work %s", work.Normalize(args[0]))
+				}
+
+				v := View{Work: w, Status: b.Status(w.ID, s.Now()), Steps: b.Steps(w.ID), Parts: []Row{}}
+				for _, p := range b.Parts(w.ID) {
+					v.Parts = append(v.Parts, Row{Work: p, Status: b.Status(p.ID, s.Now())})
+				}
+
+				if v.Steps == nil {
+					v.Steps = []task.Task{}
+				}
+
+				v.Branches = workops.WorkBranches(v.Steps, b.Tasks)
+
+				if asJSON {
+					return a.PrintJSON(v)
+				}
+
+				a.printWork(s, v)
+
+				return nil
+			})
+		},
+	}
+
+	c.Flags().BoolVar(&asJSON, "json", false, "JSON output")
+
+	return c
+}
+
+func (a *area) printWork(s *shift.Shift, v View) {
+	w, st := v.Work, v.Status
+
+	fmt.Fprintf(a.Out, "%s · %s · %s\n", w.ID, st.State, w.Title)
+	fmt.Fprintf(a.Out, "why:       %s\n", w.Why)
+	fmt.Fprintf(a.Out, "done when: %s\n", w.DoneWhen)
+	if w.Delivery != "" {
+		fmt.Fprintf(a.Out, "delivery:  %s\n", w.Delivery)
+	}
+	fmt.Fprintf(a.Out, "now:       %s\n", st.Now)
+
+	if st.State == work.Waiting {
+		fmt.Fprintf(a.Out, "waits on:  %s %s\n", st.WaitsOn, st.WaitsWhat)
+	}
+
+	if len(w.Parents) > 0 {
+		fmt.Fprintf(a.Out, "part of:   %s\n", strings.Join(w.Parents, ", "))
+	}
+
+	if w.Budget > 0 {
+		fmt.Fprintf(a.Out, "budget:    $%.2f\n", w.Budget)
+	}
+
+	fmt.Fprintf(a.Out, "since:     %s (%s)\n", cli.AlarmTime(s, st.Started), txt.Age(s.Now().Sub(st.Started)))
+
+	if w.Closed != nil {
+		fmt.Fprintf(a.Out, "closed:    %s by %s at %s\n", w.Closed.State, w.Closed.By, cli.AlarmTime(s, w.Closed.At))
+	}
+
+	if len(w.Out) > 0 {
+		fmt.Fprintln(a.Out, "\nwent out")
+
+		for _, o := range w.Out {
+			fmt.Fprintf(a.Out, "  %s  %s to %s (yes: %s)\n", cli.AlarmTime(s, o.At), o.What, o.To, o.Yes)
+		}
+	}
+
+	if len(w.Trees) > 0 {
+		fmt.Fprintln(a.Out, "\nbranches (on its close)")
+
+		for _, t := range w.Trees {
+			why := ""
+			if t.Why != "" {
+				why = ": " + t.Why
+			}
+
+			fmt.Fprintf(a.Out, "  %s  %s %s%s\n", t.Task, t.Branch, t.State, why)
+		}
+	}
+
+	if len(w.Adopted) > 0 {
+		fmt.Fprintln(a.Out, "\nowns")
+
+		for _, o := range w.Adopted {
+			what := workops.LooseItem{Branch: o.Branch, Worktree: o.Worktree}.Name()
+			from := o.How
+			if o.From != "" {
+				from += ": " + o.From
+			}
+
+			fmt.Fprintf(a.Out, "  %s in %s (%s)\n", what, o.Repo, from)
+		}
+	}
+
+	if len(v.Parts) > 0 {
+		fmt.Fprintf(a.Out, "\nparts (%d/%d done)\n", st.PartsDone, st.Parts)
+
+		for _, p := range v.Parts {
+			fmt.Fprintf(a.Out, "  %s  %-8s %s — %s\n", p.ID, p.Status.State, txt.Clip(p.Title, 60), txt.Clip(p.Status.Now, 60))
+		}
+	}
+
+	fmt.Fprintf(a.Out, "\nsteps (%d/%d done)\n", st.StepsDone, st.Steps)
+
+	if len(v.Steps) == 0 {
+		fmt.Fprintln(a.Out, "  none yet: zmina task new <role> --work "+w.ID+" <asked>")
+	}
+
+	for _, t := range v.Steps {
+		fmt.Fprintf(a.Out, "  %s  %-10s %-8s %s\n", t.ID, t.Role, t.Status(), txt.Clip(t.Headline(), 70))
+	}
+
+	if len(v.Branches) > 0 {
+		fmt.Fprintln(a.Out, "\nbranches")
+
+		for _, b := range v.Branches {
+			fmt.Fprintf(a.Out, "  %s  %-8s %s\n", b.Task, b.State, workops.BranchLine(b))
+		}
+	}
+}
+
+func (a *area) workAddCommand() *cobra.Command {
+	var remove bool
+
+	c := &cobra.Command{
+		Use:   "add <work> <task>...",
+		Short: "Make tasks steps of a work (--remove: no longer)",
+		Args:  cobra.MinimumNArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ref, err := work.ParseRef(args[0])
+			if err != nil {
+				return err
+			}
+
+			return a.WithState(func(s *shift.Shift) error {
+				if ref.Local(localnode.NodeHere(), a.CrewKey()) {
+					if _, err := worklist.WorkStore(s.Crew).Get(ref.ID); err != nil {
+						return err
+					}
+				}
+
+				name := ref.String()
+				store := cli.TaskStore(s.Crew)
+
+				for _, id := range args[1:] {
+					t, err := store.Get(id)
+					if err != nil {
+						return err
+					}
+
+					has := false
+
+					var keep []string
+
+					for _, r := range t.Works {
+						if work.SameRef(r, name) {
+							has = true
+
+							continue
+						}
+
+						keep = append(keep, r)
+					}
+
+					switch {
+					case remove && !has, !remove && has:
+						continue
+					case remove:
+						t.Works = keep
+					default:
+						t.Works = append(t.Works, name)
+					}
+
+					t.Updated = s.Now()
+					if err := store.Put(t); err != nil {
+						return err
+					}
+
+					verb := "step of "
+					if remove {
+						verb = "no step of "
+					}
+
+					s.Log(t.Role, "work", t.ID, verb+name)
+					fmt.Fprintf(a.Out, "%s · %s%s\n", t.ID, verb, name)
+				}
+
+				return nil
+			})
+		},
+	}
+
+	c.Flags().BoolVar(&remove, "remove", false, "take the tasks out of the work")
+
+	return c
+}
+
+func (a *area) workPartCommand() *cobra.Command {
+	var remove bool
+
+	c := &cobra.Command{
+		Use:   "part <work> <parent>",
+		Short: "Make a work a part of another (W-<n>, <crew>/W-<n> or <node>/<crew>/W-<n>); --remove: no longer",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := work.ParseRef(args[1]); err != nil {
+				return err
+			}
+
+			return a.WithState(func(s *shift.Shift) error {
+				store := worklist.WorkStore(s.Crew)
+
+				w, err := store.Get(args[0])
+				if err != nil {
+					return err
+				}
+
+				parent := args[1]
+
+				if remove {
+					var keep []string
+
+					for _, p := range w.Parents {
+						if !work.SameRef(p, parent) {
+							keep = append(keep, p)
+						}
+					}
+
+					w.Parents = keep
+				} else {
+					if w.Has(parent) {
+						fmt.Fprintf(a.Out, "%s is a part of %s already\n", w.ID, parent)
+
+						return nil
+					}
+
+					if err := a.checkParents(s, w.ID, []string{parent}); err != nil {
+						return err
+					}
+
+					w.Parents = append(w.Parents, parent)
+				}
+
+				w.Updated = s.Now()
+				if err := store.Put(w); err != nil {
+					return err
+				}
+
+				verb := "part of "
+				if remove {
+					verb = "no part of "
+				}
+
+				s.Log("", "work", w.ID, verb+parent)
+				fmt.Fprintf(a.Out, "%s · %s%s\n", w.ID, verb, parent)
+
+				return nil
+			})
+		},
+	}
+
+	c.Flags().BoolVar(&remove, "remove", false, "take the work out of that parent")
+
+	return c
+}
+
+func (a *area) workSetCommand() *cobra.Command {
+	var (
+		title, why, doneWhen, now, project, review, delivery string
+		budget                                               float64
+		asIs                                                 bool
+	)
+
+	c := &cobra.Command{
+		Use:   "set <id>",
+		Short: "Change what a work says: --title, --why, --done-when, --project, --budget, and the now line (--now)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.WithState(func(s *shift.Shift) error {
+				store := worklist.WorkStore(s.Crew)
+
+				w, err := store.Get(args[0])
+				if err != nil {
+					return err
+				}
+
+				f := cmd.Flags()
+				var changed []string
+
+				if f.Changed("title") {
+					w.Title, changed = strings.TrimSpace(title), append(changed, "title")
+				}
+
+				if f.Changed("why") {
+					w.Why, changed = strings.TrimSpace(why), append(changed, "why")
+				}
+
+				if f.Changed("delivery") {
+					if !w.State.Open() {
+						return fmt.Errorf("%s is %s: reopen it first", w.ID, w.State)
+					}
+					w.Delivery, changed = delivery, append(changed, "delivery")
+				}
+
+				if f.Changed("done-when") {
+					w.DoneWhen, changed = strings.TrimSpace(doneWhen), append(changed, "done-when")
+				}
+
+				if f.Changed("project") {
+					w.Project, changed = strings.TrimSpace(project), append(changed, "project")
+				}
+
+				if f.Changed("budget") {
+					if budget < 0 {
+						return errors.New("--budget: a positive number of dollars, 0 for none")
+					}
+
+					w.Budget, changed = budget, append(changed, "budget")
+				}
+
+				if f.Changed("now") {
+					w.Now, w.NowAt, changed = strings.TrimSpace(now), s.Now(), append(changed, "now")
+				}
+
+				if f.Changed("review") {
+					if review == "crew" {
+						review = ""
+					}
+
+					if !work.ValidReview(review) {
+						return errors.New("--review: off, 1 to 5 rounds, or crew (the crew file's)")
+					}
+
+					w.Review, changed = review, append(changed, "review")
+				}
+
+				if len(changed) == 0 {
+					return errors.New("nothing to change: --title, --why, --done-when, --project, --budget, --delivery, --review or --now")
+				}
+
+				if err := work.Check(w, asIs || !f.Changed("title")); err != nil {
+					return err
+				}
+
+				w.Updated = s.Now()
+				if err := store.Put(w); err != nil {
+					return err
+				}
+
+				detail := "set " + strings.Join(changed, ", ")
+				if f.Changed("now") {
+					detail += ": " + w.Now
+				}
+
+				s.Log("", "work", w.ID, detail)
+				fmt.Fprintf(a.Out, "%s · %s\n", w.ID, detail)
+
+				return nil
+			})
+		},
+	}
+
+	c.Flags().StringVar(&title, "title", "", "what changes for the owner")
+	c.Flags().StringVar(&why, "why", "", "why it is wanted, and who asked")
+	c.Flags().StringVar(&delivery, "delivery", "", "evidence for automatic completion: auto, artifact, merge or out")
+	c.Flags().StringVar(&doneWhen, "done-when", "", "a check that says it is done")
+	c.Flags().StringVar(&project, "project", "", "the product or project it is for")
+	c.Flags().Float64Var(&budget, "budget", 0, "what it may cost before it goes to the owner; 0: none")
+	c.Flags().StringVar(&now, "now", "", "what is happening and what comes next, one line")
+	c.Flags().StringVar(&review, "review", "", "how its steps are reviewed: off, 1-5 rounds at most, or crew (the crew file's auto_review)")
+	c.Flags().BoolVar(&asIs, "as-is", false, "keep a title that names the doing or an id")
+
+	return c
+}
+
+// parseWhen reads a date (2026-12-11, 2026-12-11 15:00) or a time from now (3d, 36h).
+func parseWhen(v string, now time.Time) (time.Time, error) {
+	v = strings.TrimSpace(v)
+
+	if d, ok := strings.CutSuffix(v, "d"); ok {
+		var n int
+		if _, err := fmt.Sscanf(d, "%d", &n); err == nil && n > 0 {
+			return now.Add(time.Duration(n) * 24 * time.Hour), nil
+		}
+	}
+
+	if d, err := time.ParseDuration(v); err == nil && d > 0 {
+		return now.Add(d), nil
+	}
+
+	for _, layout := range []string{"2006-01-02 15:04", "2006-01-02T15:04", "2006-01-02"} {
+		if t, err := time.ParseInLocation(layout, v, now.Location()); err == nil {
+			return t, nil
+		}
+	}
+
+	return time.Time{}, fmt.Errorf("%q: a date (2026-12-11, 2026-12-11 15:00) or a time from now (3d, 36h)", v)
+}
+
+func (a *area) workWaitCommand() *cobra.Command {
+	var what, until string
+
+	c := &cobra.Command{
+		Use:   "wait <id> owner|outside|work|date|-",
+		Short: "Say what a work waits on: the owner, an answer from outside (--until: when to follow up), another work, a date; - clears it",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			on := args[1]
+			if on != "-" && !contains(work.WaitOns, on) {
+				return fmt.Errorf("%q: one of owner, outside, work, date, or - to clear", on)
+			}
+
+			return a.WithState(func(s *shift.Shift) error {
+				store := worklist.WorkStore(s.Crew)
+
+				w, err := store.Get(args[0])
+				if err != nil {
+					return err
+				}
+
+				if !w.State.Open() {
+					return fmt.Errorf("%s is %s: reopen it first", w.ID, w.State)
+				}
+
+				if on == "-" {
+					w.Wait = nil
+					if w.State == work.Waiting {
+						w.State = work.Going
+					}
+
+					w.Updated = s.Now()
+					s.Log("", "work", w.ID, "waits on nothing")
+					fmt.Fprintf(a.Out, "%s · waits on nothing\n", w.ID)
+
+					return store.Put(w)
+				}
+
+				wt := &work.Wait{On: on, What: strings.TrimSpace(what), Since: s.Now()}
+
+				switch on {
+				case work.OnOutside, work.OnDate:
+					if until == "" {
+						return fmt.Errorf("--until: when to follow up (outside) or the date waited on (date)")
+					}
+
+					if wt.Until, err = parseWhen(until, s.Now()); err != nil {
+						return err
+					}
+
+					wt.Every = wt.Until.Sub(s.Now())
+				case work.OnWork:
+					r, err := work.ParseRef(wt.What)
+					if err != nil {
+						return fmt.Errorf("--what: the work it waits on: %w", err)
+					}
+					if r.Local(localnode.NodeHere(), a.CrewKey()) {
+						if err := a.checkDependency(s, w.ID, r.ID); err != nil {
+							return err
+						}
+					}
+				}
+
+				w.Wait, w.State, w.Updated = wt, work.Waiting, s.Now()
+				if err := store.Put(w); err != nil {
+					return err
+				}
+
+				detail := "waits on " + on
+				if wt.What != "" {
+					detail += ": " + wt.What
+				}
+
+				if !wt.Until.IsZero() {
+					detail += ", until " + cli.AlarmTime(s, wt.Until)
+				}
+
+				s.Log("", "work", w.ID, detail)
+				fmt.Fprintf(a.Out, "%s · %s\n", w.ID, detail)
+
+				return nil
+			})
+		},
+	}
+
+	c.Flags().StringVar(&what, "what", "", "who or what, in plain words (for work: its W-<n>)")
+	c.Flags().StringVar(&until, "until", "", "a date or a time from now: when to follow up an answer from outside, or the date waited on")
+
+	return c
+}
+
+func contains(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (a *area) workCloseCommand(use string, st work.State) *cobra.Command {
+	var note, yes string
+
+	c := &cobra.Command{
+		Use:   use + " <id> | <node>/<crew>/<id> | <node>/<crew> <id>",
+		Short: map[work.State]string{work.Done: "Close a work as done: the owner has the result", work.Dropped: "Drop a work: it is not wanted any more"}[st],
+		Args:  cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ref, far, err := a.workTarget(args)
+			if err != nil {
+				return err
+			}
+
+			if far {
+				return a.farWorkWrite(ref, use, note, yes)
+			}
+
+			closed := ""
+
+			err = a.WithState(func(s *shift.Shift) error {
+				w, err := worklist.WorkStore(s.Crew).Get(ref.ID)
+				if err != nil {
+					return err
+				}
+
+				if w.State == st {
+					fmt.Fprintf(a.Out, "%s %s already\n", w.ID, st)
+
+					return nil
+				}
+
+				if !w.State.Open() {
+					return fmt.Errorf("%s is %s: reopen it first", w.ID, w.State)
+				}
+
+				w, err = worklist.WorkStore(s.Crew).Close(w.ID, st, s.By, strings.TrimSpace(note), s.Now())
+				if err != nil {
+					return err
+				}
+
+				s.Log("", "work", w.ID, string(st)+work.NoteSuffix(note))
+				fmt.Fprintf(a.Out, "%s · %s · %s\n", w.ID, st, w.Title)
+
+				if st == work.Done {
+					closed = w.ID
+				}
+
+				return nil
+			})
+			if err != nil || closed == "" {
+				return err
+			}
+
+			// Its branches go now, outside the lock; a pass already running, or what this one could not judge, is the beat's.
+			for _, l := range a.workTrees(time.Now(), closed) {
+				fmt.Fprintln(a.Out, l)
+			}
+
+			return nil
+		},
+	}
+
+	c.Flags().StringVar(&note, "note", "", "why, in a line")
+	c.Flags().StringVar(&yes, "yes", "", "a work of another node: the ask (A-n) about it the owner said yes to, when a role runs it")
+
+	return c
+}
+
+func (a *area) workReopenCommand() *cobra.Command {
+	var yes string
+
+	c := &cobra.Command{
+		Use:   "reopen <id> | <node>/<crew>/<id> | <node>/<crew> <id>",
+		Short: "Open a done or dropped work again",
+		Args:  cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ref, far, err := a.workTarget(args)
+			if err != nil {
+				return err
+			}
+
+			if far {
+				return a.farWorkWrite(ref, mesh.WorkReopen, "", yes)
+			}
+
+			return a.WithState(func(s *shift.Shift) error {
+				store := worklist.WorkStore(s.Crew)
+
+				w, err := store.Get(ref.ID)
+				if err != nil {
+					return err
+				}
+
+				if w.State.Open() {
+					fmt.Fprintf(a.Out, "%s is %s already\n", w.ID, w.State)
+
+					return nil
+				}
+
+				if err := workops.Reopen(s, &w, "work reopened"); err != nil {
+					return err
+				}
+
+				s.Log("", "work", w.ID, "reopened")
+				fmt.Fprintf(a.Out, "%s · going · %s\n", w.ID, w.Title)
+
+				return nil
+			})
+		},
+	}
+
+	c.Flags().StringVar(&yes, "yes", "", "a work of another node: the ask (A-n) about it the owner said yes to, when a role runs it")
+
+	return c
+}
+
+// workStep makes a step of work w for role, asked text, and hands it out as task new does to a role that is up.
+func (a *area) workStep(s *shift.Shift, w work.Work, role, text string) (task.Task, error) {
+	if _, err := s.Crew.Role(role); err != nil {
+		return task.Task{}, err
+	}
+
+	t, pane, err := assign.OpenTask(a.App, s, assign.RolePick{Role: role, Asked: text}, ledger.NewTask{By: s.By, Project: w.Project,
+		Works: []string{w.ID}})
+	if err != nil {
+		return t, err
+	}
+
+	assign.AssignTo(a.Err, s, t, pane)
+
+	return t, nil
+}
+
+func (a *area) workOutCommand() *cobra.Command {
+	var out work.Outward
+
+	c := &cobra.Command{
+		Use:   "out <id> --what \"<what>\" --to \"<whom>\" --yes <A-n>",
+		Short: "Record what went outside for a work (sent, published, paid), on the owner's yes to the ask --yes names",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			out.What, out.To, out.Yes = strings.TrimSpace(out.What), strings.TrimSpace(out.To), strings.TrimSpace(out.Yes)
+			if out.What == "" || out.To == "" || out.Yes == "" {
+				return errors.New("--what, --to and --yes: what went out, to whom, and the ask the owner said yes to")
+			}
+
+			return a.WithState(func(s *shift.Shift) error {
+				store := worklist.WorkStore(s.Crew)
+
+				w, err := store.Get(args[0])
+				if err != nil {
+					return err
+				}
+
+				ask, err := cli.AskStore(s.Crew).Get(out.Yes)
+				if err != nil {
+					return err
+				}
+
+				if err := workops.OutwardYes(w, ask, cli.TaskStore(s.Crew)); err != nil {
+					return err
+				}
+
+				out.Yes, out.At, out.By, out.Answer = ask.ID, s.Now(), s.By, ask.Answer
+				w.Out, w.Updated = append(w.Out, out), s.Now()
+
+				if err := store.Put(w); err != nil {
+					return err
+				}
+
+				s.Log("", "work-out", w.ID, fmt.Sprintf("%s to %s, on the owner's yes (%s)", out.What, out.To, ask.ID))
+				fmt.Fprintf(a.Out, "%s · out: %s to %s (yes: %s)\n", w.ID, out.What, out.To, ask.ID)
+
+				return nil
+			})
+		},
+	}
+
+	c.Flags().StringVar(&out.What, "what", "", "what went out: the letter on the dates, version 2.4, the invoice for November")
+	c.Flags().StringVar(&out.To, "to", "", "to whom or where: the client, the release page, the bank")
+	c.Flags().StringVar(&out.Yes, "yes", "", "the ask (A-n) about this work the owner said yes to")
+
+	return c
+}

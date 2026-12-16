@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/criteria"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -98,7 +99,7 @@ func zmCheck(t *testing.T, crewFile string, runs *[]criteria.Run, answer string,
 		return criteria.Reply{Answer: []byte(answer), Cost: 0.02}, fail
 	}
 
-	root := newRoot(&app{out: &out, err: &errb, checker: fake})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, Checker: fake}})
 	root.SetArgs(append([]string{"--crew", crewFile}, args...))
 	err := root.Execute()
 

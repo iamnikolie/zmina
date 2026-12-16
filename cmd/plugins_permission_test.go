@@ -10,14 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/screenview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // Two different calls in the moment a wait began — parallel requests — leave no subject: the permission prompt is not told.
@@ -245,8 +246,8 @@ func TestTheCockpitsPressSpendsTheCardsOfItsWait(t *testing.T) {
 	card := told(t, log)[0].Line["id"].(string)
 	fingerprint := strings.Split(card, ":")[1]
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
-	require.NoError(t, a.withState(func(s *shift.Shift) error { return chooseDialog(s, "dev", "1:"+fingerprint) }))
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { return screenview.ChooseDialog(s, "dev", "1:"+fingerprint) }))
 	require.Len(t, f.pressed(), 1)
 
 	t.Setenv("ZMINA_PLUGIN", "pager")
@@ -351,9 +352,9 @@ func forgeCard(t *testing.T, file string, seams func(s *shift.Shift), pluginName
 		since time.Time
 	)
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
-		v := viewOf(s, "dev")
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
+		v := screenview.ViewOf(s, "dev")
 		require.NotNil(t, v)
 		require.NotNil(t, v.Dialog)
 		id, since = v.Dialog.ID, v.Since

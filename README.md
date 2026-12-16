@@ -37,7 +37,7 @@ zmina plugin ls           # programs told of what reaches you, so a chat bridge 
 zmina tell box-ops/ops "the dump is ready"   # a crew on another machine or user (zmina node), no hub
 ```
 
-Reference: `zmina skill` (`cmd/skill_*.md`, one file a section, embedded in the binary). An example crew with five roles
+Reference: `zmina skill` (`internal/reference/skill/skill_*.md`, one file a section, embedded in the binary). An example crew with five roles
 and their boot documents, ready to copy: `examples/`. A ready watch source: `contrib/disk-free.sh`.
 
 ## Mixed Claude, Codex and Antigravity crews

@@ -11,20 +11,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/loophost"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/turn"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // testLoopEnv is the loop's world with real git in the test's repository, and a fake make.
 type testLoopEnv struct {
-	*loopEnv
+	*loophost.Env
 	verify   error
 	onVerify func()
 	made     []string
@@ -81,7 +83,7 @@ func loopCrewFile(t *testing.T, change string) (string, func(dir string, args ..
 	}
 
 	head := git(tk.Worktree, "rev-parse", "HEAD")
-	store := taskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 
 	tk.State, tk.Closed = task.Done, &task.Closure{By: "dev", At: time.Now().Add(-time.Minute)}
 	require.NoError(t, store.Put(tk))
@@ -101,12 +103,9 @@ func testLoop(t *testing.T, file string) (*app, *testLoopEnv, *bytes.Buffer) {
 	var out bytes.Buffer
 
 	c := mustCrew(t, file)
-	env := &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}}
-	a := &app{out: &out, err: &out, crew: file}
-	a.loopNew = func(c *crew.Crew) *loop.Loop {
-		return &loop.Loop{Config: loop.Config{Repo: c.LoopRepo(), Record: c.Layout().Loop(), Same: sameRepo(c)}, Env: env,
-			Crew: &loopCrew{a: a, c: c}}
-	}
+	env := &testLoopEnv{Env: &loophost.Env{C: c, Env: os.Environ(), Tmp: t.TempDir()}}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
+	a.LoopNew = func(c *crew.Crew) *loop.Loop { return working.LoopWith(a.wired(), c, env) }
 
 	// Main as the test repository has it is known green: a red gate is the task's own, as before a main checked alone.
 	main := testgit.Run(t, c.LoopRepo(), "rev-parse", "--verify", "main")
@@ -120,7 +119,7 @@ func testLoop(t *testing.T, file string) (*app, *testLoopEnv, *bytes.Buffer) {
 func loopPass(t *testing.T, a *app) []string {
 	t.Helper()
 
-	lines, err := a.newLoop(mustCrew(t, a.crew)).Pass(context.Background())
+	lines, err := working.Loop(a.wired(), mustCrew(t, a.CrewFile)).Pass(context.Background())
 	require.NoError(t, err)
 
 	return lines
@@ -133,6 +132,49 @@ func loopEvents(t *testing.T, file string) string {
 	require.NoError(t, err)
 
 	return string(raw)
+}
+
+// A red merge sends the task back as background work: while its plan is ahead of pace it waits on the pace, not handed, and the beat
+// lets it go once background work goes again.
+func TestLoopSendBackWaitsForThePace(t *testing.T) {
+	file, _ := loopCrewFile(t, "")
+	tapSevenDay(t, mustCrew(t, file), 90, 4*24*time.Hour)
+
+	a, env, _ := testLoop(t, file)
+	env.verify = errors.New("exit 2")
+
+	lines := loopPass(t, a)
+	require.Len(t, lines, 1)
+	assert.Contains(t, lines[0], "loop T-1: red, back to dev")
+
+	back := afterMergeTask(t, file, "T-1")
+	assert.Equal(t, task.Waiting, back.State)
+	assert.Equal(t, task.PacedOn, back.On)
+	require.NotNil(t, back.Paced)
+	assert.Equal(t, task.Background, back.Paced.As, "a normal task sent back waits as background")
+	assert.Contains(t, back.Paced.Why, "background work waits while claude 90%")
+	assert.Nil(t, back.Delivery)
+
+	a.wired().Beat("pace", time.Now())
+	assert.Equal(t, task.Waiting, afterMergeTask(t, file, "T-1").State, "still ahead")
+
+	tapSevenDay(t, mustCrew(t, file), 30, 4*24*time.Hour+time.Hour)
+	a.wired().Beat("pace", time.Now())
+
+	back = afterMergeTask(t, file, "T-1")
+	assert.Equal(t, task.Open, back.State)
+	assert.Empty(t, back.On)
+	assert.Nil(t, back.Paced)
+}
+
+// damageTask writes a task file that does not load: a later review the scan cannot read.
+func damageTask(t *testing.T, file, id string) string {
+	t.Helper()
+
+	path := filepath.Join(cli.TaskStore(mustCrew(t, file)).Dir, id+".json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"id": "`+id+`", "review": {"of": "T-1", "round": 2, "verdict": "reject"`), 0o600))
+
+	return path
 }
 
 // Through the crew: the accepted task is merged into main with a merge commit of its title; nothing is installed, and task show
@@ -178,7 +220,7 @@ func TestLoopTaskReopenedDuringTheGateIsNotMerged(t *testing.T) {
 
 	a, env, _ := testLoop(t, file)
 	env.onVerify = func() {
-		store := taskStore(mustCrew(t, file))
+		store := cli.TaskStore(mustCrew(t, file))
 		tk, err := store.Get("T-1")
 		require.NoError(t, err)
 		tk.State = task.Open
@@ -253,7 +295,7 @@ func TestLoopMakeSaysWhatFailed(t *testing.T) {
 		"\t@for i in $$(seq 1 60); do echo ok acme/p$$i; done\n\t@exit 1\n"
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "Makefile"), []byte(mk), 0o600))
 
-	out, err := newLoopEnv(nil, os.Environ()).Make(context.Background(), dir, "verify")
+	out, err := loophost.New(nil, os.Environ()).Make(context.Background(), dir, "verify")
 	assert.NotContains(t, out, "TestOne", "the tail alone misses it")
 
 	var failed *loop.Failed
@@ -262,81 +304,38 @@ func TestLoopMakeSaysWhatFailed(t *testing.T) {
 	assert.Equal(t, "--- FAIL: TestOne (0.01s)\n    one_test.go:3: want 1\nFAIL\tacme/one\t0.1s", failed.Lines)
 }
 
-// A red merge sends the task back as background work: while its plan is ahead of pace it waits on the pace, not handed, and the beat
-// lets it go once background work goes again.
-func TestLoopSendBackWaitsForThePace(t *testing.T) {
-	file, _ := loopCrewFile(t, "")
-	tapSevenDay(t, mustCrew(t, file), 90, 4*24*time.Hour)
-
-	a, env, _ := testLoop(t, file)
-	env.verify = errors.New("exit 2")
-
-	lines := loopPass(t, a)
-	require.Len(t, lines, 1)
-	assert.Contains(t, lines[0], "loop T-1: red, back to dev")
-
-	back := afterMergeTask(t, file, "T-1")
-	assert.Equal(t, task.Waiting, back.State)
-	assert.Equal(t, task.PacedOn, back.On)
-	require.NotNil(t, back.Paced)
-	assert.Equal(t, task.Background, back.Paced.As, "a normal task sent back waits as background")
-	assert.Contains(t, back.Paced.Why, "background work waits while claude 90%")
-	assert.Nil(t, back.Delivery)
-
-	a.paceBeat()
-	assert.Equal(t, task.Waiting, afterMergeTask(t, file, "T-1").State, "still ahead")
-
-	tapSevenDay(t, mustCrew(t, file), 30, 4*24*time.Hour+time.Hour)
-	a.paceBeat()
-
-	back = afterMergeTask(t, file, "T-1")
-	assert.Equal(t, task.Open, back.State)
-	assert.Empty(t, back.On)
-	assert.Nil(t, back.Paced)
-}
-
 // The ticker's step spawns a pass only when the crew has a loop and the pass has something to look at.
 func TestLoopBeatSpawnsOnlyWhenDue(t *testing.T) {
 	file, _ := loopCrewFile(t, "")
 
 	var spawned int
 
-	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file, loopSpawn: func(*crew.Crew) error { spawned++; return nil }}
+	a := &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: file, LoopSpawn: func(*crew.Crew) error { spawned++; return nil }}}
 
-	a.loopBeat(time.Now())
+	a.wired().Beat("loop", time.Now())
 	assert.Equal(t, 1, spawned, "the first pass, to note when the loop began")
 
 	c := mustCrew(t, file)
 	require.NoError(t, os.WriteFile(c.Layout().Loop(), []byte(`{"since": "`+time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`"}`), 0o600))
-	a.loopBeat(time.Now())
+	a.wired().Beat("loop", time.Now())
 	assert.Equal(t, 1, spawned, "nothing accepted since")
 
 	require.NoError(t, os.WriteFile(c.Layout().Loop(), []byte(`{"since": "`+time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)+`"}`), 0o600))
-	a.loopBeat(time.Now())
+	a.wired().Beat("loop", time.Now())
 	assert.Equal(t, 2, spawned, "T-1 accepted")
 
 	// A pass that runs holds the lock: no second one.
-	unlock, err := tryLockFile(c.Layout().LoopLock())
+	unlock, err := cli.TryLockFile(c.Layout().LoopLock())
 	require.NoError(t, err)
-	a.loopBeat(time.Now())
+	a.wired().Beat("loop", time.Now())
 	unlock()
 	assert.Equal(t, 2, spawned)
 
 	// No loop in the crew file: nothing.
 	off, _ := afterMergeCrew(t)
-	a = &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: off, loopSpawn: func(*crew.Crew) error { spawned++; return nil }}
-	a.loopBeat(time.Now())
+	a = &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: off, LoopSpawn: func(*crew.Crew) error { spawned++; return nil }}}
+	a.wired().Beat("loop", time.Now())
 	assert.Equal(t, 2, spawned)
-}
-
-// damageTask writes a task file that does not load: a later review the scan cannot read.
-func damageTask(t *testing.T, file, id string) string {
-	t.Helper()
-
-	path := filepath.Join(taskStore(mustCrew(t, file)).Dir, id+".json")
-	require.NoError(t, os.WriteFile(path, []byte(`{"id": "`+id+`", "review": {"of": "T-1", "round": 2, "verdict": "reject"`), 0o600))
-
-	return path
 }
 
 // A later review that does not read may be the one that rejects: the pass takes nothing and says so once, naming the file;
@@ -349,7 +348,7 @@ func TestLoopTakesNothingFromAPartlyReadLedger(t *testing.T) {
 
 	a, env, out := testLoop(t, file)
 
-	require.NoError(t, a.loopPass())
+	require.NoError(t, working.LoopPass(a.wired()))
 	assert.Equal(t, 1, strings.Count(out.String(), "\n"), "one line: %s", out)
 	assert.Contains(t, out.String(), "loop: nothing taken: the ledger does not all read: task T-3.json")
 	assert.Equal(t, before, git(repo, "rev-parse", "main"), "nothing merged")
@@ -360,7 +359,7 @@ func TestLoopTakesNothingFromAPartlyReadLedger(t *testing.T) {
 	require.NoError(t, os.Remove(damaged))
 	out.Reset()
 
-	require.NoError(t, a.loopPass())
+	require.NoError(t, working.LoopPass(a.wired()))
 	assert.Contains(t, out.String(), "loop T-1: merged into main at ")
 	assert.NotContains(t, out.String(), "nothing taken")
 	assert.NotEqual(t, before, git(repo, "rev-parse", "main"))
@@ -376,7 +375,7 @@ func TestLoopMergeTakesNothingFromAPartlyReadLedger(t *testing.T) {
 	a, env, out := testLoop(t, file)
 	env.onVerify = func() { damageTask(t, file, "T-3") }
 
-	require.NoError(t, a.loopPass())
+	require.NoError(t, working.LoopPass(a.wired()))
 	assert.Equal(t, 1, strings.Count(out.String(), "\n"), "one line: %s", out)
 	assert.Contains(t, out.String(), "loop: nothing taken: the ledger does not all read: task T-3.json")
 	assert.Equal(t, before, git(repo, "rev-parse", "main"), "nothing merged")
@@ -407,15 +406,15 @@ func TestLoopEnvResolvesTheTempDir(t *testing.T) {
 	cacheDir, err = filepath.EvalSymlinks(cacheDir)
 	require.NoError(t, err)
 
-	e := newLoopEnv(nil, []string{"HOME=/home/alex", "TMPDIR=" + link})
-	assert.Equal(t, []string{"HOME=/home/alex", "TMPDIR=" + real}, e.env, "the checks' TMPDIR stays the temp dir")
+	e := loophost.New(nil, []string{"HOME=/home/alex", "TMPDIR=" + link})
+	assert.Equal(t, []string{"HOME=/home/alex", "TMPDIR=" + real}, e.Env, "the checks' TMPDIR stays the temp dir")
 
 	repo := t.TempDir()
 	dir, release, err := e.GateDir(repo)
 	require.NoError(t, err)
 	defer release()
 	assert.Equal(t, filepath.Join(cacheDir, "zmina", "gate"), filepath.Dir(dir), "the gate is in the user's cache dir, links resolved")
-	assert.Equal(t, filepath.Join(cacheDir, loop.GateDirName, gateName(repo)), dir)
+	assert.Equal(t, filepath.Join(cacheDir, loop.GateDirName, loophost.GateName(repo)), dir)
 	assert.NoDirExists(t, filepath.Join(real, loop.TempGateDirName), "nothing of the gate in the temp dir")
 
 	// Held, the next gate gets a directory of its own in the temp dir, and takes it away.
@@ -442,22 +441,22 @@ func TestLoopGateDirFallsBackToTheTempDir(t *testing.T) {
 	_, err = os.UserCacheDir()
 	require.Error(t, err, "the case: no user cache dir")
 
-	e := newLoopEnv(nil, os.Environ())
-	assert.Empty(t, e.cache)
+	e := loophost.New(nil, os.Environ())
+	assert.Empty(t, e.Cache)
 
 	dir, release, err := e.GateDir(repo)
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(realTmp, loop.TempGateDirName, gateName(repo)), dir)
+	assert.Equal(t, filepath.Join(realTmp, loop.TempGateDirName, loophost.GateName(repo)), dir)
 	release()
 
 	// A cache dir that is a file: no folder is made in it.
 	file := filepath.Join(t.TempDir(), "cache")
 	require.NoError(t, os.WriteFile(file, []byte("x"), 0o600))
 
-	e = &loopEnv{tmp: realTmp, cache: file}
+	e = &loophost.Env{Tmp: realTmp, Cache: file}
 	dir, release, err = e.GateDir(repo)
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(realTmp, loop.TempGateDirName, gateName(repo)), dir)
+	assert.Equal(t, filepath.Join(realTmp, loop.TempGateDirName, loophost.GateName(repo)), dir)
 	release()
 }
 
@@ -471,21 +470,21 @@ func TestLoopGateDirIsOnePerRepository(t *testing.T) {
 	link := filepath.Join(t.TempDir(), "to-acme")
 	require.NoError(t, os.Symlink(a, link))
 
-	assert.Regexp(t, `^acme-[0-9a-f]{8}$`, gateName(a))
-	assert.Equal(t, gateName(a), gateName(a))
-	assert.Equal(t, gateName(a), gateName(link))
-	assert.NotEqual(t, gateName(a), gateName(b))
-	assert.Regexp(t, `^repo-[0-9a-f]{8}$`, gateName("/"))
-	assert.Regexp(t, `^my_repo-[0-9a-f]{8}$`, gateName("/srv/my repo"))
+	assert.Regexp(t, `^acme-[0-9a-f]{8}$`, loophost.GateName(a))
+	assert.Equal(t, loophost.GateName(a), loophost.GateName(a))
+	assert.Equal(t, loophost.GateName(a), loophost.GateName(link))
+	assert.NotEqual(t, loophost.GateName(a), loophost.GateName(b))
+	assert.Regexp(t, `^repo-[0-9a-f]{8}$`, loophost.GateName("/"))
+	assert.Regexp(t, `^my_repo-[0-9a-f]{8}$`, loophost.GateName("/srv/my repo"))
 
-	e := &loopEnv{tmp: t.TempDir()}
+	e := &loophost.Env{Tmp: t.TempDir()}
 	dirA, relA, err := e.GateDir(a)
 	require.NoError(t, err)
 	dirB, relB, err := e.GateDir(b)
 	require.NoError(t, err)
 	assert.NotEqual(t, dirA, dirB, "two repositories do not hold each other's directory")
-	assert.Equal(t, gateName(a), filepath.Base(dirA))
-	assert.Equal(t, gateName(b), filepath.Base(dirB))
+	assert.Equal(t, loophost.GateName(a), filepath.Base(dirA))
+	assert.Equal(t, loophost.GateName(b), filepath.Base(dirB))
 	relA()
 	relB()
 
@@ -530,13 +529,13 @@ func TestLoopGateReusesItsWorktree(t *testing.T) {
 	base2 := git(repo, "rev-parse", "main")
 
 	cache := t.TempDir()
-	e := &loopEnv{tmp: t.TempDir(), cache: cache, env: append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
+	e := &loophost.Env{Tmp: t.TempDir(), Cache: cache, Env: append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
 		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")}
 
 	real, err := filepath.EvalSymlinks(cache)
 	require.NoError(t, err)
 
-	dir := filepath.Join(real, loop.GateDirName, gateName(repo))
+	dir := filepath.Join(real, loop.GateDirName, loophost.GateName(repo))
 	ctx := context.Background()
 
 	// Run one writes what a build leaves: an untracked file, an ignored one, a folder of them.
@@ -560,7 +559,7 @@ func TestLoopGateReusesItsWorktree(t *testing.T) {
 	// A killed run's leftover: a merge half done, with a conflict.
 	git(dir, "checkout", "-q", "--detach", base2)
 	cmd := exec.Command("git", "-C", dir, "merge", "--no-ff", "--no-commit", head2)
-	cmd.Env = e.env
+	cmd.Env = e.Env
 	require.Error(t, cmd.Run(), "a conflict, left undone")
 	require.FileExists(t, filepath.Join(admin, "MERGE_HEAD"))
 
@@ -611,8 +610,8 @@ func TestLoopMakeThatGetsNoTurnIsTheEnvs(t *testing.T) {
 
 	holdSlot(t, prefix+".1")
 
-	e := newLoopEnv(nil, os.Environ())
-	e.turnWait = 100 * time.Millisecond
+	e := loophost.New(nil, os.Environ())
+	e.TurnWait = 100 * time.Millisecond
 
 	started := time.Now()
 	out, err := e.Make(context.Background(), dir, "verify")

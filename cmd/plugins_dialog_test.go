@@ -11,15 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/registry"
+	"github.com/iamnikolie/zmina/internal/screenview"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // A permission prompt as Claude Code draws it, with a choice that asks for words.
@@ -216,7 +218,7 @@ func runWith(t *testing.T, file string, seams func(s *shift.Shift), args ...stri
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &bytes.Buffer{}, shiftSeams: seams}
+	a := &app{App: &cli.App{Out: &out, Err: &bytes.Buffer{}, ShiftSeams: seams}}
 	root := newRoot(a)
 	root.SetArgs(append([]string{"--crew", file}, args...))
 	err := root.Execute()
@@ -429,16 +431,16 @@ func TestChooseRecordsWhoChose(t *testing.T) {
 	t.Setenv("ZMINA_ROLE", "")
 
 	// The cockpit.
-	a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
 
 	var id string
 
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
-		id = viewOf(s, "dev").Dialog.ID
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
+		id = screenview.ViewOf(s, "dev").Dialog.ID
 
 		return nil
 	}))
-	require.NoError(t, a.withState(func(s *shift.Shift) error { return chooseDialog(s, "dev", "3:"+id) }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { return screenview.ChooseDialog(s, "dev", "3:"+id) }))
 
 	o = plugin.ReadOwner(owner)
 	assert.WithinDuration(t, time.Now(), o.Active, time.Minute)
@@ -844,7 +846,7 @@ func TestAnArmingThatFailsIsSaidOnce(t *testing.T) {
 
 	assert.Empty(t, told(t, log))
 
-	evs, err := eventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var said []string
@@ -874,25 +876,25 @@ func TestADialogIsReadAgainBeforeItIsTold(t *testing.T) {
 	recorder(t, file, "pager", "")
 	f.permission(t, file, ns, "make deploy")
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard, shiftSeams: seams}
-	w, err := a.pluginWorld(mustCrew(t, file), time.Now())
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
+	w, err := running.Look(a.App, mustCrew(t, file), time.Now())
 	require.NoError(t, err)
-	require.Len(t, w.dialogs, 1)
+	require.Len(t, w.Dialogs, 1)
 
 	var facts plugin.DialogFacts
 
-	for _, d := range w.dialogs {
+	for _, d := range w.Dialogs {
 		facts = d
 	}
 
 	assert.False(t, facts.Since.IsZero())
-	assert.True(t, w.dialogStill(facts), "as it was read")
+	assert.True(t, w.DialogStill(facts), "as it was read")
 
 	f.permission(t, file, ns, "make deploy") // answered, and asked again, the very same words
-	assert.False(t, w.dialogStill(facts), "a wait of its own")
+	assert.False(t, w.DialogStill(facts), "a wait of its own")
 
 	f.show(t, ns, false)
-	assert.False(t, w.dialogStill(facts), "gone")
+	assert.False(t, w.DialogStill(facts), "gone")
 }
 
 // The beat starts nothing, and says nothing, for a crew with no plugins, and reads the crew file quietly for one that has some.
@@ -904,13 +906,13 @@ func TestBeatReadsTheCrewQuietly(t *testing.T) {
 
 	var spawned int
 
-	a := &app{crew: file, out: io.Discard, err: &errb, spawn: func([]string) error { spawned++; return nil }}
-	a.pluginsBeat(time.Now())
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: &errb, Spawn: func([]string) error { spawned++; return nil }}}
+	a.wired().Beat("plugins", time.Now())
 	assert.Zero(t, spawned)
 	assert.Empty(t, errb.String(), "the crew file's warnings are for the commands that read it, not said every beat")
 
 	require.NoError(t, os.WriteFile(file, append(mustRead(t, file), []byte("plugins:\n  - name: pager\n")...), 0o600))
-	a.pluginsBeat(time.Now())
+	a.wired().Beat("plugins", time.Now())
 	assert.Equal(t, 1, spawned)
 	assert.Empty(t, errb.String())
 }

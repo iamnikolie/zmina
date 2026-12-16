@@ -3,7 +3,10 @@
 //
 // Narrow is when every rule holds: BASE is given and an ancestor of HEAD; the tree is clean; at most 5 files changed,
 // tests included; at most 80 lines of non-test Go changed (added and removed); at most 2 package dirs (a file that is
-// not Go counts for its dir: cmd/skill_*.md is cmd); no Makefile, go.mod, go.sum, .golangci.yml, .github/, tools/, any
+// not Go counts for its dir). Production changes in internal/cli and its areas also run the whole-tree tests in cmd.
+// Shared CLI operations and internal packages without local tests need the full consumer suite.
+// Embedded texts run the packages in textsTestedBy. No Makefile,
+// go.mod, go.sum, .golangci.yml, .github/, tools/, any
 // testdata/, internal/task/, internal/crew/, internal/shift/state*.go (the stored formats), no file with TestMain or
 // named *fake*, *harness* or *helper*; outside cmd, no changed line in an exported declaration (a helper other
 // packages share): a func's or method's signature, a type spec, grouped or not, found by parsing the file on both
@@ -16,7 +19,7 @@
 // Full prints verify-changed: full at <head12>: <the first rule that failed> and runs make verify.
 //
 // The Makefile hands it test-fast's own commands and flags (-turn, -shard, -flags), so the two cannot drift. It never
-// edits the tree and never runs the race detector: that stays in make test, before a push. Dependents of a touched
+// edits the tree and never runs the race detector: that stays in make test, before a push. Other dependents of a touched
 // package are not run; go vet ./... still builds them, and the merge gate's make verify runs them.
 //
 // Same runs are not always cached runs: go keeps a test result only while every file and dir of the module the test
@@ -186,6 +189,7 @@ type file struct {
 	Unparsed       bool     // such a file does not parse at BASE or at HEAD, so its declarations are not known
 	TestMain       bool     // a Go file that declares TestMain at HEAD, or at BASE when it is gone
 	PackageAtHead  bool     // its dir holds Go files at HEAD
+	NoLocalTests   bool     // production Go in an internal package without any test files at HEAD
 }
 
 type decision struct {
@@ -282,14 +286,37 @@ func decide(s summary) decision {
 		if len(f.Exported) > 0 {
 			return full("%s changes exported %s", f.Path, f.Exported[0])
 		}
+
+		// A private change in a shared operation can affect multiple areas.
+		// An internal package with no tests would otherwise pass without
+		// exercising a single consumer. Command areas also run cmd below.
+		if isGo(f.Path) && strings.HasPrefix(f.Path, "internal/cli/ops/") {
+			return full("%s changes a shared CLI operation", f.Path)
+		}
+		if f.NoLocalTests && (!strings.HasPrefix(f.Path, "internal/cli/") || strings.HasPrefix(f.Path, "internal/cli/clitest/")) {
+			return full("%s has no local tests", path.Dir(f.Path))
+		}
 	}
 
 	var pkgs []string
 
-	for _, f := range s.Files {
-		p := goPackage(path.Dir(f.Path))
-		if f.PackageAtHead && !slices.Contains(pkgs, p) {
+	add := func(dir string) {
+		p := goPackage(dir)
+		if !slices.Contains(pkgs, p) {
 			pkgs = append(pkgs, p)
+		}
+	}
+	for _, f := range s.Files {
+		dir := path.Dir(f.Path)
+		if f.PackageAtHead {
+			add(dir)
+		}
+		for _, d := range textsTestedBy[dir] {
+			add(d)
+		}
+		// Several areas are exercised exclusively by cmd's integration tests.
+		if isGo(f.Path) && !isTest(f.Path) && (dir == "internal/cli" || strings.HasPrefix(dir, "internal/cli/")) {
+			add(splitDir)
 		}
 	}
 
@@ -300,6 +327,13 @@ func decide(s summary) decision {
 
 func isGo(p string) bool   { return strings.HasSuffix(p, ".go") }
 func isTest(p string) bool { return strings.HasSuffix(p, "_test.go") }
+
+// textsTestedBy are the dirs of embedded texts that hold no Go, with the packages whose tests read them: a change to the
+// reference is tested where it is embedded and where it is checked against the command tree.
+var textsTestedBy = map[string][]string{
+	"internal/reference/skill": {"cmd", "internal/cli/reading", "internal/reference"},
+	"internal/reference/roles": {"cmd", "internal/cli/reading", "internal/reference"},
+}
 
 // goPackage names a dir as go test takes it.
 func goPackage(dir string) string {
@@ -381,9 +415,9 @@ func gather(base string) (summary, error) {
 			}
 		}
 
-		if f.PackageAtHead, err = holdsGo(s.Head, dir); err != nil {
-			return s, err
-		}
+		hasGo, hasTests := packageFiles(s.Head, dir)
+		f.PackageAtHead = hasGo
+		f.NoLocalTests = !hasTests && isGo(f.Path) && !isTest(f.Path) && strings.HasPrefix(f.Path, "internal/")
 	}
 
 	return s, nil
@@ -537,25 +571,22 @@ func hasTestMain(s summary, p string) (bool, error) {
 	return false, nil
 }
 
-// holdsGo says whether dir holds a Go file at the commit.
-func holdsGo(rev, dir string) (bool, error) {
+// packageFiles reports whether the package and any of its tests exist at rev.
+func packageFiles(rev, dir string) (hasGo, hasTests bool) {
 	spec := rev + ":"
 	if dir != "." {
 		spec += dir
 	}
-
 	out, err := git("ls-tree", "--name-only", spec)
 	if err != nil {
-		return false, nil //nolint:nilerr // the dir is gone at the commit: no package there
+		return false, false // a removed directory has no package at HEAD
 	}
-
-	for name := range strings.Lines(out) {
-		if isGo(strings.TrimSpace(name)) {
-			return true, nil
-		}
+	for line := range strings.Lines(out) {
+		name := strings.TrimSpace(line)
+		hasGo = hasGo || isGo(name)
+		hasTests = hasTests || isTest(name)
 	}
-
-	return false, nil
+	return hasGo, hasTests
 }
 
 func git(args ...string) (string, error) {

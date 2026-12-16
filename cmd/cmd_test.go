@@ -11,7 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli/meshing"
+
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/iamnikolie/zmina/internal/usage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -42,15 +46,6 @@ func TestAckUnknownIDWarnsAndExitsZero(t *testing.T) {
 
 	_, _, err = zm(t, crewFile, "ack")
 	require.Error(t, err, "ids or --all")
-}
-
-func TestHookSource(t *testing.T) {
-	assert.Equal(t, "compact", readHook(strings.NewReader(`{"session_id":"x","source":"compact"}`)).Source)
-	assert.True(t, trimmed(readHook(strings.NewReader(`{"source":"clear"}`)).Source))
-	assert.False(t, trimmed(readHook(strings.NewReader(`{"source":"startup"}`)).Source), "a start's boot line is there")
-	assert.False(t, trimmed(readHook(strings.NewReader(`{"source":"resume"}`)).Source))
-	assert.Empty(t, readHook(strings.NewReader("")).Source, "run by hand")
-	assert.Empty(t, readHook(strings.NewReader("not json")).Source)
 }
 
 func TestWatchLsAndAck(t *testing.T) {
@@ -194,9 +189,9 @@ func TestNoteIfUpExitsThree(t *testing.T) {
 
 	_, _, err := zm(t, crewFile, "note", "--if-up", "--from", "mr-watch", "!35")
 
-	var ee *exitError
+	var ee *cli.ExitError
 	require.True(t, errors.As(err, &ee))
-	assert.Equal(t, exitDown, ee.code)
+	assert.Equal(t, meshing.ExitDown, ee.Code)
 
 	out, _, err := zm(t, crewFile, "note", "--from", "mr-watch", "!35")
 	require.NoError(t, err)
@@ -424,7 +419,7 @@ func TestUsage(t *testing.T) {
 	out, _, err = zm(t, crewFile, "usage", "--json", "--by", "model")
 	require.NoError(t, err)
 
-	var rep usageReport
+	var rep usage.Report
 	require.NoError(t, json.Unmarshal([]byte(out), &rep))
 	require.Len(t, rep.Rows, 2)
 	assert.Equal(t, "claude-opus-5-5", rep.Rows[0].Key)

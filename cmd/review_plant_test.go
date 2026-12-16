@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/plant"
 	"github.com/iamnikolie/zmina/internal/review"
@@ -33,14 +33,14 @@ const limitGo = "package api\n\nfunc ok(n int) bool { return n < 3 }\n"
 func drawFirst(t *testing.T) {
 	t.Helper()
 
-	was, key := plantDraw, plantCopyKey
-	plantDraw = func(int) int { return 0 }
-	plantCopyKey = func() string { return "k1" }
+	was, key := tasking.PlantDraw, tasking.PlantCopyKey
+	tasking.PlantDraw = func(int) int { return 0 }
+	tasking.PlantCopyKey = func() string { return "k1" }
 
-	t.Cleanup(func() { plantDraw, plantCopyKey = was, key })
+	t.Cleanup(func() { tasking.PlantDraw, tasking.PlantCopyKey = was, key })
 }
 
-// copyOf is where the review copy of the work in worktree wt is made (plantCopyKey k1): named as the work's worktree.
+// copyOf is where the review copy of the work in worktree wt is made (tasking.PlantCopyKey k1): named as the work's worktree.
 func copyOf(file, wt string) string {
 	return filepath.Join(filepath.Dir(file), "worktrees", ".review", "k1", filepath.Base(wt))
 }
@@ -261,7 +261,7 @@ func TestARejectOfOnlyThePlantPasses(t *testing.T) {
 	assert.Contains(t, show, "verify: "+review.PlantOnly+": the review passes\n")
 
 	assert.Empty(t, reviewBeatOutput(t, file))
-	assert.Empty(t, usage.Findings([]uiCrew{{Key: "c", Path: file}}, "", time.Time{}), "a pass that verified nothing is not counted")
+	assert.Empty(t, usage.Findings([]usage.Crew{{Key: "c", Path: file}}, "", time.Time{}), "a pass that verified nothing is not counted")
 }
 
 // A reject with the plant's finding and another sends only the other to verify, and the plant is caught.
@@ -371,29 +371,14 @@ func TestTheSweepVoidsThePlantOfAReviewThatIsGone(t *testing.T) {
 // zmina usage says how many planted defects were caught, by seat and by model; a void plant is not scored, and an unread one is
 // counted apart.
 func TestUsageScoresThePlants(t *testing.T) {
-	var out bytes.Buffer
-
-	printPlants(&out, []usage.Plant{
-		{Crew: "acme", Seat: "reviewer", Model: "gpt-6", Outcome: review.PlantCaught},
-		{Crew: "acme", Seat: "reviewer", Model: "gpt-6", Outcome: review.PlantMissed},
-		{Crew: "acme", Seat: "dev2", Model: "opus", Outcome: review.PlantCaught},
-		{Crew: "acme", Seat: "dev2", Model: "opus", Outcome: review.PlantUnread},
-	}, false)
-	assert.Equal(t, "\nPlanted defects: 2 caught of 3 (66%), 1 unread (the findings did not split); by seat: dev2 1/1 (1 unread), "+
-		"reviewer 1/2; by model: gpt-6 1/2, opus 1/1 (1 unread).\n", out.String())
-
-	out.Reset()
-	printPlants(&out, nil, false)
-	assert.Empty(t, out.String(), "nothing planted, nothing said")
-
 	// Read from the crew's plant records in the window.
 	file, _, _ := plantedReview(t)
 	closeAs(t, file, "reviewer", "T-2", "--verdict", "accept")
 
-	got := usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
+	got := usage.Plants([]usage.Crew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
 	require.Len(t, got, 1)
 	assert.Equal(t, usage.Plant{Crew: "acme", Review: "T-2", Seat: "reviewer", Model: "gpt-6", At: got[0].At, Outcome: review.PlantMissed}, got[0])
-	assert.Empty(t, usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(time.Hour)), "out of the window")
+	assert.Empty(t, usage.Plants([]usage.Crew{{Key: "acme", Path: file}}, "", time.Now().Add(time.Hour)), "out of the window")
 }
 
 // A void plant scores nothing.
@@ -402,5 +387,5 @@ func TestUsageLeavesAVoidPlantOut(t *testing.T) {
 
 	_, _, err := zm(t, file, "task", "drop", "T-2")
 	require.NoError(t, err)
-	assert.Empty(t, usagePlants([]uiCrew{{Key: "acme", Path: file}}, "", time.Time{}))
+	assert.Empty(t, usage.Plants([]usage.Crew{{Key: "acme", Path: file}}, "", time.Time{}))
 }

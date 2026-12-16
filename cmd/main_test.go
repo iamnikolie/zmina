@@ -1,93 +1,23 @@
 package cmd
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/codex"
-	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
-	"github.com/iamnikolie/zmina/internal/testtmux"
+	"github.com/iamnikolie/zmina/internal/serviceunit"
 )
 
-// TestMain runs the package's tests in a sandbox: HOME is a temp dir, so a test that forgets its own never reads or
-// writes the operator's ~/.zmina; the environment a role or a tmux pane leaves (ZMINA_CREW, ZMINA_ROLE, Claude Code's
-// session variables, TMUX, CODEX_HOME, XDG_*) is dropped, so a test run from inside a role does not act on its live crew; git
-// commits as alex, whatever the host is called; and tmux keeps its sockets in testtmux's sandbox, a short dir under
-// macOS's 104-byte socket path limit that no server of the run outlives.
+// TestMain runs the package's tests in the sandbox the command areas share (clitest.Main), with what cmd itself turns
+// off for its tests.
 func TestMain(m *testing.M) {
-	os.Exit(sandboxed(m))
-}
-
-// sandboxMark is set in the sandbox: a test that runs this binary again as a child (a fake peer, a hint run by sh)
-// hands it the environment it set up on purpose, which the child keeps.
-const sandboxMark = "ZMINA_TEST_SANDBOX"
-
-func sandboxed(m *testing.M) int {
-	// The tests' files are thrown away and no test loses power: nothing is synced to the disk, in this process and in a
-	// child that runs this binary again. On macOS each sync is a full flush of the drive's cache, the most of a write.
-	fsx.NoSync = true
-
-	// The tests' crew files lie in temp dirs, in no git repository: the gate of the crew file's source (a crew starts only
-	// from a committed file) and the commit of a seat edit are off, and the tests of the source turn them on.
-	sourceOf = nil
-	crew.SourceCommits = false
-
-	// The daily worktree sweep's pass runs in the beat that claims it: a spawn would start this test binary.
-	worktreeSweepStart = sweepInBeat
-
-	if os.Getenv(sandboxMark) != "" {
-		return m.Run()
-	}
-
-	home, err := os.MkdirTemp("", "zmina-home-")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "cmd tests:", err)
-
-		return 1
-	}
-	defer func() { _ = os.RemoveAll(home) }()
-
-	for _, kv := range os.Environ() {
-		name, _, _ := strings.Cut(kv, "=")
-		if inheritedFromARole(name) {
-			_ = os.Unsetenv(name)
-		}
-	}
-
-	// Nor does git, in the repositories the tests make: core.fsync=none, given as command-line config so a test's own
-	// GIT_CONFIG_GLOBAL does not drop it.
-	_ = os.Setenv("GIT_CONFIG_COUNT", "1")
-	_ = os.Setenv("GIT_CONFIG_KEY_0", "core.fsync")
-	_ = os.Setenv("GIT_CONFIG_VALUE_0", "none")
-	// Every commit made in the sandbox, the code under test's own among them (the loop's merge), has an identity of its
-	// own: git does not guess one from the host's name, which on a Linux host without a mail domain it refuses to.
-	for _, name := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
-		_ = os.Setenv(name, "alex")
-	}
-	for _, name := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
-		_ = os.Setenv(name, "alex@example.com")
-	}
-	_ = os.Setenv("HOME", home)
-	_ = os.Setenv(sandboxMark, home)
-
-	return testtmux.Main(m)
-}
-
-// inheritedFromARole is an environment variable a role session, the cockpit or a tmux pane sets, which would point a
-// test at the live crew or the operator's session.
-func inheritedFromARole(name string) bool {
-	switch name {
-	case "TMUX", "TMUX_PANE", "CLAUDECODE", "CLAUDE_CONFIG_DIR", "CODEX_THREAD_ID", "CODEX_HOME":
-		return true
-	}
-
-	// XDG_* moves config, data and state dirs (systemd units among them) off HOME.
-	return strings.HasPrefix(name, "ZMINA_") || strings.HasPrefix(name, "CLAUDE_CODE_") || strings.HasPrefix(name, "XDG_")
+	clitest.UseTree(NewRoot, Wire)
+	os.Exit(clitest.Main(m, Sandbox))
 }
 
 func TestTheSandboxHoldsNoLiveCrew(t *testing.T) {
@@ -104,7 +34,7 @@ func TestTheSandboxHoldsNoLiveCrew(t *testing.T) {
 	}
 
 	// What reads them falls back inside the sandbox.
-	if dir := systemdDir(); !strings.HasPrefix(dir, home+string(os.PathSeparator)) {
+	if dir := serviceunit.SystemdDir(); !strings.HasPrefix(dir, home+string(os.PathSeparator)) {
 		t.Errorf("systemd units go to %s, outside the sandbox", dir)
 	}
 

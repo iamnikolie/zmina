@@ -5,12 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/decisions"
 	"github.com/iamnikolie/zmina/internal/todolist"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDecisionCommandsPreserveIndividualSafeguards(t *testing.T) {
@@ -20,7 +21,7 @@ func TestDecisionCommandsPreserveIndividualSafeguards(t *testing.T) {
 	newWork(t, file)
 	now := time.Now()
 	base := asks.Ask{Kind: asks.Decision, Text: "Pick a month", Role: "hand", About: "calendar", Class: asks.Look, Work: "W-1", Options: []string{"April", "May"}, Rec: "April", Reason: "Fits the release"}
-	store := askStore(c)
+	store := cli.AskStore(c)
 	one, err := store.Add(base, now)
 	require.NoError(t, err)
 	two, err := store.Add(base, now)
@@ -49,7 +50,7 @@ func TestDecisionCommandsPreserveIndividualSafeguards(t *testing.T) {
 	require.Len(t, group, 1)
 	require.Equal(t, []string{one.ID, two.ID}, group[0].IDs)
 	token := group[0].Token
-	_, err = workStore(c).Close("W-1", work.Done, "hand", "delivered", now)
+	_, err = worklist.WorkStore(c).Close("W-1", work.Done, "hand", "delivered", now)
 	require.NoError(t, err)
 	deliveryRun(t, file, "work", "reopen", "W-1")
 	_, _, err = zm(t, file, "decisions", "answer", token, "--option", "April")
@@ -99,7 +100,7 @@ func TestDecisionCommandsPreserveIndividualSafeguards(t *testing.T) {
 	_, err = store.CloseBy(sensitive.ID, asks.Answered, "May", "owner", time.Now())
 	require.NoError(t, err)
 	require.Contains(t, run("conflicts"), "different answers")
-	_, err = workStore(c).Close("W-1", work.Done, "hand", "delivered", time.Now())
+	_, err = worklist.WorkStore(c).Close("W-1", work.Done, "hand", "delivered", time.Now())
 	require.NoError(t, err)
 	var counts []decisions.Intervention
 	require.NoError(t, json.Unmarshal([]byte(run("interventions")), &counts))

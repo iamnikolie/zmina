@@ -11,14 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/clitest"
+	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/pluginhost"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // pluginCrew is a test crew with a plugins block (the YAML list, indented under `plugins:`).
@@ -26,59 +29,18 @@ func pluginCrew(t *testing.T, roles, plugins string) string {
 	t.Helper()
 
 	file := testCrew(t, roles)
-	f, err := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0)
-	require.NoError(t, err)
-	_, err = f.WriteString("\nplugins:\n" + plugins)
-	require.NoError(t, err)
-	require.NoError(t, f.Close())
+	clitest.AddPlugins(t, file, plugins)
 
 	return file
 }
 
-// recorder writes a plugin program into the crew's plugins/ directory: it appends `<event>|<line>` to the returned log for
-// each event it gets, then runs after (a shell fragment, default: exit 0).
-func recorder(t *testing.T, crewFile, name, after string) string {
-	t.Helper()
+// The plugin fixtures every area's tests share (internal/cli/clitest).
+var (
+	recorder = clitest.Recorder
+	told     = clitest.Told
+)
 
-	dir := filepath.Join(filepath.Dir(crewFile), "plugins")
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-
-	log := filepath.Join(filepath.Dir(crewFile), name+".got")
-	body := "#!/bin/sh\nIFS= read -r line\nprintf '%s|%s|%s\\n' \"$ZMINA_PLUGIN_EVENT\" \"$ZMINA_PLUGIN\" \"$line\" >> " + log + "\n" + after + "\n"
-	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o700))
-
-	return log
-}
-
-type got struct {
-	Event, Plugin string
-	Line          map[string]any
-}
-
-// told is what a recorder got, in order.
-func told(t *testing.T, log string) []got {
-	t.Helper()
-
-	raw, err := os.ReadFile(log)
-	if os.IsNotExist(err) {
-		return nil
-	}
-
-	require.NoError(t, err)
-
-	var out []got
-
-	for _, l := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
-		parts := strings.SplitN(l, "|", 3)
-		require.Len(t, parts, 3, l)
-
-		g := got{Event: parts[0], Plugin: parts[1]}
-		require.NoError(t, json.Unmarshal([]byte(parts[2]), &g.Line), l)
-		out = append(out, g)
-	}
-
-	return out
-}
+type got = clitest.PluginLine
 
 func toldIDs(t *testing.T, log string) []string {
 	var out []string
@@ -93,12 +55,12 @@ func toldIDs(t *testing.T, log string) []string {
 func deliver(t *testing.T, file string, at time.Time, seams ...func(s *shift.Shift)) {
 	t.Helper()
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	if len(seams) > 0 {
-		a.shiftSeams = seams[0]
+		a.ShiftSeams = seams[0]
 	}
 
-	require.NoError(t, a.pluginsDeliver(at, "ticker"))
+	require.NoError(t, running.Deliver(a.App, at))
 }
 
 func askID(t *testing.T, out string) string { return strings.TrimSpace(out) }
@@ -177,7 +139,7 @@ func TestPluginsTellOnceAndTellTheEnd(t *testing.T) {
 	assert.Len(t, st.Told, 2)
 
 	// The log says what went out.
-	evs, err := eventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var said []string
@@ -212,7 +174,7 @@ func TestAnswerThroughAPluginIsRecorded(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "(answered through plugin pager)")
 
-	ask, err := askStore(mustCrew(t, file)).Get(id)
+	ask, err := cli.AskStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 	assert.Equal(t, "plugin pager", ask.ClosedBy)
 	assert.Equal(t, "-acme", ask.Answer)
@@ -254,7 +216,7 @@ func TestByNeedsThePluginsOwnRun(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "answer", id, "acme")
 	require.NoError(t, err)
 
-	ask, _ := askStore(mustCrew(t, file)).Get(id)
+	ask, _ := cli.AskStore(mustCrew(t, file)).Get(id)
 	assert.Equal(t, "owner", ask.ClosedBy)
 }
 
@@ -288,7 +250,7 @@ func TestSecondAnswerIsRefused(t *testing.T) {
 
 	assert.Equal(t, before, notes(), "no note for a refused answer")
 
-	ask, _ := askStore(mustCrew(t, file)).Get(id)
+	ask, _ := cli.AskStore(mustCrew(t, file)).Get(id)
 	assert.Equal(t, "acme", ask.Answer, "the first answer stands")
 
 	// The same for a task that waits on the owner.
@@ -324,7 +286,7 @@ func TestSecondAnswerIsRefused(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "answer", "T-1", "--by", "pager", "us-east")
 	require.NoError(t, err)
 
-	tk, err := taskStore(mustCrew(t, file)).Get("T-1")
+	tk, err := cli.TaskStore(mustCrew(t, file)).Get("T-1")
 	require.NoError(t, err)
 	assert.Equal(t, "plugin pager", tk.AnsweredBy)
 }
@@ -413,7 +375,7 @@ func TestPluginsRetryBackoffAndDrop(t *testing.T) {
 	assert.Len(t, told(t, flaky), 4, "dropped: never again")
 	assert.Len(t, told(t, fine), 1)
 
-	evs, err := eventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var failed []events.Event
@@ -499,7 +461,7 @@ func TestPluginsMissingProgramBurnsNoTries(t *testing.T) {
 	assert.Empty(t, st.Told, "nothing dropped, nothing told")
 	assert.Contains(t, st.Problem, "program not found")
 
-	evs, err := eventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	for _, e := range evs {
@@ -584,9 +546,9 @@ func TestPluginsReadAnItemAgainBeforeTellingIt(t *testing.T) {
 	deliver(t, file, now.Add(time.Minute))
 	assert.Equal(t, []string{"ask A-1"}, toldIDs(t, log), "A-2 was answered while A-1 was told: not paged")
 
-	assert.True(t, itemOpen(mustCrew(t, file), "A-1"))
-	assert.False(t, itemOpen(mustCrew(t, file), "A-2"))
-	assert.True(t, itemOpen(mustCrew(t, file), "A-9"), "an item it cannot read is not held back")
+	assert.True(t, running.ItemOpen(mustCrew(t, file), "A-1"))
+	assert.False(t, running.ItemOpen(mustCrew(t, file), "A-2"))
+	assert.True(t, running.ItemOpen(mustCrew(t, file), "A-9"), "an item it cannot read is not held back")
 }
 
 // An ask told as ask that then holds a role up is told once more, as blocking.
@@ -638,7 +600,7 @@ func TestPluginsAPartialLookWithholdsOnlyItsOwn(t *testing.T) {
 	deliver(t, file, now.Add(2*time.Minute))
 	assert.Equal(t, []string{"ask A-1", "ask A-2", "answered A-1"}, toldIDs(t, log), "A-1's end goes; A-2 is not judged")
 
-	var rows []pluginRow
+	var rows []pluginhost.Row
 
 	out, _, err := zm(t, file, "plugin", "ls", "--json")
 	require.NoError(t, err)
@@ -675,10 +637,10 @@ func TestPluginsDeliveryHoldsItsLock(t *testing.T) {
 	require.NoError(t, err)
 
 	c := mustCrew(t, file)
-	release, ok := lockPlugin(c, "busy")
+	release, ok := plugin.Lock(c.Layout().PluginLock("busy"), time.Now())
 	require.True(t, ok)
 
-	_, again := lockPlugin(c, "busy")
+	_, again := plugin.Lock(c.Layout().PluginLock("busy"), time.Now())
 	assert.False(t, again, "one delivery at a time")
 
 	deliver(t, file, now.Add(time.Minute))
@@ -696,12 +658,12 @@ func TestBeatStartsTheDelivery(t *testing.T) {
 	var spawned [][]string
 
 	run := func(file string) {
-		a := &app{crew: file, out: io.Discard, err: io.Discard, spawn: func(args []string) error {
+		a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, Spawn: func(args []string) error {
 			spawned = append(spawned, args)
 
 			return nil
-		}}
-		a.pluginsBeat(time.Now())
+		}}}
+		a.wired().Beat("plugins", time.Now())
 	}
 
 	run(testCrew(t, "  dev: {}\n"))
@@ -790,14 +752,14 @@ func TestPluginsTellOfReminders(t *testing.T) {
 	deliver(t, file, now)
 
 	// What the alarm leaves when it rings: a check on the todo, from whoever set it, made by the alarm.
-	ask, err := askStore(c).Add(asks.Ask{Kind: asks.Check, Title: "Stand-up", Text: "Stand-up in the blue room", Role: "remind", By: "alarm"}, time.Now())
+	ask, err := cli.AskStore(c).Add(asks.Ask{Kind: asks.Check, Title: "Stand-up", Text: "Stand-up in the blue room", Role: "remind", By: "alarm"}, time.Now())
 	require.NoError(t, err)
 
-	it, err := laterStore(c).Add(later.Item{Text: "Renew the domain", By: "hand"}, time.Now())
+	it, err := cli.LaterStore(c).Add(later.Item{Text: "Renew the domain", By: "hand"}, time.Now())
 	require.NoError(t, err)
 
 	it.Back = time.Now()
-	require.NoError(t, laterStore(c).Put(it))
+	require.NoError(t, cli.LaterStore(c).Put(it))
 
 	deliver(t, file, now.Add(time.Minute))
 
@@ -893,11 +855,11 @@ func TestTickStartsThePluginDelivery(t *testing.T) {
 
 	var spawned [][]string
 
-	a := &app{out: io.Discard, err: io.Discard, spawn: func(args []string) error {
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, Spawn: func(args []string) error {
 		spawned = append(spawned, args)
 
 		return nil
-	}}
+	}}}
 	root := newRoot(a)
 	root.SetArgs([]string{"--crew", file, "tick"})
 	require.NoError(t, root.Execute())
@@ -946,7 +908,7 @@ func TestPluginsTellAPromotionAtOnce(t *testing.T) {
 	require.NoError(t, err)
 	id := askID(t, out)
 
-	legacy, err := askStore(mustCrew(t, file)).Add(asks.Ask{Kind: asks.Decision, Text: "Wipe the bucket?", Rec: "yes", Role: "dev"}, time.Now())
+	legacy, err := cli.AskStore(mustCrew(t, file)).Add(asks.Ask{Kind: asks.Decision, Text: "Wipe the bucket?", Rec: "yes", Role: "dev"}, time.Now())
 	require.NoError(t, err)
 
 	deliver(t, file, now.Add(time.Minute))

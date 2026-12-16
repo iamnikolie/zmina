@@ -11,13 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // farWorld is the owner's node alpha (this test's HOME, crews default and ops) and box, a node of the same owner in a home of its own
@@ -79,7 +80,7 @@ func (w *farWorld) onBox(fn func()) {
 func (w *farWorld) work(id string) work.Work {
 	w.t.Helper()
 
-	got, err := workStore(mustCrew(w.t, w.ops)).Get(id)
+	got, err := worklist.WorkStore(mustCrew(w.t, w.ops)).Get(id)
 	require.NoError(w.t, err)
 
 	return got
@@ -89,7 +90,7 @@ func (w *farWorld) work(id string) work.Work {
 func details(t *testing.T, file, kind string) []string {
 	t.Helper()
 
-	evs, err := eventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var out []string
@@ -119,7 +120,7 @@ func (w *farWorld) sessions() []string {
 func (w *farWorld) ask(about, taskID string, st asks.State, by, answer string) string {
 	w.t.Helper()
 
-	store := askStore(mustCrew(w.t, w.from))
+	store := cli.AskStore(mustCrew(w.t, w.from))
 	it, err := store.Add(asks.Ask{Kind: asks.Decision, Text: "close it?", Rec: "yes", Work: about, Task: taskID, Role: "dev"}, time.Now())
 	require.NoError(w.t, err)
 
@@ -273,7 +274,7 @@ func TestWorkDoneFarYesSpentOnce(t *testing.T) {
 	_, _, err := zm(t, w.from, "todo", "add", "--decide", "--work", "box/ops/W-1", "--rec", "close it", "close the invoices work?")
 	require.NoError(t, err)
 
-	got, err := askStore(mustCrew(t, w.from)).Get("A-1")
+	got, err := cli.AskStore(mustCrew(t, w.from)).Get("A-1")
 	require.NoError(t, err)
 	assert.Equal(t, "box/ops/W-1", got.Work, "a far work is taken as written")
 
@@ -384,9 +385,11 @@ func TestWorkDoneFarNoReceipt(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{crew: w.from, out: &out, err: io.Discard, pushTransport: &dyingLink{box: box}}
+	a := &app{App: &cli.App{CrewFile: w.from, Out: &out, Err: io.Discard, PushTransport: &dyingLink{box: box}}}
 
-	err = a.farWorkWrite(work.Ref{Node: "box", Crew: "ops", ID: "W-1"}, mesh.WorkDone, "", "")
+	root := newRoot(a)
+	root.SetArgs([]string{"--crew", w.from, "work", "done", "box/ops/W-1"})
+	err = root.Execute()
 	require.ErrorContains(t, err, "sent to box, no receipt: see zmina work show box/ops W-1; running it again is safe")
 	assert.Empty(t, out.String())
 	assert.Empty(t, details(t, w.from, "work-far"), "no receipt, no event")

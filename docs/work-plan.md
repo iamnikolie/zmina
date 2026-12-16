@@ -85,10 +85,10 @@ What the code does today (read 9 Dec):
 
 - A task with its own worktree records `worktree`, `branch`, `base` and `fork` (`internal/task`). Nothing else owns
   a branch: the lead's batches (`next-*`), `ui/*`, worktrees an agent made, branches made by hand are nobody's.
-- `task gc` and the daily sweep (`cmd/worktree_gc.go`) remove a closed task's worktree and branch when it is clean
+- `task gc` and the daily sweep (`internal/cli/working/worktree_gc.go`) remove a closed task's worktree and branch when it is clean
   and `worktree.MergedHead` says merged: the branch head, or a head recorded on the task, is an ancestor of `base`.
   A rebased landing is never an ancestor, so it stays. A stacked branch's `base` is the other task's branch, which
-  is gone or never reaches main, so it stays too. The after-merge check (`cmd/after_merge.go`) judges by the same
+  is gone or never reaches main, so it stays too. The after-merge check (`internal/cli/working/after_merge.go`) judges by the same
   ancestry and never sees a rebased merge.
 - `task land` records `landed: {into, commit, prev, at}` on a task, and `todo decided --rule accept --branch`
   records a batch's branch, head and base when it is taken into main. No record says that a task's work reached

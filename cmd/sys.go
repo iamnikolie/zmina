@@ -2,23 +2,12 @@ package cmd
 
 import "github.com/spf13/cobra"
 
-// sysCommands are zmina's plumbing under one hidden word, sys: the ticker's beat and the stores it keeps (tick, state, lock,
-// retention, sim, context, rotation), each also kept under its old top-level name as an alias. The ticker's units still run
-// `zmina tick`, which a build without sys knows too.
-func (a *app) sysCommands() []*cobra.Command {
-	sys := &cobra.Command{
+// sysCommand holds the plumbing. addCommands keeps a top-level alias for
+// each child so ticker units can run zmina tick across versions.
+func sysCommand() *cobra.Command {
+	return &cobra.Command{
 		Use:    "sys",
 		Short:  "Plumbing: the ticker's beat, the state file and its lock, retention, the simulator, recovery packets, rotations",
 		Hidden: true,
 	}
-
-	sys.AddCommand(a.tickCommand(), a.stateCommand(), a.lockCommand(), a.retentionCommand(), a.simCommand(), a.contextCommand(),
-		a.rotationCommand())
-
-	cmds := []*cobra.Command{sys}
-	for _, c := range sys.Commands() {
-		cmds = append(cmds, a.aliasCommand(c.Name(), "sys", c.Name()))
-	}
-
-	return cmds
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -197,22 +198,22 @@ func TestPaceBeatLetsPacedWorkGoByClass(t *testing.T) {
 		require.Contains(t, out, "waits for pace")
 	}
 
-	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
+	a := &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: file}}
 	state := func(id string) task.State { return afterMergeTask(t, file, id).State }
 
-	a.paceBeat()
+	a.wired().Beat("pace", time.Now())
 	assert.Equal(t, []task.State{task.Waiting, task.Waiting, task.Waiting}, []task.State{state("T-1"), state("T-2"), state("T-3")})
 
 	// A later reset, a lower figure: about 3 points ahead, so normal work goes, background still waits.
 	tapSevenDay(t, c, 45, 4*24*time.Hour+time.Hour)
-	a.paceBeat()
+	a.wired().Beat("pace", time.Now())
 	assert.Equal(t, []task.State{task.Waiting, task.Open, task.Waiting}, []task.State{state("T-1"), state("T-2"), state("T-3")})
 	assert.Nil(t, afterMergeTask(t, file, "T-2").Paced)
 
 	_, _, err := zm(t, file, "task", "set", "T-3", "--class", "urgent")
 	require.NoError(t, err)
 
-	a.paceBeat()
+	a.wired().Beat("pace", time.Now())
 	assert.Equal(t, []task.State{task.Waiting, task.Open, task.Open}, []task.State{state("T-1"), state("T-2"), state("T-3")})
 
 	out, _, err := zm(t, file, "log")
@@ -241,14 +242,14 @@ func TestPaceBeatStartsADownSeatWithReconcileAssign(t *testing.T) {
 	tapSevenDay(t, c, 30, 4*24*time.Hour+time.Hour)
 	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Held = true })
 
-	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
-	a.paceBeat()
+	a := &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: file}}
+	a.wired().Beat("pace", time.Now())
 	assert.False(t, isUp(t, file, "dev"))
 	assert.True(t, readTask(t, file, "T-1").WaitsForPace())
 	assert.True(t, readTask(t, file, "T-2").WaitsForPace())
 
 	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Held = false })
-	a.paceBeat()
+	a.wired().Beat("pace", time.Now())
 
 	assert.True(t, isUp(t, file, "dev"), "started on the first")
 	assert.Len(t, eventsNamed(t, file, "assign-started"), 1)
@@ -280,8 +281,8 @@ func TestPaceBeatStartsTheEligibleTaskPastAPacedOne(t *testing.T) {
 
 	tapSevenDay(t, c, 45, 4*24*time.Hour+time.Hour) // about 3 points ahead: normal work goes, background waits
 
-	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
-	a.paceBeat()
+	a := &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: file}}
+	a.wired().Beat("pace", time.Now())
 
 	assert.True(t, isUp(t, file, "dev"))
 	assert.True(t, readTask(t, file, "T-1").WaitsForPace(), "background still waits")

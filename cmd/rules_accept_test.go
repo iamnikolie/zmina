@@ -9,18 +9,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/verdict"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/loophost"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // ruleCrew is a crew with rules: {accept: <mode>}, auto_review and a done_check (make check, run by the tests' fake), and T-1 for dev done in api with a commit and its check passed at
@@ -41,12 +44,12 @@ func ruleCrew(t *testing.T, mode, review string) string {
 	require.NoError(t, os.WriteFile(file, append(raw, []byte(extra)...), 0o600))
 
 	tk := afterMergeTask(t, file, "T-1")
-	env := &loopEnv{env: os.Environ()}
+	env := &loophost.Env{Env: os.Environ()}
 	head, err := env.Git(context.Background(), tk.Worktree, "rev-parse", "HEAD")
 	require.NoError(t, err)
 
 	head = strings.TrimSpace(head)
-	store := taskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 
 	tk.State = task.Done
 	tk.Closed = &task.Closure{By: "dev", At: time.Now().Add(-time.Minute), State: task.Done,
@@ -76,20 +79,20 @@ func rulesPassWith(t *testing.T, file string, env *testLoopEnv) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file, ruleEnvFor: func(c *crew.Crew) loop.Env {
-		env.loopEnv = &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, RuleEnvFor: func(c *crew.Crew) loop.Env {
+		env.Env = &loophost.Env{C: c, Env: os.Environ(), Tmp: t.TempDir()}
 
 		return env
-	}}
+	}}}
 
-	_, err := a.rulesPass(context.Background())
+	_, err := ruling.Pass(context.Background(), a.wired())
 	require.NoError(t, err, out.String())
 }
 
 func ruleAskOf(t *testing.T, file, id string) asks.Ask {
 	t.Helper()
 
-	a, err := askStore(mustCrew(t, file)).Get(id)
+	a, err := cli.AskStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 
 	return a
@@ -98,7 +101,7 @@ func ruleAskOf(t *testing.T, file, id string) asks.Ask {
 func askCount(t *testing.T, file string) int {
 	t.Helper()
 
-	items, _, err := askStore(mustCrew(t, file)).Scan()
+	items, _, err := cli.AskStore(mustCrew(t, file)).Scan()
 	require.NoError(t, err)
 
 	return len(items)
@@ -325,8 +328,8 @@ func itemCardOf(t *testing.T, file, id string) board.ItemCard {
 
 	var card board.ItemCard
 
-	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, crew: file}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	a := &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: file}}
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		card = board.ReadItemIndex(s).Card(id)
 
 		return nil
@@ -348,7 +351,7 @@ func TestRuleGateDoneCheckReadsNoReplaceObjects(t *testing.T) {
 		`done_check: 'test "$GIT_NO_REPLACE_OBJECTS" = 1'`, 1)), 0o600))
 
 	c := mustCrew(t, file)
-	check := rulework.AcceptCheck(c, (&app{}).ruleEnv(c))
+	check := rulework.AcceptCheck(c, verdict.RuleEnv(&cli.App{}, c))
 	require.NotNil(t, check.Run)
 
 	out, err := check.Run(context.Background(), t.TempDir())

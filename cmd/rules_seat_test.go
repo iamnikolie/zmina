@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -31,7 +33,7 @@ func seatRuleCrew(t *testing.T) string {
 	require.NoError(t, os.WriteFile(file, append(raw, []byte("rules: {seat: {mode: shadow, max: 3}}\n")...), 0o600))
 
 	c := mustCrew(t, file)
-	store := taskStore(c)
+	store := cli.TaskStore(c)
 	now := time.Now()
 
 	_, err = store.Add(task.Task{ID: "T-1", Role: "dev", Asked: "fix the login", State: task.Open,
@@ -56,12 +58,12 @@ func seatRulePass(t *testing.T, file string, m host.Memory) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file, ruleHost: &rulework.RuleHost{
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file, RuleHost: &rulework.RuleHost{
 		Figures: func() host.Memory { return m },
 		RSS:     func(int) (int64, bool) { return 0, false },
-	}}
+	}}}
 
-	_, err := a.rulesPass(context.Background())
+	_, err := ruling.Pass(context.Background(), a.wired())
 	require.NoError(t, err, out.String())
 }
 
@@ -153,7 +155,7 @@ func TestRuleSeatShadowDecidedDisagrees(t *testing.T) {
 func TestRuleSeatRefusals(t *testing.T) {
 	file := seatRuleCrew(t)
 
-	_, err := taskStore(mustCrew(t, file)).Add(task.Task{ID: "T-3", Role: "designer", Asked: "draw it", State: task.Open}, time.Now())
+	_, err := cli.TaskStore(mustCrew(t, file)).Add(task.Task{ID: "T-3", Role: "designer", Asked: "draw it", State: task.Open}, time.Now())
 	require.NoError(t, err)
 
 	_, _, err = zm(t, file, "todo", "add", "--rule", "seat", "--task", "T-3")

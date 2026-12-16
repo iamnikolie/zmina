@@ -37,6 +37,20 @@ func TestDecideNarrowForASmallCmdFix(t *testing.T) {
 	assert.Equal(t, decision{Narrow: true, Packages: []string{"./cmd"}}, d)
 }
 
+// A section of the reference holds no Go: it is tested where it is embedded and where it is held to the command tree.
+func TestDecideNarrowTestsAReferenceTextWhereItIsRead(t *testing.T) {
+	d := decide(fix(file{Path: "internal/reference/skill/skill_230_rules.md", Added: 2, Deleted: 1}))
+
+	assert.Equal(t, decision{Narrow: true, Packages: []string{"./cmd", "./internal/cli/reading", "./internal/reference"}}, d)
+}
+
+func TestNarrowCommandChangesRunWholeTreeTests(t *testing.T) {
+	for _, dir := range []string{"internal/cli", "internal/cli/ruling", "internal/cli/asking", "internal/cli/showing", "internal/cli/tasking", "internal/cli/working"} {
+		d := decide(fix(goFile(dir+"/command.go", 1, 1)))
+		assert.Equal(t, decision{Narrow: true, Packages: []string{"./cmd", "./" + dir}}, d)
+	}
+}
+
 func TestDecideNarrowListsBothPackages(t *testing.T) {
 	d := decide(fix(goFile("internal/route/route.go", 4, 2), goFile("cmd/route.go", 3, 1)))
 
@@ -191,7 +205,7 @@ func local() {}
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			commit := repo(t)
-			base := commit(map[string]string{"internal/x/x.go": before})
+			base := commit(map[string]string{"internal/x/x.go": before, "internal/x/x_test.go": "package x\n"})
 			commit(map[string]string{"internal/x/x.go": tc.after})
 
 			s, err := gather(base)
@@ -261,11 +275,12 @@ func gitT(t *testing.T, args ...string) string {
 func TestGatherReadsTheDiff(t *testing.T) {
 	commit := repo(t)
 	base := commit(map[string]string{
-		"main.go":           "package main\n\nfunc main() {}\n",
-		"internal/x/x.go":   "package x\n\nfunc a() {}\n",
-		"internal/x/old.go": "package x\n",
-		"cmd/main_test.go":  "package cmd\n",
-		"docs/a.md":         "a\n",
+		"main.go":              "package main\n\nfunc main() {}\n",
+		"internal/x/x.go":      "package x\n\nfunc a() {}\n",
+		"internal/x/old.go":    "package x\n",
+		"internal/x/x_test.go": "package x\n",
+		"cmd/main_test.go":     "package cmd\n",
+		"docs/a.md":            "a\n",
 	})
 	head := commit(map[string]string{
 		"internal/x/x.go":   "package x\n\nfunc a() {}\n\nfunc Shared() {}\n",
@@ -289,6 +304,31 @@ func TestGatherReadsTheDiff(t *testing.T) {
 	}, s.Files)
 
 	assert.Equal(t, "3 packages", decide(s).Why)
+}
+
+func TestSharedCodeRunsConsumerTests(t *testing.T) {
+	for _, tc := range []struct {
+		dir    string
+		narrow bool
+	}{
+		{"internal/cli/ops/assign", false},
+		{"internal/localnode", false},
+		{"internal/cli/tasking", true}, // cmd runs its integration tests
+	} {
+		t.Run(tc.dir, func(t *testing.T) {
+			commit := repo(t)
+			path := tc.dir + "/pick.go"
+			base := commit(map[string]string{path: "package sample\nfunc pick() int { return 1 }\n"})
+			commit(map[string]string{path: "package sample\nfunc pick() int { return 2 }\n"})
+			s, err := gather(base)
+			require.NoError(t, err)
+			d := decide(s)
+			assert.Equal(t, tc.narrow, d.Narrow, d.Why)
+			if tc.narrow {
+				assert.Contains(t, d.Packages, "./cmd")
+			}
+		})
+	}
 }
 
 func TestGatherSeesNoBaseAForeignBaseAndADirtyTree(t *testing.T) {

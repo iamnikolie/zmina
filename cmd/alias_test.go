@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/meshing"
+	"github.com/iamnikolie/zmina/internal/peercli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,13 +26,13 @@ func zmAliased(t *testing.T, args ...string) (string, string, error) {
 
 	var out, errb bytes.Buffer
 
-	a := &app{out: &out, err: &errb}
+	a := &app{App: &cli.App{Out: &out, Err: &errb}}
 	root := newRoot(a)
-	root.AddCommand(a.aliasCommand("asks", "todo", "ls"), a.aliasCommand("remark", "note"), a.aliasCommand("brief", "lines", "unacked", "--brief"))
+	root.AddCommand(a.AliasCommand("asks", "todo", "ls"), a.AliasCommand("remark", "note"), a.AliasCommand("brief", "lines", "unacked", "--brief"))
 
 	todo, _, err := root.Find([]string{"todo"})
 	require.NoError(t, err)
-	todo.AddCommand(a.aliasCommand("list", "todo", "ls"))
+	todo.AddCommand(a.AliasCommand("list", "todo", "ls"))
 
 	root.SetArgs(args)
 	err = root.Execute()
@@ -63,14 +66,14 @@ func TestAliasRunsTheNewCommand(t *testing.T) {
 	want, wantErrOut, wantErr := zmAliased(t, "--crew", file, "note", "--if-up", "hello")
 	got, gotErrOut, gotErr := zmAliased(t, "remark", "--if-up", "--crew", file, "hello")
 
-	var we, ge *exitError
+	var we, ge *cli.ExitError
 	require.ErrorAs(t, wantErr, &we)
 	require.ErrorAs(t, gotErr, &ge)
-	assert.Equal(t, exitDown, ge.code)
-	assert.Equal(t, we.msg, ge.msg)
+	assert.Equal(t, meshing.ExitDown, ge.Code)
+	assert.Equal(t, we.Msg, ge.Msg)
 	assert.Equal(t, want, got)
-	assert.Equal(t, 1, strings.Count(gotErrOut, "Error: "+we.msg), "the error is printed once: %s", gotErrOut)
-	assert.Equal(t, 1, strings.Count(wantErrOut, "Error: "+we.msg))
+	assert.Equal(t, 1, strings.Count(gotErrOut, "Error: "+we.Msg), "the error is printed once: %s", gotErrOut)
+	assert.Equal(t, 1, strings.Count(wantErrOut, "Error: "+we.Msg))
 }
 
 // An old name says what it is now once a day for each crew and name, and never on a hook's run.
@@ -100,7 +103,7 @@ func TestAliasNoticeOnceADay(t *testing.T) {
 	require.Len(t, marks, 2)
 
 	for _, m := range marks {
-		old := time.Now().Add(-aliasNoticeEvery - time.Minute)
+		old := time.Now().Add(-cli.AliasNoticeEvery - time.Minute)
 		require.NoError(t, os.Chtimes(m, old, old))
 	}
 
@@ -130,11 +133,11 @@ func TestAliasNoticeOnceADay(t *testing.T) {
 
 // The ticker's run is as quiet as a hook's, whatever word reaches tick.
 func TestAliasQuiet(t *testing.T) {
-	assert.True(t, aliasQuiet("tick", false))
-	assert.True(t, aliasQuiet("sys tick", false))
-	assert.True(t, aliasQuiet("pending", true))
-	assert.False(t, aliasQuiet("todo ls", false))
-	assert.False(t, aliasQuiet("ticker status", false))
+	assert.True(t, cli.AliasQuiet("tick", false))
+	assert.True(t, cli.AliasQuiet("sys tick", false))
+	assert.True(t, cli.AliasQuiet("pending", true))
+	assert.False(t, cli.AliasQuiet("todo ls", false))
+	assert.False(t, cli.AliasQuiet("ticker status", false))
 }
 
 // Runs side by side tell it once between them.
@@ -143,7 +146,7 @@ func TestAliasNoticeOnceAcrossRuns(t *testing.T) {
 	file := filepath.Join(dir, "crew.yaml")
 	require.NoError(t, os.WriteFile(file, []byte("name: acme\n"), 0o600))
 
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	now := time.Now()
 
 	var (
@@ -157,7 +160,7 @@ func TestAliasNoticeOnceAcrossRuns(t *testing.T) {
 		go func() {
 			defer wg.Done()
 
-			if a.aliasNoticeDue("asks", now) {
+			if a.AliasNoticeDue("asks", now) {
 				told.Add(1)
 			}
 		}()
@@ -174,18 +177,18 @@ func TestAliasNoticeOnceAcrossClocks(t *testing.T) {
 	file := filepath.Join(dir, "crew.yaml")
 	require.NoError(t, os.WriteFile(file, []byte("name: acme\n"), 0o600))
 
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	base := time.Now()
 
 	// A later clock first, an earlier one after it: the earlier is not told again.
-	require.True(t, a.aliasNoticeDue("asks", base.Add(time.Second)))
-	assert.False(t, a.aliasNoticeDue("asks", base))
+	require.True(t, a.AliasNoticeDue("asks", base.Add(time.Second)))
+	assert.False(t, a.AliasNoticeDue("asks", base))
 
 	marks, err := filepath.Glob(filepath.Join(dir, "noise", "alias", "????????????????"))
 	require.NoError(t, err)
 	require.Len(t, marks, 1)
 
-	for round, at := range []time.Time{base.Add(-aliasNoticeEvery - time.Minute), base.Add(aliasNoticeEvery + time.Minute)} {
+	for round, at := range []time.Time{base.Add(-cli.AliasNoticeEvery - time.Minute), base.Add(cli.AliasNoticeEvery + time.Minute)} {
 		require.NoError(t, os.Chtimes(marks[0], at, at))
 
 		var (
@@ -204,7 +207,7 @@ func TestAliasNoticeOnceAcrossClocks(t *testing.T) {
 				// Each run reads its own clock, some later than the run that locks first.
 				now := time.Now().Add(time.Duration((i*7)%32) * time.Millisecond)
 
-				if a.aliasNoticeDue("asks", now) {
+				if a.AliasNoticeDue("asks", now) {
 					told.Add(1)
 				}
 			}()
@@ -239,11 +242,11 @@ func TestHelpCompletesTopics(t *testing.T) {
 // No crew file: the notice is said each time and nothing is made where the crew would be.
 func TestAliasNoticeWithoutACrew(t *testing.T) {
 	dir := t.TempDir()
-	a := &app{crew: filepath.Join(dir, "acme", "crew.yaml")}
+	a := &app{App: &cli.App{CrewFile: filepath.Join(dir, "acme", "crew.yaml")}}
 	now := time.Now()
 
-	assert.True(t, a.aliasNoticeDue("asks", now))
-	assert.True(t, a.aliasNoticeDue("asks", now))
+	assert.True(t, a.AliasNoticeDue("asks", now))
+	assert.True(t, a.AliasNoticeDue("asks", now))
 
 	_, err := os.Stat(filepath.Join(dir, "acme"))
 	assert.True(t, errors.Is(err, os.ErrNotExist))
@@ -256,18 +259,18 @@ func TestAliasNoticeKeepsOneFilePerName(t *testing.T) {
 	file := filepath.Join(dir, "crew.yaml")
 	require.NoError(t, os.WriteFile(file, []byte("name: acme\n"), 0o600))
 
-	a := &app{crew: file}
+	a := &app{App: &cli.App{CrewFile: file}}
 	now := time.Now()
 
-	require.True(t, a.aliasNoticeDue("asks", now))
+	require.True(t, a.AliasNoticeDue("asks", now))
 
 	marks, err := filepath.Glob(filepath.Join(dir, "noise", "alias", "*"))
 	require.NoError(t, err)
 	require.Len(t, marks, 1)
 
 	require.NoError(t, os.WriteFile(marks[0]+".lock", nil, 0o600))
-	assert.False(t, a.aliasNoticeDue("asks", now))
-	assert.True(t, a.aliasNoticeDue("todo list", now))
+	assert.False(t, a.AliasNoticeDue("asks", now))
+	assert.True(t, a.AliasNoticeDue("todo list", now))
 
 	all, err := filepath.Glob(filepath.Join(dir, "noise", "alias", "*"))
 	require.NoError(t, err)
@@ -277,7 +280,7 @@ func TestAliasNoticeKeepsOneFilePerName(t *testing.T) {
 // What a far zmina says on its error stream reaches the owner without its old-name notice: this zmina asked with the old
 // word on purpose, and the notice is never taken for the far side's reason.
 func TestDropOldNameNotices(t *testing.T) {
-	assert.Equal(t, "Error: no crew here\n", dropOldNameNotices("Error: no crew here\nzmina space is now zmina org space\n"))
-	assert.Equal(t, "", dropOldNameNotices("zmina connect is now zmina ui connect\n"))
-	assert.Equal(t, "zmina ui is not running\n", dropOldNameNotices("zmina ui is not running\n"))
+	assert.Equal(t, "Error: no crew here\n", peercli.DropOldNameNotices("Error: no crew here\nzmina space is now zmina org space\n"))
+	assert.Equal(t, "", peercli.DropOldNameNotices("zmina connect is now zmina ui connect\n"))
+	assert.Equal(t, "zmina ui is not running\n", peercli.DropOldNameNotices("zmina ui is not running\n"))
 }

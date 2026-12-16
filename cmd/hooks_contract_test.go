@@ -1,15 +1,15 @@
 package cmd
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"encoding/json"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,8 +28,8 @@ func TestHookCommandsResolve(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(ns, "settings.json"),
 		[]byte(`{"statusLine":{"type":"command","command":"/opt/line/status.sh --short"}}`), 0o600))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
-	s, err := a.newShift()
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
+	s, err := a.NewShift()
 	require.NoError(t, err)
 
 	s.Self = "/opt/zmina/zmina"
@@ -117,37 +117,4 @@ func TestHookCommandsResolve(t *testing.T) {
 			assert.True(t, frozen[path][f], "%v: --%s is new; append the line to testdata/hook-lines.txt", args, f)
 		}
 	}
-}
-
-// resolveLine finds the command a line names in this zmina and parses its flags: the command's path and the flags
-// the line sets. A name or flag this zmina does not know fails the test.
-func resolveLine(t *testing.T, args []string) (string, []string) {
-	t.Helper()
-
-	root := newRoot(&app{out: io.Discard, err: io.Discard})
-	c, rest, err := root.Find(args)
-	require.NoError(t, err, "%v", args)
-	require.NotSame(t, root, c, "%v names a command", args)
-
-	// An old name parses no flag itself: the command it runs does.
-	if to, ok := c.Annotations[aliasTo]; ok {
-		return resolveLine(t, append(strings.Fields(to), rest...))
-	}
-	require.NoError(t, c.ParseFlags(rest), "%v: every flag exists", args)
-
-	var flags []string
-
-	c.Flags().Visit(func(f *pflag.Flag) { flags = append(flags, f.Name) })
-
-	return c.CommandPath(), flags
-}
-
-// shellSplit splits a command line zmina quoted (single quotes) the way sh does.
-func shellSplit(t *testing.T, line string) []string {
-	t.Helper()
-
-	out, err := exec.Command("/bin/sh", "-c", `printf '%s\0' `+line).Output()
-	require.NoError(t, err, line)
-
-	return strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
 }

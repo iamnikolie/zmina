@@ -1,7 +1,7 @@
 # zmina-telegram — the owner's asks on Telegram
 
 A zmina plugin and a hub. What reaches the owner reaches his phone, and his presses and words go back as his own answers,
-through zmina's plugin contract (see "Plugins" in `cmd/skill.md`). One Go program, no dependency beyond the zmina module.
+through zmina's plugin contract (see "Plugins" in `zmina skill`). One Go program, no dependency beyond the zmina module.
 
 | Class | On the phone |
 |---|---|
@@ -199,7 +199,7 @@ The hub can live on a server that is always up, with crews of their own users on
 What each piece needs, and whose hand it is (the hub's code installs, opens or widens nothing):
 
 - **One binary for everyone on the server, root's.** A crew's ticker runs its plugin only when the program is owned by
-  the crew's user or root and no one else can write it (see "Plugins" in `cmd/skill.md`), so the hub user's own copy
+  the crew's user or root and no one else can write it (see "Plugins" in `zmina skill`), so the hub user's own copy
   cannot be another user's plugin. Root installs one copy that the hub's user and every crew user run:
 
   ```

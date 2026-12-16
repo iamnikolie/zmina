@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -48,8 +49,8 @@ func TestAnAcceptIsToldToTheFiler(t *testing.T) {
 	require.Len(t, lines, 1)
 	assert.Contains(t, lines[0], "T-1 accepted in review T-2 at "+head[:8]+": fix the login form; it is not merged yet (zmina task show T-1)")
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		cards := shift.ReadCards(s.Crew.Layout(), "lead")
 		require.NotEmpty(t, cards)
 		assert.Equal(t, "T-1", cards[len(cards)-1].Task, "the line is about the task, so a newer line on it marks it")
@@ -102,8 +103,8 @@ func TestReviewFilerSkips(t *testing.T) {
 	file := reviewCrew(t, reviewSeats+"  lead: {}\n", "auto_review: on\n")
 	withRole(t, file, "dev#2", func(rs *shift.RoleState) { rs.Instance = true })
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		for by, want := range map[string]string{
 			"lead":       "lead",
 			"dev#2":      "dev#2",

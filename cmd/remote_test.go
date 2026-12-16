@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -78,9 +80,9 @@ func TestRemoteExitCodePasses(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "exit"), []byte("3"), 0o600))
 
 	_, _, err := zm(t, file, "peek", "far/ops", "dev")
-	var ee *exitError
+	var ee *cli.ExitError
 	require.True(t, errors.As(err, &ee), "%v", err)
-	assert.Equal(t, 3, ee.code)
+	assert.Equal(t, 3, ee.Code)
 }
 
 func TestRemoteRefusals(t *testing.T) {

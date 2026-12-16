@@ -9,13 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/checkup"
+	"github.com/iamnikolie/zmina/internal/cli/ops/budget"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // holdBook writes the holds file of a crew: a hold of the Claude 5-hour window at 97%, resetting at reset.
@@ -24,38 +26,6 @@ func holdBook(t *testing.T, c *crew.Crew, reset time.Time, ask string) {
 
 	require.NoError(t, limits.WriteBook(c.Layout().Limits(), limits.Book{Holds: []limits.Hold{
 		{Plan: limits.PlanClaude, Window: limits.WindowFiveHour, Reset: reset, Since: reset.Add(-3 * time.Hour), Used: 97, Ask: ask}}}))
-}
-
-func TestLimitsTextShowsTheMarksAndTheHolds(t *testing.T) {
-	marks := limits.DefaultThresholds()
-	marks.Codex.Hold[limits.WindowWeek] = 97
-
-	r := limits.Report{
-		Policy:     limits.DefaultPolicy(),
-		Thresholds: &marks,
-		Holds: []limits.HoldInfo{{
-			Hold:  limits.Hold{Plan: limits.PlanClaude, Window: limits.WindowFiveHour, Reset: limitsNow.Add(42 * time.Minute), Used: 97},
-			Roles: []string{"dispatcher", "dev"}, Lines: 14,
-		}},
-	}
-
-	var out strings.Builder
-	require.NoError(t, writeLimits(&out, r, limitsNow))
-
-	assert.Equal(t, `claude   unknown (no status line has drawn the limits yet)
-codex    unknown (no Codex rollout with the limits found)
-policy   claude: pinned work only from 80%, nothing from 99% · codex: pinned work only from 80%
-pace     claude unknown, all work runs · codex unknown, all work runs
-marks    claude: warn 75%, checkpoint 90%, hold 5h 97%, 7d off · codex: warn 75%, checkpoint 90%, hold week 97%
-hold     claude 5h window at 97%, until 21:40 (2 roles, 14 lines waiting); the owner's own line passes
-`, out.String())
-
-	out.Reset()
-
-	off := limits.Thresholds{}
-	r.Thresholds, r.Holds = &off, nil
-	require.NoError(t, writeLimits(&out, r, limitsNow))
-	assert.Contains(t, out.String(), "marks    off\n")
 }
 
 func TestLimitsFlowShowsTheMarksAndTheHolds(t *testing.T) {
@@ -97,7 +67,7 @@ func TestLimitsFlowShowsTheMarksAndTheHolds(t *testing.T) {
 	out, _, err = zm(t, crewFile, "limits")
 	require.NoError(t, err)
 	assert.Contains(t, out, fmt.Sprintf("hold     claude 5h window at 97%%, until %s (2 roles, 2 lines waiting); the owner's own line passes\n",
-		clock(reset, time.Now().UTC())), out) // the weekday with it when the reset is past midnight
+		cli.ReaderClock(reset, time.Now().UTC())), out) // the weekday with it when the reset is past midnight
 
 	out, _, err = zm(t, crewFile, "limits", "--json")
 	require.NoError(t, err)
@@ -243,10 +213,10 @@ func TestDoctorSaysThePlanHoldAndWhoItKeeps(t *testing.T) {
 	st.Role("dev").Inbox = []string{"[dispatcher] look at T-1", "[dispatcher] and T-2"}
 	st.Notes = []string{"a note"}
 
-	var got []check
+	var got []cli.DoctorCheck
 
-	checkPlanHolds(c, st, now, func(name, level, format string, args ...any) {
-		got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+	checkup.CheckPlanHolds(c, st, now, func(name, level, format string, args ...any) {
+		got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 
 	require.Len(t, got, 1)
@@ -258,8 +228,8 @@ func TestDoctorSaysThePlanHoldAndWhoItKeeps(t *testing.T) {
 	// A hold that is over is not said.
 	got = nil
 
-	checkPlanHolds(c, st, now.Add(2*time.Hour), func(name, level, format string, args ...any) {
-		got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+	checkup.CheckPlanHolds(c, st, now.Add(2*time.Hour), func(name, level, format string, args ...any) {
+		got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 	assert.Empty(t, got)
 
@@ -270,8 +240,8 @@ func TestDoctorSaysThePlanHoldAndWhoItKeeps(t *testing.T) {
 	require.NoError(t, limits.WriteBook(cc.Layout().Limits(), limits.Book{Holds: []limits.Hold{
 		{Plan: limits.PlanCodex, Window: limits.WindowWeek, Reset: now.Add(48 * time.Hour), Since: now, Used: 98}}}))
 
-	checkPlanHolds(cc, nil, now, func(name, level, format string, args ...any) {
-		got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+	checkup.CheckPlanHolds(cc, nil, now, func(name, level, format string, args ...any) {
+		got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 	require.Len(t, got, 1)
 	assert.NotContains(t, got[0].Detail, "dispatcher is held too", "no Codex role: nobody is held, and the dispatcher is Claude's")
@@ -287,13 +257,13 @@ func TestDoctorLeavesOutAFailedTurnsHoldThePlanHoldCovers(t *testing.T) {
 	hold := []shift.FailureHold{{Role: "dev", Text: "limit", Until: now.Add(time.Hour)}}
 
 	// No plan hold: the failed turn's stays.
-	assert.Equal(t, hold, supersededFailureHolds(c, nil, hold, now))
+	assert.Equal(t, hold, checkup.SupersededFailureHolds(c, nil, hold, now))
 
 	holdBook(t, c, now.Add(2*time.Hour), "")
-	assert.Empty(t, supersededFailureHolds(c, nil, hold, now), "the plan's hold ends later: it is the one doctor says")
+	assert.Empty(t, checkup.SupersededFailureHolds(c, nil, hold, now), "the plan's hold ends later: it is the one doctor says")
 
 	holdBook(t, c, now.Add(30*time.Minute), "")
-	assert.Equal(t, hold, supersededFailureHolds(c, nil, hold, now), "the failed turn's ends later: it is still said")
+	assert.Equal(t, hold, checkup.SupersededFailureHolds(c, nil, hold, now), "the failed turn's ends later: it is still said")
 }
 
 func TestLimitsSnapshotReadsOnlyThePlansTheCrewBills(t *testing.T) {
@@ -310,9 +280,9 @@ func TestLimitsSnapshotReadsOnlyThePlansTheCrewBills(t *testing.T) {
 		now.Add(time.Hour).Unix())), now.Add(-time.Minute))
 	require.NoError(t, err)
 
-	a := &app{out: &strings.Builder{}, err: &strings.Builder{}, crew: crewFile}
+	a := &app{App: &cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}}
 
-	snap := a.limitsSnapshot(now)
+	snap := budget.LimitsSnapshot(a.App, now)
 	require.NotNil(t, snap)
 	require.NotNil(t, snap.Claude)
 	assert.Equal(t, 97.0, snap.Claude.FiveHour.Used)
@@ -322,20 +292,20 @@ func TestLimitsSnapshotReadsOnlyThePlansTheCrewBills(t *testing.T) {
 	crewFile = testCrew(t, "  codex-dev:\n    runtime: codex\ntimezone: UTC\n")
 	limitsRollout(t, filepath.Join(os.Getenv("HOME"), ".codex"), now.Add(-time.Minute), 99, now.Add(24*time.Hour))
 
-	snap = (&app{out: &strings.Builder{}, err: &strings.Builder{}, crew: crewFile}).limitsSnapshot(now)
+	snap = budget.LimitsSnapshot(&cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}, now)
 	require.NotNil(t, snap)
 	require.NotNil(t, snap.Codex)
 	assert.Equal(t, 99.0, snap.Codex.Week.Used)
 
 	// Every threshold off: nothing is judged, so nothing is read; the empty report still lets the beat end a hold on the book.
 	crewFile = testCrew(t, "limits:\n  claude: {warn: off, checkpoint: off, hold: off}\n  codex: {warn: off, checkpoint: off, hold: off}\n")
-	snap = (&app{out: &strings.Builder{}, err: &strings.Builder{}, crew: crewFile}).limitsSnapshot(now)
+	snap = budget.LimitsSnapshot(&cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: crewFile}, now)
 	require.NotNil(t, snap)
 	assert.Nil(t, snap.Claude)
 	assert.Nil(t, snap.Codex)
 
 	// A crew file that does not load: none either, and no error of its own.
-	assert.Nil(t, (&app{out: &strings.Builder{}, err: &strings.Builder{}, crew: filepath.Join(t.TempDir(), "none.yaml")}).limitsSnapshot(now))
+	assert.Nil(t, budget.LimitsSnapshot(&cli.App{Out: &strings.Builder{}, Err: &strings.Builder{}, CrewFile: filepath.Join(t.TempDir(), "none.yaml")}, now))
 }
 
 // The beat judges the thresholds: a Claude plan found at the hold share holds, tells, and starts nothing the ticker keeps up.
@@ -404,7 +374,7 @@ func TestLimitsReleaseLiftsAHoldByHand(t *testing.T) {
 
 	reset := time.Now().UTC().Add(90 * time.Minute).Truncate(time.Minute)
 
-	item, err := askStore(c).Add(asks.Ask{Kind: asks.Check, Title: "claude 5h window held", Role: "ticker", By: "limits-hold", Blocks: "dispatcher"}, time.Now())
+	item, err := cli.AskStore(c).Add(asks.Ask{Kind: asks.Check, Title: "claude 5h window held", Role: "ticker", By: "limits-hold", Blocks: "dispatcher"}, time.Now())
 	require.NoError(t, err)
 	holdBook(t, c, reset, item.ID)
 
@@ -444,7 +414,7 @@ func TestLimitsReleaseLiftsAHoldByHand(t *testing.T) {
 	require.Len(t, book.Waits, 1)
 	assert.Equal(t, "dev", book.Waits[0].Role)
 
-	got, err := askStore(c).Get(item.ID)
+	got, err := cli.AskStore(c).Get(item.ID)
 	require.NoError(t, err)
 	assert.False(t, got.Open(), "its todo item closes")
 
@@ -495,11 +465,11 @@ func TestDoctorSaysAHoldsFileThatDoesNotReadOrIsNewer(t *testing.T) {
 
 	require.NoError(t, os.MkdirAll(c.Layout().Limits(), 0o700))
 
-	lines := func() []check {
-		var got []check
+	lines := func() []cli.DoctorCheck {
+		var got []cli.DoctorCheck
 
-		checkPlanHolds(c, nil, time.Now(), func(name, level, format string, args ...any) {
-			got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+		checkup.CheckPlanHolds(c, nil, time.Now(), func(name, level, format string, args ...any) {
+			got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 		})
 
 		return got
@@ -551,13 +521,13 @@ func TestLsAndDoctorSayTheRolesWaitingTheirTurnAfterARelease(t *testing.T) {
 	ex := r.mustRun("explain", "dev")
 	assert.Contains(t, ex, "queue: waiting its turn in the release of the claude plan until Sat 12:02 UTC")
 
-	var got []check
+	var got []cli.DoctorCheck
 
 	st, err := shift.Read(c.StateDir())
 	require.NoError(t, err)
 
-	checkPlanHolds(c, st, r.now, func(name, level, format string, args ...any) {
-		got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+	checkup.CheckPlanHolds(c, st, r.now, func(name, level, format string, args ...any) {
+		got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 	require.Len(t, got, 1)
 	assert.Equal(t, "ok", got[0].Level)

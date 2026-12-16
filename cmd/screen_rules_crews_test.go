@@ -7,10 +7,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // withLimitWording puts a screen-rules.yaml in the rig's crew directory that reads a wording as a usage-limit notice, under
@@ -27,9 +27,9 @@ func (r *explainRig) withLimitWording(id, wording string) {
 func (r *explainRig) shiftOf() *shift.Shift {
 	r.t.Helper()
 
-	a := &app{out: os.Stderr, err: os.Stderr, crew: r.crewFile, shiftSeams: r.seams()}
+	a := &app{App: &cli.App{Out: os.Stderr, Err: os.Stderr, CrewFile: r.crewFile, ShiftSeams: r.seams()}}
 
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	require.NoError(r.t, err)
 
 	return s
@@ -111,15 +111,15 @@ func TestTwoCrewsReadTheirOwnScreenRulesConcurrently(t *testing.T) {
 // never reads one crew's panes by another's rows.)
 func TestNoReaderUsesATableKeptForTheProcess(t *testing.T) {
 	allowed := map[string]int{
-		"../internal/shift/shift.go": 1, // Shift.ScreenRules: the embedded table when the shift has no crew rules
-		"screen_reader.go":           1, // screenReader.table: the same, for a reader built with none
-		"root.go":                    1, // newShift: the base the crew's file is read over
-		"screen_rules.go":            1, // doctor: the base the crew's file is read over
+		"../internal/shift/shift.go":               1, // Shift.ScreenRules: the embedded table when the shift has no crew rules
+		"../internal/screenview/reader.go":         1, // Reader.Table: the same, for a reader built with none
+		"../internal/cli/state.go":                 1, // App.NewShift: the base the crew's file is read over
+		"../internal/cli/checkup/doctor_checks.go": 1, // checkScreenRules: doctor's base the crew's file is read over
 	}
 
 	var found = map[string]int{}
 
-	for _, dir := range []string{".", "../internal/shift"} {
+	for _, dir := range []string{".", "../internal/shift", "../internal/cli", "../internal/cli/*", "../internal/screenview"} {
 		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		require.NoError(t, err)
 

@@ -29,3 +29,15 @@ func TestSignalEndsTheCommandWithTheTerminalBack(t *testing.T) {
 		s.restored()
 	}
 }
+
+// Closing the window must stop the child. Linux returns EIO for terminal
+// settings after the master closes, so restoration is checked with a live
+// terminal in TestWindowSizeFollows and the signal tests above.
+func TestWindowHangupStopsTheCommand(t *testing.T) {
+	s := readScreenUntil(t, "ready")
+	done := s.run(ready+"exec sleep 60", upper{})
+	s.waitFor("ready")
+
+	require.NoError(t, s.typed.Close())
+	require.Error(t, result(t, done))
+}

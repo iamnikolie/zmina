@@ -2,10 +2,6 @@ package cmd
 
 import (
 	"bytes"
-	"context"
-	"errors"
-	"image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,25 +10,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli/clitest"
+
 	"github.com/creack/pty"
 	"github.com/iamnikolie/zmina/internal/chat"
 	"github.com/iamnikolie/zmina/internal/imgpaste"
-	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/term"
 )
-
-// tinyPNG is an image a screenshot could be.
-func tinyPNG(t *testing.T) []byte {
-	t.Helper()
-
-	var b bytes.Buffer
-
-	require.NoError(t, png.Encode(&b, image.NewGray(image.Rect(0, 0, 3, 3))))
-
-	return b.Bytes()
-}
 
 // zmStdin is zm with stdin given to the command.
 func zmStdin(t *testing.T, crewFile string, stdin []byte, args ...string) (string, string, error) {
@@ -51,7 +37,7 @@ func zmStdin(t *testing.T, crewFile string, stdin []byte, args ...string) (strin
 // The far end of a pasted image: stored in the role's chat-files, named by its content, its path the one line printed.
 func TestPastePutStoresTheImageForTheRole(t *testing.T) {
 	file := testCrew(t, "  alex: {}\n")
-	data := tinyPNG(t)
+	data := clitest.TinyPNG(t)
 
 	out, _, err := zmStdin(t, file, data, "_paste-put", "alex", "--ext=png")
 	require.NoError(t, err)
@@ -82,7 +68,7 @@ func TestPastePutStoresTheImageForTheRole(t *testing.T) {
 
 func TestPastePutRefuses(t *testing.T) {
 	file := testCrew(t, "  alex: {}\n")
-	data := tinyPNG(t)
+	data := clitest.TinyPNG(t)
 
 	for _, c := range []struct {
 		name  string
@@ -112,7 +98,7 @@ func TestPastePutRefuses(t *testing.T) {
 // The weekly tidy-up removes what _paste-put stored, and not what Chat keeps under a name that starts alike.
 func TestPastePutTidiesOnlyWhatItStored(t *testing.T) {
 	file := testCrew(t, "  alex: {}\n")
-	data := tinyPNG(t)
+	data := clitest.TinyPNG(t)
 
 	out, _, err := zmStdin(t, file, data, "_paste-put", "alex", "--ext=png")
 	require.NoError(t, err)
@@ -152,32 +138,11 @@ func TestPastePutRefusesARolePlacedAway(t *testing.T) {
 		"\nclaude: /usr/bin/true\nremote_control: false\nhome: alpha\nnodes:\n  alpha: {}\n  beta: {}\nroles:\n"+
 		"  dispatcher:\n    boot: hello\n  alex: {place: beta}\n  sam: {}\n"), 0o600))
 
-	_, _, err := zmStdin(t, office, tinyPNG(t), "_paste-put", "alex", "--ext=png")
+	_, _, err := zmStdin(t, office, clitest.TinyPNG(t), "_paste-put", "alex", "--ext=png")
 	require.ErrorContains(t, err, "alex runs on beta, not here")
 
-	_, _, err = zmStdin(t, office, tinyPNG(t), "_paste-put", "sam", "--ext=png")
+	_, _, err = zmStdin(t, office, clitest.TinyPNG(t), "_paste-put", "sam", "--ext=png")
 	require.NoError(t, err)
-}
-
-func TestFarPastePath(t *testing.T) {
-	got, err := farPastePath("note from the far shell\n/srv/x/chat-files/h/i/data.png\n")
-	require.NoError(t, err)
-	assert.Equal(t, "/srv/x/chat-files/h/i/data.png", got)
-
-	for _, out := range []string{"", "\n", "relative/data.png", "/a/\x1b[2Jb.png", "ok\n"} {
-		_, err = farPastePath(out)
-		assert.Error(t, err, "%q", out)
-	}
-}
-
-func TestPasteExplainsWhyAnImageWasNotTaken(t *testing.T) {
-	to := &pasteTarget{node: "node-b"}
-	boom := errors.New("exit status 1")
-
-	assert.EqualError(t, to.explain(boom, "Error: unknown command \"_paste-put\" for \"zmina\"\nRun 'zmina --help'"),
-		"zmina on node-b is too old to take pasted images: update it there")
-	assert.EqualError(t, to.explain(boom, "Error: image is over 8 MiB\n"), "image is over 8 MiB")
-	assert.EqualError(t, to.explain(boom, ""), "exit status 1")
 }
 
 // syncBuffer is what a running command's output goes to while the test reads it.
@@ -243,7 +208,7 @@ func attachPasting(t *testing.T, fail bool, typed func(local string) string) (sh
 	require.NoError(t, os.MkdirAll(desktop, 0o700))
 
 	local := filepath.Join(desktop, "Screenshot 2026-12-16 at 12.58.23.png")
-	require.NoError(t, os.WriteFile(local, tinyPNG(t), 0o600))
+	require.NoError(t, os.WriteFile(local, clitest.TinyPNG(t), 0o600))
 
 	typedSide, tty, err := pty.Open()
 	require.NoError(t, err)
@@ -277,7 +242,7 @@ func attachPasting(t *testing.T, fail bool, typed func(local string) string) (sh
 	}
 
 	// With the bridge off the command is on the terminal itself, and its own stty (the far node here) is not undone by zmina.
-	if os.Getenv(pasteOffEnv) != "off" {
+	if os.Getenv("ZMINA_ATTACH_PASTE") != "off" {
 		after, err := term.GetState(int(tty.Fd()))
 		require.NoError(t, err)
 		assert.Equal(t, before, after, "the terminal is given back as it was")
@@ -298,7 +263,7 @@ func TestRemoteAttachCarriesAPastedImage(t *testing.T) {
 	assert.Contains(t, shown, "got:"+begin+"/srv/beta/chat-files/h/i/data.png"+end)
 	assert.NotContains(t, shown, "Screenshot")
 	assert.Empty(t, said)
-	assert.Equal(t, tinyPNG(t), got, "the far node was sent the file's bytes")
+	assert.Equal(t, clitest.TinyPNG(t), got, "the far node was sent the file's bytes")
 	assert.Contains(t, calls, "--config acme-office _paste-put --ext=png alex\n")
 }
 
@@ -349,34 +314,9 @@ func TestRemoteAttachDoesNotSendAFileThatIsNoImage(t *testing.T) {
 	assert.Empty(t, got, "and no byte of the file was sent")
 }
 
-// What is told to upload is checked before any command runs, whoever asks.
-func TestPasteUploadChecksTheBytesBeforeRunningAnything(t *testing.T) {
-	dir := t.TempDir()
-	ran := filepath.Join(dir, "ran")
-	far := filepath.Join(dir, "far")
-	require.NoError(t, os.WriteFile(far, []byte("#!/bin/sh\ncat > "+ran+"\necho /srv/x/data.png\n"), 0o700))
-
-	to := &pasteTarget{node: "node-b", addr: mesh.Addr{Cmd: far}, role: "alex"}
-
-	for name, data := range map[string][]byte{
-		"text":  []byte("hello"),
-		"empty": nil,
-		"huge":  append(tinyPNG(t), make([]byte, chat.MaxFileBytes)...),
-	} {
-		_, err := to.upload(context.Background(), "/x/Screenshot.png", data)
-		require.Error(t, err, name)
-		assert.NoFileExists(t, ran, name)
-	}
-
-	path, err := to.upload(context.Background(), "/x/Screenshot.png", tinyPNG(t))
-	require.NoError(t, err)
-	assert.Equal(t, "/srv/x/data.png", path)
-	assert.Equal(t, tinyPNG(t), mustRead(t, ran))
-}
-
 // ZMINA_ATTACH_PASTE=off is the way back: ssh on the terminal itself, nothing looked at.
 func TestRemoteAttachPasteCanBeSwitchedOff(t *testing.T) {
-	t.Setenv(pasteOffEnv, "off")
+	t.Setenv("ZMINA_ATTACH_PASTE", "off")
 
 	var typedPath string
 

@@ -9,14 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/alarm"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -25,31 +26,6 @@ const (
 	// assignOn is reconcile with the one part the commands use: a task or a line for a seat that is down starts it.
 	assignOn = "reconcile: {assign: true}\n"
 )
-
-// inboxOf is what waits in a role's queue, as the saved state has it.
-func inboxOf(t *testing.T, file, role string) []string {
-	t.Helper()
-
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
-
-	var got []string
-
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
-		got = append(got, s.State.Role(role).Inbox...)
-
-		return nil
-	}))
-
-	return got
-}
-
-// withRole changes a role's saved state, as a command holding the lock would.
-func withRole(t *testing.T, file, role string, fn func(rs *shift.RoleState)) {
-	t.Helper()
-
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
-	require.NoError(t, a.withState(func(s *shift.Shift) error { fn(s.State.Role(role)); return nil }))
-}
 
 // A task given to a seat that is down starts it, in the task's place, with the packet queued: the first line stays what scripts read.
 func TestTaskNewStartsADownSeatWithReconcileAssign(t *testing.T) {
@@ -139,14 +115,14 @@ func TestTaskNewNotStartedKeepsTheHintAndSaysWhy(t *testing.T) {
 			require.NoError(t, err)
 		}, "it is asleep"},
 		"the shift is stopped": {func(t *testing.T, file string) {
-			a := &app{out: io.Discard, err: io.Discard, crew: file}
-			require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Stopped = time.Now(); return nil }))
+			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
+			require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Stopped = time.Now(); return nil }))
 		}, "the shift is stopped"},
 		"its plan is held": {func(t *testing.T, file string) {
 			holdBook(t, mustCrew(t, file), time.Now().UTC().Add(2*time.Hour), "")
 		}, "its plan is held (zmina limits)"},
 		"it holds other work": {func(t *testing.T, file string) {
-			_, err := taskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "an earlier task"}, time.Now())
+			_, err := cli.TaskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "an earlier task"}, time.Now())
 			require.NoError(t, err)
 		}, "it holds T-1, which comes first"},
 	} {
@@ -205,7 +181,7 @@ func TestTaskNewRouteCopyIsStartedAsACopy(t *testing.T) {
 func TestTaskSetRoleStartsADownSeat(t *testing.T) {
 	file := testCrew(t, assignSeats+assignOn)
 
-	_, err := taskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "fix the form"}, time.Now())
+	_, err := cli.TaskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "fix the form"}, time.Now())
 	require.NoError(t, err)
 
 	out, errOut, err := zm(t, file, "task", "set", "T-1", "open", "--role", "dev2")
@@ -222,7 +198,7 @@ func TestTaskSetRoleStartsADownSeat(t *testing.T) {
 	assert.Equal(t, "T-1 · dev2 · open\n", out)
 
 	// A copy.
-	_, err = taskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "and the footer"}, time.Now())
+	_, err = cli.TaskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "and the footer"}, time.Now())
 	require.NoError(t, err)
 
 	out, _, err = zm(t, file, "task", "set", "T-2", "open", "--role", "dev#2")
@@ -234,7 +210,7 @@ func TestTaskSetRoleStartsADownSeat(t *testing.T) {
 func TestTaskSetRoleWithAssignOffQueuesAsBefore(t *testing.T) {
 	file := testCrew(t, assignSeats)
 
-	_, err := taskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "fix the form"}, time.Now())
+	_, err := cli.TaskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "fix the form"}, time.Now())
 	require.NoError(t, err)
 
 	out, errOut, err := zm(t, file, "task", "set", "T-1", "open", "--role", "dev2")
@@ -249,7 +225,7 @@ func TestTaskSetRoleNotStartedKeepsTheQueueAndSaysWhy(t *testing.T) {
 	file := testCrew(t, assignSeats+assignOn)
 
 	gone := filepath.Join(filepath.Dir(file), "no-such-worktree")
-	_, err := taskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "fix the form", Worktree: gone}, time.Now())
+	_, err := cli.TaskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "fix the form", Worktree: gone}, time.Now())
 	require.NoError(t, err)
 
 	out, errOut, err := zm(t, file, "task", "set", "T-1", "open", "--role", "dev2")
@@ -269,7 +245,7 @@ func TestTaskSetRoleNotStartedKeepsTheQueueAndSaysWhy(t *testing.T) {
 	ok := filepath.Join(filepath.Dir(file), "worktree-here")
 	require.NoError(t, os.MkdirAll(ok, 0o700))
 
-	_, err = taskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "pick a colour", Worktree: ok}, time.Now())
+	_, err = cli.TaskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "pick a colour", Worktree: ok}, time.Now())
 	require.NoError(t, err)
 	withRole(t, file, "dev2", func(rs *shift.RoleState) { rs.Held = false })
 
@@ -283,7 +259,7 @@ func TestTaskSetRoleNotStartedKeepsTheQueueAndSaysWhy(t *testing.T) {
 func parkItem(t *testing.T, file string, it later.Item) {
 	t.Helper()
 
-	_, err := laterStore(mustCrew(t, file)).Add(it, time.Now())
+	_, err := cli.LaterStore(mustCrew(t, file)).Add(it, time.Now())
 	require.NoError(t, err)
 }
 
@@ -457,8 +433,8 @@ func TestSendWhenIdleDoesNotWakeASleepingSeat(t *testing.T) {
 	require.NotEmpty(t, func() []alarm.Alarm {
 		var pending []alarm.Alarm
 
-		a := &app{out: io.Discard, err: io.Discard, crew: file}
-		require.NoError(t, a.readState(func(s *shift.Shift) error { pending = s.Alarms.Pending(); return nil }))
+		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
+		require.NoError(t, a.ReadState(func(s *shift.Shift) error { pending = s.Alarms.Pending(); return nil }))
 
 		return pending
 	}())
@@ -476,7 +452,7 @@ func TestARolesTaskForADownSeatStartsNothing(t *testing.T) {
 	file := testCrew(t, assignSeats+"  dev3: {}\n"+assignOn)
 	parkItem(t, file, later.Item{Text: "rotate the deploy key"})
 
-	_, err := taskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "fix the form"}, time.Now())
+	_, err := cli.TaskStore(mustCrew(t, file)).Add(task.Task{Role: "dev", Asked: "fix the form"}, time.Now())
 	require.NoError(t, err)
 
 	as(t, "dev3")
@@ -520,7 +496,7 @@ func TestStartsSeatsNamesWhoMay(t *testing.T) {
 	for by, want := range map[string]bool{"hand": true, "ui": true, "ticker": true, "dispatcher": true, "dev": false, "dev2#2": false,
 		"codex-thread": false, "": false} {
 		s.By = by
-		assert.Equal(t, want, startsSeats(s), "%q", by)
+		assert.Equal(t, want, assign.StartsSeats(s), "%q", by)
 	}
 }
 
@@ -566,8 +542,8 @@ func TestADownByTheDispatcherIsRoutineOnlyWithAssign(t *testing.T) {
 
 			putDownBy(t, file, c.role, c.who, c.task)
 
-			a := &app{out: io.Discard, err: io.Discard, crew: file}
-			require.NoError(t, a.readState(func(s *shift.Shift) error {
+			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
+			require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 				assert.Equal(t, c.held, s.State.Role(c.role).Held)
 
 				return nil
@@ -599,8 +575,8 @@ func TestAStopByTheDispatcherLeavesSeatsHeld(t *testing.T) {
 	_, _, err = zm(t, file, "stop", "--clear")
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		assert.True(t, s.State.Role("dev").Held)
 
 		return nil
@@ -613,7 +589,7 @@ func putDownBy(t *testing.T, file, role, who string, hasTask bool) {
 	as(t, "")
 
 	if hasTask {
-		_, err := taskStore(mustCrew(t, file)).Add(task.Task{Role: role, Asked: "fix the form"}, time.Now())
+		_, err := cli.TaskStore(mustCrew(t, file)).Add(task.Task{Role: role, Asked: "fix the form"}, time.Now())
 		require.NoError(t, err)
 	}
 

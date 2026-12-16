@@ -32,6 +32,14 @@ func good() AcceptFacts {
 	}
 }
 
+func TestAcceptRoutingAndCommandInventory(t *testing.T) {
+	f := good()
+	f.Diff = []Change{{Path: "internal/cli/ruling/route.go", Lines: []string{"return 2"}}, {Path: "cmd/testdata/commands.txt", Lines: []string{"  flag --example bool=false"}}}
+	if v := Accept(f); v.Answer != Yes {
+		t.Fatalf("ordinary CLI change sent to owner: %+v", v.Failed())
+	}
+}
+
 func TestAcceptYes(t *testing.T) {
 	v := Accept(good())
 	if v.Answer != Yes {
@@ -122,12 +130,12 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"criteria store", "rules", "internal/criteria/check.go (criteria and checker)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/criteria/check.go", Lines: []string{"\treturn c"}})
 		}},
-		{"criteria command", "rules", "cmd/criteria.go (criteria and checker)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/criteria.go", Lines: []string{"\treturn nil"}})
+		{"criteria command", "rules", "internal/cli/ruling/criteria.go (criteria and checker)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/ruling/criteria.go", Lines: []string{"\treturn nil"}})
 		}},
 		// What the engine stands on outside internal/rule: each a change only the owner may let into main.
-		{"rules command code", "rules", "cmd/rules_on.go (rules engine: modes, facts, takes, journal)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/rules_on.go", Lines: []string{"	return true"}})
+		{"rules command code", "rules", "internal/cli/ruling/rules_on.go (rules engine: modes, facts, takes, journal)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/ruling/rules_on.go", Lines: []string{"	return true"}})
 		}},
 		{"rule writer", "rules", "internal/crew/rules.go (rules: key and who wrote it)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/crew/rules.go", Lines: []string{"	return true"}})
@@ -138,11 +146,11 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"hidden verdict", "rules", "internal/asks/rule.go (verdict on the ask)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/asks/rule.go", Lines: []string{"	return nil"}})
 		}},
-		{"redo demotion call", "rules", "cmd/todo.go (answers: a redo's demotion, a verdict compared)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/todo.go", Lines: []string{"\t\t\tif err := ruleDemote(s, ask, by, words); err != nil {"}})
+		{"redo demotion call", "rules", "internal/cli/asking/todo.go (answers: a redo's demotion, a verdict compared)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/asking/todo.go", Lines: []string{"\t\t\tif err := ruleDemote(s, ask, by, words); err != nil {"}})
 		}},
-		{"lead's answer", "rules", "cmd/todo_lead.go (a lead's answers: a verdict compared)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/todo_lead.go", Lines: []string{"\treturn nil"}})
+		{"lead's answer", "rules", "internal/cli/asking/todo_lead.go (a lead's answers: a verdict compared)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/asking/todo_lead.go", Lines: []string{"\treturn nil"}})
 		}},
 		{"close by the rule", "rules", "internal/asks/asks.go (asks: closed by the rule, a verdict hidden)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/asks/asks.go", Lines: []string{"\treturn it, nil"}})
@@ -150,11 +158,17 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"who closed", "rules", "internal/ledger/ledger.go (ledger: who closed a task, bound or not)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/ledger/ledger.go", Lines: []string{"\t\t\t\tUnbound: false}"}})
 		}},
-		{"owner hand", "rules", "cmd/owner_hand.go (the owner's hand)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/owner_hand.go", Lines: []string{"	return nil"}})
+		{"priority mode", "rules", "internal/cli/rules.go (rules engine: priority mode)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/rules.go", Lines: []string{"return crew.RuleOff"}})
 		}},
-		{"push checks", "rules", "cmd/todo_action.go (crew push checks)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/todo_action.go", Lines: []string{"	return \"\""}})
+		{"ask store", "rules", "internal/cli/ask_store.go (asks: store used by rules and answers)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/ask_store.go", Lines: []string{"return store"}})
+		}},
+		{"owner hand", "rules", "internal/cli/actor.go (the owner's hand: who acts)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/actor.go", Lines: []string{"	return nil"}})
+		}},
+		{"push checks", "rules", "internal/cli/asking/todo_action.go (crew push checks)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/asking/todo_action.go", Lines: []string{"	return \"\""}})
 		}},
 		{"gate", "rules", "internal/loop/loop.go (merge loop and its gate)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "internal/loop/loop.go", Lines: []string{"	return r"}})
@@ -177,8 +191,8 @@ func TestAcceptOneFactFails(t *testing.T) {
 		{"rules key yaml", "rules", "examples/acme.yaml (rules: key)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "examples/acme.yaml", Lines: []string{"rules:", "  accept: shadow"}})
 		}},
-		{"rules key go", "rules", "cmd/seat.go (rules: key)", func(f *AcceptFacts) {
-			f.Diff = append(f.Diff, Change{Path: "cmd/seat.go", Lines: []string{"\tcase \"rules\":"}})
+		{"rules key go", "rules", "internal/cli/crewing/seat.go (rules: key)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/cli/crewing/seat.go", Lines: []string{"\tcase \"rules\":"}})
 		}},
 		{"skill rules section", "rules", "cmd/skill.md (Rules section)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "cmd/skill.md", Lines: []string{"x"},
@@ -186,6 +200,10 @@ func TestAcceptOneFactFails(t *testing.T) {
 		}},
 		{"skill rules section file", "rules", "cmd/skill_230_rules.md (Rules section)", func(f *AcceptFacts) {
 			f.Diff = append(f.Diff, Change{Path: "cmd/skill_230_rules.md", Lines: []string{"x"},
+				Headings: []string{"Rules — how a kind did in shadow"}})
+		}},
+		{"skill rules section file, its home now", "rules", "internal/reference/skill/skill_230_rules.md (Rules section)", func(f *AcceptFacts) {
+			f.Diff = append(f.Diff, Change{Path: "internal/reference/skill/skill_230_rules.md", Lines: []string{"x"},
 				Headings: []string{"Rules — how a kind did in shadow"}})
 		}},
 		{"skill sections unknown", "rules", "cmd/skill.md (sections unknown)", func(f *AcceptFacts) {
@@ -335,17 +353,17 @@ func TestProtectedHoldsTheBatchWritersAndCrewHooks(t *testing.T) {
 		path string
 		want bool
 	}{
-		{"cmd/task_land.go", true},
-		{"cmd/review_branch.go", true},
+		{"internal/cli/tasking/task_land.go", true},
+		{"internal/cli/tasking/review_branch.go", true},
 		{"internal/worktree/land.go", true},
-		{"cmd/crew_pull.go", true},
-		{"cmd/crew_push.go", true},
+		{"internal/cli/crewing/crew_pull.go", true},
+		{"internal/cli/crewing/crew_push.go", true},
 		{"internal/crew/put.go", true},
 		{"internal/crew/edit.go", true},
-		{"cmd/task_land_test.go", false},
-		{"cmd/review.go", false},
+		{"internal/cli/tasking/task_land_test.go", false},
+		{"internal/cli/tasking/review.go", false},
 		{"internal/worktree/worktree.go", false},
-		{"cmd/crew.go", false},
+		{"internal/cli/crewing/crew.go", false},
 		{"internal/crew/crew.go", false},
 	} {
 		t.Run(tc.path, func(t *testing.T) {

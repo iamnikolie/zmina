@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 )
@@ -47,10 +49,10 @@ type acceptRace struct {
 func newAcceptRace(t *testing.T) *acceptRace {
 	t.Helper()
 
-	r := &acceptRace{t: t, n: &nowRoles{status: "idle"}, file: testCrew(t, "  dev:\n"), now: time.Now()}
-	r.n.up(t, r.file, time.Now().Add(-30*time.Second).UTC().Truncate(time.Second))
+	r := &acceptRace{t: t, n: &nowRoles{Status: "idle"}, file: testCrew(t, "  dev:\n"), now: time.Now()}
+	r.n.Up(t, r.file, time.Now().Add(-30*time.Second).UTC().Truncate(time.Second))
 
-	raw, err := r.n.zm(t, r.file, "task", "new", "dev", "Review the change", "--json")
+	raw, err := r.n.Zm(t, r.file, "task", "new", "dev", "Review the change", "--json")
 	require.NoError(t, err)
 
 	var got task.Task
@@ -70,10 +72,10 @@ func (r *acceptRace) setDelivery(fn func(d *task.Delivery)) {
 
 	var out, errb bytes.Buffer
 
-	a := r.n.app(&out, &errb)
-	a.crew = r.file
+	a := r.n.App(&out, &errb)
+	a.CrewFile = r.file
 
-	require.NoError(r.t, a.withState(func(s *shift.Shift) error {
+	require.NoError(r.t, a.WithState(func(s *shift.Shift) error {
 		tk, err := s.Tasks.Get("T-1")
 		require.NoError(r.t, err)
 		fn(tk.Delivery)
@@ -85,7 +87,7 @@ func (r *acceptRace) setDelivery(fn func(d *task.Delivery)) {
 // record is the beat seeing the line typed: the delivery's time and session, as Shift.submittedTask sets them.
 func (r *acceptRace) record() {
 	r.t.Helper()
-	r.setDelivery(func(d *task.Delivery) { d.SentAt, d.Session = time.Now().UTC(), r.n.session() })
+	r.setDelivery(func(d *task.Delivery) { d.SentAt, d.Session = time.Now().UTC(), r.n.Session() })
 }
 
 // accept runs zmina task accept as dev, on a clock that spends no time.
@@ -95,10 +97,10 @@ func (r *acceptRace) accept() (string, string, error) {
 
 	var out, errb bytes.Buffer
 
-	a := r.n.app(&out, &errb)
-	a.clock = &pollClock{
-		now: func() time.Time { return r.now },
-		sleep: func(d time.Duration) {
+	a := r.n.App(&out, &errb)
+	a.Clock = &cli.PollClock{
+		NowFunc: func() time.Time { return r.now },
+		SleepFunc: func(d time.Duration) {
 			r.now = r.now.Add(d)
 			r.sleeps++
 
@@ -108,7 +110,7 @@ func (r *acceptRace) accept() (string, string, error) {
 		},
 	}
 
-	root := newRoot(a)
+	root := clitest.TreeOver(a)
 	root.SetArgs([]string{"--crew", r.file, "task", "accept", "T-1", "--handoff", r.handed})
 	err := root.Execute()
 
@@ -143,7 +145,7 @@ func TestAcceptGivesUpWhenTheSubmissionIsNeverRecorded(t *testing.T) {
 func TestAcceptRefusesAtOnceWhenTheRecordedSessionIsNotThisOne(t *testing.T) {
 	r := newAcceptRace(t)
 	r.record()
-	r.n.sid = "sid-2" // the role's conversation changed since the packet was typed into the old one
+	r.n.Sid = "sid-2" // the role's conversation changed since the packet was typed into the old one
 
 	_, _, err := r.accept()
 	require.ErrorContains(t, err, "handoff is not confirmed for this live session")
@@ -157,9 +159,9 @@ func TestAcceptWaitLetsTheStateLockGoBetweenTries(t *testing.T) {
 		// The pause holds no lock: a command that needs it (the beat records the submission under it) takes it at once.
 		var out, errb bytes.Buffer
 
-		a := r.n.app(&out, &errb)
-		a.crew = r.file
-		require.NoError(t, a.withState(func(*shift.Shift) error { return nil }))
+		a := r.n.App(&out, &errb)
+		a.CrewFile = r.file
+		require.NoError(t, a.WithState(func(*shift.Shift) error { return nil }))
 
 		if sleeps == 2 {
 			r.record()

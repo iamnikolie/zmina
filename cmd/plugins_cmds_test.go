@@ -8,10 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/events"
+	"github.com/iamnikolie/zmina/internal/plugin"
+	"github.com/iamnikolie/zmina/internal/pluginhost"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/events"
 )
 
 // plugin ls names each plugin's program, or says it is not found or refused, and how its last run ended.
@@ -44,14 +46,14 @@ func TestPluginLs(t *testing.T) {
 	assert.Regexp(t, `pager +\S+ +ask,dialog +ask A-1 ok \w{3} \d\d:\d\d`, out)
 	assert.Regexp(t, `bad +\S+ +\S+ +ask A-1 failed \w{3} \d\d:\d\d: exit 1: no route to host · 1 waiting for a retry`, out)
 
-	var rows []pluginRow
+	var rows []pluginhost.Row
 
 	out, _, err = zm(t, file, "plugin", "ls", "--json")
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal([]byte(out), &rows))
 	require.Len(t, rows, 4)
 
-	by := map[string]pluginRow{}
+	by := map[string]pluginhost.Row{}
 	for _, r := range rows {
 		by[r.Name] = r
 	}
@@ -176,7 +178,7 @@ func TestDoctorSaysOfPlugins(t *testing.T) {
 	assert.Regexp(t, `ok +plugins +pager: \S+ · last run ask A-1 \w{3} \d+ \w{3} \d\d:\d\d`, out)
 	assert.Regexp(t, `warn +plugins +bad: last run failed \w{3} \d+ \w{3} \d\d:\d\d \(ask A-1: exit 1: no route to host\) · 1 waiting for a retry`, out)
 
-	var checks []check
+	var checks []cli.DoctorCheck
 
 	out, _, _ = zm(t, file, "doctor", "--json")
 	require.NoError(t, json.Unmarshal([]byte(out), &checks))
@@ -287,7 +289,7 @@ func TestPluginDeliverIsNotARolesToRun(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, told(t, log), 1)
 
-	evs, err := eventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var by []string
@@ -306,7 +308,7 @@ func TestPluginDeliverIsNotARolesToRun(t *testing.T) {
 	_, _, err = zm(t, file, "plugin", "deliver", "--beat")
 	require.NoError(t, err)
 
-	evs, _ = eventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, _ = cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	by = nil
 
 	for _, e := range evs {
@@ -336,7 +338,7 @@ func TestPluginOnPathIsWarnedOf(t *testing.T) {
 	assert.Contains(t, out, filepath.Join(bin, "zmina-plugin-viapath")+" (on PATH)")
 	assert.Contains(t, out, filepath.Join(filepath.Dir(file), "plugins", "both"), "the crew's copy before PATH")
 
-	var rows []pluginRow
+	var rows []pluginhost.Row
 
 	out, _, err = zm(t, file, "plugin", "ls", "--json")
 	require.NoError(t, err)
@@ -355,7 +357,7 @@ func TestDoctorSaysOfAStuckDelivery(t *testing.T) {
 	recorder(t, file, "pager", "")
 	c := mustCrew(t, file)
 
-	release, ok := lockPlugin(c, "pager")
+	release, ok := plugin.Lock(c.Layout().PluginLock("pager"), time.Now())
 	require.True(t, ok)
 
 	defer release()

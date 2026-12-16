@@ -8,15 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/cost"
 	"github.com/iamnikolie/zmina/internal/loop"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
+	"github.com/stretchr/testify/require"
 )
 
 func deliveryRun(t *testing.T, file string, args ...string) string {
@@ -24,6 +25,29 @@ func deliveryRun(t *testing.T, file string, args ...string) string {
 	out, _, err := zm(t, file, args...)
 	require.NoError(t, err)
 	return out
+}
+
+func TestWorkDeliveryWaitsForCurrentBranch(t *testing.T) {
+	file, git := afterMergeCrew(t)
+	tk := afterMergeTask(t, file, "T-1")
+	first := reachedRev(t, tk.Worktree, "HEAD")
+	deliveryRun(t, file, "work", "set", "W-1", "--delivery", "merge")
+	reachedDone(t, file, "T-1")
+	workBeatRun(t, file, time.Now())
+	require.Equal(t, work.Waiting, getWork(t, file, "W-1").State)
+	git(tk.Repo, "merge", "-q", "--ff-only", tk.Branch)
+	deliveryRun(t, file, "task", "reached", "T-1", first)
+	reachedCommit(t, git, tk.Worktree, "followup")
+	workBeatRun(t, file, time.Now())
+	require.Equal(t, work.Waiting, getWork(t, file, "W-1").State, "the recorded head no longer covers the branch")
+	require.Contains(t, deliveryRun(t, file, "work", "show", "W-1"), "confirmation of T-1 on main")
+	git(tk.Repo, "merge", "-q", "--ff-only", tk.Branch)
+	second := reachedRev(t, tk.Repo, "main")
+	workBeatRun(t, file, time.Now())
+	w := getWork(t, file, "W-1")
+	require.Equal(t, work.Done, w.State)
+	require.Equal(t, second, w.Closed.Proof[0].Commit)
+	require.Equal(t, second, afterMergeTask(t, file, "T-1").Reached.Head)
 }
 
 func TestWorkDeliveryAuthorAndReview(t *testing.T) {
@@ -47,7 +71,7 @@ func TestWorkDeliveryAuthorAndReview(t *testing.T) {
 			deliveryRun(t, file, "task", "done", id, "--result", path)
 		}
 		c := mustCrew(t, file)
-		ts := taskStore(c)
+		ts := cli.TaskStore(c)
 		review, err := ts.Get("T-2")
 		require.NoError(t, err)
 		review.Review = &task.Review{Of: "T-1", Round: 1, Verdict: "accept"}
@@ -64,20 +88,20 @@ func TestWorkDeliveryAuthorAndReview(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, step.Result.Revision, w.Closed.Proof[i].Revision)
 		}
-		all, _, err := askStore(c).Scan()
+		all, _, err := cli.AskStore(c).Scan()
 		require.NoError(t, err)
 		require.Len(t, all, 1)
 		require.Contains(t, all[0].Text, "artifacts: dist/T-1")
 		require.Contains(t, all[0].Text, "artifacts: dist/T-3")
 		require.Contains(t, all[0].Text, "review T-2 of T-1: accept")
 		// The owner answered after Add but the beat died before it saved Notice.
-		_, err = askStore(c).CloseBy(all[0].ID, asks.Done, "", "owner", time.Now())
+		_, err = cli.AskStore(c).CloseBy(all[0].ID, asks.Done, "", "owner", time.Now())
 		require.NoError(t, err)
 		w.Closed.Notice = ""
-		require.NoError(t, workStore(c).Put(w))
+		require.NoError(t, worklist.WorkStore(c).Put(w))
 		workBeatRun(t, file, time.Now())
 		require.Equal(t, all[0].ID, getWork(t, file, "W-1").Closed.Notice)
-		all, _, err = askStore(c).Scan()
+		all, _, err = cli.AskStore(c).Scan()
 		require.NoError(t, err)
 		require.Len(t, all, 1)
 		require.Equal(t, asks.Done, all[0].State)
@@ -110,32 +134,9 @@ func TestWorkDeliveryWaitsForProof(t *testing.T) {
 	deliveryRun(t, file, "work", "reopen", "W-1")
 	workBeatRun(t, file, time.Now())
 	require.Equal(t, work.Waiting, getWork(t, file, "W-1").State)
-	it, err := askStore(mustCrew(t, file)).Get(w.Closed.Notice)
+	it, err := cli.AskStore(mustCrew(t, file)).Get(w.Closed.Notice)
 	require.NoError(t, err)
 	require.Equal(t, asks.Ignored, it.State)
-}
-
-func TestWorkDeliveryWaitsForCurrentBranch(t *testing.T) {
-	file, git := afterMergeCrew(t)
-	tk := afterMergeTask(t, file, "T-1")
-	first := reachedRev(t, tk.Worktree, "HEAD")
-	deliveryRun(t, file, "work", "set", "W-1", "--delivery", "merge")
-	reachedDone(t, file, "T-1")
-	workBeatRun(t, file, time.Now())
-	require.Equal(t, work.Waiting, getWork(t, file, "W-1").State)
-	git(tk.Repo, "merge", "-q", "--ff-only", tk.Branch)
-	deliveryRun(t, file, "task", "reached", "T-1", first)
-	reachedCommit(t, git, tk.Worktree, "followup")
-	workBeatRun(t, file, time.Now())
-	require.Equal(t, work.Waiting, getWork(t, file, "W-1").State, "the recorded head no longer covers the branch")
-	require.Contains(t, deliveryRun(t, file, "work", "show", "W-1"), "confirmation of T-1 on main")
-	git(tk.Repo, "merge", "-q", "--ff-only", tk.Branch)
-	second := reachedRev(t, tk.Repo, "main")
-	workBeatRun(t, file, time.Now())
-	w := getWork(t, file, "W-1")
-	require.Equal(t, work.Done, w.State)
-	require.Equal(t, second, w.Closed.Proof[0].Commit)
-	require.Equal(t, second, afterMergeTask(t, file, "T-1").Reached.Head)
 }
 
 func TestWorkDeliveryLoopRequiresIntegration(t *testing.T) {
@@ -144,7 +145,7 @@ func TestWorkDeliveryLoopRequiresIntegration(t *testing.T) {
 	workBeatRun(t, file, time.Now())
 	require.Equal(t, work.Waiting, getWork(t, file, "W-1").State)
 	require.Contains(t, deliveryRun(t, file, "work", "show", "W-1"), "reach main")
-	require.Empty(t, askStore(mustCrew(t, file)).Pending())
+	require.Empty(t, cli.AskStore(mustCrew(t, file)).Pending())
 	loopPass(t, a)
 	workBeatRun(t, file, time.Now())
 	w := getWork(t, file, "W-1")
@@ -165,10 +166,10 @@ func TestWorkDeliveryGateCorrectsOnlyAutomaticClosures(t *testing.T) {
 	deliveryRun(t, file, "work", "add", "W-3", "T-1")
 	deliveryRun(t, file, "work", "done", "W-3", "--note", "the owner accepted the draft")
 	for _, id := range []string{"W-1", "W-2"} {
-		_, err := workStore(c).Close(id, work.Done, "zmina", "every step and part is done", time.Now())
+		_, err := worklist.WorkStore(c).Close(id, work.Done, "zmina", "every step and part is done", time.Now())
 		require.NoError(t, err)
 	}
-	it, err := askStore(c).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work", Work: "W-2", Quiet: true}, time.Now())
+	it, err := cli.AskStore(c).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work", Work: "W-2", Quiet: true}, time.Now())
 	require.NoError(t, err)
 	env.verify = &loop.Failed{Err: errors.New("exit 2"), Lines: "verification failed"}
 	loopPass(t, a)
@@ -179,7 +180,7 @@ func TestWorkDeliveryGateCorrectsOnlyAutomaticClosures(t *testing.T) {
 		require.Nil(t, w.Closed)
 	}
 	require.Equal(t, work.Done, getWork(t, file, "W-3").State)
-	removed, err := askStore(c).Get(it.ID)
+	removed, err := cli.AskStore(c).Get(it.ID)
 	require.NoError(t, err)
 	require.Equal(t, asks.Ignored, removed.State)
 	require.Contains(t, removed.Answer, "did not merge")
@@ -216,9 +217,9 @@ func TestWorkDeliveryBudgetBeforeParent(t *testing.T) {
 		deliveryRun(t, file, "task", "new", "dev", "--work", id, "release")
 		deliveryRun(t, file, "task", "done", []string{"T-1", "T-2"}[i])
 	}
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
-		b, err := a.workBook(s)
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
+		b, err := worklist.WorkBook(a.App, s)
 		if err != nil {
 			return err
 		}
@@ -232,7 +233,7 @@ func TestWorkDeliveryBudgetBeforeParent(t *testing.T) {
 	}))
 	workBeatRun(t, file, time.Now())
 	require.Equal(t, work.Waiting, getWork(t, file, "W-1").State)
-	require.Len(t, askStore(mustCrew(t, file)).Pending(), 1)
+	require.Len(t, cli.AskStore(mustCrew(t, file)).Pending(), 1)
 }
 
 func TestWorkDeliveryRetryCannotDuplicateAnUnreadableReceipt(t *testing.T) {
@@ -250,14 +251,14 @@ func TestWorkDeliveryRetryCannotDuplicateAnUnreadableReceipt(t *testing.T) {
 	data := mustRead(t, path)
 	// A crash between saving the ask and recording its ID, then a broken file.
 	w.Closed.Notice = ""
-	require.NoError(t, workStore(c).Put(w))
+	require.NoError(t, worklist.WorkStore(c).Put(w))
 	require.NoError(t, os.WriteFile(path, []byte("{"), 0600))
 	workBeatRun(t, file, now)
 	require.Empty(t, getWork(t, file, "W-1").Closed.Notice)
 	require.NoError(t, os.WriteFile(path, data, 0600))
 	workBeatRun(t, file, now)
 	require.Equal(t, id, getWork(t, file, "W-1").Closed.Notice)
-	require.Len(t, askStore(c).Pending(), 1)
+	require.Len(t, cli.AskStore(c).Pending(), 1)
 
 	// The primary reopen and the obligation to retire its receipt survive
 	// even if the corresponding ask cannot be read until another beat.
@@ -272,8 +273,8 @@ func TestWorkDeliveryRetryCannotDuplicateAnUnreadableReceipt(t *testing.T) {
 	require.Nil(t, current.Retract)
 	require.NotNil(t, current.Closed)
 	require.NotEqual(t, w.Closed.Receipt, current.Closed.Receipt)
-	require.Len(t, askStore(c).Pending(), 1)
-	previous, err := askStore(c).Get(id)
+	require.Len(t, cli.AskStore(c).Pending(), 1)
+	previous, err := cli.AskStore(c).Get(id)
 	require.NoError(t, err)
 	require.Equal(t, asks.Ignored, previous.State)
 }

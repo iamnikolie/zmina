@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -18,7 +19,7 @@ import (
 func askIn(t *testing.T, file, id string) asks.Ask {
 	t.Helper()
 
-	a, err := askStore(mustCrew(t, file)).Get(id)
+	a, err := cli.AskStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 
 	return a
@@ -51,7 +52,7 @@ func TestTodoAnswerOverAnotherCrewFromASharedSeatIsNotTheOwners(t *testing.T) {
 	require.NoError(t, os.Symlink(filepath.Dir(seatFile), link))
 
 	add := func(args ...string) string {
-		out, errOut, err := seats.zm(t, "web", "", append([]string{"--crew", plain, "todo"}, args...)...)
+		out, errOut, err := seats.Zm(t, "web", "", append([]string{"--crew", plain, "todo"}, args...)...)
 		require.NoError(t, err, errOut)
 
 		return strings.TrimSpace(out)
@@ -61,12 +62,12 @@ func TestTodoAnswerOverAnotherCrewFromASharedSeatIsNotTheOwners(t *testing.T) {
 		ask := add("add", "Ship it?", "--option", "yes", "--option", "no", "--rec", "yes", "--reason", "green")
 		dec := add("decided", "First call", "--reason", "cheap")
 
-		out, _, err := seats.zm(t, "", thread, "--crew", plain, "todo", "answer", ask, "ship", "it")
+		out, _, err := seats.Zm(t, "", thread, "--crew", plain, "todo", "answer", ask, "ship", "it")
 		require.NoError(t, err, thread)
 		assert.True(t, strings.HasPrefix(out, ask+" · answer · queued for the dispatcher"), "%s: %s", thread, out)
 		assert.True(t, strings.HasPrefix(askIn(t, plain, ask).ClosedBy, "role "+shift.ActorCodexThread), "%s: %s", thread, askIn(t, plain, ask).ClosedBy)
 
-		out, _, err = seats.zm(t, "", thread, "--crew", plain, "todo", "done", dec)
+		out, _, err = seats.Zm(t, "", thread, "--crew", plain, "todo", "done", dec)
 		require.NoError(t, err, thread)
 		assert.NotContains(t, out, "reviewed", "%s: a decided item a seat closes is no review", thread)
 		assert.True(t, strings.HasPrefix(askIn(t, plain, dec).ClosedBy, "role "+shift.ActorCodexThread), "%s: %s", thread, askIn(t, plain, dec).ClosedBy)
@@ -81,7 +82,7 @@ func TestTodoAnswerOverAnotherCrewFromASharedSeatIsNotTheOwners(t *testing.T) {
 		for _, from := range []string{"hand", "ui"} {
 			open := add("add", "Tag it?", "--option", "yes", "--option", "no")
 
-			_, _, err = seats.zm(t, "", thread, "--crew", plain, "todo", "answer", open, "--from", from, "tag")
+			_, _, err = seats.Zm(t, "", thread, "--crew", plain, "todo", "answer", open, "--from", from, "tag")
 			require.Error(t, err, "%s --from %s", thread, from)
 			assert.Contains(t, err.Error(), "is the owner's", "%s --from %s", thread, from)
 			assert.True(t, askIn(t, plain, open).Open(), "%s --from %s", thread, from)
@@ -91,7 +92,7 @@ func TestTodoAnswerOverAnotherCrewFromASharedSeatIsNotTheOwners(t *testing.T) {
 		for _, from := range []string{"dev", shift.ActorCodexThread} {
 			open := add("add", "Tag it?", "--option", "yes", "--option", "no")
 
-			_, errOut, err := seats.zm(t, "", thread, "--crew", plain, "todo", "answer", open, "--from", from, "tag", "it")
+			_, errOut, err := seats.Zm(t, "", thread, "--crew", plain, "todo", "answer", open, "--from", from, "tag", "it")
 			require.NoError(t, err, "%s --from %s", thread, from)
 			assert.Contains(t, errOut, "acts as "+shift.ActorCodexThread+", not as the owner", "%s --from %s", thread, from)
 			assert.True(t, strings.HasPrefix(askIn(t, plain, open).ClosedBy, "role "+from), "%s --from %s: %s", thread, from,
@@ -103,7 +104,7 @@ func TestTodoAnswerOverAnotherCrewFromASharedSeatIsNotTheOwners(t *testing.T) {
 			recorded := open + " · tag it — Tag it? (the owner's answer in chat, recorded by " + from + ")"
 			assert.Contains(t, strings.Join(bodies(st.Signals), "\n"), recorded, "%s --from %s", thread, from)
 
-			log, _, err := seats.zm(t, "", "", "--crew", plain, "log", "--full")
+			log, _, err := seats.Zm(t, "", "", "--crew", plain, "log", "--full")
 			require.NoError(t, err)
 			assert.Contains(t, log, recorded, "%s --from %s", thread, from)
 		}
@@ -113,11 +114,11 @@ func TestTodoAnswerOverAnotherCrewFromASharedSeatIsNotTheOwners(t *testing.T) {
 	ask := add("add", "Ship it?", "--option", "yes", "--option", "no", "--rec", "yes", "--reason", "green")
 	dec := add("decided", "First call", "--reason", "cheap")
 
-	_, _, err := seats.zm(t, "", "", "--crew", plain, "todo", "answer", ask, "ship")
+	_, _, err := seats.Zm(t, "", "", "--crew", plain, "todo", "answer", ask, "ship")
 	require.NoError(t, err)
 	assert.Equal(t, "owner", askIn(t, plain, ask).ClosedBy)
 
-	out, _, err := seats.zm(t, "", "", "--crew", plain, "todo", "done", dec)
+	out, _, err := seats.Zm(t, "", "", "--crew", plain, "todo", "done", dec)
 	require.NoError(t, err)
 	assert.Contains(t, out, "reviewed, nothing queued")
 }
@@ -195,23 +196,23 @@ func TestTodoAnswerAsTheOwnerIsTheOwnersHandOnly(t *testing.T) {
 	// A Codex session in a crew with a shared seat acts as codex-thread: neither --from hand nor a plugin's voice makes it the owner.
 	seatFile, seats := seatCrewOfNode(t)
 
-	out, errOut, err := seats.zm(t, "dev", "", "--crew", seatFile, "todo", "add", "--option", "acme", "--option", "other", "Which name?")
+	out, errOut, err := seats.Zm(t, "dev", "", "--crew", seatFile, "todo", "add", "--option", "acme", "--option", "other", "Which name?")
 	require.NoError(t, err, errOut)
 	ask := strings.TrimSpace(out)
 
-	_, _, err = seats.zm(t, "", "thread-child", "--crew", seatFile, "todo", "answer", ask, "--from", "hand", "acme")
+	_, _, err = seats.Zm(t, "", "thread-child", "--crew", seatFile, "todo", "answer", ask, "--from", "hand", "acme")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "is the owner's")
 
 	t.Setenv("ZMINA_PLUGIN", "pager")
 
-	_, _, err = seats.zm(t, "", "thread-child", "--crew", seatFile, "todo", "answer", ask, "--by", "pager", "acme")
+	_, _, err = seats.Zm(t, "", "thread-child", "--crew", seatFile, "todo", "answer", ask, "--by", "pager", "acme")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "is the owner's")
 	assert.True(t, askIn(t, seatFile, ask).Open())
 
 	// The plugin's own run, with no thread, answers in the owner's voice.
-	_, _, err = seats.zm(t, "", "", "--crew", seatFile, "todo", "answer", ask, "--by", "pager", "acme")
+	_, _, err = seats.Zm(t, "", "", "--crew", seatFile, "todo", "answer", ask, "--by", "pager", "acme")
 	require.NoError(t, err)
 	assert.Equal(t, "plugin pager", askIn(t, seatFile, ask).ClosedBy)
 }

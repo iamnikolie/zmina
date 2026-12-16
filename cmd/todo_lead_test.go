@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todolist"
@@ -24,7 +25,7 @@ func leadAsk(t *testing.T, file, id string) asks.Ask {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	a, err := askStore(c).Get(id)
+	a, err := cli.AskStore(c).Get(id)
 	require.NoError(t, err)
 
 	return a
@@ -38,7 +39,7 @@ func leadUp(t *testing.T, file string, args ...string) (string, error) {
 		withRole(t, file, r, func(rs *shift.RoleState) { rs.Up, rs.Inbound = true, true })
 	}
 
-	return (&nowRoles{status: "busy"}).zm(t, file, args...)
+	return (&nowRoles{Status: "busy"}).Zm(t, file, args...)
 }
 
 // ownerList is the ids on the owner's todo, as todo ls --json gives them.

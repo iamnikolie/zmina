@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,17 +14,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
-
-// stopFailure is what Claude Code hands a StopFailure hook (a live payload).
-const stopFailure = `{"session_id":"s-1","hook_event_name":"StopFailure","error":"model_not_found",` +
-	`"last_assistant_message":"There's an issue with the selected model (…). It may not exist or you may not have access ` +
-	`to it. Run /model to pick a different model."}`
 
 // failureText is what the record says of it.
 const failureText = "model_not_found: There's an issue with the selected model (…). It may not exist or you may not have " +
@@ -55,7 +51,7 @@ func TestStopFailureHookOnlyRecords(t *testing.T) {
 
 	spawned := false
 
-	a := &app{out: &out, err: &errb, spawn: func([]string) error { spawned = true; return nil }}
+	a := &app{App: &cli.App{Out: &out, Err: &errb, Spawn: func([]string) error { spawned = true; return nil }}}
 	root := newRoot(a)
 	root.SetIn(strings.NewReader(stopFailure))
 	root.SetArgs([]string{"--crew", crewFile, "_stop-failure", "--role", "dev"})
@@ -79,7 +75,7 @@ func TestStopFailureHookOnlyRecords(t *testing.T) {
 	assert.Contains(t, lines[0], "an account problem that needs the owner: the lines queued for it wait 30m, or less when its next turn ends or it is restarted")
 
 	// A second failure is a second hold, and its own event.
-	root = newRoot(&app{out: &out, err: &errb})
+	root = newRoot(&app{App: &cli.App{Out: &out, Err: &errb}})
 	root.SetIn(strings.NewReader(stopFailure))
 	root.SetArgs([]string{"--crew", crewFile, "_stop-failure", "--role", "dev"})
 	require.NoError(t, root.Execute())
@@ -106,7 +102,7 @@ func TestStopFailureHookEventSaysHowLongTheQueueWaits(t *testing.T) {
 
 			var out, errb bytes.Buffer
 
-			root := newRoot(&app{out: &out, err: &errb})
+			root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}})
 			root.SetIn(strings.NewReader(tc.input))
 			root.SetArgs([]string{"--crew", crewFile, "_stop-failure", "--role", "dev"})
 			require.NoError(t, root.Execute())
@@ -140,7 +136,7 @@ func TestStopFailureHookIsSilentWhateverItIsGiven(t *testing.T) {
 
 			var out, errb bytes.Buffer
 
-			root := newRoot(&app{out: &out, err: &errb})
+			root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}})
 			root.SetIn(strings.NewReader(tc.stdin))
 			root.SetArgs(append([]string{"--crew", crewFile, "_stop-failure"}, tc.args...))
 			require.NoError(t, root.Execute())
@@ -162,7 +158,7 @@ func TestStopFailureHookIsSilentWhateverItIsGiven(t *testing.T) {
 
 		var out, errb bytes.Buffer
 
-		root := newRoot(&app{out: &out, err: &errb})
+		root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb}})
 		root.SetIn(strings.NewReader(stopFailure))
 		root.SetArgs([]string{"--crew", gone, "_stop-failure", "--role", "dev"})
 		require.NoError(t, root.Execute())
@@ -192,9 +188,9 @@ func TestLsSaysTheLastTurnEndedInAnAPIError(t *testing.T) {
 
 		var out, errb bytes.Buffer
 
-		a := &app{out: &out, err: &errb, shiftSeams: func(s *shift.Shift) {
-			s.Tmux, s.Reg = pidTmux{pid: pid}, &registry.Registry{Namespace: ns}
-		}}
+		a := &app{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: func(s *shift.Shift) {
+			s.Tmux, s.Reg = clitest.PidTmux{PID: pid}, &registry.Registry{Namespace: ns}
+		}}}
 		root := newRoot(a)
 		root.SetArgs(append([]string{"--crew", crewFile, "ls"}, args...))
 		require.NoError(t, root.Execute())
@@ -247,120 +243,6 @@ func TestLsSaysTheLastTurnEndedInAnAPIError(t *testing.T) {
 	assert.NotContains(t, ls("--json"), "turn_error")
 }
 
-// courierHold is a role that is up with a line queued and a session idle since failedAt, found by its session name, and the
-// clock a test moves: what the courier's look at a held queue needs.
-func courierHold(t *testing.T) (s *shift.Shift, now *time.Time, layout crew.Layout, failedAt time.Time, session string) {
-	t.Helper()
-
-	crewFile := testCrew(t, "  dev:\n")
-	dir := filepath.Dir(crewFile)
-	ns := filepath.Join(dir, "ns")
-
-	failedAt = time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
-
-	a := &app{out: io.Discard, err: io.Discard, crew: crewFile}
-	s, err := a.newShift()
-	require.NoError(t, err)
-
-	s.Reg = &registry.Registry{Namespace: ns}
-	s.State = shift.NewState()
-
-	rs := s.State.Role("dev")
-	rs.Up, rs.Inbox = true, []string{"[dispatcher] next"}
-
-	// dev's session, alive (this process stands for it), idle since the failure, found by its session name.
-	require.NoError(t, os.MkdirAll(filepath.Join(ns, "sessions"), 0o700))
-
-	session = filepath.Join(ns, "sessions", strconv.Itoa(os.Getpid())+".json")
-	idleSince := func(at time.Time) []byte {
-		return []byte(`{"pid": ` + strconv.Itoa(os.Getpid()) + `, "sessionId": "s-1", "name": "` + s.Crew.Roles["dev"].Session +
-			`", "status": "idle", "statusUpdatedAt": ` + strconv.FormatInt(at.UnixMilli(), 10) + `}`)
-	}
-	require.NoError(t, os.WriteFile(session, idleSince(failedAt), 0o600))
-
-	clock := failedAt.Add(time.Minute)
-	s.Now = func() time.Time { return clock }
-
-	assert.Equal(t, []string{"dev"}, s.Waiting(), "no failure: the role is waiting")
-
-	return s, &clock, crew.Layout{Dir: dir}, failedAt, session
-}
-
-// While a failed turn holds a role's queue, Waiting leaves the role out and the courier's look at the queue (queueGated) says
-// it is gated, so the courier looks again every few seconds and finds the role when the hold ends: not spinning on it
-// meanwhile, not forgetting it after.
-func TestCourierLooksAgainWhenAFailedTurnsHoldEnds(t *testing.T) {
-	s, now, layout, failedAt, _ := courierHold(t)
-
-	f, err := shift.RecordFailure(layout, "dev", []byte(`{"session_id":"s-1","error":"server_error","last_assistant_message":"API Error: 529 Overloaded"}`), failedAt)
-	require.NoError(t, err)
-	require.NotNil(t, f)
-
-	assert.Empty(t, s.Waiting(), "held: Waiting leaves the role out")
-	assert.True(t, queueGated(s, s.Waiting()), "and the queue reads as gated, so the courier looks again")
-
-	*now = failedAt.Add(shift.FailHold - time.Second)
-	assert.True(t, queueGated(s, s.Waiting()), "still held a second before the end")
-
-	*now = failedAt.Add(shift.FailHold + time.Second)
-	assert.Equal(t, []string{"dev"}, s.Waiting(), "the hold is over: the role is waiting again")
-	assert.False(t, queueGated(s, s.Waiting()))
-}
-
-// An account hold is a timed one like the rest: Waiting leaves the role out for AccountHold, the courier's look at the queue says
-// it is gated all that time, so that it looks again every few seconds and finds the role when the probe is due, and the
-// role's next turn frees it sooner. The courier's gate reads no record for a role with nothing queued.
-func TestCourierLooksAgainWhenAnAccountHoldEnds(t *testing.T) {
-	s, now, layout, failedAt, session := courierHold(t)
-
-	_, err := shift.RecordFailure(layout, "dev", []byte(stopFailure), failedAt)
-	require.NoError(t, err)
-
-	for _, after := range []time.Duration{time.Minute, shift.FailHold + time.Second, shift.AccountHold - time.Second} {
-		*now = failedAt.Add(after)
-
-		assert.Empty(t, s.Waiting(), "%v on: held", after)
-		assert.True(t, queueGated(s, s.Waiting()), "%v on: gated, so the courier looks again", after)
-	}
-
-	*now = failedAt.Add(shift.AccountHold + time.Second)
-	assert.Equal(t, []string{"dev"}, s.Waiting(), "the probe: one line may go")
-	assert.False(t, queueGated(s, s.Waiting()))
-
-	// The role goes through a turn since, well before the hold is over: the record is not how it stands, and it is waiting.
-	*now = failedAt.Add(10 * time.Minute)
-	require.Empty(t, s.Waiting())
-	require.NoError(t, os.WriteFile(session, []byte(`{"pid": `+strconv.Itoa(os.Getpid())+`, "sessionId": "s-1", "name": "`+
-		s.Crew.Roles["dev"].Session+`", "status": "idle", "statusUpdatedAt": `+strconv.FormatInt(failedAt.Add(9*time.Minute).UnixMilli(), 10)+
-		`}`), 0o600))
-
-	assert.Equal(t, []string{"dev"}, s.Waiting())
-}
-
-// A role with nothing queued has no record read for the courier's gate, whatever the record says.
-func TestCourierGateReadsNoRecordForAnEmptyQueue(t *testing.T) {
-	s, now, layout, failedAt, _ := courierHold(t)
-
-	_, err := shift.RecordFailure(layout, "dev", []byte(stopFailure), failedAt)
-	require.NoError(t, err)
-
-	s.State.Role("dev").Inbox = nil
-
-	// The record is unreadable now: a gate that read it would be the only thing that could notice.
-	require.NoError(t, os.WriteFile(layout.HookFailure("dev"), []byte(`{`), 0o600))
-
-	assert.Empty(t, s.Waiting())
-	assert.False(t, queueGated(s, s.Waiting()))
-
-	// And a record past the longest hold is not sorted: stale, it holds nothing.
-	*now = failedAt.Add(shift.LimitHoldMax + time.Minute)
-	s.State.Role("dev").Inbox = []string{"[dispatcher] next"}
-	_, err = shift.RecordFailure(layout, "dev", []byte(stopFailure), failedAt)
-	require.NoError(t, err)
-
-	assert.Equal(t, []string{"dev"}, s.Waiting())
-}
-
 // zmina doctor says which roles' queues wait for a usage limit or an account error, and for the dispatcher what that keeps from
 // the owner: its queue, the crew's signals and the notes. It lists a hold only while the delivery would still hold: the same
 // test zmina ls uses, a record of the role's live session that still stands. A hold the owner's message went through, a turn
@@ -403,13 +285,13 @@ func TestDoctorSaysWhichQueuesAreStillHeldForAFailedTurn(t *testing.T) {
 	st.Notes = []string{"a note"}
 	st.Role("dispatcher").Inbox = []string{"[zmina] a line"}
 
-	lines := func(now time.Time) []check {
+	lines := func(now time.Time) []cli.DoctorCheck {
 		t.Helper()
 
-		var got []check
+		var got []cli.DoctorCheck
 
 		doctor.CheckFailureHolds(c, st, doctor.FailureHolds(c, st, now), func(name, level, format string, args ...any) {
-			got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+			got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 		})
 
 		return got
@@ -453,36 +335,12 @@ func TestDoctorSaysWhichQueuesAreStillHeldForAFailedTurn(t *testing.T) {
 	assert.Empty(t, lines(failedAt.Add(shift.AccountHold+time.Minute)))
 }
 
-// ls says what kind of error ended the turn, when it is not a transient one, and until when the queue waits for it.
-func TestStatusWordsSayTheKindAndTheHold(t *testing.T) {
-	at := time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
-
-	for name, tc := range map[string]struct {
-		view shift.View
-		want string
-	}{
-		"transient": {shift.View{Status: "idle", TurnError: "server_error: Overloaded"},
-			"idle (last turn ended in an API error: server_error: Overloaded)"},
-		"account": {shift.View{Status: "idle", TurnError: "billing_error", TurnErrorKind: "account", TurnErrorHeldUntil: at.Add(shift.AccountHold)},
-			"idle (last turn ended in an API error, account problem, needs the owner, queue held until 12:30 UTC: billing_error)"},
-		"a limit": {shift.View{Status: "idle", TurnError: "rate_limit", TurnErrorKind: "limit", TurnErrorReset: at.Add(3 * time.Hour),
-			TurnErrorHeldUntil: at.Add(3 * time.Hour)},
-			"idle (last turn ended in an API error, usage limit, resets Sat 15:00 UTC, queue held until 15:00 UTC: rate_limit)"},
-		"a limit, the hold over": {shift.View{Status: "idle", TurnError: "rate_limit", TurnErrorKind: "limit"},
-			"idle (last turn ended in an API error, usage limit: rate_limit)"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, tc.want, statusWords(tc.view))
-		})
-	}
-}
-
 // zmina doctor names each role held for its tag with the command that tells it again.
 func TestDoctorNamesTagHolds(t *testing.T) {
-	var got []check
+	var got []cli.DoctorCheck
 
 	doctor.CheckTagHolds([]shift.TagHold{{Role: "dev#2", Waiting: 3}}, func(name, level, format string, args ...any) {
-		got = append(got, check{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
+		got = append(got, cli.DoctorCheck{Name: name, Level: level, Detail: fmt.Sprintf(format, args...)})
 	})
 
 	require.Len(t, got, 1)

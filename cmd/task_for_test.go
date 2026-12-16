@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -50,15 +51,15 @@ func TestTaskRefsAndTaskFor(t *testing.T) {
 	assert.Equal(t, "T-1", got.ID)
 
 	_, _, err = zm(t, file, "task", "for", "acme/shop!12", "--active")
-	assert.Equal(t, exitNoHolder, exitCodeOf(t, err), "--active: no closed task answers")
+	assert.Equal(t, tasking.ExitNoHolder, exitCodeOf(t, err), "--active: no closed task answers")
 	require.ErrorContains(t, err, "no active task holds acme/shop!12")
 
 	_, _, err = zm(t, file, "task", "for", "Q-404")
-	assert.Equal(t, exitNoHolder, exitCodeOf(t, err))
+	assert.Equal(t, tasking.ExitNoHolder, exitCodeOf(t, err))
 
 	_, _, err = zm(t, file, "task", "for", "has space")
 	require.ErrorContains(t, err, "one word")
-	assert.NotEqual(t, exitNoHolder, exitCodeOf(t, err), "a bad ref is a failure, not a ref no task holds")
+	assert.NotEqual(t, tasking.ExitNoHolder, exitCodeOf(t, err), "a bad ref is a failure, not a ref no task holds")
 }
 
 func TestTaskSetRefAndUnref(t *testing.T) {
@@ -83,7 +84,7 @@ func TestTaskSetRefAndUnref(t *testing.T) {
 	assert.NotContains(t, readTaskFile(t, file, "T-1"), "refs", "the last ref taken: the key leaves the file")
 
 	_, _, err = zm(t, file, "task", "for", "Q-3")
-	assert.Equal(t, exitNoHolder, exitCodeOf(t, err))
+	assert.Equal(t, tasking.ExitNoHolder, exitCodeOf(t, err))
 }
 
 // A task's --url is found as a ref is: a watch note carries the URL.

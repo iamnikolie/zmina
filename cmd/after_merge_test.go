@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/delivery"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // afterMergeCrew is a crew with a role dev and a repository api under the crew's dir, one commit on main, and a task T-1 for dev with
@@ -46,7 +47,7 @@ func afterMergeCrew(t *testing.T) (string, func(dir string, args ...string) stri
 func afterMergeTask(t *testing.T, file, id string) task.Task {
 	t.Helper()
 
-	tk, err := taskStore(mustCrew(t, file)).Get(id)
+	tk, err := cli.TaskStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 
 	return tk
@@ -61,10 +62,54 @@ func afterMergeBeatAt(t *testing.T, file string, now time.Time) string {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file}
-	a.afterMergeBeat(now)
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
+	a.wired().Beat("after-merge", now)
 
 	return out.String()
+}
+
+// afterMergeChildEnv names the crew file a child of TestAfterMergeSignalEndsTheCheck runs one beat of.
+const afterMergeChildEnv = "ZMINA_TEST_AFTER_MERGE_CHILD"
+
+// The session that holds the task's hand-out sets its check after merge; an earlier session of the role, or a copy of it, does
+// not: refused as late, exit 5, the task unchanged. The owner and the dispatcher still may.
+func TestAfterMergeIsRefusedToAStaleSession(t *testing.T) {
+	file, _ := afterMergeCrew(t)
+	c := mustCrew(t, file)
+
+	tk := afterMergeTask(t, file, "T-1")
+	tk.Delivery = &task.Delivery{ID: "pkt-a", Role: "dev", Gen: 2, Session: "new-session", QueuedAt: time.Now().UTC()}
+	require.NoError(t, cli.TaskStore(c).Put(tk))
+
+	asSession(t, "dev", "old-session")
+
+	_, _, err := zm(t, file, "task", "after-merge", "T-1", "true")
+	require.Error(t, err)
+	assert.Equal(t, delivery.ExitLate, exitCodeOf(t, err))
+	assert.Nil(t, afterMergeTask(t, file, "T-1").AfterMerge)
+
+	asSession(t, "dev", "new-session")
+
+	_, _, err = zm(t, file, "task", "after-merge", "T-1", "true")
+	require.NoError(t, err)
+
+	asSession(t, "dev", "old-session")
+
+	_, _, err = zm(t, file, "task", "after-merge", "T-1", "--clear")
+	require.Error(t, err)
+	assert.Equal(t, delivery.ExitLate, exitCodeOf(t, err))
+	assert.NotNil(t, afterMergeTask(t, file, "T-1").AfterMerge)
+
+	asSession(t, "dev#2", "other-session")
+
+	_, _, err = zm(t, file, "task", "after-merge", "T-1", "--clear")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "only the task's role (dev)")
+
+	asSession(t, "", "")
+
+	_, _, err = zm(t, file, "task", "after-merge", "T-1", "--clear")
+	require.NoError(t, err, "the owner")
 }
 
 // A check after merge waits for the branch to be merged, then for its window; when it fails the ticker makes a new task for the same
@@ -118,7 +163,7 @@ func TestAfterMergeCheckThatFailsMakesALinkedTask(t *testing.T) {
 
 	// It ran once: a later beat does nothing more.
 	afterMergeBeatAt(t, file, now.Add(2*time.Hour))
-	_, err = taskStore(mustCrew(t, file)).Get("T-3")
+	_, err = cli.TaskStore(mustCrew(t, file)).Get("T-3")
 	require.Error(t, err)
 
 	out, _, err = zm(t, file, "task", "after-merge", "T-1")
@@ -171,7 +216,7 @@ func TestAfterMergeCheckWaitsForTheDeployAndPasses(t *testing.T) {
 	assert.True(t, am.Ran.Passed())
 	assert.Empty(t, am.FollowUp)
 
-	_, err = taskStore(mustCrew(t, file)).Get("T-2")
+	_, err = cli.TaskStore(mustCrew(t, file)).Get("T-2")
 	require.Error(t, err, "a passed check makes no task")
 }
 
@@ -373,8 +418,8 @@ func TestAfterMergeChecksRunOnceWhenBeatsOverlap(t *testing.T) {
 
 			var out bytes.Buffer
 
-			a := &app{out: &out, err: &out, crew: file}
-			a.afterMergeBeat(time.Now())
+			a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
+			a.wired().Beat("after-merge", time.Now())
 		}()
 	}
 
@@ -396,7 +441,7 @@ func TestAfterMergeBeatWaitsForThePassThatRuns(t *testing.T) {
 
 	git(repo, "merge", "-q", "--no-ff", "-m", "merge", afterMergeTask(t, file, "T-1").Branch)
 
-	unlock, err := tryLockFile(mustCrew(t, file).Layout().AfterMergeLock())
+	unlock, err := cli.TryLockFile(mustCrew(t, file).Layout().AfterMergeLock())
 	require.NoError(t, err)
 
 	afterMergeBeatAt(t, file, time.Now())
@@ -408,9 +453,6 @@ func TestAfterMergeBeatWaitsForThePassThatRuns(t *testing.T) {
 	assert.NotNil(t, afterMergeTask(t, file, "T-1").AfterMerge.Ran)
 }
 
-// afterMergeChildEnv names the crew file a child of TestAfterMergeSignalEndsTheCheck runs one beat of.
-const afterMergeChildEnv = "ZMINA_TEST_AFTER_MERGE_CHILD"
-
 // TestAfterMergeChild is the child: one beat of the crew file it is given, nothing when it is given none.
 func TestAfterMergeChild(t *testing.T) {
 	file := os.Getenv(afterMergeChildEnv)
@@ -420,8 +462,8 @@ func TestAfterMergeChild(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file}
-	a.afterMergeBeat(time.Now())
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
+	a.wired().Beat("after-merge", time.Now())
 }
 
 // A signal to the ticker ends the check it runs, its whole process group, and then the ticker: nothing of the check goes on, and
@@ -477,47 +519,6 @@ func TestAfterMergeSignalEndsTheCheck(t *testing.T) {
 	assert.Nil(t, am.Ran, "cut short: not a result")
 	assert.False(t, am.Merged.IsZero(), "what the look found is kept")
 	assert.True(t, am.Pending())
-}
-
-// The session that holds the task's hand-out sets its check after merge; an earlier session of the role, or a copy of it, does
-// not: refused as late, exit 5, the task unchanged. The owner and the dispatcher still may.
-func TestAfterMergeIsRefusedToAStaleSession(t *testing.T) {
-	file, _ := afterMergeCrew(t)
-	c := mustCrew(t, file)
-
-	tk := afterMergeTask(t, file, "T-1")
-	tk.Delivery = &task.Delivery{ID: "pkt-a", Role: "dev", Gen: 2, Session: "new-session", QueuedAt: time.Now().UTC()}
-	require.NoError(t, taskStore(c).Put(tk))
-
-	asSession(t, "dev", "old-session")
-
-	_, _, err := zm(t, file, "task", "after-merge", "T-1", "true")
-	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
-	assert.Nil(t, afterMergeTask(t, file, "T-1").AfterMerge)
-
-	asSession(t, "dev", "new-session")
-
-	_, _, err = zm(t, file, "task", "after-merge", "T-1", "true")
-	require.NoError(t, err)
-
-	asSession(t, "dev", "old-session")
-
-	_, _, err = zm(t, file, "task", "after-merge", "T-1", "--clear")
-	require.Error(t, err)
-	assert.Equal(t, exitLate, exitCodeOf(t, err))
-	assert.NotNil(t, afterMergeTask(t, file, "T-1").AfterMerge)
-
-	asSession(t, "dev#2", "other-session")
-
-	_, _, err = zm(t, file, "task", "after-merge", "T-1", "--clear")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "only the task's role (dev)")
-
-	asSession(t, "", "")
-
-	_, _, err = zm(t, file, "task", "after-merge", "T-1", "--clear")
-	require.NoError(t, err, "the owner")
 }
 
 // A failed check after merge of a worker's task (a role with lead:) makes its task for the lead, which hands it on: zmina's own

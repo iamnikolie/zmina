@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -50,17 +51,7 @@ func zmUp(t *testing.T, file string, args ...string) (string, error) {
 
 	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Up, rs.Inbound = true, true })
 
-	return (&nowRoles{status: "busy"}).zm(t, file, args...)
-}
-
-// askerSignals is the dispatcher's waiting signals, one per line.
-func askerSignals(t *testing.T, file string) string {
-	t.Helper()
-
-	st, err := shift.Read(filepath.Dir(file))
-	require.NoError(t, err)
-
-	return strings.Join(bodies(st.Signals), "\n")
+	return (&nowRoles{Status: "busy"}).Zm(t, file, args...)
 }
 
 // When the owner answers in a terminal an ask a role other than the dispatcher made, the role is given the answer, about the ask's task,
@@ -136,8 +127,8 @@ func TestOwnersAnswerOnThePageGoesToTheRoleThatAsked(t *testing.T) {
 	t.Setenv("ZMINA_ROLE", "")
 
 	srv, a := uiServer(t, true, "")
-	n := &nowRoles{status: "busy"}
-	a.shiftSeams = func(s *shift.Shift) { s.Tmux, s.Reg, s.Peer = nowTmux{}, nowReg{n}, nowPeer{n} }
+	n := &nowRoles{Status: "busy"}
+	a.ShiftSeams = func(s *shift.Shift) { s.Tmux, s.Reg, s.Peer = nowTmux{}, nowReg{N: n}, nowPeer{N: n} }
 	withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Up, rs.Inbound = true, true })
 
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/todo", strings.NewReader(`{"crew":"ops","id":"A-1","action":"yes"}`))
@@ -272,10 +263,10 @@ func TestOwnersAnswerToADownAskerIsTheDispatchersToSend(t *testing.T) {
 			c, err := crew.Load(file)
 			require.NoError(t, err)
 
-			tk, err := taskStore(c).Get("T-1")
+			tk, err := cli.TaskStore(c).Get("T-1")
 			require.NoError(t, err)
 			tk.State = state
-			require.NoError(t, taskStore(c).Put(tk))
+			require.NoError(t, cli.TaskStore(c).Put(tk))
 
 			// A down seat with work starts for a line once reconcile says so (the dispatcher's send, below); the answer, with the key
 			// off or the task parked, does not.
@@ -307,7 +298,7 @@ func TestOwnersAnswerToADownAskerIsTheDispatchersToSend(t *testing.T) {
 				assert.False(t, isUp(t, file, "dev"), when)
 				assert.Empty(t, inboxOf(t, file, "dev"), "nothing queued for the down asker "+when)
 
-				tk, err := taskStore(c).Get("T-1")
+				tk, err := cli.TaskStore(c).Get("T-1")
 				require.NoError(t, err)
 				assert.Equal(t, state, tk.State, "the task stays as it was "+when)
 
@@ -374,10 +365,10 @@ func TestOwnersAnswerStartsADownAskerOnItsTask(t *testing.T) {
 			c, err := crew.Load(file)
 			require.NoError(t, err)
 
-			tk, err := taskStore(c).Get("T-1")
+			tk, err := cli.TaskStore(c).Get("T-1")
 			require.NoError(t, err)
 			tk.State = tc.state
-			require.NoError(t, taskStore(c).Put(tk))
+			require.NoError(t, cli.TaskStore(c).Put(tk))
 
 			body, err := os.ReadFile(file)
 			require.NoError(t, err)
@@ -425,8 +416,8 @@ func TestOwnersAnswerStartsADownAskerOnItsTask(t *testing.T) {
 func fillSignals(t *testing.T, file string) {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		for i := range shift.SignalsMax {
 			s.State.Signals = append(s.State.Signals, fmt.Sprintf("dev: note %d", i))
 		}

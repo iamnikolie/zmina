@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/acceptance"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/work"
 	"github.com/iamnikolie/zmina/internal/workops"
@@ -66,15 +69,25 @@ func TestAcceptanceOriginalAuthorCannotJudgeAfterReassignment(t *testing.T) {
 			require.ErrorContains(t, err, "their own work")
 			t.Setenv("ZMINA_ROLE", "")
 			// Simulate an approval persisted by a build without this check.
-			a := &app{crew: file, out: io.Discard, err: io.Discard}
-			require.NoError(t, a.withState(func(s *shift.Shift) error {
-				v, err := a.acceptanceView(s, "W-1")
+			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
+			require.NoError(t, a.WithState(func(s *shift.Shift) error {
+				store := worklist.WorkStore(s.Crew)
+				w, err := store.Get("W-1")
 				if err != nil {
 					return err
 				}
-				require.Nil(t, v.r.Review)
-				v.r.Review = &acceptance.Review{Judgment: acceptance.Judgment{Run: v.r.Run.ID}, By: test.reviewer, Accepted: true}
-				return a.writeAcceptance(s, v, "review")
+				r, err := acceptance.Load(s.Crew.StateDir(), w.ID, w.Acceptance)
+				if err != nil {
+					return err
+				}
+				if r.Run == nil || r.Review != nil {
+					return fmt.Errorf("expected an unreviewed acceptance run for %s", w.ID)
+				}
+				r.Review = &acceptance.Review{Judgment: acceptance.Judgment{Run: r.Run.ID}, By: test.reviewer, Accepted: true}
+				if err := acceptance.Save(s.Crew.StateDir(), &w, r); err != nil {
+					return err
+				}
+				return store.Put(w)
 			}))
 			workBeatRun(t, file, time.Now())
 			require.True(t, getWork(t, file, "W-1").State.Open(), "a previous self-review cannot close a work")
@@ -88,18 +101,18 @@ func TestAcceptanceFinalStageAndInterruptedRerun(t *testing.T) {
 	deliveryRun(t, file, "acceptance", "review", "W-1", "--file", review)
 	t.Setenv("ZMINA_ROLE", "")
 	c := mustCrew(t, file)
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	now := time.Now()
-	tasks, err := taskStore(c).All()
+	tasks, err := cli.TaskStore(c).All()
 	require.NoError(t, err)
 	w := getWork(t, file, "W-1")
 	w.Parents = []string{"W-2"}
-	b := workops.Book(c, nodeHere(), a.crewKey(), []work.Work{{ID: "W-2", State: work.Going}, w}, tasks)
+	b := workops.Book(c, localnode.NodeHere(), a.CrewKey(), []work.Work{{ID: "W-2", State: work.Going}, w}, tasks)
 	checks := workops.CheckLandings(c, &work.Book{Node: b.Node, Crew: b.Crew, Works: b.Works, Tasks: b.Tasks}, now)
 	// Change the staged bytes between the beat's outside probes and its commit.
 	index := filepath.Join(stage, "index")
 	require.NoError(t, os.WriteFile(index, []byte("replaced"), 0o600))
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		workops.ApplyLandings(s, b, checks)
 		require.True(t, b.Status(w.ID, now).Ready)
 		require.False(t, b.Status("W-2", now).Ready, "a parent must wait for the child commit")

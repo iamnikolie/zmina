@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
@@ -60,8 +62,8 @@ func (w *pushWorld) syncPass() {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: w.file, pushTransport: w}
-	_, err := a.rulesPass(context.Background())
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: w.file, PushTransport: w}}
+	_, err := ruling.Pass(context.Background(), a.wired())
 	require.NoError(w.t, err, out.String())
 }
 
@@ -109,7 +111,7 @@ func TestRuleCrewSyncYesInShadowComparedWithTheOwnersYes(t *testing.T) {
 	assert.Equal(t, asks.RuleAgree, a.Rule.Agreed)
 	assert.Equal(t, "crew-sync v1: yes · agree", rulework.RuleWords(a))
 
-	evs, err := eventLog(mustCrew(t, w.file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, w.file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var shadow []string

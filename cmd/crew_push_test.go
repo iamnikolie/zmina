@@ -11,13 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/crewing"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/localnode"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/rulework"
-	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // pushWorld is the owner node alpha (this test's HOME) with a crew over alpha and beta, and beta, a node of its own that takes
@@ -64,7 +65,7 @@ func (w *pushWorld) service(key string, payload []byte, base string, create bool
 
 	res, err := crew.Put(filepath.Join(w.dir, key, "crew.yaml"), payload, crew.PutOptions{Node: "beta", Base: base, Create: create, By: by, How: "crew push"})
 
-	return putAnswer(res, err, base)
+	return crewing.PutAnswer(res, err, base)
 }
 
 func newPushWorld(t *testing.T) *pushWorld {
@@ -81,7 +82,7 @@ func newPushWorld(t *testing.T) *pushWorld {
 	_, _, err = zm(t, crewPathOf(t, "default"), "node", "init", "--name", "alpha", "--owner")
 	require.NoError(t, err)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	// beta: a node of the same owner, in a directory of its own.
@@ -89,7 +90,7 @@ func newPushWorld(t *testing.T) *pushWorld {
 	req, err := mesh.Init(bdir, "beta")
 	require.NoError(t, err)
 
-	g, err := mesh.SignRequest(meshDir(), req, time.Now())
+	g, err := mesh.SignRequest(localnode.MeshDir(), req, time.Now())
 	require.NoError(t, err)
 	require.NoError(t, mesh.Accept(bdir, g))
 
@@ -149,7 +150,7 @@ func (w *pushWorld) push(args ...string) (string, string, error) {
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb, pushTransport: w})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, PushTransport: w}})
 	root.SetArgs(append([]string{"--crew", w.file, "crew", "push"}, args...))
 	err := root.Execute()
 
@@ -219,7 +220,7 @@ func TestCrewPushRefusedWhenTheNodeHoldsAnotherFileAndShowsTheDifference(t *test
 // forget drops this node's record of what it last sent to beta, as for a node that was never pushed to.
 func (w *pushWorld) forget() {
 	w.t.Helper()
-	require.NoError(w.t, os.Remove(filepath.Join(meshDir(), "pushed.json")))
+	require.NoError(w.t, os.Remove(filepath.Join(localnode.MeshDir(), "pushed.json")))
 }
 
 // A node this one has no record of pushing to (never pushed to, or the record is gone) has no file the push is based on: the refusal
@@ -230,7 +231,7 @@ func TestCrewPushToANodeWithNoRecordNeedsBase(t *testing.T) {
 	w.forget()
 
 	for _, told := range []string{w.betaSum(), ""} {
-		me, err := mesh.Open(meshDir())
+		me, err := mesh.Open(localnode.MeshDir())
 		require.NoError(t, err)
 		w.meet(me, true, told)
 
@@ -246,7 +247,7 @@ func TestCrewPushToANodeWithNoRecordNeedsBase(t *testing.T) {
 	_, errOut, err := w.push("beta", "--base", w.betaSum())
 	require.NoError(t, err, errOut)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	local, err := os.ReadFile(w.file)
@@ -278,7 +279,7 @@ func TestCrewPushDoesNotOverwriteAnEditTheNodeAlreadyTold(t *testing.T) {
 
 	w.setBeta(pushCrewBody + "roles:\n  dispatcher: {}\n  hand-edited: {}\n")
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	w.meet(me, true, w.betaSum()) // the hello after the edit
 
@@ -295,7 +296,7 @@ func TestCrewPushDoesNotOverwriteAnEditTheNodeAlreadyTold(t *testing.T) {
 func TestCrewPushRecordsWhatItSentAndWhatItFoundThere(t *testing.T) {
 	w := newPushWorld(t)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 
 	local, err := os.ReadFile(w.file)
@@ -341,7 +342,7 @@ func TestCrewPushDoesNotRecordAnAnswerThatIsNotTheFileSent(t *testing.T) {
 	_, _, err := w.push("beta")
 	require.ErrorContains(t, err, "which is not the file sent")
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	assert.Equal(t, before, me.PushedSum("beta", w.key))
 }
@@ -350,7 +351,7 @@ func TestCrewPushDoesNotRecordAnAnswerThatIsNotTheFileSent(t *testing.T) {
 func TestCrewPushToAnOlderNodeIsRefusedBeforeAnythingIsSent(t *testing.T) {
 	w := newPushWorld(t)
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	w.meet(me, false, w.betaSum())
 
@@ -388,7 +389,7 @@ func TestCrewPushRefusals(t *testing.T) {
 	plain := crewPathOf(t, "default")
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb, pushTransport: w})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, PushTransport: w}})
 	root.SetArgs([]string{"--crew", plain, "crew", "push", "beta"})
 	require.ErrorContains(t, root.Execute(), "declares no nodes:")
 
@@ -396,7 +397,7 @@ func TestCrewPushRefusals(t *testing.T) {
 	elsewhere := filepath.Join(t.TempDir(), "crew.yaml")
 	require.NoError(t, os.WriteFile(elsewhere, []byte("roles:\n  dispatcher: {}\n"+pushCrewBody), 0o600))
 
-	root = newRoot(&app{out: &out, err: &errb, pushTransport: w})
+	root = newRoot(&app{App: &cli.App{Out: &out, Err: &errb, PushTransport: w}})
 	root.SetArgs([]string{"--crew", elsewhere, "crew", "push", "beta"})
 	require.ErrorContains(t, root.Execute(), "is not one of this node's crews")
 
@@ -432,7 +433,7 @@ func TestCrewPushIsNotARolesCommand(t *testing.T) {
 // Only the owner's node can push: the request is signed with owner.key, which no other node holds.
 func TestCrewPushIsTheOwnersNodeOnly(t *testing.T) {
 	w := newPushWorld(t)
-	require.NoError(t, os.Remove(filepath.Join(meshDir(), "owner.key")))
+	require.NoError(t, os.Remove(filepath.Join(localnode.MeshDir(), "owner.key")))
 
 	_, _, err := w.push("beta")
 	require.ErrorContains(t, err, "owner.key")
@@ -460,7 +461,7 @@ func TestLocalCrewPutOnTheTargetNode(t *testing.T) {
 	_, _, err := zm(t, crewPathOf(t, "default"), "node", "init", "--name", "beta", "--owner")
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	ops := crewPathOf(t, "ops")
 
 	body := func(extra string) []byte {
@@ -471,7 +472,7 @@ func TestLocalCrewPutOnTheTargetNode(t *testing.T) {
 	require.NoError(t, err)
 
 	// An existing crew by its key: replaced when the base is its file, kept in its history, one event.
-	res, err := a.localCrewPut("ops", body(""), crew.SumOf(old), false, "mesh alpha")
+	res, err := crewing.CrewPut(a.App)("ops", body(""), crew.SumOf(old), false, "mesh alpha")
 	require.NoError(t, err)
 	assert.Equal(t, mesh.PutDone, res.Status)
 	assert.Equal(t, crew.SumOf(body("")), res.Sum)
@@ -485,11 +486,11 @@ func TestLocalCrewPutOnTheTargetNode(t *testing.T) {
 	require.Len(t, eventsNamed(t, ops, "crew-changed"), 1)
 
 	// The same file: nothing written. Another base: a conflict that carries the file there, nothing written.
-	res, err = a.localCrewPut("ops", body(""), "", false, "mesh alpha")
+	res, err = crewing.CrewPut(a.App)("ops", body(""), "", false, "mesh alpha")
 	require.NoError(t, err)
 	assert.Equal(t, mesh.PutSame, res.Status)
 
-	res, err = a.localCrewPut("ops", body("  dev: {}\n"), crew.SumOf(old), false, "mesh alpha")
+	res, err = crewing.CrewPut(a.App)("ops", body("  dev: {}\n"), crew.SumOf(old), false, "mesh alpha")
 	require.NoError(t, err)
 	assert.Equal(t, mesh.PutConflict, res.Status)
 	assert.Equal(t, string(body("")), string(res.Current))
@@ -498,17 +499,17 @@ func TestLocalCrewPutOnTheTargetNode(t *testing.T) {
 
 	// A file that does not load here, or declares no nodes, replaces nothing.
 	for _, bad := range []string{"roles: [a\n b: {", "name: ops\nroles:\n  dispatcher: {}\n"} {
-		_, err = a.localCrewPut("ops", []byte(bad), crew.SumOf(body("")), false, "mesh alpha")
+		_, err = crewing.CrewPut(a.App)("ops", []byte(bad), crew.SumOf(body("")), false, "mesh alpha")
 		require.Error(t, err, bad)
 		assert.Equal(t, string(body("")), readString(t, ops))
 	}
 
 	// A crew that is not there is not made unless asked to.
-	_, err = a.localCrewPut("newcrew", body(""), "", false, "mesh alpha")
+	_, err = crewing.CrewPut(a.App)("newcrew", body(""), "", false, "mesh alpha")
 	require.ErrorContains(t, err, "no crew \"newcrew\" on beta")
 	assert.NoDirExists(t, filepath.Join(home, ".zmina", "newcrew"))
 
-	res, err = a.localCrewPut("newcrew", body(""), "", true, "mesh alpha")
+	res, err = crewing.CrewPut(a.App)("newcrew", body(""), "", true, "mesh alpha")
 	require.NoError(t, err)
 	assert.Equal(t, mesh.PutDone, res.Status)
 	assert.Equal(t, string(body("")), readString(t, filepath.Join(home, ".zmina", "newcrew", "crew.yaml")))
@@ -517,7 +518,7 @@ func TestLocalCrewPutOnTheTargetNode(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".zmina", "stuff"), 0o700))
 
 	for _, key := range []string{"../escape", "a/b", "/etc", ".hidden", "Mesh", "tasks", "mesh", "crew.d", "stuff", ""} {
-		_, err = a.localCrewPut(key, body(""), "", true, "mesh alpha")
+		_, err = crewing.CrewPut(a.App)(key, body(""), "", true, "mesh alpha")
 		require.Error(t, err, key)
 	}
 
@@ -530,7 +531,7 @@ func TestLocalCrewPutOnTheTargetNode(t *testing.T) {
 	oldDef, err := os.ReadFile(def)
 	require.NoError(t, err)
 
-	res, err = a.localCrewPut("default", body(""), crew.SumOf(oldDef), false, "mesh alpha")
+	res, err = crewing.CrewPut(a.App)("default", body(""), crew.SumOf(oldDef), false, "mesh alpha")
 	require.NoError(t, err)
 	assert.Equal(t, mesh.PutDone, res.Status)
 	assert.Equal(t, string(body("")), readString(t, def))
@@ -544,7 +545,7 @@ func TestNodeLsSaysCrewSync(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "terminal_v2 · crew_sync")
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	w.meet(me, false, "")
 
@@ -569,7 +570,7 @@ func TestCrewPushPrintsNothingAPeerCouldDriveTheTerminalWith(t *testing.T) {
 
 	// The warnings of a push that was taken.
 	w.setBeta(pushCrewBody + "roles:\n  dispatcher: {}\n")
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	require.NoError(t, me.MarkPushed("beta", w.key, w.betaSum()))
 
@@ -627,17 +628,17 @@ func TestLocalCrewPutThatFailsAfterMakingTheCrewLeavesNothing(t *testing.T) {
 	_, _, err := zm(t, crewPathOf(t, "default"), "node", "init", "--name", "beta", "--owner")
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	body := []byte("name: acme\nnamespace: /ns\nhome: alpha\nnodes:\n  alpha: {}\n  beta: {}\nroles:\n  dispatcher: {}\n")
 
 	// A file that loads on beta and not on gamma: refused after the directory was made, so that is taken away again.
 	bad := []byte(strings.Replace(string(body), "  beta: {}\n", "  beta: {}\n  gamma: {timezone: Mars/Olympus}\n", 1))
 
-	_, err = a.localCrewPut("acme", bad, "", true, "mesh alpha")
+	_, err = crewing.CrewPut(a.App)("acme", bad, "", true, "mesh alpha")
 	require.ErrorContains(t, err, "would not load on gamma")
 	assert.NoDirExists(t, filepath.Join(home, ".zmina", "acme"))
 
-	res, err := a.localCrewPut("acme", body, "", true, "mesh alpha")
+	res, err := crewing.CrewPut(a.App)("acme", body, "", true, "mesh alpha")
 	require.NoError(t, err)
 	assert.Equal(t, mesh.PutDone, res.Status)
 }
@@ -649,7 +650,7 @@ func TestLocalCrewPutRefusesALinkOutOfTheHome(t *testing.T) {
 	_, _, err := zm(t, crewPathOf(t, "default"), "node", "init", "--name", "beta", "--owner")
 	require.NoError(t, err)
 
-	a := &app{out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	body := []byte("name: acme\nnamespace: /ns\nhome: alpha\nnodes:\n  alpha: {}\n  beta: {}\nroles:\n  dispatcher: {}\n")
 	there := []byte("name: acme\nnamespace: /ns\nroles:\n  dispatcher: {}\n")
 
@@ -658,7 +659,7 @@ func TestLocalCrewPutRefusesALinkOutOfTheHome(t *testing.T) {
 	require.NoError(t, os.Symlink(outside, filepath.Join(home, ".zmina", "acme")))
 
 	// A crew whose directory is a link to somewhere else: found as one of the node's crews, and refused.
-	_, err = a.localCrewPut("acme", body, crew.SumOf(there), false, "mesh alpha")
+	_, err = crewing.CrewPut(a.App)("acme", body, crew.SumOf(there), false, "mesh alpha")
 	require.ErrorContains(t, err, "leaves")
 	assert.Equal(t, string(there), readString(t, filepath.Join(outside, "crew.yaml")))
 
@@ -670,7 +671,7 @@ func TestLocalCrewPutRefusesALinkOutOfTheHome(t *testing.T) {
 	linked := t.TempDir()
 	require.NoError(t, os.Symlink(linked, filepath.Join(home, ".zmina", "newcrew")))
 
-	_, err = a.localCrewPut("newcrew", body, "", true, "mesh alpha")
+	_, err = crewing.CrewPut(a.App)("newcrew", body, "", true, "mesh alpha")
 	require.Error(t, err)
 
 	entries, err = os.ReadDir(linked)
@@ -685,7 +686,7 @@ func TestLocalCrewPutRefusesALinkOutOfTheHome(t *testing.T) {
 	require.NoError(t, os.WriteFile(target, there, 0o600))
 	require.NoError(t, os.Symlink(target, filepath.Join(other, "crew.yaml")))
 
-	_, err = a.localCrewPut("dots", body, crew.SumOf(there), false, "mesh alpha")
+	_, err = crewing.CrewPut(a.App)("dots", body, crew.SumOf(there), false, "mesh alpha")
 	require.ErrorContains(t, err, "leaves")
 	assert.Equal(t, string(there), readString(t, target))
 }
@@ -703,7 +704,7 @@ func TestSeatEditOfACrewOverNodesWarnsAndTheWarningIsTrue(t *testing.T) {
 	// The same edit made on beta by hand: the push of the file with this node's edit does not overwrite it unseen.
 	w.setBeta(pushCrewBody + "roles:\n  dispatcher: {}\n  dev:\n    about: beta's own words\n")
 
-	me, err := mesh.Open(meshDir())
+	me, err := mesh.Open(localnode.MeshDir())
 	require.NoError(t, err)
 	w.meet(me, true, w.betaSum())
 
@@ -713,39 +714,13 @@ func TestSeatEditOfACrewOverNodesWarnsAndTheWarningIsTrue(t *testing.T) {
 	assert.Contains(t, err.Error(), "nothing was written")
 }
 
-// A seat edit that read the file before a push replaced it fails and says to run it again: the push is not written over.
-func TestSeatEditThatLostARaceToAPushFailsInsteadOfWinning(t *testing.T) {
-	w := newPushWorld(t)
-
-	a := &app{out: io.Discard, err: io.Discard, crew: w.file}
-
-	before, err := os.ReadFile(w.file)
-	require.NoError(t, err)
-
-	err = a.editSeat("dev", "", func(s *shift.Shift, e *crew.Edit) (string, error) {
-		// What a push on this node does between the read of the file and the write of the edit (the target side of a push).
-		pushed := append(append([]byte(nil), before...), []byte("x-pushed: 1\n")...)
-		_, perr := crew.Put(w.file, pushed, crew.PutOptions{Node: "alpha", Base: crew.SumOf(before), By: "mesh owner", How: "crew push"})
-		require.NoError(t, perr)
-
-		return "set about", e.Set("dev", map[string]string{"about": "stale"})
-	})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "the crew file changed meanwhile, run it again")
-
-	got, err := os.ReadFile(w.file)
-	require.NoError(t, err)
-	assert.Contains(t, string(got), "x-pushed: 1", "the push stays")
-	assert.NotContains(t, string(got), "stale")
-}
-
 // pull runs zmina crew pull over the world's pipes.
 func (w *pushWorld) pull(args ...string) (string, string, error) {
 	w.t.Helper()
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb, pushTransport: w})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, PushTransport: w}})
 	root.SetArgs(append([]string{"--crew", w.file, "crew", "pull"}, args...))
 	err := root.Execute()
 

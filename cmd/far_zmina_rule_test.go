@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/reference"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -19,16 +20,6 @@ import (
 // none either.
 var sshIntoZmina = regexp.MustCompile("\\bssh\\s+(?:-\\S+\\s+)*[\\w@.<>-]+\\s[^|'`\\n]{0,80}?\\bzmina\\s+(?:--?[a-z]+\\S*\\s+)*[a-z]")
 
-// flat is text as one line: the quote marks of markdown off, every run of white space one space.
-func flat(text string) string {
-	lines := strings.Split(text, "\n")
-	for i, l := range lines {
-		lines[i] = strings.TrimPrefix(strings.TrimSpace(l), "> ")
-	}
-
-	return strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
-}
-
 // The rule against ssh into another node's zmina is in the boot rule every dispatcher gets, the cockpit seat's brief and the
 // Nodes section of the skill; and no text zmina gives an agent shows an ssh command line that runs zmina on another node.
 func TestNoSSHIntoFarZmina(t *testing.T) {
@@ -36,10 +27,10 @@ func TestNoSSHIntoFarZmina(t *testing.T) {
 
 	assert.Contains(t, shift.RemoteRule, rule)
 	assert.Contains(t, board.SeatBrief, rule)
-	assert.Contains(t, flat(skillDoc), flat(rule))
+	assert.Contains(t, flat(reference.Skill), flat(rule))
 
-	nodes := skillDoc[strings.Index(skillDoc, "**Another crew is reached with"):]
-	before := skillDoc[:strings.Index(skillDoc, "**Another crew is reached with")]
+	nodes := reference.Skill[strings.Index(reference.Skill, "**Another crew is reached with"):]
+	before := reference.Skill[:strings.Index(reference.Skill, "**Another crew is reached with")]
 	assert.Contains(t, flat(before[strings.LastIndex(before, "**Never ssh into"):]+nodes[:200]), flat(rule),
 		"in the Nodes section, next to zmina send")
 
@@ -53,7 +44,7 @@ func TestNoSSHIntoFarZmina(t *testing.T) {
 		assert.NotRegexp(t, sshIntoZmina, fine)
 	}
 
-	texts := map[string]string{"skill.md": skillDoc, "planner.md": plannerDoc, "dev.md": devDoc, "reviewer.md": reviewerDoc, "seatBrief": board.SeatBrief}
+	texts := map[string]string{"skill.md": reference.Skill, "planner.md": reference.Roles["planner"], "dev.md": reference.Roles["dev"], "reviewer.md": reference.Roles["reviewer"], "seatBrief": board.SeatBrief}
 
 	for _, glob := range []string{"../internal/shift/*.go", "../examples/agents/*/AGENT.md"} {
 		files, err := filepath.Glob(glob)

@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,12 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/assign"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // routeSeatsYAML are the roles of the crews these tests route over; every one is down, so nothing starts.
@@ -51,19 +51,6 @@ func routeLimits(t *testing.T, file string, claudeUsed, codexUsed float64) {
 	require.NoError(t, err)
 
 	limitsRollout(t, filepath.Join(os.Getenv("HOME"), ".codex"), now.Add(-time.Hour), codexUsed, now.Add(48*time.Hour))
-}
-
-func exitCode(err error) int {
-	var ee *exitError
-	if errors.As(err, &ee) {
-		return ee.code
-	}
-
-	if err != nil {
-		return 1
-	}
-
-	return 0
 }
 
 func TestRouteSaysTheSeatWhyAndTheCommandsThatCarryItOut(t *testing.T) {
@@ -331,30 +318,6 @@ func TestRouteChangesNothingAndTakesNoLock(t *testing.T) {
 	assert.Equal(t, before, snapshotDir(t, dir), "no file written, none changed")
 }
 
-// snapshotDir is every file of a crew directory (not its tmux or lock files) with its content.
-func snapshotDir(t *testing.T, dir string) map[string]string {
-	t.Helper()
-
-	out := map[string]string{}
-
-	require.NoError(t, filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || d.Name() == "lock" {
-			return err
-		}
-
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-
-		out[path] = string(raw)
-
-		return nil
-	}))
-
-	return out
-}
-
 func TestRouteIsListedForTheDispatcher(t *testing.T) {
 	out, _, err := zm(t, testCrew(t, ""), "help", "all")
 	require.NoError(t, err)
@@ -411,7 +374,7 @@ func TestSeatFromViewReadsHowASeatStands(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			c.view.Role, c.view.Context = "dev", 40_000
-			s := seatFromView(c.view, 100_000, now)
+			s := assign.SeatFromView(c.view, 100_000, now)
 
 			assert.Equal(t, c.state, string(s.State))
 			assert.Equal(t, c.note, s.Note)
@@ -420,7 +383,7 @@ func TestSeatFromViewReadsHowASeatStands(t *testing.T) {
 		})
 	}
 
-	s := seatFromView(shift.View{Role: "codex-dev", Runtime: "codex", State: shift.PresenceUp, Status: "idle"}, 0, now)
+	s := assign.SeatFromView(shift.View{Role: "codex-dev", Runtime: "codex", State: shift.PresenceUp, Status: "idle"}, 0, now)
 	assert.Equal(t, "codex", s.Runtime)
 	_, known := s.ContextShare()
 	assert.False(t, known, "no context read, no share")
@@ -436,10 +399,10 @@ func mustShare(t *testing.T, s interface{ ContextShare() (int, bool) }) int {
 }
 
 func TestShellWordQuotesWhatAShellWouldRead(t *testing.T) {
-	assert.Equal(t, "dev", shellWord("dev"))
-	assert.Equal(t, "/tmp/a-b_c.d/e", shellWord("/tmp/a-b_c.d/e"))
-	assert.Equal(t, "'dev#2'", shellWord("dev#2"), "# and ~ are plain words in some shells and not in others")
-	assert.Equal(t, "'~/work'", shellWord("~/work"))
-	assert.Equal(t, `'a b'`, shellWord("a b"))
-	assert.Equal(t, `'it'"'"'s'`, shellWord("it's"))
+	assert.Equal(t, "dev", cli.ShellWord("dev"))
+	assert.Equal(t, "/tmp/a-b_c.d/e", cli.ShellWord("/tmp/a-b_c.d/e"))
+	assert.Equal(t, "'dev#2'", cli.ShellWord("dev#2"), "# and ~ are plain words in some shells and not in others")
+	assert.Equal(t, "'~/work'", cli.ShellWord("~/work"))
+	assert.Equal(t, `'a b'`, cli.ShellWord("a b"))
+	assert.Equal(t, `'it'"'"'s'`, cli.ShellWord("it's"))
 }

@@ -1,10 +1,10 @@
 # Closing a work of another node's crew: plan
 
-Status: parts 1 (the mesh op, internal/mesh/workact.go), 2 (the far side, cmd/work_act.go) and 3 (the caller verbs, cmd/work_far.go) are built; part 4 is not. Names here are examples (nodes `acme-mac`, the owner's node, and `acme-box`; crew `ops`).
+Status: parts 1 (the mesh op, internal/mesh/workact.go), 2 (the far side, internal/cli/working/work_act.go) and 3 (the caller verbs, internal/cli/working/work_far.go) are built; part 4 is not. Names here are examples (nodes `acme-mac`, the owner's node, and `acme-box`; crew `ops`).
 
 ## The gap
 
-`zmina work ls|show <node>/<crew>` read a far crew: `remote()` (cmd/remote.go) runs the far zmina over the address
+`zmina work ls|show <node>/<crew>` read a far crew: `remote()` (internal/cli/meshing/remote.go) runs the far zmina over the address
 `zmina node peer add` stored. The write verbs `work done|drop|reopen` take only a local id. So a session that had the
 owner's yes to close `acme-box/ops/W-3` typed `ssh acme-box sudo -iu ops zmina work done W-3`. That write is the far
 node's plain hand: no signature, no receipt, and the far log says only `work W-3 done`, not who asked or from where.
@@ -18,11 +18,11 @@ goes as an owner-signed request over the mesh protocol, the way the cockpit's `t
 Only the owner's node can write to another node's crew: the request is signed with `owner.key`, which only that node
 holds (`terminalRequest`, `HoldsOwnerKey`). On the owner's node, zmina signs a far write for one of two callers.
 
-**(a) The owner's own console.** The process passes `ownerHandIn` (cmd/owner_hand.go): no `$ZMINA_ROLE`, and a Codex
+**(a) The owner's own console.** The process passes `OwnerHandIn` (internal/cli/actor.go): no `$ZMINA_ROLE`, and a Codex
 thread only when `actAs` makes it the hand and no crew of the node could own it (`codexThreadOfNoCrew`). On top of
 that, `$ZMINA_CREW` must be unset. A session zmina started for a crew carries it, and `entered()` already marks such a
 session's hand answers as `owner, entered by a session of crew X` (cmd/entered_test.go `TestEnteredFromAnotherCrew`),
-so it is no console of the owner. This leaves the cockpit seat (`ZMINA_SEAT=ui`, cmd/ui_seat.go), the owner's plain
+so it is no console of the owner. This leaves the cockpit seat (`ZMINA_SEAT=ui`, internal/cli/cockpit/ui_seat.go), the owner's plain
 terminal, and the cockpit itself (`s.By == "ui"`, a later page button). Each passes because the owner types there.
 
 **(b) A role carrying the owner's own yes:** `--yes A-n`, an ask of the caller's crew on the owner's node, which must be:
@@ -148,8 +148,8 @@ The same rule goes into three places:
 
 - `shift.RemoteRule`, which every dispatcher gets at boot;
 - `seatBrief`, the cockpit seat's CLAUDE.md;
-- `cmd/skill.md`: the Nodes section, next to "Another crew is reached with `zmina send <node>/<crew>`", and the work
-  table rows of `work done|drop|reopen`.
+- the [Nodes section](../internal/reference/skill/skill_050_nodes.md) and the
+  [work table](../internal/reference/skill/skill_150_works.md) for `work done|drop|reopen`.
 
 The text:
 
@@ -208,7 +208,7 @@ crew and work checks, the state moves, `Closure.By`/`From`/`Yes`/`Answer`, and t
 
 **Part 3: the caller verbs (cmd).** Covers `work done|drop|reopen` taking `<node>/<crew>/W-n` and `<node>/<crew> W-n`,
 the local-node case, the owner's-node check, rules (a) and (b) with their refusal texts, the ask spend, the receipt
-line, the `work-far` event, `todo add --work <far ref>`, and the `cmd/skill.md` work table. Tests:
+line, the `work-far` event, `todo add --work <far ref>`, and the [work table](../internal/reference/skill/skill_150_works.md). Tests:
 
 - `TestWorkDoneFarFromConsole` (terminal and seat);
 - `TestWorkDoneFarRefusesRole`;
@@ -221,7 +221,7 @@ line, the `work-far` event, `todo add --work <far ref>`, and the `cmd/skill.md` 
   `work done` command line);
 - `TestWorkDoneFarNoReceipt`.
 
-**Part 4: the rule text.** Covers `shift.RemoteRule`, `seatBrief`, and the Nodes section of `cmd/skill.md`. Tests:
+**Part 4: the rule text.** Covers `shift.RemoteRule`, `seatBrief`, and the [Nodes section](../internal/reference/skill/skill_050_nodes.md). Tests:
 
 - `TestNoSSHIntoFarZmina`: the rule is present in all three places, and no embedded agent text (boot rules, seat brief,
   skill) shows an `ssh … zmina` command line for agents to run.

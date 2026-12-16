@@ -8,12 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
+	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func workBeatRun(t *testing.T, file string, now time.Time) {
@@ -21,8 +23,8 @@ func workBeatRun(t *testing.T, file string, now time.Time) {
 
 	var out bytes.Buffer
 
-	a := &app{out: &out, err: &out, crew: file}
-	a.workBeat(now)
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
+	a.wired().Beat("work", now)
 }
 
 func getWork(t *testing.T, file, id string) work.Work {
@@ -31,7 +33,7 @@ func getWork(t *testing.T, file, id string) work.Work {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	w, err := workStore(c).Get(id)
+	w, err := worklist.WorkStore(c).Get(id)
 	require.NoError(t, err)
 
 	return w
@@ -43,6 +45,70 @@ func newWork(t *testing.T, file string) {
 	_, _, err := zm(t, file, "work", "new", "--title", "A new release of the tool is out", "--why", "alex asked",
 		"--done-when", "the release page lists it")
 	require.NoError(t, err)
+}
+
+// stuckWorks makes n works, each with a step at work, and runs the beat past working.StuckAfter.
+func stuckWorks(t *testing.T, n int) (string, time.Time) {
+	t.Helper()
+
+	file := testCrew(t, workCrewRoles)
+
+	for i := 1; i <= n; i++ {
+		_, _, err := zm(t, file, "work", "new", "--title", fmt.Sprintf("Page %d of the acme site", i), "--why", "alex asked",
+			"--done-when", "the page is up")
+		require.NoError(t, err)
+
+		_, _, err = zm(t, file, "task", "new", "dev", "--work", fmt.Sprintf("W-%d", i), "write the page")
+		require.NoError(t, err)
+	}
+
+	return file, time.Now().Add(working.StuckAfter + time.Hour)
+}
+
+// stuckAsks are the open asks about stuck works.
+func stuckAsks(t *testing.T, file string) []asks.Ask {
+	t.Helper()
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	all, _, err := cli.AskStore(c).Scan()
+	require.NoError(t, err)
+
+	var out []asks.Ask
+
+	for _, it := range all {
+		if len(it.Stuck) > 0 {
+			out = append(out, it)
+		}
+	}
+
+	return out
+}
+
+// backdate puts every work and task of the crew back by d, as if made then: the beat then runs on the real clock, the one the
+// asks it writes are dated by.
+func backdate(t *testing.T, file string, d time.Duration) {
+	t.Helper()
+
+	c, err := crew.Load(file)
+	require.NoError(t, err)
+
+	works, _, err := worklist.WorkStore(c).Scan()
+	require.NoError(t, err)
+
+	for _, w := range works {
+		w.Created, w.Updated = w.Created.Add(-d), w.Updated.Add(-d)
+		require.NoError(t, worklist.WorkStore(c).Put(w))
+	}
+
+	tasks, _, err := cli.TaskStore(c).Scan()
+	require.NoError(t, err)
+
+	for _, tk := range tasks {
+		tk.Created, tk.Updated = tk.Created.Add(-d), tk.Updated.Add(-d)
+		require.NoError(t, cli.TaskStore(c).Put(tk))
+	}
 }
 
 // The beat closes a work as done once every step is done, and leaves a work with an open step going.
@@ -69,7 +135,7 @@ func TestWorkBeatClosesAReadyWork(t *testing.T) {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	all, _, err := askStore(c).Scan()
+	all, _, err := cli.AskStore(c).Scan()
 	require.NoError(t, err)
 	require.Len(t, all, 1)
 	assert.Equal(t, "Done: A new release of the tool is out", all[0].Title)
@@ -136,7 +202,7 @@ func TestWorkFollowsUpAnAnswerFromOutside(t *testing.T) {
 
 		steps := 0
 
-		all, _, err := taskStore(c).Scan()
+		all, _, err := cli.TaskStore(c).Scan()
 		require.NoError(t, err)
 
 		for _, tk := range all {
@@ -160,7 +226,7 @@ func TestWorkFollowsUpAnAnswerFromOutside(t *testing.T) {
 	assert.Nil(t, w.Wait, "the open ask holds it now")
 	assert.Equal(t, work.Waiting, w.State)
 
-	all, _, err := askStore(c).Scan()
+	all, _, err := cli.AskStore(c).Scan()
 	require.NoError(t, err)
 
 	var asked []asks.Ask
@@ -193,7 +259,7 @@ func TestWorkDateWaitComes(t *testing.T) {
 	assert.Equal(t, work.Going, w.State)
 }
 
-// A work with nothing moving for workStuckAfter goes to the owner, once for the stall.
+// A work with nothing moving for working.StuckAfter goes to the owner, once for the stall.
 func TestWorkStuckGoesToTheOwnerOnce(t *testing.T) {
 	file := testCrew(t, workCrewRoles)
 	newWork(t, file)
@@ -201,14 +267,14 @@ func TestWorkStuckGoesToTheOwnerOnce(t *testing.T) {
 	_, _, err := zm(t, file, "task", "new", "dev", "--work", "W-1", "build the release")
 	require.NoError(t, err)
 
-	later := time.Now().Add(workStuckAfter + time.Hour)
+	later := time.Now().Add(working.StuckAfter + time.Hour)
 	workBeatRun(t, file, later)
 	workBeatRun(t, file, later.Add(time.Hour))
 
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	all, _, err := askStore(c).Scan()
+	all, _, err := cli.AskStore(c).Scan()
 	require.NoError(t, err)
 
 	n := 0
@@ -222,45 +288,6 @@ func TestWorkStuckGoesToTheOwnerOnce(t *testing.T) {
 	}
 
 	assert.Equal(t, 1, n)
-}
-
-// stuckWorks makes n works, each with a step at work, and runs the beat past workStuckAfter.
-func stuckWorks(t *testing.T, n int) (string, time.Time) {
-	t.Helper()
-
-	file := testCrew(t, workCrewRoles)
-
-	for i := 1; i <= n; i++ {
-		_, _, err := zm(t, file, "work", "new", "--title", fmt.Sprintf("Page %d of the acme site", i), "--why", "alex asked",
-			"--done-when", "the page is up")
-		require.NoError(t, err)
-
-		_, _, err = zm(t, file, "task", "new", "dev", "--work", fmt.Sprintf("W-%d", i), "write the page")
-		require.NoError(t, err)
-	}
-
-	return file, time.Now().Add(workStuckAfter + time.Hour)
-}
-
-// stuckAsks are the open asks about stuck works.
-func stuckAsks(t *testing.T, file string) []asks.Ask {
-	t.Helper()
-
-	c, err := crew.Load(file)
-	require.NoError(t, err)
-
-	all, _, err := askStore(c).Scan()
-	require.NoError(t, err)
-
-	var out []asks.Ask
-
-	for _, it := range all {
-		if len(it.Stuck) > 0 {
-			out = append(out, it)
-		}
-	}
-
-	return out
 }
 
 // Works that turn stuck in one beat go to the owner as one question for his digest, never one push each: it lists each work
@@ -301,7 +328,7 @@ func TestStuckWorksAskedAlreadyAreOnlyMarked(t *testing.T) {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	_, err = askStore(c).Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "stuck", Stuck: []string{"W-1"}, Rec: work.StuckKeepAll},
+	_, err = cli.AskStore(c).Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "stuck", Stuck: []string{"W-1"}, Rec: work.StuckKeepAll},
 		time.Now())
 	require.NoError(t, err)
 
@@ -345,36 +372,11 @@ func TestStuckAnswerDropsTheWorksItNames(t *testing.T) {
 	}
 }
 
-// backdate puts every work and task of the crew back by d, as if made then: the beat then runs on the real clock, the one the
-// asks it writes are dated by.
-func backdate(t *testing.T, file string, d time.Duration) {
-	t.Helper()
-
-	c, err := crew.Load(file)
-	require.NoError(t, err)
-
-	works, _, err := workStore(c).Scan()
-	require.NoError(t, err)
-
-	for _, w := range works {
-		w.Created, w.Updated = w.Created.Add(-d), w.Updated.Add(-d)
-		require.NoError(t, workStore(c).Put(w))
-	}
-
-	tasks, _, err := taskStore(c).Scan()
-	require.NoError(t, err)
-
-	for _, tk := range tasks {
-		tk.Created, tk.Updated = tk.Created.Add(-d), tk.Updated.Add(-d)
-		require.NoError(t, taskStore(c).Put(tk))
-	}
-}
-
 // A work an open question lists that moves and stands still again is asked of again for its new stall, alone; the works
 // that did not move are not.
 func TestStuckWorkThatMovedIsAskedAgainWhileTheQuestionIsOpen(t *testing.T) {
 	file, _ := stuckWorks(t, 2)
-	backdate(t, file, workStuckAfter+time.Hour)
+	backdate(t, file, working.StuckAfter+time.Hour)
 
 	workBeatRun(t, file, time.Now())
 	require.Len(t, stuckAsks(t, file), 1)
@@ -382,7 +384,7 @@ func TestStuckWorkThatMovedIsAskedAgainWhileTheQuestionIsOpen(t *testing.T) {
 	_, _, err := zm(t, file, "work", "set", "W-1", "--now", "alex sent the copy")
 	require.NoError(t, err)
 
-	again := time.Now().Add(workStuckAfter + time.Hour)
+	again := time.Now().Add(working.StuckAfter + time.Hour)
 	workBeatRun(t, file, again)
 	workBeatRun(t, file, again.Add(time.Hour))
 

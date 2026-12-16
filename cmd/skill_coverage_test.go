@@ -7,18 +7,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/reference"
+
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 )
 
-// skillExempt lists the commands and flags cmd/skill_*.md need not name, one a line with its reason:
+// skillExempt lists the commands and flags internal/reference/skill/skill_*.md need not name, one a line with its reason:
 // `zmina a b` or `zmina a b --flag`, then ` # why`.
 //
 //go:embed skill_exempt.txt
 var skillExempt string
 
-// TestSkillNamesEveryCommandAndFlag: cmd/skill_*.md is how roles learn the CLI, so every command and flag a user can
+// TestSkillNamesEveryCommandAndFlag: internal/reference/skill/skill_*.md is how roles learn the CLI, so every command and flag a user can
 // type is in it — or in skill_exempt.txt with a reason. A command counts as named by its whole path (`zmina node
 // sign`), by its last two words in backticks (`node sign`), or as a word in backticks on a line that names its
 // parent (`zmina lesson ls` / `show <id>`); a flag by its long name anywhere (`--full`), a seat flag by its crew-file
@@ -34,17 +36,17 @@ func TestSkillNamesEveryCommandAndFlag(t *testing.T) {
 		}
 	}
 
-	lines := strings.Split(skillDoc, "\n")
+	lines := strings.Split(reference.Skill, "\n")
 	used := map[string]bool{}
 
 	named := func(c *cobra.Command) bool {
 		path := c.CommandPath()
-		if strings.Contains(skillDoc, path) {
+		if strings.Contains(reference.Skill, path) {
 			return true
 		}
 
 		words := strings.Fields(path)
-		if len(words) >= 3 && strings.Contains(skillDoc, "`"+strings.Join(words[len(words)-2:], " ")) {
+		if len(words) >= 3 && strings.Contains(reference.Skill, "`"+strings.Join(words[len(words)-2:], " ")) {
 			return true
 		}
 
@@ -72,7 +74,7 @@ func TestSkillNamesEveryCommandAndFlag(t *testing.T) {
 			if exempt[path] {
 				used[path] = true
 			} else {
-				assert.True(t, named(s), "cmd/skill_*.md does not name %s (name it, or exempt it in skill_exempt.txt)", path)
+				assert.True(t, named(s), "internal/reference/skill/skill_*.md does not name %s (name it, or exempt it in skill_exempt.txt)", path)
 			}
 
 			s.LocalFlags().VisitAll(func(f *pflag.Flag) {
@@ -81,9 +83,9 @@ func TestSkillNamesEveryCommandAndFlag(t *testing.T) {
 				case f.Hidden:
 				case exempt[key]:
 					used[key] = true
-				case path == "zmina seat add" && strings.Contains(skillDoc, f.Name+":"):
+				case path == "zmina seat add" && strings.Contains(reference.Skill, f.Name+":"):
 				default:
-					assert.Contains(t, skillDoc, "--"+f.Name, "cmd/skill_*.md does not name %s (name it, or exempt it)", key)
+					assert.Contains(t, reference.Skill, "--"+f.Name, "internal/reference/skill/skill_*.md does not name %s (name it, or exempt it)", key)
 				}
 			})
 

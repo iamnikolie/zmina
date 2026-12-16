@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
@@ -23,16 +24,16 @@ var untilT0 = time.Date(2026, 3, 10, 15, 0, 0, 0, time.UTC)
 
 // untilApp runs the crew in file on a fixed clock (*now), every role's pane up.
 func untilApp(file string, now *time.Time) *app {
-	return &app{out: io.Discard, err: io.Discard, crew: file, shiftSeams: func(s *shift.Shift) {
+	return &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file, ShiftSeams: func(s *shift.Shift) {
 		s.Now = func() time.Time { return *now }
-		s.Tmux = nowTmux{s.Tmux}
-	}}
+		s.Tmux = nowTmux{Tmux: s.Tmux}
+	}}}
 }
 
 // untilBeat runs the todo beat at now, as the ticker does.
 func untilBeat(a *app, now *time.Time, at time.Time) {
 	*now = at
-	a.todoBeat(at)
+	a.wired().Beat("todo", at)
 }
 
 // untilLines is how many of the dispatcher's signals, and of role's queued lines, hold words.
@@ -82,12 +83,12 @@ func readAskFile(t *testing.T, store *asks.Store, id string) string {
 func TestAnAskPastItsUntilTakesItsRecommendationOnce(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := cli.AskStore(c)
 	now := untilT0
 	a := untilApp(file, &now)
 	until := untilT0.Add(3 * time.Hour)
 
-	tk, err := taskStore(c).Add(task.Task{Role: "dev", Asked: "pick a region", State: task.Waiting}, untilT0)
+	tk, err := cli.TaskStore(c).Add(task.Task{Role: "dev", Asked: "pick a region", State: task.Waiting}, untilT0)
 	require.NoError(t, err)
 
 	it, err := store.Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "Choose a region", Rec: "blue",
@@ -134,14 +135,14 @@ func TestAnAskPastItsUntilTakesItsRecommendationOnce(t *testing.T) {
 	assert.Contains(t, line, "the owner can still change")
 	assert.Equal(t, tk.ID, card.Task)
 
-	tk, err = taskStore(c).Get(tk.ID)
+	tk, err = cli.TaskStore(c).Get(tk.ID)
 	require.NoError(t, err)
 	assert.False(t, tk.Answered.IsZero(), "its waiting task is answered")
 
 	after := readAskFile(t, store, it.ID)
 
 	untilBeat(a, &now, until.Add(time.Hour))
-	require.NoError(t, a.withState(func(s *shift.Shift) error { todoflow.PassUntil(s); return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { todoflow.PassUntil(s); return nil }))
 
 	assert.Equal(t, after, readAskFile(t, store, it.ID))
 	assert.Len(t, decidedOf(t, store), 1, "no second decision")
@@ -164,7 +165,7 @@ func TestAnAskPastItsUntilTakesItsRecommendationOnce(t *testing.T) {
 func TestAnAskPastItsUntilFromTheDispatcherTellsItOnce(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := cli.AskStore(c)
 	now := untilT0
 	a := untilApp(file, &now)
 	until := untilT0.Add(3 * time.Hour)
@@ -192,7 +193,7 @@ func TestAnAskPastItsUntilFromTheDispatcherTellsItOnce(t *testing.T) {
 func TestAnAskPastItsUntilWithoutARecommendationStaysOpen(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := cli.AskStore(c)
 	now := untilT0
 	a := untilApp(file, &now)
 	until := untilT0.Add(3 * time.Hour)
@@ -232,7 +233,7 @@ func TestAnAskPastItsUntilWithoutARecommendationStaysOpen(t *testing.T) {
 func TestADecidePastItsUntilKeepsItsRecommendationForTheOwner(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := cli.AskStore(c)
 	now := untilT0
 	a := untilApp(file, &now)
 	until := untilT0.Add(3 * time.Hour)
@@ -264,7 +265,7 @@ func TestADecidePastItsUntilKeepsItsRecommendationForTheOwner(t *testing.T) {
 func TestAsksWithoutAnUntilToLapseAreUnchanged(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := cli.AskStore(c)
 	now := untilT0
 	a := untilApp(file, &now)
 
@@ -322,7 +323,7 @@ func TestALookWithAnUntilIsNotTakenByTheShelf(t *testing.T) {
 			file := testCrew(t, "  dev: {}\n")
 			withTop(t, file, "ask_shelf: 1h\n")
 			c := mustCrew(t, file)
-			store := askStore(c)
+			store := cli.AskStore(c)
 			now := untilT0
 			a := untilApp(file, &now)
 			until := untilT0.Add(3 * time.Hour)
@@ -369,7 +370,7 @@ func TestAnUntilLapseWhoseStateDidNotSaveTellsOnTheNextBeat(t *testing.T) {
 
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := cli.AskStore(c)
 	now := untilT0.Add(4 * time.Hour)
 	a := untilApp(file, &now)
 
@@ -377,14 +378,14 @@ func TestAnUntilLapseWhoseStateDidNotSaveTellsOnTheNextBeat(t *testing.T) {
 		Role: "dev", By: "dev", Until: untilT0.Add(3 * time.Hour)}, untilT0)
 	require.NoError(t, err)
 
-	require.NoError(t, a.withState(func(*shift.Shift) error { return nil }))
+	require.NoError(t, a.WithState(func(*shift.Shift) error { return nil }))
 
 	dir := c.StateDir()
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
 	// The lock is held, then the state's directory refuses writes; the asks' own directory still writes. The beat's
 	// whole run: every step it takes under the lock.
-	err = a.withState(func(s *shift.Shift) error {
+	err = a.WithState(func(s *shift.Shift) error {
 		require.NoError(t, os.Chmod(dir, 0o500))
 		todoflow.ExpireDecided(s)
 		todoflow.CloseTwins(s)
@@ -422,7 +423,7 @@ func TestAnUntilLapseAfterACrashRecordsOneDecisionAcrossMidnight(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	withTop(t, file, "timezone: UTC\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := cli.AskStore(c)
 	now := untilT0.Add(4 * time.Hour)
 	a := untilApp(file, &now)
 
@@ -431,7 +432,7 @@ func TestAnUntilLapseAfterACrashRecordsOneDecisionAcrossMidnight(t *testing.T) {
 	require.NoError(t, err)
 
 	// The crash: the decided item is written, the ask is not closed yet.
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		all, _, err := store.Scan()
 		require.NoError(t, err)
 

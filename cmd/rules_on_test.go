@@ -8,21 +8,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/loophost"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // mainOf is where local main stands in the crew's repository api.
 func mainOf(t *testing.T, file string) string {
 	t.Helper()
 
-	env := &loopEnv{env: os.Environ()}
+	env := &loophost.Env{Env: os.Environ()}
 	out, err := env.Git(context.Background(), filepath.Join(filepath.Dir(file), "api"), "rev-parse", "main")
 	require.NoError(t, err)
 
@@ -251,7 +251,7 @@ func TestRuleOnIsTheOwnersHandOnly(t *testing.T) {
 
 	var got []string
 
-	checkRules(mustCrew(t, file), func(name, level, format string, args ...any) {
+	doctorCheck("rules", mustCrew(t, file), func(name, level, format string, args ...any) {
 		got = append(got, name+" "+level+" "+fmt.Sprintf(format, args...))
 	})
 	require.Len(t, got, 2)

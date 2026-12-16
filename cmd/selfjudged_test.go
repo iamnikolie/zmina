@@ -7,15 +7,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/iamnikolie/zmina/internal/taskproof"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // task show says who set each criterion list and check: the owner, the dispatcher, the author (marked self-set). A check after merge
@@ -70,7 +71,7 @@ func TestTaskShowSaysWhoSetEachCheck(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, shown, "(self-set: the author's own check, not verified) · set by the author (dev): self-set")
 
-	evs, err := eventLog(mustCrew(t, file)).Read(events.Filter{Task: "T-1"})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{Task: "T-1"})
 	require.NoError(t, err)
 
 	var passed string
@@ -115,7 +116,7 @@ func TestTaskShowReadsAnOlderTasksSetterFromTheLog(t *testing.T) {
 	t.Setenv("ZMINA_ROLE", "")
 
 	// As an older zmina wrote it: no setter on the task.
-	s := taskStore(mustCrew(t, file))
+	s := cli.TaskStore(mustCrew(t, file))
 	tk, err := s.Get("T-1")
 	require.NoError(t, err)
 
@@ -135,14 +136,14 @@ func TestSetByFromLog(t *testing.T) {
 	none := time.Time{}
 
 	made := []events.Event{ev("lead", "new: fix it")}
-	assert.Equal(t, "lead", setByFromLog(made, tk, "criteria", none), "made with them")
-	assert.Equal(t, "lead", setByFromLog(made, tk, "check", none))
+	assert.Equal(t, "lead", taskproof.SetByFromLog(made, tk, "criteria", none), "made with them")
+	assert.Equal(t, "lead", taskproof.SetByFromLog(made, tk, "check", none))
 
 	set := append(made, ev("dev", "open, role dev, budget $2.5, criteria: 2"), ev("hand", "check: make test, then lint"),
 		ev("dev", "done"), events.Event{Event: "task", Task: "T-5", By: "qa", Detail: "criteria: 1"})
-	assert.Equal(t, "dev", setByFromLog(set, tk, "criteria", none), "zmina's own words before it")
-	assert.Equal(t, "hand", setByFromLog(set, tk, "check", none), "a command with a comma in it is still the check")
-	assert.Equal(t, "lead", setByFromLog(append(set[:2:2], ev("lead", "criteria cleared, check: x")), tk, "check", none),
+	assert.Equal(t, "dev", taskproof.SetByFromLog(set, tk, "criteria", none), "zmina's own words before it")
+	assert.Equal(t, "hand", taskproof.SetByFromLog(set, tk, "check", none), "a command with a comma in it is still the check")
+	assert.Equal(t, "lead", taskproof.SetByFromLog(append(set[:2:2], ev("lead", "criteria cleared, check: x")), tk, "check", none),
 		"criteria then a check")
 
 	// Free text before the words could be the words: the setter is not known from there on, whoever it was before.
@@ -152,24 +153,24 @@ func TestSetByFromLog(t *testing.T) {
 		"on alex, criteria: 1",
 		"check: echo done, criteria: 1",
 	} {
-		assert.Empty(t, setByFromLog(append(set[:2:2], ev("hand", detail)), tk, "criteria", none), detail)
+		assert.Empty(t, taskproof.SetByFromLog(append(set[:2:2], ev("hand", detail)), tk, "criteria", none), detail)
 	}
 
-	assert.Empty(t, setByFromLog(append(set[:3:3], ev("hand", "note: on the check, check: x")), tk, "check", none))
-	assert.Equal(t, "hand", setByFromLog(append(set[:3:3], ev("lead", "note: the check is slow")), tk, "check", none),
+	assert.Empty(t, taskproof.SetByFromLog(append(set[:3:3], ev("hand", "note: on the check, check: x")), tk, "check", none))
+	assert.Equal(t, "hand", taskproof.SetByFromLog(append(set[:3:3], ev("lead", "note: the check is slow")), tk, "check", none),
 		"a note that names a check without its words is no change of it")
 
 	// A later sure change makes it known again.
-	assert.Equal(t, "lead", setByFromLog(append(set[:2:2], ev("hand", "note: x, criteria: 1"), ev("lead", "criteria: 3")), tk,
+	assert.Equal(t, "lead", taskproof.SetByFromLog(append(set[:2:2], ev("hand", "note: x, criteria: 1"), ev("lead", "criteria: 3")), tk,
 		"criteria", none))
 
 	// Until: the check a closed task ran was set before its close.
 	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	before, after := ev("lead", "check: make test"), ev("hand", "check: false")
 	before.TS, after.TS = at.Add(-time.Hour), at.Add(time.Hour)
-	assert.Equal(t, "lead", setByFromLog([]events.Event{before, after}, tk, "check", at))
+	assert.Equal(t, "lead", taskproof.SetByFromLog([]events.Event{before, after}, tk, "check", at))
 
-	assert.Empty(t, setByFromLog(nil, tk, "criteria", none))
+	assert.Empty(t, taskproof.SetByFromLog(nil, tk, "criteria", none))
 }
 
 // The setter of the check a legacy closure ran is read up to the start of that run, and only when the close after it is in the
@@ -182,22 +183,22 @@ func TestClosedCheckSetBy(t *testing.T) {
 	}
 	set, closed := ev("dev", "check: make test", -time.Minute), ev("dev", "done", time.Second)
 
-	assert.Equal(t, "dev", closedCheckSetBy([]events.Event{set, closed}, tk))
-	assert.Equal(t, "dev", closedCheckSetBy([]events.Event{
+	assert.Equal(t, "dev", taskproof.ClosedCheckSetBy([]events.Event{set, closed}, tk))
+	assert.Equal(t, "dev", taskproof.ClosedCheckSetBy([]events.Event{
 		ev("hand", "check: true", -time.Hour), ev("hand", "done", -59*time.Minute), ev("hand", "open", -58*time.Minute), set,
 		closed, ev("hand", "check: false", time.Minute), ev("hand", "note: more", 2*time.Minute),
 	}, tk), "an earlier lifecycle and changes after the close say nothing of it")
 
 	// A change of the check logged after the run began and before its close: the line came late, and who set what ran is not sure.
-	assert.Empty(t, closedCheckSetBy([]events.Event{set, ev("hand", "check: make test", 500*time.Millisecond), closed}, tk))
-	assert.Empty(t, closedCheckSetBy([]events.Event{set, ev("hand", "note: x, check: y", 500*time.Millisecond), closed}, tk))
-	assert.Equal(t, "dev", closedCheckSetBy([]events.Event{set, ev("hand", "note: slow", 500*time.Millisecond), closed}, tk))
+	assert.Empty(t, taskproof.ClosedCheckSetBy([]events.Event{set, ev("hand", "check: make test", 500*time.Millisecond), closed}, tk))
+	assert.Empty(t, taskproof.ClosedCheckSetBy([]events.Event{set, ev("hand", "note: x, check: y", 500*time.Millisecond), closed}, tk))
+	assert.Equal(t, "dev", taskproof.ClosedCheckSetBy([]events.Event{set, ev("hand", "note: slow", 500*time.Millisecond), closed}, tk))
 
-	assert.Empty(t, closedCheckSetBy([]events.Event{set}, tk), "no close after the run")
+	assert.Empty(t, taskproof.ClosedCheckSetBy([]events.Event{set}, tk), "no close after the run")
 
 	unstarted := tk
 	unstarted.Closed = &task.Closure{Check: &donecheck.Result{Run: "make test"}}
-	assert.Empty(t, closedCheckSetBy([]events.Event{set, closed}, unstarted), "no start kept")
+	assert.Empty(t, taskproof.ClosedCheckSetBy([]events.Event{set, closed}, unstarted), "no start kept")
 }
 
 // zmina doctor's self-judged section: each place a role judges its own case, with what stands in it now.
@@ -286,10 +287,10 @@ func TestDoctorSaysTheSelfJudgedPlaces(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "")
 
-	var lines []check
+	var lines []cli.DoctorCheck
 
-	checkSelfJudged(mustCrew(t, file), func(name, level, format string, args ...any) {
-		lines = append(lines, check{Name: name, Level: level})
+	doctorCheck("selfjudged", mustCrew(t, file), func(name, level, format string, args ...any) {
+		lines = append(lines, cli.DoctorCheck{Name: name, Level: level})
 	})
 
 	require.NotEmpty(t, lines)
@@ -319,7 +320,7 @@ func TestDoctorSaysTheSelfJudgedCountsArePartial(t *testing.T) {
 	partial := func() []string {
 		var lines []string
 
-		checkSelfJudged(mustCrew(t, file), func(name, level, format string, args ...any) {
+		doctorCheck("selfjudged", mustCrew(t, file), func(name, level, format string, args ...any) {
 			if detail := fmt.Sprintf(format, args...); strings.HasPrefix(detail, "counts partial") {
 				lines = append(lines, level+" "+detail)
 			}
@@ -381,7 +382,7 @@ func TestTaskShowKeepsWhoSetTheCheckThatRan(t *testing.T) {
 	}
 
 	// As an older zmina wrote it: nothing kept on the closure or the task. The owner's checks after the close do not count.
-	s := taskStore(mustCrew(t, file))
+	s := cli.TaskStore(mustCrew(t, file))
 	tk, err := s.Get("T-1")
 	require.NoError(t, err)
 
@@ -406,7 +407,7 @@ func TestALegacyNoteLeavesTheCriteriaSetterUnknown(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "")
 
-	s := taskStore(mustCrew(t, file))
+	s := cli.TaskStore(mustCrew(t, file))
 	tk, err := s.Get("T-1")
 	require.NoError(t, err)
 
@@ -425,9 +426,9 @@ func TestALegacyNoteLeavesTheCriteriaSetterUnknown(t *testing.T) {
 	assert.Contains(t, shown, "criteria (set by nobody known (not kept)):\n")
 
 	c := mustCrew(t, file)
-	tasks, _, err := taskStore(c).ScanFiles()
+	tasks, _, err := cli.TaskStore(c).ScanFiles()
 	require.NoError(t, err)
-	withSetByFromLog(c, tasks)
+	taskproof.WithSetByFromLog(c, tasks)
 
 	places := map[string][]string{}
 	for _, p := range doctor.SelfJudged(c, tasks, nil, nil) {
@@ -485,7 +486,7 @@ func TestReclosingKeepsWhoSetTheCheckThatRan(t *testing.T) {
 	assert.True(t, strings.HasSuffix(checked(), self), checked())
 
 	// As an older zmina wrote it, then closed again after the owner set the task's check.
-	s := taskStore(mustCrew(t, file))
+	s := cli.TaskStore(mustCrew(t, file))
 	tk, err := s.Get("T-1")
 	require.NoError(t, err)
 
@@ -506,7 +507,7 @@ func TestAnOnTextLeavesTheSetterUnknown(t *testing.T) {
 	made := []events.Event{{Event: "task", Task: "T-4", By: "dev", Detail: "new: fix it"}}
 
 	for what, detail := range map[string]string{"criteria": "waiting, on the owner, criteria: 1", "check": "waiting, on the owner, check: x"} {
-		assert.Empty(t, setByFromLog(append(made, events.Event{Event: "task", Task: "T-4", By: "hand", Detail: detail}), tk, what,
+		assert.Empty(t, taskproof.SetByFromLog(append(made, events.Event{Event: "task", Task: "T-4", By: "hand", Detail: detail}), tk, what,
 			time.Time{}), detail)
 	}
 
@@ -518,7 +519,7 @@ func TestAnOnTextLeavesTheSetterUnknown(t *testing.T) {
 
 	t.Setenv("ZMINA_ROLE", "")
 
-	s := taskStore(mustCrew(t, file))
+	s := cli.TaskStore(mustCrew(t, file))
 	tk, err = s.Get("T-1")
 	require.NoError(t, err)
 
@@ -555,7 +556,7 @@ func checkedLine(t *testing.T, file string) string {
 func asLegacy(t *testing.T, file string, edit func(*task.Task)) {
 	t.Helper()
 
-	s := taskStore(mustCrew(t, file))
+	s := cli.TaskStore(mustCrew(t, file))
 	tk, err := s.Get("T-1")
 	require.NoError(t, err)
 

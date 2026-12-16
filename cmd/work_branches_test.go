@@ -10,6 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
+	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/txt"
@@ -39,7 +42,7 @@ func workBranchesOf(t *testing.T, file string) map[string]workops.WorkBranch {
 	out, _, err := zm(t, file, "work", "show", "W-1", "--json")
 	require.NoError(t, err)
 
-	var v workView
+	var v working.View
 	require.NoError(t, json.Unmarshal([]byte(out), &v))
 
 	got := map[string]workops.WorkBranch{}
@@ -190,6 +193,23 @@ func TestWorkBranchRemoved(t *testing.T) {
 	assert.Contains(t, out, "T-1  removed  api "+tk.Branch+" · worktree removed\n")
 }
 
+// The board's work page carries the same list.
+func TestWorkPageListsItsBranches(t *testing.T) {
+	file, _, _ := branchesCrew(t)
+	tk := afterMergeTask(t, file, "T-1")
+
+	var out bytes.Buffer
+
+	a := &app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}
+
+	p, err := cockpit.WorkPage(a.App, "here", "W-1", nil)
+	require.NoError(t, err)
+	require.Len(t, p.Branches, 1)
+	assert.Equal(t, "T-1", p.Branches[0].Task)
+	assert.Equal(t, tk.Branch, p.Branches[0].Branch)
+	assert.Equal(t, workops.BranchLive, p.Branches[0].State)
+}
+
 // A work whose steps made no branch lists none, and work show prints no branches section.
 func TestWorkBranchesNoneWithoutAWorktree(t *testing.T) {
 	crewFile := testCrew(t, workCrewRoles)
@@ -205,21 +225,4 @@ func TestWorkBranchesNoneWithoutAWorktree(t *testing.T) {
 	out, _, err := zm(t, crewFile, "work", "show", "W-1")
 	require.NoError(t, err)
 	assert.NotContains(t, out, "branches")
-}
-
-// The board's work page carries the same list.
-func TestWorkPageListsItsBranches(t *testing.T) {
-	file, _, _ := branchesCrew(t)
-	tk := afterMergeTask(t, file, "T-1")
-
-	var out bytes.Buffer
-
-	a := &app{out: &out, err: &out, crew: file}
-
-	p, err := a.workPage("here", "W-1", nil)
-	require.NoError(t, err)
-	require.Len(t, p.Branches, 1)
-	assert.Equal(t, "T-1", p.Branches[0].Task)
-	assert.Equal(t, tk.Branch, p.Branches[0].Branch)
-	assert.Equal(t, workops.BranchLive, p.Branches[0].State)
 }

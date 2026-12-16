@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/screenrules"
 )
@@ -50,7 +51,7 @@ func TestDoctorSaysScreenRuleOverridesAreInForce(t *testing.T) {
 	assert.Equal(t, 1, countLines(out, "screens"), "one line")
 
 	// The shift built for the crew carries its rows.
-	s, err := (&app{out: io.Discard, err: io.Discard, crew: crewFile}).newShift()
+	s, err := (&app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}).NewShift()
 	require.NoError(t, err)
 
 	_, ok := s.ScreenRules().Test(screenrules.Claude, screenrules.UsageLimit, "plan exhausted")
@@ -79,7 +80,7 @@ func TestBadScreenRulesAreReportedAndIgnored(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, errOut, "screen-rules.yaml is ignored")
 
-	s, err := (&app{out: io.Discard, err: io.Discard, crew: crewFile}).newShift()
+	s, err := (&app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}).NewShift()
 	require.NoError(t, err)
 	assert.Same(t, screenrules.Default(), s.ScreenRules())
 
@@ -155,7 +156,7 @@ func TestRefusedScreenRulesAreToldOnTheErrorStreamAndInTheLog(t *testing.T) {
 	run := func() string {
 		var out, errb bytes.Buffer
 
-		a := &app{out: &out, err: &errb, crew: crewFile}
+		a := &app{App: &cli.App{Out: &out, Err: &errb, CrewFile: crewFile}}
 		root := newRoot(a)
 		root.SetArgs([]string{"--crew", crewFile, "ls"})
 		require.NoError(t, root.Execute())
@@ -171,7 +172,7 @@ func TestRefusedScreenRulesAreToldOnTheErrorStreamAndInTheLog(t *testing.T) {
 
 	assert.NotContains(t, run(), "screen-rules.yaml", "once in a process")
 
-	evs, err := eventLog(mustCrew(t, crewFile)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, crewFile)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var told []events.Event

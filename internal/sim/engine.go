@@ -1,9 +1,9 @@
-// Package sim is zmina's shift simulator: the real shift code, run by a driver (cmd/sim.go runs zmina's own commands in
-// process), against a made-up machine (World) whose seats take lines and work tasks, under a seeded schedule that breaks
-// things on purpose — the ticker killed mid-beat, a task file unreadable or half written, a seat that dies mid-turn, a
-// look that tells nothing, the clock jumping after a sleep. After every step it checks what must never happen
-// (check.go). Every choice comes from one seeded generator and the world's own clock, so a seed is the whole input: a
-// failing seed replays exactly. No model, no tmux, no network.
+// Package sim is zmina's shift simulator: the real shift code, run by a driver (internal/cli/simulate runs zmina's own
+// commands in process), against a made-up machine (World) whose seats take lines and work tasks, under a seeded
+// schedule that breaks things on purpose — the ticker killed mid-beat, a task file unreadable or half written, a seat
+// that dies mid-turn, a look that tells nothing, the clock jumping after a sleep. After every step it checks what must
+// never happen (check.go). Every choice comes from one seeded generator and the world's own clock, so a seed is the
+// whole input: a failing seed replays exactly. No model, no tmux, no network.
 package sim
 
 import (

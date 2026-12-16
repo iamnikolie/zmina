@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todolist"
@@ -338,7 +339,7 @@ func TestTaskDoneAgainChangesNothing(t *testing.T) {
 func TestTodoSortsByWhatBlocksThenSecurityThenKind(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := cli.AskStore(c)
 	now := time.Now()
 
 	add := func(a asks.Ask, age time.Duration) string {

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
@@ -68,8 +69,8 @@ func TestWorkGoesOnWhenItsParkedItemIsDropped(t *testing.T) {
 	assert.Equal(t, 1, linesWith(t, file, "W-1 waits on L-1 no more: it was dropped (the release is off); its parked step T-1 is "+
 		"dropped. W-1 has no step at work now"))
 
-	a := &app{crew: file}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	a := &app{App: &cli.App{CrewFile: file}}
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		s.NotifyClosed()
 
 		return nil

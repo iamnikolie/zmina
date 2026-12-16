@@ -7,13 +7,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func readTaskIn(t *testing.T, c *crew.Crew, id string) task.Task {
+	t.Helper()
+
+	tk, err := cli.TaskStore(c).Get(id)
+	require.NoError(t, err)
+
+	return tk
+}
 
 // Three works end to end on a trial crew, the roles played by the CLI as their sessions would: a tool release made of
 // parts, a design that starts with a plan the owner trims, and an office letter that waits on an answer from outside.
@@ -40,7 +50,7 @@ func TestWorksEndToEnd(t *testing.T) {
 	state := func(id string) work.State {
 		t.Helper()
 
-		w, err := workStore(c).Get(id)
+		w, err := worklist.WorkStore(c).Get(id)
 		require.NoError(t, err)
 
 		return w.State
@@ -104,7 +114,7 @@ func TestWorksEndToEnd(t *testing.T) {
 
 	beat(time.Now().Add(3 * 24 * time.Hour))
 
-	w, err := workStore(c).Get("W-7")
+	w, err := worklist.WorkStore(c).Get("W-7")
 	require.NoError(t, err)
 	assert.Equal(t, 1, w.Wait.Reminders)
 	assert.Len(t, w.Out, 1)
@@ -120,13 +130,4 @@ func TestWorksEndToEnd(t *testing.T) {
 	assert.Contains(t, out, "W-1  done")
 	assert.Contains(t, out, "W-4  done")
 	assert.Contains(t, out, "W-7  waiting")
-}
-
-func readTaskIn(t *testing.T, c *crew.Crew, id string) task.Task {
-	t.Helper()
-
-	tk, err := taskStore(c).Get(id)
-	require.NoError(t, err)
-
-	return tk
 }

@@ -15,20 +15,20 @@ import (
 // version reads), so a program that never answers cannot hold a beat or a command for good. A new line here needs
 // that reason in this comment.
 var execWithoutDeadline = map[string]string{
-	"cmd/attach.go":                  "the owner's terminal is attached to the role; it ends by their hand (the command is only built here)",
-	"cmd/turnend.go":                 "started detached and never waited for; it ends itself within turnEndWait",
-	"internal/lesson/crew.go":        "the daily run started detached and never waited for; its own git and seat calls end",
-	"internal/learn/weekly.go":       "the weekly pass started detached and never waited for; its seat has SeatTimeout, its git calls end",
-	"cmd/memory.go":                  "the memory pass started detached and never waited for; its seat has SeatTimeout",
-	"cmd/plain.go":                   "the plain text's run started detached and never waited for; its seat has plainTimeout",
-	"cmd/gocache.go":                 "the delete of the trimmed cache's trash, started detached and never waited for; rm ends",
-	"cmd/loop.go":                    "the merge loop's pass is started detached and never waited for; its own calls have deadlines",
-	"cmd/worktree_gc.go":             "the worktree sweep's pass is started detached and never waited for; its git calls have Timeout",
-	"cmd/ui.go":                      "the browser opener is started and never waited for",
-	"internal/codex/runner.go":       "the App Server is a long-lived child by design; closing its pipe ends it, then a kill",
-	"internal/antigravity/runner.go": "agy acp is a long-lived child by design; closing its stdin ends it, then a kill of its group",
-	"tools/uidev/main.go":            "make ui-dev in the owner's terminal: its build and its server end by their hand (Ctrl-C)",
-	"tools/testshard/main.go":        "a go command's guard: testshard's deadline ends its group; it ends the group when testshard dies",
+	"internal/cli/shifting/attach.go":     "the owner's terminal is attached to the role; it ends by their hand (the command is only built here)",
+	"internal/cli/procs.go":               "SpawnDetached: started detached and never waited for; the turn's end ends itself within turnEndWait",
+	"internal/lesson/crew.go":             "the daily run started detached and never waited for; its own git and seat calls end",
+	"internal/learn/weekly.go":            "the weekly pass started detached and never waited for; its seat has SeatTimeout, its git calls end",
+	"internal/cli/learning/memory.go":     "the memory pass started detached and never waited for; its seat has SeatTimeout",
+	"internal/cli/cockpit/plain.go":       "the plain text's run started detached and never waited for; its seat has plainTimeout",
+	"internal/cli/checkup/gocache.go":     "the delete of the trimmed cache's trash, started detached and never waited for; rm ends",
+	"internal/cli/working/loop.go":        "the merge loop's pass is started detached and never waited for; its own calls have deadlines",
+	"internal/cli/working/worktree_gc.go": "the worktree sweep's pass is started detached and never waited for; its git calls have Timeout",
+	"internal/cli/cockpit/ui.go":          "the browser opener is started and never waited for",
+	"internal/codex/runner.go":            "the App Server is a long-lived child by design; closing its pipe ends it, then a kill",
+	"internal/antigravity/runner.go":      "agy acp is a long-lived child by design; closing its stdin ends it, then a kill of its group",
+	"tools/uidev/main.go":                 "make ui-dev in the owner's terminal: its build and its server end by their hand (Ctrl-C)",
+	"tools/testshard/main.go":             "a go command's guard: testshard's deadline ends its group; it ends the group when testshard dies",
 }
 
 // Directories other work owns; their calls are checked there.
@@ -64,7 +64,7 @@ func TestExecCommandOnlyWhereNothingWaits(t *testing.T) {
 
 		if strings.Contains(string(raw), "exec.Command(") {
 			if _, ok := execWithoutDeadline[rel]; !ok {
-				t.Errorf("%s calls exec.Command, which has no deadline: use exec.CommandContext with one (runTool in cmd), "+
+				t.Errorf("%s calls exec.Command, which has no deadline: use exec.CommandContext with one (host.RunTool), "+
 					"or list the file in execWithoutDeadline with the reason nothing waits for it", rel)
 			}
 		}

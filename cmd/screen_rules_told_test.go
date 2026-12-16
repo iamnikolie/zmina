@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/screenrules"
 )
@@ -20,19 +21,19 @@ import (
 const badScreenRules = "rules:\n  - id: acme.bad\n    engine: claude\n    sets: usage_limit\n    means: m\n    match: {regexp: '('}\n"
 
 // asNewProcess forgets what this process told: the next command is what a new process of the ticker is.
-func asNewProcess() { screenRulesTold.Clear() }
+func asNewProcess() { cli.ScreenRulesTold.Clear() }
 
 // refusedEvents is how many events the log has for a refused screen-rules.yaml.
 func refusedEvents(t *testing.T, crewFile string) int {
 	t.Helper()
 
-	evs, err := eventLog(mustCrew(t, crewFile)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, crewFile)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	n := 0
 
 	for _, e := range evs {
-		if e.Event == screenRulesEvent {
+		if e.Event == cli.ScreenRulesEvent {
 			n++
 		}
 	}
@@ -144,17 +145,17 @@ func TestEveryHookLineIsAHookRun(t *testing.T) {
 		_, words, _ := strings.Cut(line, " ")
 		args := strings.Fields(words)
 
-		c, rest, err := newRoot(&app{}).Find(args)
+		c, rest, err := newRoot(&app{App: &cli.App{}}).Find(args)
 		require.NoError(t, err, line)
 
 		// An old name is the command it runs: that run is the one told it is a hook's.
-		if to, ok := c.Annotations[aliasTo]; ok {
-			c, rest, err = newRoot(&app{}).Find(append(strings.Fields(to), rest...))
+		if to, ok := c.Annotations[cli.AliasTo]; ok {
+			c, rest, err = newRoot(&app{App: &cli.App{}}).Find(append(strings.Fields(to), rest...))
 			require.NoError(t, err, line)
 		}
 
 		require.NoError(t, c.ParseFlags(rest), line)
-		assert.True(t, isHookRun(c), line)
+		assert.True(t, cli.IsHookRun(c), line)
 
 		seen++
 	}
@@ -163,10 +164,10 @@ func TestEveryHookLineIsAHookRun(t *testing.T) {
 
 	// And a command the owner types is not.
 	for _, args := range [][]string{{"ls"}, {"pending"}, {"doctor"}, {"explain", "dispatcher"}, {"tick"}} {
-		c, rest, err := newRoot(&app{}).Find(args)
+		c, rest, err := newRoot(&app{App: &cli.App{}}).Find(args)
 		require.NoError(t, err)
 		require.NoError(t, c.ParseFlags(rest))
-		assert.False(t, isHookRun(c), "%v", args)
+		assert.False(t, cli.IsHookRun(c), "%v", args)
 	}
 }
 
@@ -205,12 +206,12 @@ func TestRefusalLinesAreCleanedOfControls(t *testing.T) {
 		Err:     errors.New("open /crew\x1b]0;title\a\x7f\u009b/screen-rules.yaml: bad \u202e" + strings.Repeat("w", 400)),
 	}
 
-	reason := refusalReason(o.Err)
+	reason := cli.RefusalReason(o.Err)
 	assert.LessOrEqual(t, len([]rune(reason)), 300)
 
 	var line string
 
-	for _, text := range []string{reason, printableLine(o.Path)} {
+	for _, text := range []string{reason, cli.PrintableLine(o.Path)} {
 		line += text + "\n"
 	}
 
@@ -220,7 +221,7 @@ func TestRefusalLinesAreCleanedOfControls(t *testing.T) {
 
 	var out bytes.Buffer
 
-	(&app{err: &out}).tellRefusedScreenRules(mustCrew(t, testCrew(t, "")), o)
+	(&app{App: &cli.App{Err: &out}}).TellRefusedScreenRules(mustCrew(t, testCrew(t, "")), o)
 
 	for _, bad := range []string{"\x1b", "\x7f", "\u009b", "\a", "\u202e"} {
 		assert.NotContains(t, out.String(), bad)

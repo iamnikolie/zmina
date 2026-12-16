@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/review"
@@ -267,7 +268,7 @@ func TestUnverifiedFindingsGoAsWritten(t *testing.T) {
 			after: func(t *testing.T, file string) {
 				v := readTask(t, file, "T-3")
 				v.Created = time.Now().Add(-review.VerifyWait - time.Minute)
-				require.NoError(t, taskStore(mustCrew(t, file)).Put(v))
+				require.NoError(t, cli.TaskStore(mustCrew(t, file)).Put(v))
 				assert.Contains(t, reviewBeatOutput(t, file), "review T-2 rejected T-1: reopened for dev")
 				assert.Equal(t, task.Dropped, readTask(t, file, "T-3").State, "the verify is dropped")
 			},
@@ -332,7 +333,7 @@ func normalized(t *testing.T, file string, outputs []string) string {
 		b.WriteString("out: " + o + "\n")
 	}
 
-	all, err := taskStore(mustCrew(t, file)).All()
+	all, err := cli.TaskStore(mustCrew(t, file)).All()
 	require.NoError(t, err)
 
 	for _, tk := range all {
@@ -350,7 +351,7 @@ func normalized(t *testing.T, file string, outputs []string) string {
 		b.WriteString("task: " + string(raw) + "\n")
 	}
 
-	evs, err := eventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	for _, e := range evs {
@@ -386,8 +387,8 @@ func TestVerifyOffLeavesTheLoopAsItWas(t *testing.T) {
 
 		var beat bytes.Buffer
 
-		a := &app{out: &beat, err: &beat, crew: file}
-		a.reviewBeat()
+		a := &app{App: &cli.App{Out: &beat, Err: &beat, CrewFile: file}}
+		a.wired().Beat("review", time.Now())
 		outs = append(outs, beat.String())
 
 		return normalized(t, file, outs)
@@ -435,21 +436,6 @@ func TestDoctorSaysVerifyIsOn(t *testing.T) {
 
 // usage counts the findings held back over the window, by verdict and by reviewer, and the rejects that went unverified.
 func TestUsageSaysTheShareOfFindingsHeldBack(t *testing.T) {
-	var out bytes.Buffer
-
-	printFindings(&out, []usage.Review{
-		{Crew: "acme", Reviewer: "reviewer", Outcome: task.VerifyReopen, Findings: 3, Sent: 1, Held: map[string]int{"cosmetic": 1, "fixed": 1}},
-		{Crew: "acme", Reviewer: "reviewer", Outcome: task.VerifyPass, Findings: 2, Held: map[string]int{"unconfirmed": 2}},
-		{Crew: "acme", Reviewer: "dev2", Outcome: task.VerifyReopen, Findings: 3, Sent: 3},
-		{Crew: "acme", Reviewer: "dev2", Outcome: task.VerifyUnverified, Findings: 0},
-	}, false)
-	assert.Equal(t, "\nReview findings: 8 in 3 verified rejects, 4 held back (50%): unconfirmed 2, cosmetic 1, fixed 1; "+
-		"unverified 1 reject (0 findings sent as written); held back by reviewer: dev2 0/3, reviewer 4/5.\n", out.String())
-
-	out.Reset()
-	printFindings(&out, nil, false)
-	assert.Empty(t, out.String(), "nothing verified, nothing said")
-
 	// Read from the crew's review tasks in the window.
 	file := verifyCrew(t, "auto_review: {verify: on}\n")
 	id := workTask(t, file, "dev")
@@ -457,11 +443,11 @@ func TestUsageSaysTheShareOfFindingsHeldBack(t *testing.T) {
 	rejectWithFindings(t, file, "reviewer", "T-2")
 	closeAs(t, file, "alex", "T-3", "--findings", verdictsFile(t, heldTwo))
 
-	got := usage.Findings([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
+	got := usage.Findings([]usage.Crew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
 	require.Len(t, got, 1)
 	assert.Equal(t, usage.Review{Crew: "acme", Review: "T-2", Reviewer: "reviewer", At: got[0].At, Outcome: task.VerifyReopen, Findings: 3,
 		Sent: 1, Held: map[string]int{"cosmetic": 1, "fixed": 1}}, got[0])
-	assert.Empty(t, usage.Findings([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(time.Hour)), "out of the window")
+	assert.Empty(t, usage.Findings([]usage.Crew{{Key: "acme", Path: file}}, "", time.Now().Add(time.Hour)), "out of the window")
 }
 
 // Guard 1: a finding the reviewer marked security, data loss or a broken build reaches the author whatever its verdict, marked
@@ -547,7 +533,7 @@ func TestUsageCountsUnverifiedFindingsAsSent(t *testing.T) {
 	closeAs(t, file, "dispatcher", "T-3", "--force")
 	require.Equal(t, task.Open, readTask(t, file, id).State)
 
-	got := usage.Findings([]uiCrew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
+	got := usage.Findings([]usage.Crew{{Key: "acme", Path: file}}, "", time.Now().Add(-time.Hour))
 	require.Len(t, got, 1)
 	assert.Equal(t, task.VerifyUnverified, got[0].Outcome)
 	assert.Equal(t, 3, got[0].Findings)
@@ -584,7 +570,7 @@ func TestAVerifyWhoseLinkWasLostKeepsItsWorktree(t *testing.T) {
 				rev.Review.Verify = nil
 			}
 
-			store := taskStore(mustCrew(t, file))
+			store := cli.TaskStore(mustCrew(t, file))
 			for _, x := range []task.Task{root, rev, v} {
 				require.NoError(t, store.Put(x))
 			}

@@ -6,12 +6,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/taskproof"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/crew"
-	"github.com/iamnikolie/zmina/internal/record"
 )
 
 // exampleWords splits a command line of an Example into words as a shell does for the plain cases examples use:
@@ -165,11 +166,11 @@ func TestTaskRecordExamplesCarryTheDefaultShape(t *testing.T) {
 		r crew.Role
 	)
 
-	shape := recordShape(c.HandoffFor(&r))
+	shape := taskproof.RecordShape(c.HandoffFor(&r))
 	require.NotEmpty(t, shape.Sections)
 
 	for _, kind := range []string{"checkpoint", "result"} {
-		example := recordExample(kind)
+		example := tasking.RecordExample(kind)
 
 		_, afterEcho, ok := strings.Cut(example, "echo '")
 		require.True(t, ok, kind)

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -94,7 +96,7 @@ func TestArgsRefusalLeavesAGroupsAndACommandsOwnWords(t *testing.T) {
 	own := &cobra.Command{Use: "own <x>", Args: func(*cobra.Command, []string) error { return errors.New("give it an x") }}
 	root := &cobra.Command{Use: "zmina"}
 	root.AddCommand(own)
-	wrapArgErrors(root)
+	cli.WrapArgErrors(root)
 	assert.EqualError(t, own.Args(own, nil), "give it an x")
 }
 
@@ -113,7 +115,7 @@ func TestArgsRefusalRecognisesEveryCobraValidator(t *testing.T) {
 		c := &cobra.Command{Use: "thing <x>", ValidArgs: []string{"a"}, Args: check}
 		root := &cobra.Command{Use: "zmina"}
 		root.AddCommand(c)
-		wrapArgErrors(root)
+		cli.WrapArgErrors(root)
 
 		err := c.Args(c, []string{"b"})
 		require.Error(t, err, name)

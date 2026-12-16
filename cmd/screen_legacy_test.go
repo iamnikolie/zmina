@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/iamnikolie/zmina/internal/screenview"
 )
 
 // compactScreen is a captured screen without what carries no words: trailing spaces, blank lines, rules, and the
@@ -26,7 +28,7 @@ func legacyCompactScreen(text string, n int) string {
 
 	for _, l := range lines {
 		l = strings.TrimRight(l, " \t")
-		if strings.TrimSpace(l) == "" || isRule(l) {
+		if strings.TrimSpace(l) == "" || screenview.IsRule(l) {
 			continue
 		}
 
@@ -52,7 +54,7 @@ func legacyFooterAt(lines []string) int {
 	}
 
 	footer := i
-	for i >= 0 && !isRule(lines[i]) {
+	for i >= 0 && !screenview.IsRule(lines[i]) {
 		i--
 	}
 
@@ -69,7 +71,7 @@ func legacyFooterAt(lines []string) int {
 
 	// The box: from the opening rule down to the closing one, the ❯ line first, then a draft's further lines.
 	i = closing - 1
-	for i >= 0 && !isRule(lines[i]) {
+	for i >= 0 && !screenview.IsRule(lines[i]) {
 		i--
 	}
 
@@ -129,7 +131,7 @@ func legacyIsFooterLine(l string, first bool) bool {
 // legacyModelRe is a status line's model in brackets: [Opus 5.5], [Sonnet], [gpt-6].
 var legacyModelRe = regexp.MustCompile(`\[[A-Za-z][\w .-]*\]`)
 
-// dialogOption is a numbered row of the active question dialog: its number, label and, for ticks, whether ticked.
+// screenview.DialogOption is a numbered row of the active question dialog: its number, label and, for ticks, whether ticked.
 type legacyDialogOption struct {
 	N       int
 	Label   string

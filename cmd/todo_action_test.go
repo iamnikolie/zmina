@@ -15,6 +15,9 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
+	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -63,7 +66,7 @@ func (w *pushWorld) zmAct(args ...string) (string, string, error) {
 
 	var out, errb bytes.Buffer
 
-	root := newRoot(&app{out: &out, err: &errb, pushTransport: w})
+	root := newRoot(&app{App: &cli.App{Out: &out, Err: &errb, PushTransport: w}})
 	root.SetArgs(append([]string{"--crew", w.file}, args...))
 	err := root.Execute()
 
@@ -87,7 +90,7 @@ func (w *pushWorld) ask() (string, asks.Action) {
 func (w *pushWorld) action(id string) asks.Action {
 	w.t.Helper()
 
-	a, err := askStore(mustCrew(w.t, w.file)).Get(id)
+	a, err := cli.AskStore(mustCrew(w.t, w.file)).Get(id)
 	require.NoError(w.t, err)
 	require.NotNil(w.t, a.Action)
 
@@ -97,7 +100,7 @@ func (w *pushWorld) action(id string) asks.Action {
 func (w *pushWorld) askOf(id string) asks.Ask {
 	w.t.Helper()
 
-	a, err := askStore(mustCrew(w.t, w.file)).Get(id)
+	a, err := cli.AskStore(mustCrew(w.t, w.file)).Get(id)
 	require.NoError(w.t, err)
 
 	return a
@@ -115,7 +118,7 @@ func (w *pushWorld) yes(plugin, sum, id string) (string, string, error) {
 func (w *pushWorld) crewPushEvents() []string {
 	w.t.Helper()
 
-	evs, err := eventLog(mustCrew(w.t, w.file)).Read(events.Filter{})
+	evs, err := cli.EventLog(mustCrew(w.t, w.file)).Read(events.Filter{})
 	require.NoError(w.t, err)
 
 	var out []string
@@ -324,7 +327,7 @@ func TestActionYesIsNeverARolesNorTheTerminalsNorThePages(t *testing.T) {
 	require.ErrorContains(t, err, "is a crew push")
 
 	// The page.
-	_, err = (&app{out: &bytes.Buffer{}, err: &bytes.Buffer{}}).localTodoAct(w.key, "yes", id, "")
+	_, err = cockpit.Services(&cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).TodoAct(w.key, "yes", id, "")
 	require.ErrorContains(t, err, "is a crew push")
 
 	// A plugin the crew file does not allow the action, and a plugin's plain yes.
@@ -353,7 +356,7 @@ func TestActionYesToAnAskARoleRewroteIsRefused(t *testing.T) {
 	before := w.betaSum()
 
 	rewrite := func(f func(*asks.Action)) string {
-		store := askStore(mustCrew(t, w.file))
+		store := cli.AskStore(mustCrew(t, w.file))
 		a, err := store.Get(id)
 		require.NoError(t, err)
 
@@ -375,7 +378,7 @@ func TestActionYesToAnAskARoleRewroteIsRefused(t *testing.T) {
 	w2 := newActionWorld(t)
 	id2, act2 := w2.ask()
 
-	store := askStore(mustCrew(t, w2.file))
+	store := cli.AskStore(mustCrew(t, w2.file))
 	a, err := store.Get(id2)
 	require.NoError(t, err)
 
@@ -402,7 +405,7 @@ func TestActionWithALongDiffTakesTheTerminal(t *testing.T) {
 
 	cr := mustCrew(t, w.file)
 	tg, _ := cr.PluginNamed("telegram")
-	ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, actionFacts(plugin.Item{ID: id}, act, tg))
+	ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, running.ActionFacts(plugin.Item{ID: id}, act, tg))
 	assert.Equal(t, asks.ActionCrewPush, ev.Action)
 	assert.True(t, ev.NeedsTerminal)
 	assert.Empty(t, ev.Diff)
@@ -426,7 +429,7 @@ func TestActionEventShowsTheDiffOnlyToAPluginAllowedIt(t *testing.T) {
 	tg, _ := cr.PluginNamed("telegram")
 	pager, _ := cr.PluginNamed("pager")
 
-	ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, actionFacts(plugin.Item{ID: id, Title: "role's words"}, act, tg))
+	ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, running.ActionFacts(plugin.Item{ID: id, Title: "role's words"}, act, tg))
 	assert.Equal(t, "crew push ops to beta", ev.Title, "the title is the action's, never a role's")
 	assert.Equal(t, act.Diff, ev.Diff)
 	assert.Equal(t, act.Sum, ev.ActionSum)
@@ -437,7 +440,7 @@ func TestActionEventShowsTheDiffOnlyToAPluginAllowedIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"action":"crew-push"`)
 
-	ev = plugin.Builder{Crew: w.file, Plugin: "pager"}.Item(plugin.Ask, actionFacts(plugin.Item{ID: id}, act, pager))
+	ev = plugin.Builder{Crew: w.file, Plugin: "pager"}.Item(plugin.Ask, running.ActionFacts(plugin.Item{ID: id}, act, pager))
 	assert.Empty(t, ev.Diff)
 	assert.Empty(t, ev.Answer.Yes)
 	assert.True(t, ev.NeedsTerminal)
@@ -485,7 +488,7 @@ func TestActionDiffTooDifferentOrUnfaithfulTakesTheTerminal(t *testing.T) {
 
 			cr := mustCrew(t, w.file)
 			tg, _ := cr.PluginNamed("telegram")
-			ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, actionFacts(plugin.Item{ID: id}, act, tg))
+			ev := plugin.Builder{Crew: w.file, Plugin: "telegram"}.Item(plugin.Ask, running.ActionFacts(plugin.Item{ID: id}, act, tg))
 			assert.Empty(t, ev.Answer.Yes)
 			assert.True(t, ev.NeedsTerminal)
 
@@ -496,7 +499,7 @@ func TestActionDiffTooDifferentOrUnfaithfulTakesTheTerminal(t *testing.T) {
 			assert.True(t, w.askOf(id).Open())
 
 			// A role that marks it whole: the files say otherwise, and nothing is pushed.
-			store := askStore(cr)
+			store := cli.AskStore(cr)
 			a, err := store.Get(id)
 			require.NoError(t, err)
 			a.Action.Whole = true
@@ -515,7 +518,7 @@ func TestActionAskHasNoCockpitYes(t *testing.T) {
 	w := newActionWorld(t)
 	id, _ := w.ask()
 
-	data, err := (&app{out: &bytes.Buffer{}, err: &bytes.Buffer{}}).localItems(w.key, id)
+	data, err := cockpit.Services(&cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}).Items(w.key, id)
 	require.NoError(t, err)
 
 	var out struct {
@@ -535,20 +538,20 @@ func TestActionAnsweredEventCarriesTheResultOnlyOnceThereIsOne(t *testing.T) {
 	require.NoError(t, err, errOut)
 
 	cr := mustCrew(t, w.file)
-	cl := closureOf(cr, plugin.Entry{ID: id, Kind: plugin.Ask}, time.Now())
+	cl := running.ClosureOf(cr, plugin.Entry{ID: id, Kind: plugin.Ask}, time.Now())
 	assert.Equal(t, plugin.HowAnswered, cl.How)
 	assert.Contains(t, cl.Text, "pushed ops to beta")
-	assert.False(t, readGaps(cr, time.Now()).Items[id], "a result: told as ended")
+	assert.False(t, running.ReadGaps(cr, time.Now()).Items[id], "a result: told as ended")
 
 	// While the push runs, the ask is closed with no result yet: no plugin is told it ended.
-	store := askStore(cr)
+	store := cli.AskStore(cr)
 	a, err := store.Get(id)
 	require.NoError(t, err)
-	a.Action.Result, a.Updated = actionPushing, time.Now()
+	a.Action.Result, a.Updated = asks.ActionPushing, time.Now()
 	require.NoError(t, store.Put(a))
 
-	assert.True(t, readGaps(cr, time.Now()).Items[id])
-	assert.False(t, readGaps(cr, time.Now().Add(actionInFlight+time.Second)).Items[id], "a push that never came back is told as it stands")
+	assert.True(t, running.ReadGaps(cr, time.Now()).Items[id])
+	assert.False(t, running.ReadGaps(cr, time.Now().Add(running.ActionInFlight+time.Second)).Items[id], "a push that never came back is told as it stands")
 
 	// A drift refusal is told as such.
 	w2 := newActionWorld(t)
@@ -557,5 +560,5 @@ func TestActionAnsweredEventCarriesTheResultOnlyOnceThereIsOne(t *testing.T) {
 
 	_, _, err = w2.yes("telegram", act2.Sum, id2)
 	require.Error(t, err)
-	assert.Contains(t, closureOf(mustCrew(t, w2.file), plugin.Entry{ID: id2, Kind: plugin.Ask}, time.Now()).Text, "refused: drift")
+	assert.Contains(t, running.ClosureOf(mustCrew(t, w2.file), plugin.Entry{ID: id2, Kind: plugin.Ask}, time.Now()).Text, "refused: drift")
 }

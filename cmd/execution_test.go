@@ -7,15 +7,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
+	"github.com/iamnikolie/zmina/internal/cli/working"
 	"github.com/iamnikolie/zmina/internal/donecheck"
+	"github.com/iamnikolie/zmina/internal/execution"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/record"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/work"
-
-	"github.com/iamnikolie/zmina/internal/execution"
-	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/require"
 )
 
@@ -101,7 +103,7 @@ func TestExecutionStaysWithProviderLockOnMove(t *testing.T) {
 	_, _, err := zm(t, file, "task", "new", "dev", "Prepare a guide")
 	require.NoError(t, err)
 	canMove := func() error {
-		return (&app{crew: file}).readState(func(s *shift.Shift) error {
+		return (&app{App: &cli.App{CrewFile: file}}).ReadState(func(s *shift.Shift) error {
 			item, err := s.Tasks.Get("T-1")
 			require.NoError(t, err)
 			return s.CheckMoveExecution(item)
@@ -126,7 +128,7 @@ func TestExecutionWaiterIsReleasedOnlyAfterReview(t *testing.T) {
 	do("execution", "save", "1", "--cursor", "draft", "--next", "proof", "--watch", "T-2")
 	do("task", "set", "T-1", "waiting", "--on", "T-2")
 	do("task", "done", "T-2")
-	require.NoError(t, (&app{crew: file}).withState(func(s *shift.Shift) error {
+	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).WithState(func(s *shift.Shift) error {
 		prev := len(s.State.Role("dev").Inbox)
 		s.ReleaseWaiters()
 		s.ReleaseWaiters()
@@ -138,7 +140,7 @@ func TestExecutionWaiterIsReleasedOnlyAfterReview(t *testing.T) {
 		return nil
 	}))
 	do("execution", "save", "1", "--cursor", "proof ready", "--next", "publish", "--revalidate")
-	require.NoError(t, (&app{crew: file}).withState(func(s *shift.Shift) error {
+	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).WithState(func(s *shift.Shift) error {
 		s.ReleaseWaiters()
 		item, err := s.Tasks.Get("T-1")
 		require.NoError(t, err)
@@ -159,10 +161,10 @@ func TestExecutionFencesOldRolesAndRecoversInterruptedTake(t *testing.T) {
 	do("execution", "save", "1", "--cursor", "draft", "--next", "proof")
 	do("task", "park", "1", "--note", "check proof")
 	var item later.Item
-	require.NoError(t, (&app{crew: file}).readState(func(s *shift.Shift) error { var err error; item, err = s.Later.Get("1"); return err }))
+	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).ReadState(func(s *shift.Shift) error { var err error; item, err = s.Later.Get("1"); return err }))
 	do("later", "take", "1", "qa")
 	// Crash after the new task was persisted but just before the item was closed.
-	require.NoError(t, (&app{crew: file}).withState(func(s *shift.Shift) error { return s.Later.Put(item) }))
+	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).WithState(func(s *shift.Shift) error { return s.Later.Put(item) }))
 	save := func(id string) error {
 		_, _, err := zm(t, file, "execution", "save", id, "--cursor", "resumed", "--next", "proof", "--revalidate")
 		return err
@@ -184,17 +186,17 @@ func TestExecutionFencesOldRolesAndRecoversInterruptedTake(t *testing.T) {
 
 func TestExecutionPreflightAndDurableInputs(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
-	a := &app{crew: file}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
-		store := workStore(s.Crew)
+	a := &app{App: &cli.App{CrewFile: file}}
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
+		store := worklist.WorkStore(s.Crew)
 		w, err := store.Add(work.Work{Title: "Publish guide", Why: "reader", DoneWhen: "guide is available"}, time.Now())
 		require.NoError(t, err)
 		item, err := s.Tasks.Add(task.Task{Role: "dev", Asked: "Prepare a guide", Works: []string{w.ID}, Check: &donecheck.Spec{}}, s.Now())
 		require.NoError(t, err)
-		in := execInputs(s)
+		in := worklist.ExecInputs(s)
 		cp, err := in.Capture(item, "draft", "proof", nil)
 		require.NoError(t, err)
-		st, err := recordExec(s, item.ID, execution.Event{Kind: execution.Save, Checkpoint: cp})
+		st, err := working.RecordExec(s, item.ID, execution.Event{Kind: execution.Save, Checkpoint: cp})
 		require.NoError(t, err)
 		changed := item
 		changed.Brief = "new instructions"
@@ -211,7 +213,7 @@ func TestExecutionPreflightAndDurableInputs(t *testing.T) {
 		w.AcceptanceTurn++
 		require.NoError(t, store.Put(w))
 		require.ErrorContains(t, in.Check(item, st), "W-1 changed")
-		_, err = a.ledger(s).PlanCheck(item.ID, ledger.Change{State: task.Done, By: "hand"})
+		_, err = a.Ledger(s).PlanCheck(item.ID, ledger.Change{State: task.Done, By: "hand"})
 		require.ErrorContains(t, err, "W-1 changed")
 		return nil
 	}))

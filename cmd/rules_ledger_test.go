@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
@@ -40,7 +41,7 @@ func ledgerFactOf(t *testing.T, a asks.Ask) asks.Fact {
 func TestAcceptTaskFormPartialLedger(t *testing.T) {
 	file := ruleCrew(t, "shadow", task.VerdictAccept)
 
-	store := taskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 	first, err := store.Get("T-2")
 	require.NoError(t, err)
 
@@ -74,7 +75,7 @@ func TestAcceptTaskFormUnreadableDecided(t *testing.T) {
 	_, _, err := zm(t, file, "todo", "decided", "kept the old flag name", "--reason", "it is read", "--task", "T-1", "--from", "dev")
 	require.NoError(t, err)
 
-	tornFile(t, filepath.Join(askStore(mustCrew(t, file)).Dir, "A-1.json"))
+	tornFile(t, filepath.Join(cli.AskStore(mustCrew(t, file)).Dir, "A-1.json"))
 
 	_, _, err = zm(t, file, "todo", "add", "--rule", "accept", "--task", "T-1", "--from", "dev")
 	require.NoError(t, err)
@@ -100,7 +101,7 @@ func TestRuleAcceptOnLedgerDamagedBeforeTake(t *testing.T) {
 	_, _, err := zm(t, file, "rules", "set", "accept", "on")
 	require.NoError(t, err)
 
-	_, err = taskStore(mustCrew(t, file)).Add(task.Task{ID: "T-3", Role: "designer", Asked: "something else", State: task.Open},
+	_, err = cli.TaskStore(mustCrew(t, file)).Add(task.Task{ID: "T-3", Role: "designer", Asked: "something else", State: task.Open},
 		time.Now())
 	require.NoError(t, err)
 
@@ -108,7 +109,7 @@ func TestRuleAcceptOnLedgerDamagedBeforeTake(t *testing.T) {
 	require.NoError(t, err)
 
 	before := mainOf(t, file)
-	other := filepath.Join(taskStore(mustCrew(t, file)).Dir, "T-3.json")
+	other := filepath.Join(cli.TaskStore(mustCrew(t, file)).Dir, "T-3.json")
 
 	// The gate's done_check runs after the gather read the ledger whole and before the take reads it again.
 	rulesPassWith(t, file, &testLoopEnv{onCheck: func() { tornFile(t, other) }})
@@ -130,7 +131,7 @@ func TestRuleAcceptOnLedgerDamagedBeforeTake(t *testing.T) {
 func TestTaskSetRoleUnreadableTask(t *testing.T) {
 	file := ruleCrew(t, "", "")
 
-	path := filepath.Join(taskStore(mustCrew(t, file)).Dir, "T-1.json")
+	path := filepath.Join(cli.TaskStore(mustCrew(t, file)).Dir, "T-1.json")
 	tornFile(t, path)
 
 	torn, err := os.ReadFile(path)
@@ -139,7 +140,7 @@ func TestTaskSetRoleUnreadableTask(t *testing.T) {
 	_, _, err = zm(t, file, "task", "set", "T-1", "--role", "designer")
 	require.Error(t, err)
 
-	_, want := taskStore(mustCrew(t, file)).Get("T-1")
+	_, want := cli.TaskStore(mustCrew(t, file)).Get("T-1")
 	require.Error(t, want)
 	assert.ErrorContains(t, err, want.Error())
 

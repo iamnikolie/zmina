@@ -52,17 +52,17 @@ func TestOwnerOnlyCommandsAskEveryCrewOfTheNode(t *testing.T) {
 				"thread-1":     "a role (dev of crew seat) does not run it",
 				"thread-child": "crew seat has seats on the shared Codex daemon",
 			} {
-				_, _, err := seats.zm(t, "", thread, args...)
+				_, _, err := seats.Zm(t, "", thread, args...)
 				require.True(t, refusedAsOwners(err, c.what), "%s: %v", thread, err)
 				assert.Contains(t, err.Error(), why, thread)
 			}
 
-			_, _, err := seats.zm(t, "web", "", args...)
+			_, _, err := seats.Zm(t, "web", "", args...)
 			require.True(t, refusedAsOwners(err, c.what), "a role: %v", err)
 			assert.Contains(t, err.Error(), "a role (web) does not run it")
 
 			// The owner, from a plain terminal, passes the guard (what the command then finds is its own business).
-			_, _, err = seats.zm(t, "", "", args...)
+			_, _, err = seats.Zm(t, "", "", args...)
 			assert.False(t, refusedAsOwners(err, c.what), "the plain terminal: %v", err)
 
 			// No shared seat on the node, but a crew that does not read: it may hold one, so a Codex session is still refused.
@@ -70,14 +70,14 @@ func TestOwnerOnlyCommandsAskEveryCrewOfTheNode(t *testing.T) {
 			require.NoError(t, os.Mkdir(link, 0o700))
 			require.NoError(t, os.WriteFile(filepath.Join(link, "crew.yaml"), []byte("roles: [\n"), 0o600))
 
-			_, _, err = seats.zm(t, "", "thread-child", args...)
+			_, _, err = seats.Zm(t, "", "thread-child", args...)
 			require.True(t, refusedAsOwners(err, c.what), "a crew that does not read: %v", err)
 			assert.Contains(t, err.Error(), "while crew seat does not read")
 
 			// With every crew read and none on the shared daemon, the Codex session is the owner's own.
 			require.NoError(t, os.RemoveAll(link))
 
-			_, _, err = seats.zm(t, "", "thread-child", args...)
+			_, _, err = seats.Zm(t, "", "thread-child", args...)
 			assert.False(t, refusedAsOwners(err, c.what), "no shared seat on the node: %v", err)
 		})
 	}
@@ -91,14 +91,14 @@ func TestOwnerOnlyCommandsFailClosedOnAnUnreadableState(t *testing.T) {
 			file := testCrew(t, "  dev: {}\n")
 			require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(file), "state.json"), []byte(`{"version": 999}`), 0o600))
 
-			seats := &codexSeatCrew{file: file, pids: map[string]int{}}
+			seats := &codexSeatCrew{File: file, Pids: map[string]int{}}
 
-			_, _, err := seats.zm(t, "", "thread-owner", c.args...)
+			_, _, err := seats.Zm(t, "", "thread-owner", c.args...)
 			require.True(t, refusedAsOwners(err, c.what), "%v", err)
 			assert.Contains(t, err.Error(), "cannot be told from a seat's while the crew or its state does not read")
 			assert.Contains(t, err.Error(), "run it from a plain terminal")
 
-			_, _, err = seats.zm(t, "", "", c.args...)
+			_, _, err = seats.Zm(t, "", "", c.args...)
 			assert.False(t, refusedAsOwners(err, c.what), "the plain terminal: %v", err)
 		})
 	}

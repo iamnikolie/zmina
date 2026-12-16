@@ -57,7 +57,11 @@ House rules:
 - **One concern per PR.** A bug fix and a refactor in the same diff take three
   times as long to review.
 - **A test for every behaviour change.** `internal/shift` is tested with fakes;
-  `internal/tmux` and `cmd` against a real tmux server.
+  `internal/tmux` and the command areas against a real tmux server.
+- **A command lives in its area.** Keep private helpers in the same package.
+  Shared operations live in `internal/cli/ops/<operation>`. The
+  [CLI guide](docs/cli-layers.md) maps commands to areas and explains the
+  tests that enforce the import rules and check who uses each helper.
 - **Files a running crew wrote stay readable.** `state.json`, `tasks/*.json`
   and `crew.yaml`: a new field is optional, a renamed value keeps its old name
   readable.
@@ -70,7 +74,7 @@ House rules:
   (append only); `TestHookCommandsResolve` fails when a name or flag one of
   them uses is gone, and when a new line or flag is not appended there.
 - **Update the docs in the same commit.** Any change to the commands or the
-  crew file must also update the reference, `cmd/skill_*.md` (one file a section, embedded in the binary, printed by
+  crew file must also update the reference, `internal/reference/skill/skill_*.md` (one file a section, embedded in the binary, printed by
   `zmina skill`, and the single source of truth for command UX) and, where it
   shows, `README.md`. A test fails when a command or flag is missing from it
   (`cmd/skill_coverage_test.go`; a deliberate gap goes in `cmd/skill_exempt.txt`

@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/tasking"
 	"github.com/iamnikolie/zmina/internal/donecheck"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
@@ -107,17 +109,17 @@ func TestTaskLandRecordsOnARetryALandingWhoseRecordFailed(t *testing.T) {
 	t.Chdir(wt)
 	t.Setenv("ZMINA_ROLE", "dev")
 
-	dir := taskStore(mustCrew(t, file)).Dir
+	dir := cli.TaskStore(mustCrew(t, file)).Dir
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
-	landMoved = func() { require.NoError(t, os.Chmod(dir, 0o500)) }
-	t.Cleanup(func() { landMoved = func() {} })
+	tasking.LandMoved = func() { require.NoError(t, os.Chmod(dir, 0o500)) }
+	t.Cleanup(func() { tasking.LandMoved = func() {} })
 
 	_, _, err = zm(t, file, "task", "land", "T-1", "--into", "next")
 	require.ErrorContains(t, err, "landing is not recorded")
 	assert.Equal(t, head, testgit.Run(t, repo, "rev-parse", "next"), "the branch moved")
 
-	landMoved = func() {}
+	tasking.LandMoved = func() {}
 	require.NoError(t, os.Chmod(dir, 0o700))
 
 	tk := afterMergeTask(t, file, "T-1")
@@ -131,11 +133,11 @@ func TestTaskLandRecordsOnARetryALandingWhoseRecordFailed(t *testing.T) {
 
 	other := tk
 	other.Landing = &task.Landed{Into: "next", Commit: old, Prev: head}
-	require.NoError(t, taskStore(mustCrew(t, file)).Put(other))
+	require.NoError(t, cli.TaskStore(mustCrew(t, file)).Put(other))
 
 	_, _, err = zm(t, file, "task", "land", "T-1", "--into", "next")
 	require.ErrorContains(t, err, "nothing to land", "a landing under way to another commit is not this one")
-	require.NoError(t, taskStore(mustCrew(t, file)).Put(tk))
+	require.NoError(t, cli.TaskStore(mustCrew(t, file)).Put(tk))
 
 	out, _, err := zm(t, file, "task", "land", "T-1", "--into", "next")
 	require.NoError(t, err)
@@ -169,7 +171,7 @@ func TestTaskLandIgnoresALandingThatNeverMoved(t *testing.T) {
 
 	prior := &task.Landed{Into: "next", Commit: aside, Prev: old}
 	tk.Landing = prior
-	require.NoError(t, taskStore(mustCrew(t, file)).Put(tk))
+	require.NoError(t, cli.TaskStore(mustCrew(t, file)).Put(tk))
 
 	t.Chdir(tk.Worktree)
 	t.Setenv("ZMINA_ROLE", "dev")
@@ -228,7 +230,7 @@ func TestTaskLandOfADoneTaskOnlyAtItsCheckedHead(t *testing.T) {
 	git(repo, "branch", "next", "main")
 	old := testgit.Run(t, repo, "rev-parse", "next")
 	head := testgit.Run(t, tk.Worktree, "rev-parse", "HEAD")
-	store := taskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 
 	t.Chdir(tk.Worktree)
 	t.Setenv("ZMINA_ROLE", "dev")
@@ -261,7 +263,7 @@ func TestTaskLandOfADoneTaskOnlyAtItsCheckedHead(t *testing.T) {
 func checkedAtHead(t *testing.T, file, id string) {
 	t.Helper()
 
-	store := taskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 	tk, err := store.Get(id)
 	require.NoError(t, err)
 	require.NotNil(t, tk.Closed)

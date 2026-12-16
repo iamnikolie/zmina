@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/screenview"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // A claude that shows a question with numbered choices and writes the keys it gets.
@@ -35,12 +36,12 @@ func TestChooseAnswersTheQuestionOnScreen(t *testing.T) {
 	_, _, err := zm(t, file, "up", "dev")
 	require.NoError(t, err)
 
-	a := &app{crew: file, out: io.Discard, err: io.Discard}
+	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	var id string
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
-		v := viewOf(s, "dev")
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
+		v := screenview.ViewOf(s, "dev")
 		require.NotNil(t, v)
-		require.ErrorContains(t, chooseDialog(s, "dev", "3:x"), "not waiting", "no session says it waits: nothing pressed")
+		require.ErrorContains(t, screenview.ChooseDialog(s, "dev", "3:x"), "not waiting", "no session says it waits: nothing pressed")
 
 		// The session says it waits on a dialog, as Claude Code's registry does.
 		raw, err := json.Marshal(map[string]any{"pid": v.PID, "sessionId": "conv-1", "cwd": dir, "status": "waiting"})
@@ -52,19 +53,19 @@ func TestChooseAnswersTheQuestionOnScreen(t *testing.T) {
 	}))
 	// The question is read off the screen once the session has drawn it, which a loaded machine may take a while for.
 	require.Eventually(t, func() bool {
-		require.NoError(t, a.readState(func(s *shift.Shift) error {
-			if v := viewOf(s, "dev"); v != nil && v.Dialog != nil {
+		require.NoError(t, a.ReadState(func(s *shift.Shift) error {
+			if v := screenview.ViewOf(s, "dev"); v != nil && v.Dialog != nil {
 				id = v.Dialog.ID
 			}
 			return nil
 		}))
 		return id != ""
 	}, 5*time.Second, 20*time.Millisecond, "the session's question is never on its screen")
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		other := id[:15] + map[bool]string{true: "1", false: "0"}[id[15] == '0']
-		require.ErrorContains(t, chooseDialog(s, "dev", "2:"+other), "changed")
-		require.ErrorContains(t, chooseDialog(s, "dev", "4:"+id), "changed", "a choice that asks for words is not offered")
-		return chooseDialog(s, "dev", "3:"+id)
+		require.ErrorContains(t, screenview.ChooseDialog(s, "dev", "2:"+other), "changed")
+		require.ErrorContains(t, screenview.ChooseDialog(s, "dev", "4:"+id), "changed", "a choice that asks for words is not offered")
+		return screenview.ChooseDialog(s, "dev", "3:"+id)
 	}))
 
 	var keys []byte

@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/rule"
@@ -131,7 +133,7 @@ func seatBackNow(t *testing.T, file string) {
 
 	var out bytes.Buffer
 
-	(&app{out: &out, err: &out, crew: file}).seatBackBeat()
+	(&app{App: &cli.App{Out: &out, Err: &out, CrewFile: file}}).wired().Beat("seat-back", time.Now())
 	assert.Empty(t, out.String())
 }
 
@@ -153,7 +155,7 @@ func idleFor(t *testing.T, file string, d time.Duration) {
 func queueEmpty(t *testing.T, file string) {
 	t.Helper()
 
-	store := taskStore(mustCrew(t, file))
+	store := cli.TaskStore(mustCrew(t, file))
 	tk, err := store.Get("T-2")
 	require.NoError(t, err)
 
@@ -306,8 +308,8 @@ func TestRuleSeatOnASpreadCrewSaysItIsHereOnly(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(string(raw), "  ops: {}\n", "  ops:\n    instances: 2\n", 1)), 0o600))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		why, err := rulework.SeatInstances(s, "ops", 3, "rule seat v1, A-1")
 		assert.Empty(t, why)
 
@@ -357,21 +359,21 @@ func TestRuleSeatTakeReadsTheMaxWithTheMode(t *testing.T) {
 	edited := strings.Replace(strings.Replace(string(raw), "instances: 2", "instances: 3", 1), "max: 3", "max: 9", 1)
 	require.NoError(t, os.WriteFile(file, []byte(edited), 0o600))
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file, ruleHost: &rulework.RuleHost{
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file, RuleHost: &rulework.RuleHost{
 		Figures: func() host.Memory { return host.Memory{OS: "darwin", Level: 1} },
 		RSS:     func(int) (int64, bool) { return 0, false },
-	}}
+	}}}
 
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
-		tk, err := taskStore(s.Crew).Get("T-2")
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
+		tk, err := cli.TaskStore(s.Crew).Get("T-2")
 		require.NoError(t, err)
 
 		var f rule.SeatFacts
 
 		pids := rulework.SeatLedgerFacts(&f, s, tk)
-		rulework.SeatHostFacts(&f, s.Crew, a.hostForRules(), pids, time.Now())
+		rulework.SeatHostFacts(&f, s.Crew, ruling.HostFor(a.wired()), pids, time.Now())
 
-		ask, err := askStore(s.Crew).Get("A-1")
+		ask, err := cli.AskStore(s.Crew).Get("A-1")
 		require.NoError(t, err)
 
 		why, err := rulework.TakeSeat(s, ask, f, func(string) error { return nil })

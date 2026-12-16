@@ -2,12 +2,13 @@ package cmd
 
 import (
 	"encoding/json"
+	"strings"
+	"testing"
+
 	"github.com/iamnikolie/zmina/internal/handoff"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"strings"
-	"testing"
 )
 
 func TestHandoffIncludesCurrentNoteAndReassignmentQueuesPacket(t *testing.T) {

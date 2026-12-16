@@ -16,6 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/shifting"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -120,7 +122,7 @@ func (r *explainRig) run(args ...string) (string, string, error) {
 
 	var out, errb bytes.Buffer
 
-	a := &app{out: &out, err: &errb, shiftSeams: r.seams()}
+	a := &app{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: r.seams()}}
 	root := newRoot(a)
 	root.SetArgs(append([]string{"--crew", r.crewFile}, args...))
 	err := root.Execute()
@@ -138,10 +140,10 @@ func (r *explainRig) mustRun(args ...string) string {
 }
 
 // explainJSON is zmina explain --json decoded.
-func (r *explainRig) explainJSON() explainOut {
+func (r *explainRig) explainJSON() shifting.ExplainOut {
 	r.t.Helper()
 
-	var out explainOut
+	var out shifting.ExplainOut
 
 	require.NoError(r.t, json.Unmarshal([]byte(r.mustRun("explain", "dev", "--json")), &out))
 
@@ -366,7 +368,7 @@ func goldenExplain(out string) string {
 	return regexp.MustCompile(`pid=\d+`).ReplaceAllString(out, "pid=PID")
 }
 
-var updateExplainGolden = flag.Bool("update", false, "rewrite cmd/testdata/explain from what explain prints")
+var updateGolden = flag.Bool("update", false, "rewrite the goldens under cmd/testdata (explain, the command inventory) from what the code prints")
 
 // goldenDir is where the goldens are, found before any command a test runs can change the directory.
 var goldenDir = func() string {
@@ -380,7 +382,7 @@ func assertGolden(t *testing.T, name, got string) {
 
 	path := filepath.Join(goldenDir, name)
 
-	if *updateExplainGolden {
+	if *updateGolden {
 		require.NoError(t, os.WriteFile(path, []byte(got), 0o600))
 	}
 

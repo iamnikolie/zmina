@@ -22,17 +22,6 @@ func putBell(t *testing.T, c *crew.Crew, role, body string) string {
 	return putBellAt(t, c, role, body, time.Time{})
 }
 
-// putBellAt is putBell with the text stored at at (zero: now).
-func putBellAt(t *testing.T, c *crew.Crew, role, body string, at time.Time) string {
-	t.Helper()
-
-	id := inbox.IDOf("bell " + role + "\x00" + body)
-	require.NoError(t, (&inbox.Store{Dir: c.Layout().Inbox()}).Put(inbox.Entry{ID: id, From: "queue " + role, At: at, Role: role,
-		Body: body}))
-
-	return id
-}
-
 // zmina inbox show prints the text of a doorbell and notes the fetch in the role's own file, the role the text was stored
 // for, with no wait for the state lock another command holds.
 func TestInboxShowRecordsTheFetchWithoutTheStateLock(t *testing.T) {

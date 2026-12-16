@@ -3,6 +3,8 @@ package cmd
 import (
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/cli"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,7 +30,7 @@ func TestARolesQuestionGoesWithTheAnswersToPick(t *testing.T) {
 		assert.Contains(t, err.Error(), "--option", "%q: the refusal says how to ask", args)
 	}
 
-	_, err := askStore(mustCrew(t, file)).Get("A-1")
+	_, err := cli.AskStore(mustCrew(t, file)).Get("A-1")
 	require.Error(t, err, "nothing written")
 
 	for _, args := range [][]string{

@@ -8,16 +8,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ruling"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/loop"
+	"github.com/iamnikolie/zmina/internal/loophost"
 	"github.com/iamnikolie/zmina/internal/rule"
 	"github.com/iamnikolie/zmina/internal/rulework"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // An ask file that does not read demotes every kind that acts (it may hold the owner's redo): the why names the file to mend, a
@@ -97,19 +99,18 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{crew: file, out: &out, err: &out, shiftSeams: func(s *shift.Shift) { s.Now = func() time.Time { return clock } },
-		ruleEnvFor: func(c *crew.Crew) loop.Env {
-			return &testLoopEnv{loopEnv: &loopEnv{c: c, env: os.Environ(), tmp: t.TempDir()}}
-		}}
+	a := &app{App: &cli.App{CrewFile: file, Out: &out, Err: &out, ShiftSeams: func(s *shift.Shift) { s.Now = func() time.Time { return clock } }, RuleEnvFor: func(c *crew.Crew) loop.Env {
+		return &testLoopEnv{Env: &loophost.Env{C: c, Env: os.Environ(), Tmp: t.TempDir()}}
+	}}}
 	todo := func(args ...string) error {
-		c := a.todoCommand()
-		c.SetArgs(args)
+		c := newRoot(a)
+		c.SetArgs(append([]string{"--crew", file, "todo"}, args...))
 
 		return c.Execute()
 	}
 	rules := func(args ...string) error {
-		c := a.rulesGroup()
-		c.SetArgs(args)
+		c := newRoot(a)
+		c.SetArgs(append([]string{"--crew", file, "rules"}, args...))
 
 		return c.Execute()
 	}
@@ -118,11 +119,11 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 		require.NoError(t, todo("decided", "--rule", "accept", "--task", "T-1", "--from", "dev", "--reason", "review passed"))
 	}
 
-	_, err := a.rulesPass(context.Background())
+	_, err := ruling.Pass(context.Background(), a.wired())
 	require.NoError(t, err)
 	require.NoError(t, rules("set", "accept", "on"))
 	require.NoError(t, todo("add", "--rule", "accept", "--task", "T-1", "--from", "dev"))
-	_, err = a.rulesPass(context.Background())
+	_, err = ruling.Pass(context.Background(), a.wired())
 	require.NoError(t, err)
 	require.True(t, rulework.RuleRedoable(ruleAskOf(t, file, "A-12")))
 
@@ -149,7 +150,7 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 	assert.False(t, ok, "the kind stays resumed")
 	assert.True(t, rulework.ReadRulesJournal(c).LastDemoted(rule.KindAccept).Equal(demoted))
 
-	items, problems, err := askStore(c).Scan()
+	items, problems, err := cli.AskStore(c).Scan()
 	require.NoError(t, err)
 	require.Empty(t, problems)
 

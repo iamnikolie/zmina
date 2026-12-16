@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/acceptance"
 	"github.com/iamnikolie/zmina/internal/asks"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/worklist"
 	"github.com/iamnikolie/zmina/internal/work"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAcceptanceChecksTheActualDelivery(t *testing.T) {
@@ -144,11 +145,11 @@ func TestAcceptanceChecksTheActualDelivery(t *testing.T) {
 	require.JSONEq(t, "[]", run("report", "--due"))
 	// Move the fixture's delivery date, keeping the real command's clock.
 	w.Closed.At = time.Now().Add(-8 * 24 * time.Hour)
-	require.NoError(t, workStore(c).Put(w))
+	require.NoError(t, worklist.WorkStore(c).Put(w))
 	workBeatRun(t, file, time.Now())
 	workBeatRun(t, file, time.Now())
 	checks := func() []asks.Ask {
-		items, _, err := askStore(c).Scan()
+		items, _, err := cli.AskStore(c).Scan()
 		require.NoError(t, err)
 		var checks []asks.Ask
 		for _, q := range items {

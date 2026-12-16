@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -42,12 +44,12 @@ func seatActCrew(t *testing.T) (file string, call func(body string) (int, string
 }
 
 // seatCall posts one call for the crew's seat role and answers what the page reads: the status, and the answer when it is a 200.
-func seatCall(t *testing.T, call func(string) (int, string), role, action string, as int) (int, seatDone, string) {
+func seatCall(t *testing.T, call func(string) (int, string), role, action string, as int) (int, cockpit.SeatDone, string) {
 	t.Helper()
 
 	code, body := call(fmt.Sprintf(`{"crew":"crew","role":%q,"action":%q,"as":%d}`, role, action, as))
 
-	var done seatDone
+	var done cockpit.SeatDone
 	if code == http.StatusOK {
 		require.NoError(t, json.Unmarshal([]byte(body), &done))
 	}
@@ -59,8 +61,8 @@ func seatCall(t *testing.T, call func(string) (int, string), role, action string
 func seatIsUp(t *testing.T, file, seat string) (up bool) {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		up = s.IsUp(seat)
 
 		return nil
@@ -72,8 +74,8 @@ func seatIsUp(t *testing.T, file, seat string) (up bool) {
 func seatPID(t *testing.T, file, seat string) (pid int) {
 	t.Helper()
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		for _, v := range s.Views() {
 			if v.Role == seat {
 				pid = v.PID
@@ -94,7 +96,7 @@ func TestSeatActStartsTheNextFreeCopy(t *testing.T) {
 	for _, want := range []string{"dev", "dev#2", "dev#3"} {
 		code, done, body := seatCall(t, call, "dev", "up", 0)
 		require.Equal(t, http.StatusOK, code, body)
-		assert.Equal(t, seatDone{Line: "Started " + want + ".", Seat: want}, done)
+		assert.Equal(t, cockpit.SeatDone{Line: "Started " + want + ".", Seat: want}, done)
 		assert.True(t, seatIsUp(t, file, want), want)
 		awaitPrompt(t, file, want) // a click comes after the seat has booted
 	}
@@ -163,7 +165,7 @@ func TestSeatActStopsASessionButNotTheDispatcher(t *testing.T) {
 
 	code, done, body := seatCall(t, call, "dev#2", "down", 0)
 	require.Equal(t, http.StatusOK, code, body)
-	assert.Equal(t, seatDone{Line: "Stopped dev#2.", Seat: "dev#2"}, done)
+	assert.Equal(t, cockpit.SeatDone{Line: "Stopped dev#2.", Seat: "dev#2"}, done)
 	assert.False(t, seatIsUp(t, file, "dev#2"))
 	assert.True(t, seatIsUp(t, file, "dev"), "the copy goes, not the role")
 
@@ -197,14 +199,14 @@ func TestSeatActRestartsASession(t *testing.T) {
 
 		code, done, body := seatCall(t, call, seat, "restart", 0)
 		require.Equal(t, http.StatusOK, code, body)
-		assert.Equal(t, seatDone{Line: "Restarted " + seat + ".", Seat: seat}, done)
+		assert.Equal(t, cockpit.SeatDone{Line: "Restarted " + seat + ".", Seat: seat}, done)
 		assert.True(t, seatIsUp(t, file, seat))
 		assert.NotEqual(t, before, seatPID(t, file, seat), "%s runs in a new session", seat)
 	}
 
 	code, done, body := seatCall(t, call, "ops", "restart", 0)
 	require.Equal(t, http.StatusOK, code, body)
-	assert.Equal(t, seatDone{Line: "ops was down; started it.", Seat: "ops"}, done)
+	assert.Equal(t, cockpit.SeatDone{Line: "ops was down; started it.", Seat: "ops"}, done)
 	assert.True(t, seatIsUp(t, file, "ops"))
 }
 
@@ -269,8 +271,8 @@ func TestStateOffersTheNextSession(t *testing.T) {
 	file, call := seatActCrew(t)
 
 	offer := func() map[string]board.Role {
-		a := &app{out: io.Discard, err: io.Discard, crew: file}
-		snap := a.uiSnapshot()
+		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
+		snap := cockpit.Snapshot(a.App)
 		require.Len(t, snap.Crews, 1)
 
 		roles := map[string]board.Role{}
@@ -311,10 +313,10 @@ func TestStateOffersTheNextSession(t *testing.T) {
 	assert.Empty(t, roles["dev"].NextCopy)
 	assert.Equal(t, "all 3 copies of dev are up", roles["dev"].CanUp)
 
-	a := &app{out: io.Discard, err: io.Discard, crew: file}
+	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	seats := map[string]board.Seat{}
 
-	for _, s := range board.BoardOf(a.uiSnapshot(), nil).Seats {
+	for _, s := range board.BoardOf(cockpit.Snapshot(a.App), nil).Seats {
 		seats[s.Role] = s
 	}
 
