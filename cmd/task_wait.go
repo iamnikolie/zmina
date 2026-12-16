@@ -236,7 +236,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 		rec    message.CrewLineOut
 		synced = a.clock.Now()
 		fails  int
-		quiet  = *a
+		quiet  = a.copy()
 	)
 
 	quiet.Out, quiet.Err = io.Discard, io.Discard

@@ -185,7 +185,7 @@ func (a *app) saidHere(file string) (out []word.Said, problems []string, err err
 	// What reading a crew says on the way (a state that does not read) is a line of the list, never the asker's stderr.
 	var said bytes.Buffer
 
-	sub := *a
+	sub := a.copy()
 	sub.CrewFile, sub.Config, sub.Err = file, "", &said
 
 	defer func() {

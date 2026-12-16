@@ -80,6 +80,15 @@ type app struct {
 	checker criteria.Runner
 }
 
+// copy is a with a run of its own: a command that runs another one quietly changes the copy's writers, never a's.
+func (a *app) copy() app {
+	c := *a
+	run := *a.App
+	c.App = &run
+
+	return c
+}
+
 // NewRoot builds the whole command tree writing to out and errw.
 func NewRoot(out, errw io.Writer) *cobra.Command {
 	return newRoot(&app{App: &cli.App{Out: out, Err: errw}})

@@ -218,7 +218,7 @@ func (a *app) glances(o orgAt) []glance {
 
 // glanceHere reads the crew of file on this node.
 func (a *app) glanceHere(file string) glance {
-	sub := *a
+	sub := a.copy()
 	sub.CrewFile, sub.Config = file, ""
 
 	var g glance

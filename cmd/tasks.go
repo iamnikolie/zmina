@@ -180,7 +180,7 @@ func (a *app) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) e
 
 	// The answer is all that stdout holds of a command that waits for it: what it says of the task it files goes to stderr.
 	if o.wait > 0 {
-		quiet := *a
+		quiet := a.copy()
 		quiet.Out = a.Err
 		maker = &quiet
 	}
@@ -1398,7 +1398,7 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 
 	// The crew file and the state are read here without the lock; the crew file's warnings are said once, by the close. The
 	// state names the role's live conversation, which a delivery not yet submitted to one is held by.
-	quiet := *a
+	quiet := a.copy()
 	quiet.Err = io.Discard
 
 	var (

@@ -48,7 +48,7 @@ func (a *app) orgTasks(name string) error {
 		case p.Err != nil:
 			g.err = p.Err
 		case p.File != "":
-			sub := *a
+			sub := a.copy()
 			sub.CrewFile, sub.Config = p.File, ""
 			g.err = sub.readState(func(s *shift.Shift) error {
 				all, problems, err := taskStore(s.Crew).Scan()
