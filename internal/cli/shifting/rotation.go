@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"fmt"
@@ -17,7 +17,7 @@ import (
 // rotationWhy is how many characters of a rotation's reason rotation ls shows.
 const rotationWhy = 90
 
-func (a *app) rotationCommand() *cobra.Command {
+func (a *area) rotationCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "rotation",
 		Short: "Changes of a role's conversation (restarts, zmina up, a reopen, /compact, /clear) and how each ended; abort and retry mend a lost one",
@@ -135,7 +135,7 @@ func (a *app) rotationCommand() *cobra.Command {
 // rotationAbort puts a role back on its old conversation in three steps like zmina down: begin under the lock (the checks, the
 // down), wait for /exit outside it, finish under it (the start, the record). Run from inside the role's own session it refuses:
 // putting the role down would end this very command; another session, or the owner's shell, runs it.
-func (a *app) rotationAbort(name string, clear, force bool) error {
+func (a *area) rotationAbort(name string, clear, force bool) error {
 	var (
 		plan shift.RotationAbort
 		wait bool
@@ -182,7 +182,7 @@ func (a *app) rotationAbort(name string, clear, force bool) error {
 }
 
 // rotationRetry hands a rotation's context to the session the role runs now, under the lock: nothing waits.
-func (a *app) rotationRetry(name string) error {
+func (a *area) rotationRetry(name string) error {
 	return a.WithState(func(s *shift.Shift) error {
 		report, err := s.RetryRotation(name)
 
@@ -203,7 +203,7 @@ func (a *app) rotationRetry(name string) error {
 }
 
 // readRotations is the crew's rotations, or one role's, oldest first.
-func (a *app) readRotations(role string) ([]shift.Rotation, error) {
+func (a *area) readRotations(role string) ([]shift.Rotation, error) {
 	c, err := a.LoadCrew()
 	if err != nil {
 		return nil, err
@@ -214,7 +214,7 @@ func (a *app) readRotations(role string) ([]shift.Rotation, error) {
 
 // rotationNamed is the rotation a word names: the newest of a role, else the one with that id. A role of the crew with none
 // is not found and no error; a word that is neither a role of the crew nor an id is.
-func (a *app) rotationNamed(word string) (shift.Rotation, bool, error) {
+func (a *area) rotationNamed(word string) (shift.Rotation, bool, error) {
 	c, err := a.LoadCrew()
 	if err != nil {
 		return shift.Rotation{}, false, err
@@ -303,7 +303,7 @@ func rotationEvidenceWord(e shift.RotationEvidence) string {
 }
 
 // printRotationList is a row for each rotation and, under it, its reason and how it went.
-func (a *app) printRotationList(rots []shift.Rotation, now time.Time) {
+func (a *area) printRotationList(rots []shift.Rotation, now time.Time) {
 	var width [3]int
 
 	for _, r := range rots {
@@ -320,7 +320,7 @@ func (a *app) printRotationList(rots []shift.Rotation, now time.Time) {
 }
 
 // printRotation is one rotation whole.
-func (a *app) printRotation(r shift.Rotation, now time.Time) {
+func (a *area) printRotation(r shift.Rotation, now time.Time) {
 	at := func(t time.Time) string { return t.Local().Format("01-02 15:04:05") }
 
 	fmt.Fprintf(a.Out, "%s · %s · %s · %s\n", r.ID, r.Role, r.Kind, rotationState(r, now))

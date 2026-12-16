@@ -19,7 +19,6 @@ import (
 // version is the zmina version the tests' runs carry.
 var version = "test"
 
-// The fixtures every area's tests share, by the names these tests use.
 // testCrew is clitest.Crew with the machine's claude login kept out of the test: the login beat asks nothing of it
 // unless a test says so.
 func testCrew(t *testing.T, roles string) string {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/stretchr/testify/assert"
@@ -14,7 +15,7 @@ import (
 )
 
 func TestSeatRemoteConcurrentOnQueuesOne(t *testing.T) {
-	file, pane, session := ownCrew(t)
+	file, pane, session := clitest.OwnCrew(t, zm)
 	session(pane(), "busy")
 	start := make(chan struct{})
 	failures := make(chan error, 2)

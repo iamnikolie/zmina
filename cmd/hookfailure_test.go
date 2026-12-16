@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
 	"github.com/iamnikolie/zmina/internal/registry"
@@ -194,7 +195,7 @@ func TestLsSaysTheLastTurnEndedInAnAPIError(t *testing.T) {
 		var out, errb bytes.Buffer
 
 		a := &app{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: func(s *shift.Shift) {
-			s.Tmux, s.Reg = pidTmux{pid: pid}, &registry.Registry{Namespace: ns}
+			s.Tmux, s.Reg = clitest.PidTmux{PID: pid}, &registry.Registry{Namespace: ns}
 		}}}
 		root := newRoot(a)
 		root.SetArgs(append([]string{"--crew", crewFile, "ls"}, args...))
@@ -452,30 +453,6 @@ func TestDoctorSaysWhichQueuesAreStillHeldForAFailedTurn(t *testing.T) {
 	session("dispatcher", self, "s-d", "idle", failedAt)
 	require.Len(t, lines(failedAt.Add(time.Minute)), 1)
 	assert.Empty(t, lines(failedAt.Add(shift.AccountHold+time.Minute)))
-}
-
-// ls says what kind of error ended the turn, when it is not a transient one, and until when the queue waits for it.
-func TestStatusWordsSayTheKindAndTheHold(t *testing.T) {
-	at := time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
-
-	for name, tc := range map[string]struct {
-		view shift.View
-		want string
-	}{
-		"transient": {shift.View{Status: "idle", TurnError: "server_error: Overloaded"},
-			"idle (last turn ended in an API error: server_error: Overloaded)"},
-		"account": {shift.View{Status: "idle", TurnError: "billing_error", TurnErrorKind: "account", TurnErrorHeldUntil: at.Add(shift.AccountHold)},
-			"idle (last turn ended in an API error, account problem, needs the owner, queue held until 12:30 UTC: billing_error)"},
-		"a limit": {shift.View{Status: "idle", TurnError: "rate_limit", TurnErrorKind: "limit", TurnErrorReset: at.Add(3 * time.Hour),
-			TurnErrorHeldUntil: at.Add(3 * time.Hour)},
-			"idle (last turn ended in an API error, usage limit, resets Sat 15:00 UTC, queue held until 15:00 UTC: rate_limit)"},
-		"a limit, the hold over": {shift.View{Status: "idle", TurnError: "rate_limit", TurnErrorKind: "limit"},
-			"idle (last turn ended in an API error, usage limit: rate_limit)"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, tc.want, statusWords(tc.view))
-		})
-	}
 }
 
 // zmina doctor names each role held for its tag with the command that tells it again.

@@ -1,4 +1,4 @@
-package cmd
+package spending
 
 import (
 	"fmt"
@@ -22,7 +22,7 @@ const scoutTitleMax = 80
 // scoutTask makes the task of a scout's news the way task new makes one: the routes pick the seat (or the task: block's role,
 // with the routes asked all the same), the task carries the scout's memory as the file says it now, and it is handed to the seat
 // at once when it is up, or the seat is started on it with reconcile: assign. No dispatcher is asked.
-func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task, error) {
+func (a *area) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task, error) {
 	wt := w.Task
 
 	text, cut, err := shift.ReadScoutMemory(wt.MemoryPath())
@@ -101,7 +101,10 @@ func withoutURLs(s string) string {
 	return strings.Join(out, " ")
 }
 
-func (a *app) watchResumeCommand() *cobra.Command {
+// zmina watch resume hangs under the shift area's watch.
+func init() { commands.AddUnder("watch", build((*area).watchResumeCommand)) }
+
+func (a *area) watchResumeCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "resume <watch>",
 		Short: "Run a paused scout again: the tasks it made that were closed with nothing so far no longer count",
@@ -119,4 +122,9 @@ func (a *app) watchResumeCommand() *cobra.Command {
 			})
 		},
 	}
+}
+
+// ScoutTask makes the task of a scout's news over run, as each shift cmd builds calls it (shift.ScoutTask).
+func ScoutTask(run *cli.App) func(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task, error) {
+	return (&area{run}).scoutTask
 }

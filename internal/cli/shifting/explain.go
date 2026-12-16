@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"fmt"
@@ -14,9 +14,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// explainOut is what zmina peek --why --json prints: the explanation (shift.Explained, flat) with the words ls shows for the
+// ExplainOut is what zmina peek --why --json prints: the explanation (shift.Explained, flat) with the words ls shows for the
 // role, so that the two are read side by side.
-type explainOut struct {
+type ExplainOut struct {
 	// Status is the role's STATUS column in zmina ls --wide, Shows its state and status as the compact zmina ls writes them
 	// (`up idle (dialog)`): the same functions, over the same look.
 	Status string `json:"status"`
@@ -38,7 +38,7 @@ var lastEventKinds = map[string]bool{"up": true, "down": true, "ended": true, "r
 	"restart": true, "restart-pending": true, "restart-failed": true, "crash-loop": true}
 
 // explain says why a role's status is what it is: zmina peek <role> --why (explain and why are its old names).
-func (a *app) explain(role string, asJSON bool) error {
+func (a *area) explain(role string, asJSON bool) error {
 	return a.ReadState(func(s *shift.Shift) error {
 		v, why, ok := s.Look(role)
 		if !ok {
@@ -48,7 +48,7 @@ func (a *app) explain(role string, asJSON bool) error {
 		// The cells are built from the look with what a file or the transcript wrote in it quoted: ls prints them as they are,
 		// and explain says them again, quoted.
 		q := quotedView(v)
-		out := explainOut{Status: statusCell(q), Shows: roleCell(q), Explained: s.Explain(v, why)}
+		out := ExplainOut{Status: statusCell(q), Shows: roleCell(q), Explained: s.Explain(v, why)}
 
 		if v.State != shift.PresenceUp {
 			out.LastEvent = lastEvent(s, v.Role)
@@ -65,7 +65,7 @@ func (a *app) explain(role string, asJSON bool) error {
 }
 
 // explainAlias is explain or why, an old name of peek --why: it takes a role first, as a name line gives it one.
-func (a *app) explainAlias(old string) *cobra.Command {
+func (a *area) explainAlias(old string) *cobra.Command {
 	c := a.AliasCommand(old, "peek", "--why")
 	c.Use = old + " <role>"
 
@@ -99,7 +99,7 @@ func lastEvent(s *shift.Shift, role string) *explainEvent {
 
 // writeExplain prints the explanation in plain words: the status, who decided it and on what evidence, who lost and what
 // each said, what the screen says besides, and what bears on the queue.
-func writeExplain(w io.Writer, s *shift.Shift, v shift.View, out explainOut) {
+func writeExplain(w io.Writer, s *shift.Shift, v shift.View, out ExplainOut) {
 	role := v.Role
 	if role == s.Crew.Dispatcher {
 		role += " *"
@@ -187,7 +187,7 @@ func writeSaid(w io.Writer, s *shift.Shift, lead string, d shift.Said) {
 }
 
 // writeScreen prints what the screen says apart from the status.
-func writeScreen(w io.Writer, s *shift.Shift, out explainOut) {
+func writeScreen(w io.Writer, s *shift.Shift, out ExplainOut) {
 	f := out.Screen
 
 	if f.Error != "" {
@@ -226,7 +226,7 @@ func writeScreen(w io.Writer, s *shift.Shift, out explainOut) {
 }
 
 // writeQueue prints what bears on the lines queued for the role.
-func writeQueue(w io.Writer, out explainOut) {
+func writeQueue(w io.Writer, out ExplainOut) {
 	q := out.Queue
 
 	var parts []string
@@ -258,3 +258,6 @@ func writeQueue(w io.Writer, out explainOut) {
 
 	fmt.Fprintf(w, "queue: %s\n", strings.Join(parts, "; "))
 }
+
+// ExplainAlias is explain or why over run, an old name of peek --why (explainAlias).
+func ExplainAlias(run *cli.App, old string) *cobra.Command { return (&area{run}).explainAlias(old) }

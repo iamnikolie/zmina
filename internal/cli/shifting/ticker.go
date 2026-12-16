@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"bufio"
@@ -37,9 +37,9 @@ func tickerBackend() (backend, error) {
 	}
 }
 
-func init() { register(groupSetup, (*app).tickerCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).tickerCommand)) }
 
-func (a *app) tickerCommand() *cobra.Command {
+func (a *area) tickerCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "ticker",
 		Short: "The ticker that runs 'zmina tick' every minute, and the courier beside it: launchd agents on macOS, systemd user units on Linux",
@@ -50,7 +50,7 @@ func (a *app) tickerCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) tickerSubs(find func() (backend, error)) []*cobra.Command {
+func (a *area) tickerSubs(find func() (backend, error)) []*cobra.Command {
 	sub := func(use, short string, op func(b backend) tickerOp, after func(c *crew.Crew)) *cobra.Command {
 		return &cobra.Command{
 			Use:   use,
@@ -91,7 +91,7 @@ func (a *app) tickerSubs(find func() (backend, error)) []*cobra.Command {
 }
 
 // tickerTarget is the crew (with an absolute path, for the job) and the zmina binary the ticker should run.
-func (a *app) tickerTarget() (*crew.Crew, string, error) {
+func (a *area) tickerTarget() (*crew.Crew, string, error) {
 	c, err := a.LoadCrew()
 	if err != nil {
 		return nil, "", err
@@ -110,7 +110,7 @@ func (a *app) tickerTarget() (*crew.Crew, string, error) {
 }
 
 // beatReport prints when the ticker last beat and the last lines of tick.log.
-func (a *app) beatReport(c *crew.Crew) {
+func (a *area) beatReport(c *crew.Crew) {
 	if st, err := shift.Read(c.StateDir()); err == nil {
 		if st.LastTick.IsZero() {
 			fmt.Fprintln(a.Out, "last beat: none recorded")

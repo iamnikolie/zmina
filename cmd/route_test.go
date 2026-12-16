@@ -332,30 +332,6 @@ func TestRouteChangesNothingAndTakesNoLock(t *testing.T) {
 	assert.Equal(t, before, snapshotDir(t, dir), "no file written, none changed")
 }
 
-// snapshotDir is every file of a crew directory (not its tmux or lock files) with its content.
-func snapshotDir(t *testing.T, dir string) map[string]string {
-	t.Helper()
-
-	out := map[string]string{}
-
-	require.NoError(t, filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || d.Name() == "lock" {
-			return err
-		}
-
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-
-		out[path] = string(raw)
-
-		return nil
-	}))
-
-	return out
-}
-
 func TestRouteIsListedForTheDispatcher(t *testing.T) {
 	out, _, err := zm(t, testCrew(t, ""), "help", "all")
 	require.NoError(t, err)

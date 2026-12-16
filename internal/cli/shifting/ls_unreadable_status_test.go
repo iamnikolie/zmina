@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"bytes"
@@ -12,22 +12,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
-	"github.com/iamnikolie/zmina/internal/tmux"
 )
 
-// pidTmux answers for a crew whose roles all run as one pid, with nothing on their screens.
-type pidTmux struct {
-	shift.Tmux
-	pid int
-}
-
-func (t pidTmux) Probe(string) (tmux.Pane, error)   { return tmux.Pane{State: tmux.Up, PID: t.pid}, nil }
-func (pidTmux) Prompt(string) (string, bool, error) { return "", true, nil }
-func (pidTmux) Capture(string, int) (string, error) { return "", nil }
-func (pidTmux) KeepScreens(string) error            { return nil }
-func (pidTmux) Attached(string) (bool, error)       { return false, nil }
+type pidTmux = clitest.PidTmux
 
 // An up role whose session file in Claude Code's registry is empty or cut short shows as "up unknown"; ls says why in
 // a few words, and --json carries the reason in full (what zmina doctor names, with the role to restart).
@@ -45,8 +35,8 @@ func TestLsSaysWhyAnUpRoleIsUnknown(t *testing.T) {
 
 		var out, errb bytes.Buffer
 
-		a := &app{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: func(s *shift.Shift) {
-			s.Tmux, s.Reg = pidTmux{pid: pid}, &registry.Registry{Namespace: ns}
+		a := &area{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: func(s *shift.Shift) {
+			s.Tmux, s.Reg = pidTmux{PID: pid}, &registry.Registry{Namespace: ns}
 		}}}
 		root := newRoot(a)
 		root.SetArgs(append([]string{"--crew", crewFile, "ls"}, args...))

@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"fmt"
@@ -10,7 +10,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-func (a *app) lockCommand() *cobra.Command {
+func (a *area) lockCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "lock",
 		Short: "Who holds the state lock now and what it is doing (never waits for the lock)",

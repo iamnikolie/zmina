@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"errors"
@@ -18,7 +18,7 @@ import (
 // retireCommand marks this crew as no longer the live one. The mark is the owner's word and sits in the crew file, so
 // a state file recovered or a stop lifted does not lose it. It is the only thing that says two crews are one: their
 // names never do.
-func (a *app) retireCommand() *cobra.Command {
+func (a *area) retireCommand() *cobra.Command {
 	var (
 		movedTo    string
 		off, clear bool
@@ -69,7 +69,7 @@ func (a *app) retireCommand() *cobra.Command {
 }
 
 // setRetired writes the mark, or takes it off with both empty, under the state lock; marking stops the shift too.
-func (a *app) setRetired(date, movedTo string) error {
+func (a *area) setRetired(date, movedTo string) error {
 	return a.WithState(func(s *shift.Shift) error {
 		e, err := crew.Open(s.Crew.Path)
 		if err != nil {
@@ -117,7 +117,7 @@ func (a *app) setRetired(date, movedTo string) error {
 
 // checkMovedTo refuses what does not read as another crew; a node this one has not heard of is a warning, since a
 // crew may be marked before its new node is met.
-func (a *app) checkMovedTo(movedTo string) error {
+func (a *area) checkMovedTo(movedTo string) error {
 	if movedTo == "" {
 		return nil
 	}

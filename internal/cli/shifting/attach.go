@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"fmt"
@@ -19,9 +19,9 @@ import (
 	"golang.org/x/term"
 )
 
-func init() { register(groupOwner, (*app).attachCommand) }
+func init() { commands.Add(cli.GroupOwner, build((*area).attachCommand)) }
 
-func (a *app) attachCommand() *cobra.Command {
+func (a *area) attachCommand() *cobra.Command {
 	var raw, dispatcher, asJSON bool
 	var node, crewKey string
 	c := &cobra.Command{
@@ -66,7 +66,7 @@ func (a *app) attachCommand() *cobra.Command {
 				}
 			}
 
-			done, args, err := a.remote(cmd, args, true)
+			done, args, err := a.RunRemote(cmd, args, true)
 			if done || err != nil {
 				return err
 			}
@@ -128,7 +128,7 @@ func (a *app) attachCommand() *cobra.Command {
 }
 
 // attachProcess prepares the native terminal without modifying the role, its queues or its saved thread.
-func (a *app) attachProcess(name string, raw bool) (*exec.Cmd, error) {
+func (a *area) attachProcess(name string, raw bool) (*exec.Cmd, error) {
 	var process *exec.Cmd
 	err := a.ReadState(func(s *shift.Shift) error {
 		r, err := s.Role(name)

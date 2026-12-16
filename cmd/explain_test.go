@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/shifting"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/registry"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -139,10 +140,10 @@ func (r *explainRig) mustRun(args ...string) string {
 }
 
 // explainJSON is zmina explain --json decoded.
-func (r *explainRig) explainJSON() explainOut {
+func (r *explainRig) explainJSON() shifting.ExplainOut {
 	r.t.Helper()
 
-	var out explainOut
+	var out shifting.ExplainOut
 
 	require.NoError(r.t, json.Unmarshal([]byte(r.mustRun("explain", "dev", "--json")), &out))
 

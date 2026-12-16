@@ -92,10 +92,10 @@ verdict.
 ## Where it lives
 
 - `internal/crew/autoreview.go`: the `sample` key (`AutoReview.Sample`, `Crew.AutoReviewSample`).
-- `cmd/review_sample.go`: the trust rule (`roleTrusted`, pure over the task files and a clock), the draw
+- `internal/cli/tasking/review_sample.go`: the trust rule (`roleTrusted`, pure over the task files and a clock), the draw
   (`sampleDraw`, a test sets it) and the depth (`reviewDepth`), and the rounds a task's review runs on
   (`sampledRounds`).
-- `cmd/review.go`: `startReview` decides the depth of a round-1 review and records it; `reviewStep` and the later
+- `internal/cli/tasking/review.go`: `startReview` decides the depth of a round-1 review and records it; `reviewStep` and the later
   list's take read it back; `reviewReopen` words the one-round reject.
 - `internal/task`: `Review.Depth`, optional; an older build drops it from a review it rewrites, and that review is
   then on the crew's rounds.

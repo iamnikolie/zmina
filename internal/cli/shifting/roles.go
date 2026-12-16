@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"errors"
@@ -18,7 +18,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
-	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -29,16 +28,15 @@ import (
 
 // The role commands, and the group each is listed in (attach registers in its own file).
 func init() {
-	register(groupSetup, (*app).initCommand)
-	register(groupOwner, (*app).lsCommand)
-	register(groupOwner, (*app).upCommand)
-	register(groupOwner, (*app).downCommand)
-	register(groupDispatcher, (*app).restartCommand)
-	register(groupOwner, (*app).sendCommand)
-	register(groupOwner, (*app).peekCommand)
+	commands.Add(cli.GroupSetup, build((*area).initCommand))
+	commands.Add(cli.GroupOwner, build((*area).lsCommand))
+	commands.Add(cli.GroupOwner, build((*area).upCommand))
+	commands.Add(cli.GroupOwner, build((*area).downCommand))
+	commands.Add(cli.GroupDispatcher, build((*area).restartCommand))
+	commands.Add(cli.GroupOwner, build((*area).peekCommand))
 }
 
-func (a *app) initCommand() *cobra.Command {
+func (a *area) initCommand() *cobra.Command {
 	var (
 		force  bool
 		agents string
@@ -91,14 +89,14 @@ func (a *app) initCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) lsCommand() *cobra.Command {
+func (a *area) lsCommand() *cobra.Command {
 	var asJSON, all, wide bool
 
 	c := &cobra.Command{
 		Use:   "ls [<node>/<crew>] [role...]",
 		Short: "List the roles: up ones a line each, the down ones in one line (--all, --wide, or name roles for more); <node>/<crew>: another crew's",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			done, args, err := a.remote(cmd, args, false)
+			done, args, err := a.RunRemote(cmd, args, false)
 			if done || err != nil {
 				return err
 			}
@@ -161,7 +159,7 @@ func pickViews(views []shift.View, names []string) ([]shift.View, error) {
 
 // lsCompact is the default view: a line per role that is not down (state and status, for how long, context,
 // tasks), then the down roles in one line, each with what is worth knowing about it in brackets.
-func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
+func (a *area) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 	var rows, down []shift.View
 
 	for _, v := range views {
@@ -392,7 +390,7 @@ func shortSince(v shift.View) string {
 }
 
 // lsWide is the whole table: session, keep and about too; with named roles also what each says it does.
-func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
+func (a *area) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 	fmt.Fprintln(a.Out, shiftLine(s))
 
 	if n := s.Standing(); n != "" {
@@ -490,7 +488,7 @@ func contextCell(v shift.View) string {
 	return cell
 }
 
-func (a *app) upCommand() *cobra.Command {
+func (a *area) upCommand() *cobra.Command {
 	var (
 		all, wholeShift     bool
 		fresh, continueTask bool
@@ -677,7 +675,7 @@ func (a *app) upCommand() *cobra.Command {
 
 // handTask gives a task to the role just started for it: the task names the role, and the role's first line is
 // the task.
-func (a *app) handTask(s *shift.Shift, name string, t task.Task) error {
+func (a *area) handTask(s *shift.Shift, name string, t task.Task) error {
 	if t.Role != name {
 		updated, err := a.Ledger(s).Set(t.ID, ledger.Change{Role: name})
 		if err != nil {
@@ -695,7 +693,7 @@ func (a *app) handTask(s *shift.Shift, name string, t task.Task) error {
 	return nil
 }
 
-func (a *app) downCommand() *cobra.Command {
+func (a *area) downCommand() *cobra.Command {
 	var all, force, clear, wholeShift bool
 	var as int
 	var until, note string
@@ -752,7 +750,7 @@ func (a *app) downCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) restartCommand() *cobra.Command {
+func (a *area) restartCommand() *cobra.Command {
 	var clear, fresh, continueLast bool
 	var own shift.Own
 
@@ -823,7 +821,7 @@ var (
 
 // handOwnRestart hands a restart a role ran from its own session to a detached zmina: run here, putting the role down
 // would end this very command (a claude's /exit takes its tools along; a shared Codex bridge interrupts the turn).
-func (a *app) handOwnRestart(name string, own shift.Own, fresh, continueLast, clear bool) error {
+func (a *area) handOwnRestart(name string, own shift.Own, fresh, continueLast, clear bool) error {
 	args := []string{"--crew", a.CrewPath(), "restart", name, "--after-turn", strconv.Itoa(own.Pane),
 		"--started", strconv.FormatInt(own.Started, 10)}
 	for _, f := range []struct {
@@ -859,7 +857,7 @@ func (a *app) handOwnRestart(name string, own shift.Own, fresh, continueLast, cl
 // restarts that very session on its conversation. Whether it may is decided under the lock that begins the down,
 // so a session that replaced it, a new turn, or a competing restart is left alone. A failure is told to the
 // dispatcher, as no one waits for this process.
-func (a *app) ownRestart(name string, own shift.Own, fresh, continueLast, clear bool) error {
+func (a *area) ownRestart(name string, own shift.Own, fresh, continueLast, clear bool) error {
 	// The role's session going down must not take this one with it.
 	signal.Ignore(syscall.SIGHUP)
 
@@ -890,7 +888,7 @@ func (a *app) ownRestart(name string, own shift.Own, fresh, continueLast, clear 
 	return err
 }
 
-func (a *app) runOwnRestart(name string, own shift.Own, fresh, continueLast, clear bool) error {
+func (a *area) runOwnRestart(name string, own shift.Own, fresh, continueLast, clear bool) error {
 	var (
 		opts  shift.UpOptions
 		wait  bool
@@ -942,7 +940,7 @@ func (a *app) runOwnRestart(name string, own shift.Own, fresh, continueLast, cle
 
 // awaitOwnTurn waits, without the lock, until the turn that asked for the restart looks over, so the lock is taken
 // only to check and claim it; the check that counts is ClaimOwnRestart's, under the lock.
-func (a *app) awaitOwnTurn(name string, own shift.Own, deadline time.Time) error {
+func (a *area) awaitOwnTurn(name string, own shift.Own, deadline time.Time) error {
 	s, err := a.NewShift()
 	if err != nil {
 		return err
@@ -969,283 +967,7 @@ func (a *app) awaitOwnTurn(name string, own shift.Own, deadline time.Time) error
 	}
 }
 
-// queueSend queues a line for a role with the facts of its card, lets it go at once when the role can take it, and says what became
-// of it: it is the delivery of `send --when-idle`, and of the owner's answer a plugin gives.
-func (a *app) queueSend(s *shift.Shift, role, text string, facts shift.Facts) error {
-	id, err := s.QueueTrackedFrom(role, text, facts)
-	if err != nil {
-		return err
-	}
-
-	// It goes now when the role can take it, else with the beat. Its own line is the last one queued: it
-	// went when it is no longer waiting (a line before it takes the pass first).
-	rs := s.State.Role(role)
-	queued := rs.Inbox[len(rs.Inbox)-1]
-	s.DeliverTo(role)
-	went := !slices.Contains(rs.Inbox, queued) &&
-		!slices.ContainsFunc(rs.Failed, func(f shift.Failed) bool {
-			// A line that went in one post with others (a joined post) failed with them, as a part.
-			return f.Line == queued || slices.ContainsFunc(f.Parts, func(p shift.Part) bool { return p.Line == queued })
-		})
-
-	var said string
-
-	switch {
-	case id != "" && went:
-		said = fmt.Sprintf("delivered to %s as %s: said again until it acks", role, id)
-	case id != "":
-		said = fmt.Sprintf("queued for %s as %s: delivered once it is up and between turns; said again until it acks", role, id)
-	case went:
-		said = fmt.Sprintf("delivered to %s", role)
-	default:
-		said = fmt.Sprintf("queued for %s: typed the first time it is up and idle", role)
-	}
-
-	fmt.Fprintln(a.Out, said+a.startForLine(s, role, text, went))
-
-	return nil
-}
-
-// startForLine starts the seat a line was just queued for when it is down and the crew file says reconcile: assign, and says what
-// the reply adds: "" when nothing was tried. Only the owner's own line, the cockpit's and the dispatcher's start a seat (startsSeats): a line from one seat to
-// another never does, which would let seats start one another in a chain. Nor does a slash command (a command to a session, not
-// work), a line to the dispatcher (the ticker opens it), or one to a copy (zmina up --as starts one). A seat that was put down by
-// hand, is asleep or broken, has its plan held, or is going down is not started (shift.StartBlock); the line waits as it always did.
-func (a *app) startForLine(s *shift.Shift, role, text string, went bool) string {
-	if !s.Crew.Reconcile.Assign || went || role == s.Crew.Dispatcher || strings.HasPrefix(strings.TrimSpace(text), "/") {
-		return ""
-	}
-
-	if !cli.StartsSeats(s) {
-		return ""
-	}
-
-	pane, err := s.Tmux.Probe(role)
-	if err != nil || pane.State == tmux.Up {
-		return ""
-	}
-
-	if base, num, isCopy := shift.SplitInstance(role); isCopy {
-		return fmt.Sprintf("; %s is down: not started (a copy is started with zmina up %s --as %d)", role, base, num)
-	}
-
-	if why := s.StartForLine(role); why != "" {
-		s.Log(role, "line-refused", "", "a line from "+s.By+" did not start it: "+why)
-
-		return fmt.Sprintf("; %s is down: not started (%s)", role, why)
-	}
-
-	s.Log(role, "line-started", "", "up for a line from "+s.By+" (reconcile: assign)")
-
-	return fmt.Sprintf("; %s is down: started it", role)
-}
-
-func (a *app) sendCommand() *cobra.Command {
-	var (
-		whenIdle, onPurpose bool
-		taskID              string
-		dialog, via         string
-		ifUp, signal        bool
-		from, key           string
-	)
-
-	c := &cobra.Command{
-		Use:   "send <role> <text>",
-		Short: "Type one line into a role's prompt and press Enter (dispatcher: this crew's dispatcher, --when-idle --signal a signal as note queued it, --key a report; <node>/<crew>, a node or another crew's name, when no role has it: that crew's dispatcher, as data with receipts, --queue for one not running; <crew>/<role> or <node>/<crew>/<role>: a role of another crew of this crew's organization, on this node or another, queued as data with an ack id; --when-idle: queued; it goes at once when the role can take it, else with the ticker; --task T-n, with --when-idle: the task it is about; --by <plugin> --dialog <id>: the owner's answer to the question a role's turn ended on, given through a plugin)",
-		Args:  cobra.MinimumNArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			// This crew's dispatcher by the word: a signal as note queued it, a report as report recorded it, else a line to its key.
-			if args[0] == cli.DispatcherWord && via == "" {
-				to, handled, err := a.sendDispatcher(args[1:], dispatcherLine{whenIdle: whenIdle, ifUp: ifUp, signal: signal, from: from, key: key, task: taskID})
-				if handled || err != nil {
-					return err
-				}
-
-				args[0] = to
-			} else if signal || ifUp || from != "" || key != "" {
-				return errors.New("--signal, --if-up, --from and --key are for zmina send dispatcher: a signal or a report for this crew's dispatcher")
-			}
-
-			// Another crew's dispatcher (<node>/<crew>, a node, a crew by name; never a role of this crew): one line as tell sent it.
-			if via == "" {
-				to, ok, err := a.sendCrew(args[0])
-				switch {
-				case err != nil:
-					return err
-				case ok && dialog != "":
-					return errors.New("--dialog needs --by <plugin>: it names the question a plugin's answer is to")
-				case ok && taskID != "":
-					return fmt.Errorf("--task is for a line to a role; a line to %s's dispatcher carries no task card: name the task in its words", to)
-				case ok:
-					return a.tellLine(cmd, to, args[1:], onPurpose, "zmina send")
-				}
-			}
-
-			if onPurpose {
-				return fmt.Errorf("--queue is for a line to another crew's dispatcher (<node>/<crew>), and %s is none; a line for a role waits with --when-idle", args[0])
-			}
-
-			text := strings.Join(args[1:], " ")
-
-			// The owner's words through a plugin are folded to one line whatever they hold; any other line is one.
-			if via == "" && strings.ContainsAny(text, "\r\n") {
-				return errors.New(`send takes one line: join the points with " · " (a long line is kept whole), or put a long text in a file and send its path`)
-			}
-
-			// A plugin's answer is the owner's own words to the question a role's turn ended on, and to that question only: both flags or none.
-			switch {
-			case via != "" && dialog == "":
-				return errors.New("--by needs --dialog <id>: a plugin answers only the question it was told of")
-			case dialog != "" && via == "":
-				return errors.New("--dialog needs --by <plugin>: it names the question a plugin's answer is to")
-			case via != "" && (taskID != "" || whenIdle):
-				return errors.New("--by answers a question the role's turn ended on: it takes neither --when-idle nor --task")
-			case via != "" && isOrgTarget(args[0]):
-				return errors.New("--by answers a question a role of this crew ended its turn on, never another crew's role")
-			}
-
-			var across, inOrg *cli.AcrossLine
-
-			err := a.WithState(func(s *shift.Shift) error {
-				if via != "" {
-					plug, err := a.PluginVoice(s, via)
-					if err != nil {
-						return err
-					}
-
-					return a.AnswerTurn(a.App, s, plug, dialog, args[0], text)
-				}
-
-				// A role of this crew named with its crew, or with its node and crew: the role, or its copy on that node, as below.
-				if own, ok := a.OwnRoleTarget(s, args[0]); ok {
-					args[0] = own
-				}
-
-				// A role of another crew of this crew's organization (<crew>/<role>, or <node>/<crew>/<role>): a signed line
-				// from the calling role, queued for it, with or without --when-idle.
-				if isOrgTarget(args[0]) {
-					x, err := a.lineOrg(s, args[0], text, taskID)
-					if err != nil {
-						return err
-					}
-
-					inOrg = x
-
-					return nil
-				}
-
-				// role@node: one node's copy of a role. Another node's goes there as below; this node's is the bare name.
-				role, at, aterr := s.CopyAt(args[0])
-				if aterr != nil {
-					return aterr
-				}
-
-				if at != "" {
-					x, err := a.lineAcross(s, role, at, text, taskID)
-					if err != nil {
-						return err
-					}
-
-					if x == nil {
-						return errors.New(s.AwayCopy(role, at))
-					}
-
-					across = x
-
-					return nil
-				}
-
-				// A role's old name (was:) is the role.
-				args[0] = s.Crew.Canonical(role)
-
-				// A role the crew file places on another node of the crew: the line goes there, signed, from the calling
-				// role, and waits for it as a queued line, with or without --when-idle (whether it is idle there is not
-				// known here). Any other role placed away is not written to from here.
-				if line := s.PlacedAway(args[0]); line != "" {
-					x, err := a.lineAcross(s, args[0], "", text, taskID)
-					if err != nil {
-						return err
-					}
-
-					if x == nil {
-						return errors.New(line)
-					}
-
-					across = x
-
-					return nil
-				}
-
-				// A line sent now keeps no card when it has to be typed, so no task could be kept on it and no mark made: the
-				// task goes with a queued line.
-				if taskID != "" && !whenIdle {
-					return errors.New("--task needs --when-idle: only a queued line keeps its task, and a line sent now has no card to keep it on")
-				}
-
-				// Nor to one whose move is open: it is going down, and a line queued for it would be left behind.
-				if line := s.MovingLine(args[0]); line != "" {
-					return errors.New(line)
-				}
-
-				// The task a line is about is what its sender says here, never read from its words: it is kept on the line's
-				// card, and a line that crossed a newer line of its reader's on that task is delivered with a mark that says so.
-				facts := shift.Facts{}
-
-				if taskID != "" {
-					t, err := s.Tasks.Get(taskID)
-					if err != nil {
-						return err
-					}
-
-					facts.Task = t.ID
-				}
-
-				if whenIdle {
-					return a.queueSend(s, args[0], text, facts)
-				}
-
-				err := s.Send(args[0], text)
-
-				// A line a held plan would not have: queued instead of typed, and said so.
-				if queued := (*shift.SendQueued)(nil); errors.As(err, &queued) {
-					fmt.Fprintln(a.Out, queued.Say(s.Crew.Location()))
-
-					return nil
-				}
-
-				return err
-			})
-
-			// Handed over once the crew lock is let go: the same session may bring a line for this crew.
-			if err == nil && across != nil {
-				a.handAcross(cmd.Context(), across)
-			}
-
-			// On this node at once; to another node over the mesh, as a line to this crew's role there goes.
-			if err == nil && inOrg != nil && inOrg.Node == inOrg.Me.Name {
-				a.handOrg(inOrg)
-			} else if err == nil && inOrg != nil {
-				a.handAcross(cmd.Context(), inOrg)
-			}
-
-			return err
-		},
-	}
-
-	c.Flags().BoolVar(&whenIdle, "when-idle", false, "queue the line: it goes at once when the role is up and can take it, else the ticker types it once the role is idle")
-	c.Flags().StringVar(&taskID, "task", "", "the task the line is about (T-n, must exist; needs --when-idle): the line says so on its card, and when it was written before its reader's last line to you on that task, or before you were handed or had fetched it, it reaches the reader behind a [written …] mark")
-	c.Flags().BoolVar(&onPurpose, "queue", false, "to another crew's dispatcher: queue the line even though that crew is not running")
-	c.Flags().BoolVar(&signal, "signal", false, "to dispatcher with --when-idle: a signal (<source>: <text>, folded to one line, an identical one waiting is not queued twice, among the 20 signals); without it the line is one line with an S-id, said again until the dispatcher acks it")
-	c.Flags().BoolVar(&ifUp, "if-up", false, "to dispatcher with --when-idle: a signal (as --signal) that queues nothing and exits 3 when the dispatcher is not up")
-	c.Flags().StringVar(&from, "from", "", "to dispatcher with --when-idle: a signal (as --signal) from this source (default $ZMINA_ROLE, else hand)")
-	c.Flags().StringVar(&key, "key", "", "to dispatcher: a report under this stable key from the calling role; an identical repeat counts instead of notifying again")
-	c.Flags().StringVar(&via, "by", "", "a plugin giving the owner's answer to the question a role's turn ended on: its name, with ZMINA_PLUGIN=<name> set; needs --dialog")
-	c.Flags().StringVar(&dialog, "dialog", "", "the id of the dialog event the plugin was told the question in (role:fingerprint:mark): refused unless the role is waiting on that very question; needs --by")
-
-	return c
-}
-
-func (a *app) peekCommand() *cobra.Command {
+func (a *area) peekCommand() *cobra.Command {
 	var (
 		lines            int
 		raw, why, asJSON bool
@@ -1256,7 +978,7 @@ func (a *app) peekCommand() *cobra.Command {
 		Short: "A role's state, then the last lines of its screen without blank lines, rules and footer (--raw: as is; --why: why its status is what it is); <node>/<crew>: another crew's",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			done, args, err := a.remote(cmd, args, false)
+			done, args, err := a.RunRemote(cmd, args, false)
 			if done || err != nil {
 				return err
 			}
@@ -1338,190 +1060,6 @@ func peekHead(v shift.View) string {
 	}
 
 	return strings.Join(parts, " · ")
-}
-
-// lookTries is how many times a beat takes its look again outside the lock when the one it took went stale while the
-// lock was waited for; the next time it takes one under the lock, one list-panes and the screens read side by side.
-const lookTries = 3
-
-// errLookStale is a beat that let the lock go again unused: its look was older than shift.LookFresh when it got the lock.
-var errLookStale = errors.New("the tmux look went stale while the state lock was waited for")
-
-// lookedLock gives the beat holding the lock its look: the one taken before the lock while it is fresh; errLookStale for
-// another to be taken outside the lock, tries times; then one taken now, under the lock, as a last resort that is bounded
-// and rare (the lock was waited for past LookFresh each time). What another command changed in between is told by the
-// look's marks of the roles' state, whatever its age (shift.BeatLook.Roles).
-func lookedLock(s *shift.Shift, lt *cli.LazyTmux, look *shift.BeatLook, tries int) error {
-	if look != nil && look.Tmux != nil && time.Since(look.Tmux.At) <= shift.LookFresh {
-		s.Looked = look
-
-		return nil
-	}
-
-	if tries < lookTries {
-		return errLookStale
-	}
-
-	if fresh, err := s.TakeLook(lt); err == nil {
-		s.Looked = fresh
-	}
-
-	return nil
-}
-
-func (a *app) tickCommand() *cobra.Command {
-	var deliver bool
-
-	c := &cobra.Command{
-		Use:   "tick",
-		Short: "One beat of the ticker (zmina ticker runs it every minute)",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) (err error) {
-			// Cobra normally prints errors itself; the scheduled command folds those lines too, preserving its exit status.
-			defer func() {
-				if err != nil {
-					cmd.SilenceErrors = true
-					for _, line := range cli.FoldTickLines(filepath.Dir(a.CrewPath()), []string{"Error: " + err.Error()}) {
-						fmt.Fprintln(a.Err, time.Now().Format(time.DateTime), line)
-					}
-				}
-			}()
-			if deliver {
-				return a.DeliverPass()
-			}
-
-			// How full the plans are, and whether the host is short of memory, read before the lock is taken: the beat judges
-			// the crew's thresholds by the one and starts no role again during the other.
-			snap, low, woke := a.LimitsSnapshot(time.Now()), host.MemoryLow(), host.Woke()
-
-			// So are the crew's tmux server and the sessions it runs: the beat reads the roles' panes, screens and conversation
-			// sizes from this look rather than ask under the lock (lookedLock). The lock taken again for what ran outside the
-			// beat asks itself. The crew is kept for the looks taken again: the first shift built uses up a.crewOnce.
-			lookCrew := a.CrewOnce
-			look, tries := cli.TakeLook(lookCrew), 0
-			locked := func(fn func(s *shift.Shift) error) error {
-				return a.WithState(func(s *shift.Shift) error {
-					if snap != nil {
-						s.Limits = snap
-					}
-
-					if lt, ok := s.Tmux.(*cli.LazyTmux); ok && tries >= 0 {
-						if err := lookedLock(s, lt, look, tries); err != nil {
-							tries++
-
-							return err
-						}
-
-						look, tries = nil, -1
-					}
-
-					s.MemoryLow, s.Woke = low, woke
-					s.Priority = cli.PriorityFor(s.Crew)
-
-					return fn(s)
-				})
-			}
-
-			// A look that went stale while the lock was waited for is taken again outside it, and the lock taken again.
-			lockedLooked := func(fn func(s *shift.Shift) error) error {
-				for {
-					err := locked(fn)
-					if !errors.Is(err, errLookStale) {
-						return err
-					}
-
-					look = cli.TakeLook(lookCrew)
-				}
-			}
-
-			err = shift.RunTick(lockedLooked, runWatches, a.rang, a.PrintTick)
-			if errors.Is(err, shift.ErrStateFuture) {
-				// The state is a newer zmina's: the rest of the beat would run on an empty one.
-				return err
-			}
-
-			a.meshTick()
-
-			// A later holder record of a roaming role a peer told in the sync is taken before the beats that start roles.
-			a.roamBeat()
-
-			// The clone the crew file is in is fetched now and then, so that the next beat sees it behind its remote.
-			a.sourceFetchBeat(time.Now())
-
-			// The crew file goes on from here by itself: its commits pushed, a peer's other file fetched at once, a start the
-			// commits taken ask of this node made.
-			a.PrintTick(a.sourceShareBeat(time.Now()))
-
-			// The shared space of the crew's organization: what waits goes to home, the copy comes from it.
-			a.spaceTick()
-
-			runs := a.crewRuns()
-
-			// The tasks roles on other nodes asked of this node's roles are made from their records, and their ids go back.
-			if runs {
-				a.taskRequestBeat(time.Now())
-			}
-
-			// A move of a role to another node goes on: on the node the role leaves, and on the owner's node, which drives it.
-			if runs {
-				a.moveBeat()
-				// A hop of a roaming role held here begins at its idle moment and goes on to its end.
-				a.hopBeat()
-				// What waits of a twin's stream goes to its other nodes; one that is away gets it at a later beat.
-				a.twinBeat()
-			}
-
-			// The crew's own jobs run on a node that runs the crew: a crew over nodes does none on a machine whose node name cannot be
-			// read, or that the file does not list. On a listed node each runs on that node's own ledger (Placement).
-			if runs {
-				a.Beat("budget", time.Now())
-				a.Beat("morning", time.Now())
-				a.pushTick(time.Now())
-				a.Beat("lessons", time.Now())
-				a.Beat("prune", time.Now())
-				a.Beat("learn", time.Now())
-				a.Beat("memory", time.Now())
-				a.Beat("plain", time.Now())
-				a.Beat("worktrees", time.Now())
-				a.Beat("later-sweep", time.Now())
-				a.Beat("after-merge", time.Now())
-				a.farCloseBeat()
-				a.Beat("loop", time.Now())
-				a.Beat("pace", time.Now())
-				a.Beat("rules", time.Now())
-				a.Beat("seat-back", time.Now())
-				a.Beat("todo", time.Now())
-				a.Beat("review", time.Now())
-				a.Beat("work", time.Now())
-				a.Beat("login", time.Now())
-				a.dispatchBeat(time.Now())
-			}
-
-			a.Beat("retention", time.Now())
-			a.Beat("versions", time.Now())
-			a.Beat("disk", time.Now())
-			a.Beat("gocache", time.Now())
-
-			if runs {
-				a.Beat("plugins", time.Now())
-			}
-
-			return err
-		},
-	}
-
-	c.Flags().BoolVar(&deliver, "deliver", false, "only the delivery step, for the lines that wait, without waiting for the lock")
-	_ = c.Flags().MarkHidden("deliver")
-
-	return c
-}
-
-// crewRuns says whether this machine runs the crew the command is for (crew.Runs): always for a crew that declares no nodes, and a
-// crew that does not read is not told off here, its beat fails as it did.
-func (a *app) crewRuns() bool {
-	c, err := crew.Load(a.CrewPath())
-
-	return err != nil || c.Runs()
 }
 
 func stateCell(v shift.View) string {

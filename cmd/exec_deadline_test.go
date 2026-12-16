@@ -15,7 +15,7 @@ import (
 // version reads), so a program that never answers cannot hold a beat or a command for good. A new line here needs
 // that reason in this comment.
 var execWithoutDeadline = map[string]string{
-	"cmd/attach.go":                       "the owner's terminal is attached to the role; it ends by their hand (the command is only built here)",
+	"internal/cli/shifting/attach.go":     "the owner's terminal is attached to the role; it ends by their hand (the command is only built here)",
 	"internal/cli/procs.go":               "SpawnDetached: started detached and never waited for; the turn's end ends itself within turnEndWait",
 	"internal/lesson/crew.go":             "the daily run started detached and never waited for; its own git and seat calls end",
 	"internal/learn/weekly.go":            "the weekly pass started detached and never waited for; its seat has SeatTimeout, its git calls end",

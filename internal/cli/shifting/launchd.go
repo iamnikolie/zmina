@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"bytes"
@@ -20,10 +20,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/host"
 )
 
-func init() { register(groupSetup, (*app).launchdCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).launchdCommand)) }
 
 // launchdCommand is the macOS name of 'zmina ticker', kept for scripts that use it.
-func (a *app) launchdCommand() *cobra.Command {
+func (a *area) launchdCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:    "launchd",
 		Short:  "The ticker as a launchd agent (macOS): same as 'zmina ticker'",

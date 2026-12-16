@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"golang.org/x/term"
 	"github.com/iamnikolie/zmina/internal/mesh"
+	"golang.org/x/term"
 )
 
 // TerminalHistory is a role's screen history on node: this machine's own when node is "" or this node, through the mesh

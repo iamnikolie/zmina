@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"fmt"
@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func attachFixture(t *testing.T, name, transport string) (*app, string, string) {
+func attachFixture(t *testing.T, name, transport string) (*area, string, string) {
 	t.Helper()
 	file := testCrew(t, "  dev:\n    runtime: codex\n    codex_transport: "+transport+"\n    model: test-model\n    reasoning_effort: high\n    profile: test-profile\n    sandbox: read-only\n    approval_policy: on-request\n")
 	home := filepath.Join(t.TempDir(), "role home")
@@ -28,7 +28,7 @@ func attachFixture(t *testing.T, name, transport string) (*app, string, string) 
 	text := strings.Replace(string(raw), "roles:\n", "codex: "+bin+"\nroles:\n", 1)
 	text = strings.Replace(text, "    runtime: codex\n", "    runtime: codex\n    codex_home: "+home+"\n", 1)
 	require.NoError(t, os.WriteFile(file, []byte(text), 0600))
-	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
+	a := over(&cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard})
 	dir := filepath.Join(t.TempDir(), "task tree")
 	require.NoError(t, os.MkdirAll(dir, 0700))
 	dir, err = filepath.EvalSymlinks(dir)
@@ -122,7 +122,7 @@ func TestAttachWithoutTTYPrintsScopedWrapperCommand(t *testing.T) {
 		if raw {
 			args = append(args, "--raw")
 		}
-		root := NewRoot(io.Discard, io.Discard)
+		root := newRoot(over(&cli.App{Out: io.Discard, Err: io.Discard}))
 		root.SetArgs(args)
 		err := root.Execute()
 		require.ErrorContains(t, err, "no terminal here")
@@ -151,7 +151,7 @@ func TestStdioCodexAttachExplainsRawInsteadOfOpeningAnotherWriter(t *testing.T) 
 // it, the role's tmux pane, as any other.
 func TestAntigravityAttachNeedsRaw(t *testing.T) {
 	file := testCrew(t, "  architect:\n    runtime: antigravity\n")
-	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
+	a := over(&cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard})
 
 	_, err := a.attachProcess("architect", false)
 	require.Error(t, err)

@@ -30,7 +30,6 @@ func (a *app) crewCommand() *cobra.Command {
 	c.AddCommand(a.crewPushCommand())
 	c.AddCommand(a.crewPullCommand())
 	c.AddCommand(a.crewSourceCommand())
-	c.AddCommand(a.retireCommand())
 
 	return c
 }

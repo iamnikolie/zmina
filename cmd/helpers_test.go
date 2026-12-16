@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"testing"
 
@@ -39,7 +38,7 @@ var (
 	listing       = clitest.Listing
 	machineTurn   = clitest.MachineTurn
 	holdSlot      = clitest.HoldSlot
-	unitCrew      = clitest.UnitCrew
+	snapshotDir   = clitest.SnapshotDir
 	limitsRollout = clitest.LimitsRollout
 	usageCrew     = clitest.UsageCrew
 	usageTurn     = clitest.UsageTurn
@@ -91,22 +90,6 @@ func doctorReport(t *testing.T, file string) []cli.DoctorCheck {
 	return checks
 }
 
-// contextLines are what doctor says of the crew's context values.
-func contextLines(t *testing.T, path string) []string {
-	t.Helper()
-
-	c, err := crew.Load(path)
-	require.NoError(t, err)
-
-	var lines []string
-
-	doctor.CheckContext(c, func(name, level, format string, args ...any) {
-		lines = append(lines, level+" "+fmt.Sprintf(format, args...))
-	})
-
-	return lines
-}
-
 // The crews under a home the tests make (internal/cli/clitest), by the names these tests use.
 var (
 	uiHome     = clitest.CrewsHome
@@ -115,3 +98,21 @@ var (
 )
 
 var getItems = clitest.GetItems
+
+// A role's rotation records (internal/cli/clitest), by the names these tests use.
+var (
+	rotationRecord  = clitest.RotationRecord
+	evidenceLines   = clitest.EvidenceLines
+	rotationLinesAt = clitest.RotationLinesAt
+)
+
+const (
+	rotRebuilt = clitest.RotRebuilt
+	rotLost    = clitest.RotLost
+	rotOpen    = clitest.RotOpen
+)
+
+func screenHas(t *testing.T, file, role, text string) {
+	t.Helper()
+	clitest.ScreenHas(t, zm, file, role, text)
+}

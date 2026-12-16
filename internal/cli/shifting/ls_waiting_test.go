@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"bytes"
@@ -32,8 +32,8 @@ func TestLsSaysWhatAWaitingRoleWaitsOn(t *testing.T) {
 
 		var out, errb bytes.Buffer
 
-		a := &app{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: func(s *shift.Shift) {
-			s.Tmux, s.Reg = pidTmux{pid: pid}, &registry.Registry{Namespace: ns}
+		a := &area{App: &cli.App{Out: &out, Err: &errb, ShiftSeams: func(s *shift.Shift) {
+			s.Tmux, s.Reg = pidTmux{PID: pid}, &registry.Registry{Namespace: ns}
 		}}}
 		root := newRoot(a)
 		root.SetArgs(append([]string{"--crew", crewFile, "ls"}, args...))

@@ -14,6 +14,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/cli/running"
+	"github.com/iamnikolie/zmina/internal/cli/shifting"
+	"github.com/iamnikolie/zmina/internal/cli/spending"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
@@ -122,7 +124,7 @@ func (a *app) composeShift(s *shift.Shift) {
 
 	s.ReconcileMessages = a.reconcileMessages
 	s.OtherCrews = func() []string { return otherCrews(a.CrewKey(), mesh.Address{}) }
-	s.ScoutTask = a.scoutTask
+	s.ScoutTask = spending.ScoutTask(a.App)
 
 	// What the crews of this machine share (a clone, a login, the node's certificates) is put on the owner's todo by one of them.
 	s.Duties = cli.MachineDuties{Crew: c, Now: s.Now, Log: s.LogEvent}
@@ -187,8 +189,8 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 		a.terminalAliases(),
 		a.messageAliases(),
 		a.AliasCommand("pending", "lines", "unacked"),
-		a.explainAlias("explain"),
-		a.explainAlias("why"),
+		shifting.ExplainAlias(a.App, "explain"),
+		shifting.ExplainAlias(a.App, "why"),
 	)
 	root.AddCommand(a.sysCommands()...)
 	// Before the moved names, which find the command they run on root as it is then.

@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"context"
@@ -15,21 +15,21 @@ import (
 	"github.com/iamnikolie/zmina/internal/watch"
 )
 
-func init() { register(groupPlumbing, (*app).watchCommand) }
+func init() { commands.Add(cli.GroupPlumbing, build((*area).watchCommand)) }
 
-func (a *app) watchCommand() *cobra.Command {
+func (a *area) watchCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "watch",
 		Short: "Watches: periodic detectors the ticker runs; each queues notes for the dispatcher, a scout makes tasks (ls, run, ack, baseline, forget, resume)",
 	}
 
 	c.AddCommand(a.watchLsCommand(), a.watchRunCommand(), a.watchAckCommand(), a.watchBaselineCommand(),
-		a.watchForgetCommand(), a.watchResumeCommand())
+		a.watchForgetCommand())
 
 	return c
 }
 
-func (a *app) watchLsCommand() *cobra.Command {
+func (a *area) watchLsCommand() *cobra.Command {
 	var asJSON bool
 
 	c := &cobra.Command{
@@ -93,7 +93,7 @@ func (a *app) watchLsCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) watchRunCommand() *cobra.Command {
+func (a *area) watchRunCommand() *cobra.Command {
 	var dryRun bool
 
 	c := &cobra.Command{
@@ -114,7 +114,7 @@ func (a *app) watchRunCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) watchAckCommand() *cobra.Command {
+func (a *area) watchAckCommand() *cobra.Command {
 	var all bool
 
 	c := &cobra.Command{
@@ -150,7 +150,7 @@ func (a *app) watchAckCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) watchBaselineCommand() *cobra.Command {
+func (a *area) watchBaselineCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "baseline <watch>",
 		Short: "Record what the source reports now without noting it",
@@ -159,7 +159,7 @@ func (a *app) watchBaselineCommand() *cobra.Command {
 	}
 }
 
-func (a *app) watchForgetCommand() *cobra.Command {
+func (a *area) watchForgetCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "forget <watch> [key]",
 		Short: "Drop stored fingerprints (one key or all), so the next run notes them again",
@@ -185,7 +185,7 @@ func (a *app) watchForgetCommand() *cobra.Command {
 }
 
 // runOne runs one watch by hand: begun and finished under the lock, its source outside it.
-func (a *app) runOne(name string, baseline bool) error {
+func (a *area) runOne(name string, baseline bool) error {
 	var run shift.WatchRun
 
 	err := a.WithState(func(s *shift.Shift) error {
@@ -198,7 +198,7 @@ func (a *app) runOne(name string, baseline bool) error {
 		return err
 	}
 
-	res := runWatches([]shift.WatchRun{run})[0]
+	res := RunWatches([]shift.WatchRun{run})[0]
 
 	return a.WithState(func(s *shift.Shift) error {
 		for _, line := range s.FinishWatch(run, res, baseline) {
@@ -210,14 +210,14 @@ func (a *app) runOne(name string, baseline bool) error {
 }
 
 // dryRun runs the source and diffs against a copy of the state: every event with its fate, nothing written.
-func (a *app) dryRun(name string) error {
+func (a *area) dryRun(name string) error {
 	return a.ReadState(func(s *shift.Shift) error {
 		run, err := s.PeekWatch(name)
 		if err != nil {
 			return err
 		}
 
-		res := runWatches([]shift.WatchRun{run})[0]
+		res := RunWatches([]shift.WatchRun{run})[0]
 		for _, l := range res.Stderr {
 			fmt.Fprintln(a.Err, name+":", l)
 		}
@@ -240,8 +240,8 @@ func (a *app) dryRun(name string) error {
 	})
 }
 
-// runWatches runs the sources side by side, each bounded by its own timeout.
-func runWatches(runs []shift.WatchRun) []watch.Result {
+// RunWatches runs the sources side by side, each bounded by its own timeout.
+func RunWatches(runs []shift.WatchRun) []watch.Result {
 	results := make([]watch.Result, len(runs))
 
 	var wg sync.WaitGroup
