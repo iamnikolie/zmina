@@ -214,7 +214,7 @@ func TestTheBeatReadsTmuxFromItsLook(t *testing.T) {
 }
 
 // A look older than LookFresh (the lock was waited for) is not used: the beat asks tmux for each read, and the caller
-// takes the next look outside the lock (cmd's lookedLock).
+// takes the next look outside the lock (the shift area's lookedLock, internal/cli/shifting).
 func TestAStaleLookIsNotUsed(t *testing.T) {
 	f, ct, _ := lookFixture(t)
 	f.s.Looked = takeLookOf(t, f, f.now.Add(-LookFresh-time.Second))

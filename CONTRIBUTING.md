@@ -57,7 +57,11 @@ House rules:
 - **One concern per PR.** A bug fix and a refactor in the same diff take three
   times as long to review.
 - **A test for every behaviour change.** `internal/shift` is tested with fakes;
-  `internal/tmux` and `cmd` against a real tmux server.
+  `internal/tmux` and the command areas against a real tmux server.
+- **A command lives in its area.** `internal/cli/<area>` holds the commands of
+  one area; `cmd` only composes them. The layers and their rules are in
+  `docs/cli-layers.md`, and `internal/cli/layers_test.go` fails on an import
+  that breaks them.
 - **Files a running crew wrote stay readable.** `state.json`, `tasks/*.json`
   and `crew.yaml`: a new field is optional, a renamed value keeps its old name
   readable.

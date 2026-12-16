@@ -67,19 +67,20 @@ func Wire(run *cli.App) {
 	}
 }
 
-// Compose gives a shift built over run what the mesh owns of it: the messages it reconciles and the lines of other
-// crews it admits.
-func Compose(run *cli.App, s *shift.Shift) {
-	s.ReconcileMessages = (&area{App: run}).reconcileMessages
-	s.Admitted = orgLineAdmitted
-}
+// What the mesh gives a shift built over a run: the messages it reconciles and the lines of other crews it admits;
+// and what this node answers for the mesh: a role's move, take and hop, the organization's file, the shared space, a
+// twin, and the live calls kept for a peer.
+func init() {
+	commands.AddCompose(func(run *cli.App, s *shift.Shift) {
+		s.ReconcileMessages = (&area{App: run}).reconcileMessages
+		s.Admitted = orgLineAdmitted
+	})
 
-// AddServices adds to svc what this node answers for the mesh over run: a role's move, take and hop, the
-// organization's file, the shared space, a twin, and the live calls kept for a peer.
-func AddServices(run *cli.App, svc *mesh.TerminalServices) {
-	a := &area{App: run}
-	svc.RoleMove, svc.RoleTake, svc.OrgPut = a.localRoleMove, a.localRoleTake, a.localOrgPut
-	svc.Space, svc.RoleHop, svc.Twin, svc.CallsFor = spaceHome{}, a.localRoleHop, a.localTwin, a.callsFor
+	commands.AddServices(func(run *cli.App, svc *mesh.TerminalServices) {
+		a := &area{App: run}
+		svc.RoleMove, svc.RoleTake, svc.OrgPut = a.localRoleMove, a.localRoleTake, a.localOrgPut
+		svc.Space, svc.RoleHop, svc.Twin, svc.CallsFor = spaceHome{}, a.localRoleHop, a.localTwin, a.callsFor
+	})
 }
 
 // answerServices are what this node answers on the live calls a peer keeps for it, while it calls in for its sync

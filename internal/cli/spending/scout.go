@@ -123,8 +123,3 @@ func (a *area) watchResumeCommand() *cobra.Command {
 		},
 	}
 }
-
-// ScoutTask makes the task of a scout's news over run, as each shift cmd builds calls it (shift.ScoutTask).
-func ScoutTask(run *cli.App) func(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task, error) {
-	return (&area{run}).scoutTask
-}

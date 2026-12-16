@@ -1,4 +1,4 @@
-package cmd
+package shifting
 
 import (
 	"errors"
@@ -7,13 +7,14 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/cli/messaging"
-	"github.com/iamnikolie/zmina/internal/cli/shifting"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
 )
+
+// The beat itself is the shift area's: the roles under the lock, then the areas' work in the order cmd composes.
+func init() { commands.AddUnder("sys", build((*area).tickCommand)) }
 
 // lookTries is how many times a beat takes its look again outside the lock when the one it took went stale while the
 // lock was waited for; the next time it takes one under the lock, one list-panes and the screens read side by side.
@@ -44,7 +45,7 @@ func lookedLock(s *shift.Shift, lt *cli.LazyTmux, look *shift.BeatLook, tries in
 	return nil
 }
 
-func (a *app) tickCommand() *cobra.Command {
+func (a *area) tickCommand() *cobra.Command {
 	var deliver bool
 
 	c := &cobra.Command{
@@ -109,76 +110,25 @@ func (a *app) tickCommand() *cobra.Command {
 				}
 			}
 
-			err = shift.RunTick(lockedLooked, shifting.RunWatches, messaging.Rang(a.App), a.PrintTick)
+			err = shift.RunTick(lockedLooked, RunWatches, a.rang, a.PrintTick)
 			if errors.Is(err, shift.ErrStateFuture) {
 				// The state is a newer zmina's: the rest of the beat would run on an empty one.
 				return err
 			}
 
-			a.Beat("mesh", time.Now())
+			// The areas' work, in the order cmd gives (cli.App.BeatOrder): some of it only on a node that runs the crew, read
+			// when the first such step comes, after the steps before it (the crew file's own) ran.
+			runs, read := false, false
+			for _, step := range a.BeatOrder {
+				if step.Crew && !read {
+					runs, read = a.crewRuns(), true
+				}
 
-			// A later holder record of a roaming role a peer told in the sync is taken before the beats that start roles.
-			a.Beat("roam", time.Now())
+				if step.Crew && !runs {
+					continue
+				}
 
-			// The clone the crew file is in is fetched now and then, so that the next beat sees it behind its remote.
-			a.Beat("source-fetch", time.Now())
-
-			// The crew file goes on from here by itself: its commits pushed, a peer's other file fetched at once, a start the
-			// commits taken ask of this node made.
-			a.Beat("source-share", time.Now())
-
-			// The shared space of the crew's organization: what waits goes to home, the copy comes from it.
-			a.Beat("space", time.Now())
-
-			runs := a.crewRuns()
-
-			// The tasks roles on other nodes asked of this node's roles are made from their records, and their ids go back.
-			if runs {
-				a.Beat("task-request", time.Now())
-			}
-
-			// A move of a role to another node goes on: on the node the role leaves, and on the owner's node, which drives it.
-			if runs {
-				a.Beat("move", time.Now())
-				// A hop of a roaming role held here begins at its idle moment and goes on to its end.
-				a.Beat("hop", time.Now())
-				// What waits of a twin's stream goes to its other nodes; one that is away gets it at a later beat.
-				a.Beat("twin", time.Now())
-			}
-
-			// The crew's own jobs run on a node that runs the crew: a crew over nodes does none on a machine whose node name cannot be
-			// read, or that the file does not list. On a listed node each runs on that node's own ledger (Placement).
-			if runs {
-				a.Beat("budget", time.Now())
-				a.Beat("morning", time.Now())
-				a.Beat("push", time.Now())
-				a.Beat("lessons", time.Now())
-				a.Beat("prune", time.Now())
-				a.Beat("learn", time.Now())
-				a.Beat("memory", time.Now())
-				a.Beat("plain", time.Now())
-				a.Beat("worktrees", time.Now())
-				a.Beat("later-sweep", time.Now())
-				a.Beat("after-merge", time.Now())
-				a.Beat("far-close", time.Now())
-				a.Beat("loop", time.Now())
-				a.Beat("pace", time.Now())
-				a.Beat("rules", time.Now())
-				a.Beat("seat-back", time.Now())
-				a.Beat("todo", time.Now())
-				a.Beat("review", time.Now())
-				a.Beat("work", time.Now())
-				a.Beat("login", time.Now())
-				a.Beat("dispatch", time.Now())
-			}
-
-			a.Beat("retention", time.Now())
-			a.Beat("versions", time.Now())
-			a.Beat("disk", time.Now())
-			a.Beat("gocache", time.Now())
-
-			if runs {
-				a.Beat("plugins", time.Now())
+				a.Beat(step.Name, time.Now())
 			}
 
 			return err
@@ -193,8 +143,17 @@ func (a *app) tickCommand() *cobra.Command {
 
 // crewRuns says whether this machine runs the crew the command is for (crew.Runs): always for a crew that declares no nodes, and a
 // crew that does not read is not told off here, its beat fails as it did.
-func (a *app) crewRuns() bool {
+func (a *area) crewRuns() bool {
 	c, err := crew.Load(a.CrewPath())
 
 	return err != nil || c.Runs()
+}
+
+// rang does what one rung alarm left, through the run (cli.App.Rang); a run with no one to do it leaves it.
+func (a *area) rang(r shift.Rung) (string, error) {
+	if a.Rang == nil {
+		return "", nil
+	}
+
+	return a.Rang(a.App, r)
 }

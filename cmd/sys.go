@@ -16,9 +16,7 @@ func (a *app) sysCommands() []*cobra.Command {
 		Hidden: true,
 	}
 
-	sys.AddCommand(a.tickCommand())
-
-	// The areas that moved out of cmd hang their plumbing under sys too (zmina sys sim).
+	// The areas hang their plumbing under sys (zmina sys tick, zmina sys sim).
 	for _, r := range areas {
 		if err := cli.AddChildren(sys, a.App, r.Commands()); err != nil {
 			panic(err)

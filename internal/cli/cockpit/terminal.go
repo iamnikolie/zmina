@@ -15,13 +15,13 @@ import (
 
 // services are what this machine's page serves to the mesh: its terminals, chat, status, to-do and alarms, items and
 // transcripts, of roles resolved from this node's crew files, including running copies. The mesh adds its own (cmd).
-func (a *area) services() *mesh.TerminalServices {
-	return &mesh.TerminalServices{List: a.localTerminals, Open: a.localTerminal, History: a.localTerminalHistory,
-		ChatRead: a.localChatRead, ChatReadSince: a.localChatReadSince, ChatSend: a.localChatSend,
-		ChatSendFiles: a.localChatSendFiles, ChatUpload: a.localChatUpload, ChatFile: a.localChatFile,
-		ChatAction: a.localChatAction, ChatPaths: a.localChatPaths, ChatRoleFile: a.localChatRoleFile,
-		ChatLooked: a.localChatLooked, Status: a.localStatus, TodoAct: a.localTodoAct, AlarmAct: a.localAlarmAct,
-		Items: a.localItems, WorkAct: a.LocalWorkAct, Transcript: a.localTranscript}
+func (a *area) addServices(svc *mesh.TerminalServices) {
+	svc.List, svc.Open, svc.History = a.localTerminals, a.localTerminal, a.localTerminalHistory
+	svc.ChatRead, svc.ChatReadSince, svc.ChatSend = a.localChatRead, a.localChatReadSince, a.localChatSend
+	svc.ChatSendFiles, svc.ChatUpload, svc.ChatFile = a.localChatSendFiles, a.localChatUpload, a.localChatFile
+	svc.ChatAction, svc.ChatPaths, svc.ChatRoleFile = a.localChatAction, a.localChatPaths, a.localChatRoleFile
+	svc.ChatLooked, svc.Status, svc.TodoAct, svc.AlarmAct = a.localChatLooked, a.localStatus, a.localTodoAct, a.localAlarmAct
+	svc.Items, svc.WorkAct, svc.Transcript = a.localItems, a.LocalWorkAct, a.localTranscript
 }
 
 func (a *area) localTerminalHistory(key, role string, lines int) (string, error) {

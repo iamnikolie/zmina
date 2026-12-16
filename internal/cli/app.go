@@ -58,6 +58,11 @@ type App struct {
 	Root func(run *App) *cobra.Command
 	// Beats are the areas' work for the ticker's beat by name (Registry.AddBeat), set by cmd.
 	Beats map[string]func(a *App, now time.Time)
+	// BeatOrder is the order the ticker's beat runs the areas' work in, after the roles' own (zmina tick), set by cmd.
+	BeatOrder []BeatStep
+	// Rang does what one rung alarm of the beat left (its notify command, its tells): a line for the log and how it
+	// ended (set by cmd).
+	Rang func(a *App, r shift.Rung) (string, error)
 	// The merge loop's seams.
 	// LoopSpawn starts a pass of the merge loop, LoopNew builds one (nil: zmina _loop in a session of its own, the loop of this
 	// machine; tests set fakes).

@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Every beat and doctor check the code calls by name is one an area (or cmd) registers: App.Beat and App.Check skip a
-// name they do not know, so a misspelt one would run nothing.
+// Every beat and doctor check the code calls by name, and every step of the beat's order, is one an area registers:
+// App.Beat and App.Check skip a name they do not know, so a misspelt one would run nothing.
 func TestEveryBeatAndCheckCalledIsRegistered(t *testing.T) {
 	call := regexp.MustCompile(`\.(Beat|Check)\("([a-z-]+)"`)
 
@@ -39,12 +39,16 @@ func TestEveryBeatAndCheckCalledIsRegistered(t *testing.T) {
 
 			switch m[1] {
 			case "Beat":
-				assert.Contains(t, areaBeats, m[2], "%s calls the beat %q", f, m[2])
+				assert.True(t, composition.HasBeat(m[2]), "%s calls the beat %q", f, m[2])
 			case "Check":
-				assert.Contains(t, areaChecks, m[2], "%s calls the doctor check %q", f, m[2])
+				assert.True(t, composition.HasCheck(m[2]), "%s calls the doctor check %q", f, m[2])
 			}
 		}
 	}
 
 	assert.NotZero(t, seen, "the calls are found")
+
+	for _, step := range beatOrder {
+		assert.True(t, composition.HasBeat(step.Name), "the beat's order names %q", step.Name)
+	}
 }

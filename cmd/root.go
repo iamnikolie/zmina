@@ -1,4 +1,5 @@
-// Package cmd implements the zmina command line.
+// Package cmd composes the zmina command line: the root, the areas of commands under internal/cli, the order of the
+// beat, aliases and help groups (docs/cli-layers.md). It holds no logic of its own.
 package cmd
 
 import (
@@ -6,42 +7,38 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/meshing"
+	"github.com/iamnikolie/zmina/internal/cli/messaging"
 	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/cli/shifting"
-	"github.com/iamnikolie/zmina/internal/cli/spending"
-	"github.com/iamnikolie/zmina/internal/mesh"
-	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // version is stamped at link time (-X github.com/iamnikolie/zmina/cmd.version=…).
 var version = "dev"
 
-// app is one run of the command line as cmd's commands see it: the run (cli.App) and the seams of the areas that
-// have not moved out of cmd yet (docs/cli-layers.md).
+// app is one run of the command line as cmd composes it: the run (cli.App) the root and every area's commands share
+// (docs/cli-layers.md).
 type app struct{ *cli.App }
 
-// wired is a's run with what cmd composes into each shift it builds: the version and Compose (composeShift).
+// wired is a's run with what cmd composes into it: the version, the areas' beats, checks, services and shift parts
+// (composition), the order of the beat, and the seams one area reaches another through.
 func (a *app) wired() *cli.App {
-	a.Version, a.Beats, a.Checks = version, areaBeats, areaChecks
+	a.Version, a.BeatOrder = version, beatOrder
+	composition.Wire(a.App)
+
 	if a.AnswerTurn == nil {
 		a.AnswerTurn = running.AnswerTurn
 	}
 
+	if a.Rang == nil {
+		a.Rang = messaging.Rang
+	}
+
 	meshing.Wire(a.App)
-
-	if a.Local == nil {
-		a.Local = func(run *cli.App) *mesh.TerminalServices { return (&app{App: run}).terminalServices() }
-	}
-
-	if a.Compose == nil {
-		a.Compose = a.composeShift
-	}
 
 	if a.Root == nil {
 		a.Root = func(run *cli.App) *cobra.Command { return newRoot(&app{App: run}) }
@@ -57,36 +54,6 @@ func (a *app) wired() *cli.App {
 // Wire composes run as cmd composes its own: the version, the areas' work for the beat and what each shift it builds
 // gets. The areas' integration tests build their runs with it.
 func Wire(run *cli.App) *cli.App { return (&app{App: run}).wired() }
-
-// NewShift, ReadState and WithState are the run's, over the wired run: every shift cmd builds is composed.
-func (a *app) NewShift() (*shift.Shift, error) { return a.wired().NewShift() }
-
-func (a *app) ReadState(fn func(s *shift.Shift) error) error { return a.wired().ReadState(fn) }
-
-func (a *app) WithState(fn func(s *shift.Shift) error) error { return a.wired().WithState(fn) }
-
-// composeShift gives a new shift what the areas still in cmd and the mesh own: its node, the messages it reconciles,
-// the other crews, the scout's tasks, the machine's duties, the lines it admits.
-func (a *app) composeShift(s *shift.Shift) {
-	c := s.Crew
-
-	if n, err := cli.OpenNode(); err == nil {
-		s.Node = n.Name
-	}
-
-	meshing.Compose(a.App, s)
-	s.OtherCrews = func() []string { return cli.OtherCrews(a.CrewKey(), mesh.Address{}) }
-	s.ScoutTask = spending.ScoutTask(a.App)
-
-	// What the crews of this machine share (a clone, a login, the node's certificates) is put on the owner's todo by one of them.
-	s.Duties = cli.MachineDuties{Crew: c, Now: s.Now, Log: s.LogEvent}
-
-	// A crew over nodes asks the address book which other nodes lately told its roles up (the backstop against one role on two).
-	if c.Spread() {
-		s.PeerHeld = func() map[string][]string { return cli.PeersHeld(a.CrewKey(), time.Now()) }
-	}
-
-}
 
 // NewRoot builds the whole command tree writing to out and errw.
 func NewRoot(out, errw io.Writer) *cobra.Command {

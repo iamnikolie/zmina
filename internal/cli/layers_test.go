@@ -85,10 +85,6 @@ var allowed = map[string][]string{
 	tool:    {domain, base, texts},
 }
 
-// legacyFrom are the packages whose imports are not checked yet: cmd keeps every import it has until its areas move
-// out (docs/cli-layers.md, the steps). The list only shrinks.
-var legacyFrom = map[string]bool{"cmd": true}
-
 // edgeError says why the import of to from a file of from breaks the layers, or "" when it does not.
 // integrationEdge reports whether an import is one an area's integration tests make: its external test package
 // (<area>_test) runs the whole tree through cmd and reaches the area's own code, the rest of its internals through
@@ -212,10 +208,6 @@ func TestLayers(t *testing.T) {
 
 		if from == "." {
 			from = ""
-		}
-
-		if legacyFrom[from] {
-			return nil
 		}
 
 		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)

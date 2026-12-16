@@ -1,11 +1,8 @@
 package cmd
 
 import (
-	"errors"
-
 	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/cli/working"
-	"github.com/iamnikolie/zmina/internal/doctor"
 )
 
 // Sandbox keeps the whole tree off this machine in a test binary that runs it (cmd's tests and the areas' integration
@@ -13,5 +10,5 @@ import (
 // again, and claude is not asked whether its login holds.
 func Sandbox() {
 	working.SweepInBeat()
-	cockpit.LoginRead = func(string, string) (doctor.Login, error) { return doctor.Login{}, errors.New("not asked in tests") }
+	cockpit.LoginUnread()
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // area is the run as this area's commands see it.
@@ -30,6 +31,7 @@ func beat(f func(*area, time.Time)) func(*cli.App, time.Time) {
 }
 
 func init() {
+	commands.AddCompose(func(a *cli.App, s *shift.Shift) { s.ScoutTask = (&area{a}).scoutTask })
 	commands.AddBeat("budget", beat((*area).budgetTick))
 	commands.AddBeat("morning", beat((*area).morningTick))
 	commands.AddBeat("pace", beat(func(a *area, _ time.Time) { a.paceBeat() }))

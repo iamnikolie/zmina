@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli/cockpit"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
+	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 // zm runs one command line against a crew file, as a fresh process would.
@@ -203,3 +204,11 @@ var (
 	workTask         = clitest.WorkTask
 	zmIn             = clitest.ZmIn
 )
+
+// NewShift, ReadState and WithState are the run's over the wired run, for the tests that build an app by hand: every
+// shift is composed as cmd composes its own.
+func (a *app) NewShift() (*shift.Shift, error) { return a.wired().NewShift() }
+
+func (a *app) ReadState(fn func(s *shift.Shift) error) error { return a.wired().ReadState(fn) }
+
+func (a *app) WithState(fn func(s *shift.Shift) error) error { return a.wired().WithState(fn) }

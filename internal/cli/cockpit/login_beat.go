@@ -2,6 +2,7 @@ package cockpit
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,6 +29,12 @@ const loginKey = "login/"
 
 // LoginRead asks claude about the login of a namespace (doctor.ReadLogin); tests replace it.
 var LoginRead = doctor.ReadLogin
+
+// LoginUnread makes the login beat ask claude nothing: a test binary that runs the whole tree keeps it off the
+// machine's login (cmd.Sandbox).
+func LoginUnread() {
+	LoginRead = func(string, string) (doctor.Login, error) { return doctor.Login{}, errors.New("not asked in tests") }
+}
 
 // loginStamp is login.json next to the crew file: when claude was last asked, and whether its answer was that the login is gone or
 // runs out (an item waits on the owner's todo).

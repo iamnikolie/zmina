@@ -32,5 +32,5 @@ func init() {
 	commands.Add(cli.GroupSetup, func(a *cli.App) *cobra.Command { return a.InboxAliases() })
 }
 
-// Rang is what the beat does with an alarm that rang, over run: the line it says.
-func Rang(run *cli.App) func(r shift.Rung) (string, error) { return (&area{run}).rang }
+// Rang is what the beat does with an alarm that rang, over run: the line it says (cli.App.Rang).
+func Rang(run *cli.App, r shift.Rung) (string, error) { return (&area{run}).rang(r) }

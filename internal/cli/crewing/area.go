@@ -37,3 +37,8 @@ func init() {
 func CrewPut(run *cli.App) func(key string, payload []byte, base string, create bool, by string) (mesh.CrewPutResult, error) {
 	return (&area{run}).localCrewPut
 }
+
+// The crew file this node takes from a peer is what the area answers for the mesh.
+func init() {
+	commands.AddServices(func(a *cli.App, svc *mesh.TerminalServices) { svc.CrewPut = (&area{a}).localCrewPut })
+}

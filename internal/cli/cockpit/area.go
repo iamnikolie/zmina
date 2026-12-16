@@ -49,11 +49,17 @@ func beat(f func(*area, time.Time)) func(*cli.App, time.Time) {
 func init() {
 	commands.AddBeat("login", beat((*area).loginBeat))
 	commands.AddBeat("plain", beat((*area).plainBeat))
+	commands.AddServices(func(a *cli.App, svc *mesh.TerminalServices) { (&area{App: a}).addServices(svc) })
 }
 
 // Services are what this machine's page serves to the mesh for the owner's page on another node: terminals, chat, status,
 // to-do and alarms, items and transcripts (the mesh adds its own).
-func Services(run *cli.App) *mesh.TerminalServices { return (&area{App: run}).services() }
+func Services(run *cli.App) *mesh.TerminalServices {
+	svc := &mesh.TerminalServices{}
+	(&area{App: run}).addServices(svc)
+
+	return svc
+}
 
 // forCrew is the area over the crew at path, as the run's Aimed.
 func (a *area) forCrew(path string) *area { return &area{App: a.Aimed(path)} }

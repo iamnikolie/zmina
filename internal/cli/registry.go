@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
 )
@@ -48,6 +49,8 @@ type Registry struct {
 	commands []Command
 	beats    []Beat
 	checks   []Check
+	services []func(a *App, svc *mesh.TerminalServices)
+	composes []func(a *App, s *shift.Shift)
 }
 
 // Add registers a top-level command: build is its constructor over the run, group its help group.
@@ -73,6 +76,13 @@ func (r *Registry) AddBeat(name string, run func(a *App, now time.Time)) {
 // Beats are the area's work for the ticker's beat.
 func (r *Registry) Beats() []Beat { return r.beats }
 
+// BeatStep is one step of the beat's order: the work by its name, and whether it runs only on a node that runs the
+// crew (crew.Runs).
+type BeatStep struct {
+	Name string
+	Crew bool
+}
+
 // Add is how a doctor check adds a line to the report.
 type Add func(name, level, format string, args ...any)
 
@@ -90,6 +100,17 @@ func (r *Registry) AddCheck(name string, run func(a *App, c *crew.Crew, st *shif
 
 // Checks are the area's doctor checks.
 func (r *Registry) Checks() []Check { return r.checks }
+
+// AddServices registers the area's part of what this node answers its terminals and the mesh's peers over a run
+// (App.Local): part sets the area's fields of svc.
+func (r *Registry) AddServices(part func(a *App, svc *mesh.TerminalServices)) {
+	r.services = append(r.services, part)
+}
+
+// AddCompose registers what the area gives a shift built over a run (App.Compose): part sets the area's seams of s.
+func (r *Registry) AddCompose(part func(a *App, s *shift.Shift)) {
+	r.composes = append(r.composes, part)
+}
 
 // AddUnder registers a command that hangs under the command parent (zmina sys sim): build is its constructor over
 // the run.

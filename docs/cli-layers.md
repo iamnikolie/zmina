@@ -1,6 +1,6 @@
 # The command line in layers
 
-Status: steps 0, 1 and 2 are in (`internal/cli` with the run core: crew, shift, state, stores, actor, process table; `clitest`; the `reading` area). Step 4 has begun: `sim` (`internal/cli/simulate`), `learn` (`internal/cli/learning`) `doctor` with zmina's upkeep (`internal/cli/checkup`) what a crew spends (`internal/cli/spending`) the owner's rules and criteria (`internal/cli/ruling`) the work with its merge loop (`internal/cli/working`) the runtimes the roles run in, with their hooks and plugins (`internal/cli/running`), what waits on the owner: the to-do, decisions and the parked list (`internal/cli/asking`), the tasks with their reviews (`internal/cli/tasking`), show and doc (`internal/cli/showing`), zmina ui with its chat, terminals and plain words (`internal/cli/cockpit`), and the shift itself: init, ls, up, down, restart, peek, attach, the ticker and its units, watches, rotations, the state and its lock (`internal/cli/shifting`), and the crew file and its seats: its versions, push and pull, its clone shared over git, a seat added, changed, merged, placed or removed (`internal/cli/crewing`), the lines a crew's roles are sent on this node: lines and their queue, acks, said, notes, reminders, alarms and sleep (`internal/cli/messaging`), and the mesh: the node, its certificates and peers, its sync and the courier, a role moved, taken, hopped or twinned to another node, the organization with its lines and dispatch, the shared space, and work and tasks across nodes (`internal/cli/meshing`) are areas. The beat (`zmina tick`) stays in cmd: it runs every area's work in its order, which is composition. The move lands in steps, each one a pull request with every test green and no change in behaviour.
+Status: done. Every command lives in its area (`internal/cli/<area>`): `reading`, `simulate`, `learning`, `checkup`, `spending`, `ruling`, `working`, `running`, `asking`, `tasking`, `showing`, `cockpit`, `shifting`, `crewing`, `messaging` and `meshing`; the run core is `internal/cli`, the shared test fixtures `internal/cli/clitest`. `cmd` holds the root and composition only: the list of areas, the order of the beat (`cmd/beat.go`), aliases, old names, help groups, the version, and what each run is wired with. `internal/cli/layers_test.go` checks every package, `cmd` included.
 
 ## Why
 
@@ -41,7 +41,7 @@ a table in the test; base is a fixed list (`txt`, `fsx`, `tmux`, `events`, `host
    `cmd` to run the whole tree and their own area; nothing else imports `cmd`.
 6. `cmd` holds no logic: the root, the version, composition (which area's commands hang where, aliases, help groups).
 
-The checks turn on as each package moves, with a list of legacy edges still allowed in `cmd` that only shrinks. What
+Every package is checked, `cmd` included (its tests may import anything: they run the whole tree). What
 imports cannot show (that `internal/cli` stays small, that `cmd` has no logic) is kept by package comments and review.
 
 ## The areas
@@ -91,8 +91,9 @@ fields stay with the `ui` area, outside `App`.
   closure that wraps the same `*cli.App` pointer of the run in the area's type). The area exports one entry point,
   `Area()`, its `*cli.Registry`, that `cmd` composes. Factories, never built commands: every root is fresh. A
   duplicate path fails.
-- Work an area does on the ticker's beat is registered by name (`Registry.AddBeat`); the beat calls
-  `App.Beat(name, now)` in its own order, so the order stays in one place and no area imports the beat's. Doctor's
+- Work an area does on the ticker's beat is registered by name (`Registry.AddBeat`); the beat (`zmina tick`, the
+  `shifting` area's) runs the roles under the lock and then calls `App.Beat(name, now)` in the order `cmd` gives
+  (`App.BeatOrder`, `cmd/beat.go`), so the order stays in one place and no area imports another's work. Doctor's
   checks that read other areas are registered the same way (`Registry.AddCheck`, `App.Check(name, ...)`). A name no
   area of the run registered is skipped (a root of one area's commands has no other area's work), and
   `cmd/areas_test.go` checks that every name the code calls is registered in the whole composition.
@@ -103,9 +104,11 @@ fields stay with the `ui` area, outside `App`.
   its seams, stdin and a fresh root a command. An area registers a child of another area's command (`sys`, `task`, `seat`) with `Registry.AddUnder`; a command that
   runs on the crew an address names goes through `App.RunRemote` (the mesh's addresses: `meshing.Wire` sets the seams
   other areas reach the mesh through, `App.Remote`, `App.FarSend`, `App.SyncNode`, `App.HandAcross`, `App.TellCrew`).
-- What a shift gets from areas still in `cmd` and from the mesh (its node, message reconciling, the other crews, the
-  scout's tasks, duties, admitted lines) is composed by `cmd` through `App.Compose`; each piece moves down as its owner
-  does.
+- What a shift gets beyond its own (its node, the other crews, duties, the peers that hold its roles: `internal/cli`)
+  each area registers (`Registry.AddCompose`: the mesh's message reconciling and admitted lines, the scout's tasks);
+  what this node answers its terminals and the mesh's peers likewise (`Registry.AddServices`: the cockpit's, the
+  crew file's, the mesh's). `cli.Gather` collects the areas' beats, checks and parts once, and
+  `Composition.Wire` sets them on each run (`App.Beats`, `App.Checks`, `App.Compose`, `App.Local`).
 - The version stays stamped at `cmd.version` and is handed to `App`.
 - The run is shared by pointer: a command that copies its area's value to run another one quietly copies the run
   too (`App.Copy`), or the copy's writers become the original's.
@@ -137,13 +140,10 @@ list in the same commit: `TestProtectedPathsExist` sees a file that is gone, not
   keeps the tree off the machine with `cmd.Sandbox` (the sweep in the beat, no login read).
 - A fixture that reaches an area's internals stays in that area's tests (the mesh's worlds of two nodes, in
   `internal/cli/meshing`); the tests that build on it go with it.
-- An area's tests that build on fixtures of an area still in `cmd` (the rules' and the work's tests, which run task and todo
-  commands alongside) stay in `cmd` until those fixtures move to `clitest`; they reach the area through what it exports for
-  composition (`ruling.Pass`, `working.Loop`, `working.LoopPass`, `running.Look`, `running.Deliver`, `asking.LedgerScan`, `tasking.ReviewStep`) and the seams on `cli.App`.
-- Beats `cmd` still holds that an area's tests run (todo, plugin delivery) are registered by name like the areas'
-  beats until their area moves.
-- Tests that are about several areas at once, the hook lines (`hooks_contract_test.go`), by-name lines or aliases stay
-  in `cmd`.
+- Tests that run several areas at once (the rules' and the work's tests, which run task and todo commands alongside;
+  the hook lines, `hooks_contract_test.go`; by-name lines; aliases; the command inventory) are `cmd`'s. They reach an
+  area through what it exports for composition (`ruling.Pass`, `working.Loop`, `running.Deliver`, ...) and the seams
+  on `cli.App`.
 
 ## Proof that nothing changed
 
@@ -170,11 +170,11 @@ Each step is one pull request, `make verify` green, no change in what any comman
    task close and the ticker.
 4. The areas, leaves first, one per pull request: `sim`, `learn`, `doctor`, `spend`, `rules`, `asks`, `task`, `work`,
    `shift`, `runtime`, `crew`, `mesh`, `ui`. Each one's shared declarations go down before it moves.
-5. `cmd` keeps the root and composition; the legacy list in `layers_test.go` is empty; AGENTS.md and CONTRIBUTING.md
+5. `cmd` keeps the root and composition; the legacy list in `layers_test.go` is gone; AGENTS.md and CONTRIBUTING.md
    say how to work in it.
 
-Test helpers follow the code: `cmd/helpers_test.go` (zm, testCrew, fakeClaude) becomes `internal/cli/clitest`, used by
-every area's tests.
+Test helpers followed the code: the fixtures `cmd/helpers_test.go` held (zm, testCrew, fakeClaude, and the whole-tree
+ones) are `internal/cli/clitest`, used by every area's tests; `cmd/helpers_test.go` keeps their old names.
 
 ## Working in it afterwards
 
