@@ -196,6 +196,7 @@ func (a *area) worktreeSweepPass(ctx context.Context) []string {
 
 	// What no task and no work owns is the dispatcher's to hear of, once; its git reads have their own deadline.
 	if ctx.Err() == nil {
+		lines = append(lines, a.forgetGone(ctx, s, "")...)
 		lines = append(lines, a.ownerlessBeat(ctx, s)...)
 	}
 

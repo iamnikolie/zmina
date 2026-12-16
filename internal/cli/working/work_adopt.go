@@ -205,21 +205,19 @@ func (a *area) workAdoptCommand() *cobra.Command {
 				o.By, o.At = s.By, s.Now()
 				what := workops.LooseItem{Branch: o.Branch, Worktree: o.Worktree}.Name()
 
-				if !w.Adopt(o, workops.SameDir) {
+				if w.Adopt(o, workops.SameDir) {
+					w.Updated = s.Now()
+					if err := store.Put(w); err != nil {
+						return err
+					}
+
+					s.Log("", "work", w.ID, "adopted "+what+" by hand")
+					fmt.Fprintf(a.Out, "%s adopted %s in %s\n", w.ID, what, o.Repo)
+				} else {
 					fmt.Fprintf(a.Out, "%s owns %s already\n", w.ID, what)
-
-					return nil
 				}
 
-				w.Updated = s.Now()
-				if err := store.Put(w); err != nil {
-					return err
-				}
-
-				s.Log("", "work", w.ID, "adopted "+what+" by hand")
-				fmt.Fprintf(a.Out, "%s adopted %s in %s\n", w.ID, what, o.Repo)
-
-				// A work the pass made to keep it, or one it was sure of, lets it go: by hand is where it belongs.
+				// Retry the releases even if an earlier run stopped after writing the new owner.
 				all, _, err := store.Scan()
 				if err != nil {
 					return err
@@ -302,4 +300,113 @@ func (a *area) ownerlessBeat(parent context.Context, s *shift.Shift) []string {
 	}
 
 	return append(lines, fmt.Sprintf("worktree sweep: %d new ownerless, the dispatcher is told", len(fresh)))
+}
+
+// forgetGone reconciles one work for show, or every open work for the daily sweep.
+// Git runs outside the state lock. Only the work files change, never state.json.
+func (a *area) forgetGone(parent context.Context, s *shift.Shift, only string) []string {
+	store := worklist.WorkStore(s.Crew)
+	var works []work.Work
+	if only != "" {
+		w, err := store.Get(only)
+		if err != nil || len(w.Adopted) == 0 {
+			return nil // work show reports a missing or unreadable work
+		}
+		works = append(works, w)
+	} else {
+		all, _, err := store.Scan()
+		if err != nil {
+			return []string{"gone adopted: " + err.Error()}
+		}
+		for _, w := range all {
+			if w.State.Open() && len(w.Adopted) != 0 {
+				works = append(works, w)
+			}
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(parent, workops.OwnerlessTimeout)
+	defer cancel()
+
+	gone, problems := workops.ReadGone(ctx, works)
+
+	lines := make([]string, 0, len(problems)+1)
+	for _, p := range problems {
+		lines = append(lines, "gone adopted: "+p)
+	}
+
+	if len(gone) == 0 {
+		return lines
+	}
+
+	byWork := map[string][]workops.GoneOwned{}
+	for _, g := range gone {
+		byWork[g.Work] = append(byWork[g.Work], g)
+	}
+
+	dropped := 0
+
+	err := a.HoldState(s)(func() error {
+		for _, original := range works {
+			id := original.ID
+			if len(byWork[id]) == 0 {
+				continue
+			}
+
+			w, err := store.Get(id)
+			if errors.Is(err, work.ErrNotFound) {
+				continue // removed since: nothing of it to take
+			}
+
+			if err != nil {
+				return err
+			}
+
+			if only == "" && !w.State.Open() {
+				continue // closed since the sweep read git
+			}
+
+			var said []string
+
+			for _, g := range byWork[id] {
+				if !w.Forget(g.Owned, g.TreeOnly, workops.SameDir) {
+					continue
+				}
+
+				how := g.Owned.How
+				if g.Owned.From != "" {
+					how += ": " + g.Owned.From
+				}
+
+				said = append(said, g.What()+" in "+g.Owned.Repo+" ("+how+"): "+g.Said())
+			}
+
+			if len(said) == 0 {
+				continue
+			}
+
+			w.Updated = s.Now()
+			if err := store.Put(w); err != nil {
+				return err
+			}
+
+			for _, l := range said {
+				s.Log("", "work", w.ID, "dropped "+l)
+			}
+
+			dropped += len(said)
+		}
+
+		return nil
+	})
+	if err != nil {
+		lines = append(lines, "gone adopted: "+err.Error())
+	}
+
+	if dropped > 0 {
+		lines = append(lines, fmt.Sprintf("works dropped %d adopted %s gone from their repositories or holding no work", dropped,
+			txt.Plural(dropped, "branch or worktree", "branches and worktrees")))
+	}
+
+	return lines
 }
