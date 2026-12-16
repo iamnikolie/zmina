@@ -1,194 +1,112 @@
-# The command line in layers
+# Where a command lives
 
-Status: done. Every command lives in its area (`internal/cli/<area>`): `reading`, `simulate`, `learning`, `checkup`, `spending`, `ruling`, `working`, `running`, `asking`, `tasking`, `showing`, `cockpit`, `shifting`, `crewing`, `messaging` and `meshing`; the run core is `internal/cli`, the shared test fixtures `internal/cli/clitest`. `cmd` holds the root and composition only: the list of areas, the order of the beat (`cmd/beat.go`), aliases, old names, help groups, the version, and what each run is wired with. `internal/cli/layers_test.go` checks every package, `cmd` included.
+Start with the command's area under `internal/cli/`. It owns the arguments, output,
+execution and private helpers. [The root](../cmd/root.go) assembles the areas into
+one Cobra tree for each invocation.
 
-## Why
+```mermaid
+flowchart TD
+    root["cmd · compose a fresh root"]
+    area["Command area · tasking, working, …"]
+    ops["Shared operation · assign, delivery, …"]
+    run["internal/cli · run state and registry"]
+    domain["Domain packages · shift, ledger, route, …"]
+    root --> area
+    root --> run
+    area --> ops
+    area --> run
+    area --> domain
+    ops --> run
+    ops --> domain
+    run --> domain
+```
 
-`cmd/` is one Go package: about 59k lines of code in 236 files, 332 test files, and the embedded texts. Every command
-is a method on `*app`, and every file can call every other. Of its 119 file groups (`task_*.go`, `ui_*.go`, ...),
-105 call one another in one cycle. An agent that changes `zmina task` has no edge to stop at: it reads, greps and
-tests the whole package, and a helper it needs may live in any of 236 files. New code follows the same path, so the
-tangle grows.
+Arrows show allowed imports. Areas cannot import each other. Each shared operation
+has at least two production areas as clients and cannot import another operation.
+Domain packages cannot import the command line. The entry point also uses
+`internal/crewname` to resolve a crew name before dispatch.
 
-The target: an agent that works on one area reads that area's package and the layers below it, and nothing else.
-The layers are checked by a test, so the tangle cannot come back.
+## Find the owner
 
-## The layers
+| If you are changing | Start in |
+| --- | --- |
+| Tasks, handoffs, acceptance and review | [tasking](../internal/cli/tasking) |
+| Work, plans, worktrees, merge loop and follow-up checks | [working](../internal/cli/working) |
+| Rules, criteria and routing | [ruling](../internal/cli/ruling) |
+| Owner decisions, to-do items and parked work | [asking](../internal/cli/asking) |
+| Crew files, roles, seats and crew history | [crewing](../internal/cli/crewing) |
+| Starting roles, attaching, ticking and retiring | [shifting](../internal/cli/shifting) |
+| Peers, organizations, remote commands and moves | [meshing](../internal/cli/meshing) |
+| Local messages, acknowledgments and reminders | [messaging](../internal/cli/messaging) |
+| Runtime hooks, transcripts, inbox and plugins | [running](../internal/cli/running) |
+| Web UI, sign-in, chat and terminals | [cockpit](../internal/cli/cockpit) |
+| Usage, limits, budgets and reports | [spending](../internal/cli/spending) |
+| Lessons, retrospectives and memory | [learning](../internal/cli/learning) |
+| File reads, search, maps and the embedded reference | [reading](../internal/cli/reading) |
+| Item details and crew documents | [showing](../internal/cli/showing) |
+| Doctor, recovery, kit and demo | [checkup](../internal/cli/checkup) |
+| Simulation and fault scenarios | [simulate](../internal/cli/simulate) |
 
-Top to bottom. A layer imports only layers below it.
+## Add a command
 
-| Layer | Where | What it holds | Imports |
-|---|---|---|---|
-| entry | `main.go`, `cmd` | `Execute`, the root command, the version; adds every area's commands | areas, `cli` |
-| areas | `internal/cli/<area>` | one package per area of commands: flags, arguments, output, calls into the layers below | `cli`, domain, base |
-| run | `internal/cli` | `App`, one run of the command line: its writers, which crew file, the state lock and its transaction, exit codes, metering, the area registry, the seams tests replace. Small: nothing an area alone needs | domain, base |
-| domain | `internal/<subject>` (exists) | the logic, one package per subject, facts taken as arguments where it can; beside a pure package, its `*ops` sibling does the work with effects (`workops`, `orgops`, `rulework` exist), and the workflows more than one area or the ticker runs live there too: close a task, move a review on, reconcile messages, file a scout task. They take a shift or ledger already locked and never lock it again | domain, base |
-| base | `internal/txt`, `fsx`, `tmux`, `events`, ... | small shared tools | base |
-| texts | `internal/reference` | the embedded `zmina skill` sections and the role texts (planner, dev, reviewer) | nothing |
+Register a factory beside the command. Each factory creates fresh flags and binds
+its handlers to the run. [The task command](../internal/cli/tasking/tasks.go)
+registers its help group this way.
 
-Rules, each one checked by `internal/cli/layers_test.go`. It parses imports with go/parser (ImportsOnly), every Go file
-included (slow and platform files too), no `go list`, no subprocess; its rule predicate has its own small tests of
-allowed and forbidden edges. Every package is classified (entry, area, run, domain, base, texts, test fixture, tool) by
-a table in the test; base is a fixed list (`txt`, `fsx`, `tmux`, `events`, `host`, `cron`), every other internal package is domain.
+```go
+func init() {
+    commands.Add(cli.GroupDispatcher, build((*area).taskCommand))
+}
+```
 
-1. An area never imports another area. What two areas share goes down: into `internal/cli` when it is about the run,
-   into an ops package of the domain layer when it is a workflow with effects, into a domain package when it is logic.
-2. `internal/cli` imports no area and no `cmd`.
-3. Domain and base import no area, no `internal/cli`, no `cmd`; base imports no domain. A test file may also import
-   the domain below its own layer (fsx's tests read every store).
-4. Production code never imports `internal/cli/clitest`.
-5. Only `cmd` imports areas. An area's integration tests, its external test package (`<area>_test`), may import
-   `cmd` to run the whole tree and their own area; nothing else imports `cmd`.
-6. `cmd` holds no logic: the root, the version, composition (which area's commands hang where, aliases, help groups).
+A command can appear under a parent owned by a different area. For example,
+[working](../internal/cli/working/area.go) registers `task after-merge` with
+`commands.AddUnder("task", build((*area).taskAfterMergeCommand))`.
+The registry connects parent and child when the root is built.
 
-Every package is checked, `cmd` included (its tests may import anything: they run the whole tree). What
-imports cannot show (that `internal/cli` stays small, that `cmd` has no logic) is kept by package comments and review.
+Add a new area to [cmd/areas.go](../cmd/areas.go) once. Use `AddCheck` for doctor
+checks, `AddServices` for node handlers and `AddCompose` for shift setup.
+Register scheduled work with `AddBeat` and put its name in
+[cmd/beat.go](../cmd/beat.go). The order matters.
 
-## The areas
+## Share a behavior
 
-| Area | Commands | Today's files |
-|---|---|---|
-| `task` | task, tasks, criteria, claims, acceptance, handoff | task, tasks, claims, criteria, acceptance, handoff, reached, check, duties, owner, autonomy |
-| `review` | none of its own: review is a workflow that task close and the ticker both run | review goes to `internal/reviewops` |
-| `work` | work, after-merge, worktree, plan, loop, coord | work, after, worktree, plan, loop, placement, coord, execution |
-| `rules` | rules, route | rules, route |
-| `crew` | crew, roles, seat, source, space, by-name lines | crew, roles, seat, source, space, alias, byname, entry, register, setby |
-| `shift` | up, down, ls, attach, ticker, tick, watch, retire, rotation | shiftctl, tick, ticker, launchd, systemd, watch, retire, rotation, attach, screen, terminal, procs, lock, sys, runtool |
-| `asks` | todo, remind, later, decisions, said, note, ack, lines, messages, tell | todo, remind, later, decisions, said, note, ack, lines, messages, tell, noise |
-| `mesh` | org, node, peer, push, remote, move, hop, roam, twin, courier, far, lead, pass | the same |
-| `spend` | usage, limits, budget, pace, flow, morning, report, scout, benchmark | the same |
-| `learn` | learn, lesson, memory | the same |
-| `doctor` | doctor, kit, versions, disk, gocache, retention, recovery, onboarding | the same, panic, filestat |
-| `lean` | read, map, skill, help, doc, explain, plain, show | the same |
-| `sim` | sim | sim |
-| `runtime` | plugins, chat, codex, antigravity, context, hooks, inbox, transcript, log | the same, hookrecord, turnend |
-| `ui` | ui, connect, login | ui, connect, login |
+1. **One area calls it.** Keep it private in that area. An integration test
+   using a helper does not make the helper shared production code.
+2. **It can run without the CLI.** Put it in the package that owns the facts.
+   For example, `internal/taskproof` verifies task evidence and `internal/sweep`
+   reads and writes retry markers.
+3. **Several areas need the same command operation.** Give the operation a
+   package under [internal/cli/ops](../internal/cli/ops). Pass the writer,
+   crew or locked shift it needs. For example, `assign.PickRole` takes the
+   error writer and shift. The caller owns the transaction.
+4. **It belongs to every run.** The [run layer](../internal/cli) owns the
+   registry, writers, crew selection, identity, state transactions and exit
+   handling. `App.Copy()` gives a nested command its own writers and beat
+   order. `App.WithState` holds the lock while the callback runs and saves
+   the result. Code called inside that callback uses the existing shift.
 
-Today's sizes: `mesh` 10k lines, `crew` 7.6k, `work` 5.2k, `ui` 5.2k, `task` 5k, `asks` 4.9k, the rest under 3.5k.
-The table is provisional. Declarations are placed by what they do and who calls them, not by their file's name:
-`roles.go` holds tick orchestration, which belongs with `shift`. `mesh` and `crew` split along what they are about
-(the organisation and its nodes; moving a crew; a crew file; a seat), not at a size.
+When two areas need to cooperate at runtime, bind the callback in
+[cmd/root.go](../cmd/root.go). For example, a remote task wait calls `SyncNode`
+after releasing the state lock. The mesh area supplies the implementation.
 
-## What has to move first
+## Verify the change
 
-442 declarations in `cmd` are used from an area other than their own. Each one gets a home before its area can move:
+| Contract | Check |
+| --- | --- |
+| Allowed imports and shared operation clients | [TestLayers](../internal/cli/layers_test.go) scans every Go file, including platform and slow files. |
+| Run helper ownership | [TestRunHelpersHaveMultipleConsumers](../internal/cli/run_surface_slow_test.go) uses Go types to find exported functions and `App` methods used by only one client. `Beat` and `Check` dispatch callbacks registered by multiple areas. |
+| Fresh roots, aliases, checks and scheduled work | [Registry tests](../internal/cli/registry_test.go) and [composition tests](../cmd/areas_test.go) exercise both local and assembled trees. |
+| Command paths, aliases, help groups and flags | [TestCommandInventory](../cmd/inventory_test.go) compares a fresh root with [commands.txt](../cmd/testdata/commands.txt). Update it only for an intentional CLI change. |
+| Owner approval | Move protected logic together with its [path rule](../internal/rule/accept.go), [test](../internal/rule/protected_paths_test.go) and [reference](../internal/reference/skill/skill_220_todo.md). Keep unrelated files outside that rule. |
 
-- about the run (which crew, the lock and its transaction, how a command prints and exits): `internal/cli`;
-- a workflow with effects that several callers run (task close and the ticker both move reviews on; root wires message
-  reconciling and scout tasks): an ops package in the domain layer;
-- logic (a parser, a rule, a ranking, a store): the domain package of its subject, new or existing;
-- used by one other area only, and belongs there: that area.
+Use `clitest.Run` for an area's own commands. For cross-area tests use an external
+test package and `clitest.UseTree(cmd.NewRoot, cmd.Wire)`. The sandbox and fixtures
+live in [clitest](../internal/cli/clitest).
 
-`internal/cli` must stay small: it is what every area reads. A method does not go there because today it has an
-`*app` receiver or reads the ledger; that would keep the hub under a new name. The UI's login, sign-in and session
-fields stay with the `ui` area, outside `App`.
-
-## Go mechanics
-
-- An area cannot add methods to `cli.App`. Each area has its own `type area struct{ *cli.App }`; its command
-  constructors are methods on it. Embedding is not virtual dispatch: an `App` method never calls an area's.
-- Registration: each command file's `init` adds a factory to its area's registry (`func(*cli.App) *cobra.Command`, a
-  closure that wraps the same `*cli.App` pointer of the run in the area's type). The area exports one entry point,
-  `Area()`, its `*cli.Registry`, that `cmd` composes. Factories, never built commands: every root is fresh. A
-  duplicate path, a collision with an alias or an unknown parent fails when the root is built.
-- Work an area does on the ticker's beat is registered by name (`Registry.AddBeat`); the beat (`zmina tick`, the
-  `shifting` area's) runs the roles under the lock and then calls `App.Beat(name, now)` in the order `cmd` gives
-  (`App.BeatOrder`, `cmd/beat.go`), so the order stays in one place and no area imports another's work. Doctor's
-  checks that read other areas are registered the same way (`Registry.AddCheck`, `App.Check(name, ...)`). A name no
-  area of the run registered is skipped (a root of one area's commands has no other area's work), and
-  `cmd/areas_test.go` checks that every name the code calls is registered and each scheduled handler appears exactly once in the beat order.
-- `cmd` composes: it builds the root, asks each area for its commands, hangs them under their parents (`sys` gathers
-  children from several areas), adds aliases, help groups and the pre-run hook.
-- `sim` runs whole command lines through a fresh root. `cmd` puts its factories on the run: `App.Root` builds the
-  whole tree over a run, `App.Wire` composes a run as cmd's own (version, `App.Compose`), so the simulated shift keeps
-  its seams, stdin and a fresh root a command. An area registers a child of another area's command (`sys`, `task`, `seat`) with `Registry.AddUnder`; a command that
-  runs on the crew an address names goes through `App.RunRemote` (the mesh's addresses: `meshing.Wire` sets the seams
-  other areas reach the mesh through, `App.Remote`, `App.FarSend`, `App.SyncNode`, `App.HandAcross`, `App.TellCrew`).
-- What a shift gets beyond its own (its node, the other crews, duties, the peers that hold its roles: `internal/cli`)
-  each area registers (`Registry.AddCompose`: the mesh's message reconciling and admitted lines, the scout's tasks);
-  the shared local terminals are available to `attach` directly. Areas extend the node's services (`Registry.AddServices`: the cockpit's, the
-  crew file's, the mesh's). `cli.Gather` collects the areas' beats, checks and parts once, and
-  `Composition.Wire` sets them on each run (`App.Beat`, `App.Check`, `App.Compose`, `App.Local`).
-- The version stays stamped at `cmd.version` and is handed to `App`.
-- The run is shared by pointer: a command that copies its area's value to run another one quietly copies the run
-  too (`App.Copy`), or the copy's writers become the original's.
-- The lock and its transaction (`root.go`: lock, reread, unlock on panic, partial errors, flush, save, the final save
-  error) move as one piece, unchanged.
-
-## Protected paths
-
-`internal/rule/accept.go` lists the paths a change to which is always the owner's (the rules engine and what it stands
-on). A declaration that leaves one of them for another package goes to a file of its own there, and that file joins the
-list in the same commit: `TestProtectedPathsExist` sees a file that is gone, not a function that moved out of one.
-
-## Tests
-
-- `internal/cli/clitest` holds what does not need the root: the sandbox, crew fixtures, fakes, and an executor that is
-  handed a root constructor. It never imports `cmd`.
-- The sandbox (`clitest.Main`: clears the live crew's and session's environment, its own HOME and tmux, no source
-  gate, commits or syncs, a fixed free disk, subprocess re-entry) is a `TestMain` every new test package gets before its
-  first test runs.
-- An area's tests move with it. A test of its own commands and code is an internal test (`package <area>`) over
-  `clitest.Run` with the area's commands. A test that also runs commands of other areas (todo, task, log...) is an
-  integration test in the area's external test package (`package <area>_test`): it runs the whole tree through
-  `cmd.NewRoot`, builds its runs with `cmd.Wire`, and reaches the area's internals and seams through the area's
-  `export_test.go` (`learning.Over(run).LearnPass(...)`, `*learning.LearnSeat = ...`).
-- The whole-tree fixtures (a node home, a far node reached through a helper process, the outbox, roles up in fake
-  tmux and registry, the review crews, codex seats, a wait's clock) live in `clitest`, so `cmd`'s tests and the areas'
-  integration tests share them. `clitest` cannot import `cmd`: the test package's `TestMain` hands it the tree
-  (`clitest.UseTree(cmd.NewRoot, cmd.Wire)`), over which `clitest.Zm`, `clitest.Wired` and `clitest.TreeOver` run, and
-  keeps the tree off the machine with `cmd.Sandbox` (the sweep in the beat, no login read).
-- A fixture that reaches an area's internals stays in that area's tests (the mesh's worlds of two nodes, in
-  `internal/cli/meshing`); the tests that build on it go with it.
-- Tests that run several areas at once (the rules' and the work's tests, which run task and todo commands alongside;
-  the hook lines, `hooks_contract_test.go`; by-name lines; aliases; the command inventory) are `cmd`'s. They reach an
-  area through what it exports for composition (`ruling.Pass`, `working.Loop`, `running.Deliver`, ...) and the seams
-  on `cli.App`.
-
-## Proof that nothing changed
-
-Before the first move, `cmd` gets an inventory test: every command path, alias, parent, help group, hidden flag, flag
-and default, written to a golden file. Each step must leave it identical. Alongside it, the hook lines, the by-name
-resolution, alias forwarding, owner-only checks, the order of the `zmina skill` sections and the role texts, and the
-exit codes of a set of representative calls. Each step runs remote-verify; the milestones (steps 2, 4 and 5) also run
-the slow tests and the race detector. The test shards in the Makefile (`./cmd` is sharded by weight) are reset as
-tests leave `cmd`.
-
-## The steps
-
-Each step is one pull request, `make verify` green, no change in what any command does or prints.
-
-0. The safety net: the command inventory golden test (`cmd/inventory_test.go`, `cmd/testdata/commands.txt`) and
-   `internal/cli/layers_test.go`, with `cmd` as the one package whose imports are not checked yet.
-1. Texts: `cmd/skill_*.md`, `planner.md`, `dev.md`, `reviewer.md` move to `internal/reference` (`skill/`, `roles/`),
-   embedded there, order kept.
-2. Run layer, the riskiest step: name `App`'s small API first; move the lock transaction unchanged; `register` becomes
-   per-area registries composed in `cmd`; `clitest` and the sandbox `TestMain`. Then one vertical slice end to end
-   (`lean`: read, map, skill) with its own tests and a whole-root test, proving two roots keep separate flags, one run
-   keeps one `App`, and fake transports and clocks still reach every new shift.
-3. Ops: the shared workflows move down (`reviewops`, task close, message reconcile, scout), each exercised from both
-   task close and the ticker.
-4. The areas, leaves first, one per pull request: `sim`, `learn`, `doctor`, `spend`, `rules`, `asks`, `task`, `work`,
-   `shift`, `runtime`, `crew`, `mesh`, `ui`. Each one's shared declarations go down before it moves.
-5. `cmd` keeps the root and composition; the legacy list in `layers_test.go` is gone; AGENTS.md and CONTRIBUTING.md
-   say how to work in it.
-
-Test helpers followed the code: the fixtures `cmd/helpers_test.go` held (zm, testCrew, fakeClaude, and the whole-tree
-ones) are `internal/cli/clitest`, used by every area's tests; `cmd/helpers_test.go` keeps their old names.
-
-## Working in it afterwards
-
-- A new command goes into its area's package and registers from its own file.
-- A helper two areas need goes down a layer, never sideways.
-- `go list -f '{{.ImportPath}}: {{.Doc}}' ./internal/...` stays the map: each area's package comment says what it
-  holds.
-- AGENTS.md says this in five lines and points here.
-
-## Risks
-
-- A move of many files conflicts with every open branch. Each step lands only while no other zmina task branch is
-  open (AGENTS.md).
-- Unexported names become exported to cross a package line. The test of rule 1 keeps the export from turning into a
-  side door between areas.
-- Tests that reach into private state of another file move with it or go through `clitest`; a test that cannot is a
-  sign the code belongs in the same area.
+```sh
+go test ./internal/cli ./internal/rule ./cmd -run 'Test(Layers|Protected|OwnerChecks|CommandInventory|EveryBeat|TickRunsRetention)'
+go test -tags slow ./internal/cli -run TestRunHelpersHaveMultipleConsumers
+make verify
+make test
+```

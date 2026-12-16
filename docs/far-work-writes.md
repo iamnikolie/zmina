@@ -148,8 +148,8 @@ The same rule goes into three places:
 
 - `shift.RemoteRule`, which every dispatcher gets at boot;
 - `seatBrief`, the cockpit seat's CLAUDE.md;
-- `cmd/skill.md`: the Nodes section, next to "Another crew is reached with `zmina send <node>/<crew>`", and the work
-  table rows of `work done|drop|reopen`.
+- the [Nodes section](../internal/reference/skill/skill_050_nodes.md) and the
+  [work table](../internal/reference/skill/skill_150_works.md) for `work done|drop|reopen`.
 
 The text:
 
@@ -208,7 +208,7 @@ crew and work checks, the state moves, `Closure.By`/`From`/`Yes`/`Answer`, and t
 
 **Part 3: the caller verbs (cmd).** Covers `work done|drop|reopen` taking `<node>/<crew>/W-n` and `<node>/<crew> W-n`,
 the local-node case, the owner's-node check, rules (a) and (b) with their refusal texts, the ask spend, the receipt
-line, the `work-far` event, `todo add --work <far ref>`, and the `cmd/skill.md` work table. Tests:
+line, the `work-far` event, `todo add --work <far ref>`, and the [work table](../internal/reference/skill/skill_150_works.md). Tests:
 
 - `TestWorkDoneFarFromConsole` (terminal and seat);
 - `TestWorkDoneFarRefusesRole`;
@@ -221,7 +221,7 @@ line, the `work-far` event, `todo add --work <far ref>`, and the `cmd/skill.md` 
   `work done` command line);
 - `TestWorkDoneFarNoReceipt`.
 
-**Part 4: the rule text.** Covers `shift.RemoteRule`, `seatBrief`, and the Nodes section of `cmd/skill.md`. Tests:
+**Part 4: the rule text.** Covers `shift.RemoteRule`, `seatBrief`, and the [Nodes section](../internal/reference/skill/skill_050_nodes.md). Tests:
 
 - `TestNoSSHIntoFarZmina`: the rule is present in all three places, and no embedded agent text (boot rules, seat brief,
   skill) shows an `ssh … zmina` command line for agents to run.

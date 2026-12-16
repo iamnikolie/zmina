@@ -1,17 +1,15 @@
 # zmina
 
-Go + cobra. The command line is in layers (`docs/cli-layers.md`, its rules checked by `internal/cli/layers_test.go`):
-- `internal/cli/<area>` is one area of commands (`ls internal/cli`; `tasking` is task, `meshing` the mesh, ...). Its
-  commands hang on `type area struct{ *cli.App }` and register from their own file:
-  `func init() { commands.Add(cli.GroupX, build((*area).fooCommand)) }`; a child of another area's command with
-  `commands.AddUnder("task", ...)`, work for the ticker's beat with `AddBeat`, a doctor check with `AddCheck`, a part
-  of a new shift with `AddCompose`, of what the node answers with `AddServices`. An area never imports another: what
-  two share goes down a layer; what one reaches of another at run time goes through a seam on `cli.App` that cmd sets.
-- `internal/cli` is the run: `cli.App` (its writers, which crew file, the verb, the seams), the help groups, the
-  registry, what more than one area needs of the run. A copy of a run that changes its writers takes `App.Copy()`,
-  never `*a`: the run is shared by pointer.
-- `cmd/` only composes: the list of areas (`cmd/areas.go`), the beat's order (`cmd/beat.go`), aliases, old names, help
-  groups, the version, the wiring of each run. No logic goes there.
+Go + Cobra. See [the CLI guide](docs/cli-layers.md) for the area map, examples and import checks.
+- `internal/cli/<area>` owns a command and its private helpers. Register a factory beside it with
+  `commands.Add(cli.GroupSetup, build((*area).fooCommand))` or `AddUnder` for a child. Areas never import one another.
+- `internal/cli/ops/<operation>` holds an operation used by at least two command areas. It can import the run and
+  domain packages. It cannot import another operation, an area or `cmd`. Pass only the inputs the operation needs.
+- `internal/cli` owns the run, state transactions, identity and registry. Copy a run with `App.Copy()` when
+  redirecting output. Keep helpers used by only one area in that area.
+- `cmd/` builds the tree, binds callbacks, orders the beat and owns aliases, help groups and version. Register
+  an area in `cmd/areas.go`, scheduled work via `AddBeat` and `cmd/beat.go`, doctor checks via `AddCheck`,
+  shift setup via `AddCompose` and node handlers via `AddServices`.
 `NewRoot(out, err)` builds the whole tree per run, every command with its own flags (no package-level flag
 variables). `internal/reference/skill/skill_*.md` (one file a section) and `internal/reference/roles/*.md` are
 embedded and are the spec. `cmd/testdata/commands.txt` is every command and flag: a move leaves it as it is.
@@ -21,7 +19,7 @@ always current: `go list -f '{{.ImportPath}}: {{.Doc}}' ./internal/... | sed 's#
 gets such a comment; nothing here lists packages by hand.
 
 Where code goes:
-- A command goes to its area; logic two areas need goes down to `internal/cli` (about the run) or `internal/*`; never into `cmd`.
+- Logic that can run independently of the CLI belongs in its domain package under `internal/`.
 - Some packages take their facts as arguments and stay that way: no crew file, no shift state, no clock of their own
   (`rule`, `route`, `work`, `flow`, `screenrules`, `cron`; `org` reads only its own declaration). What they need
   from the crew, the ledger or git lives in a sibling: `rulework`, `workops`, `orgops`.
