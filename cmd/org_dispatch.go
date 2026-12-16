@@ -23,15 +23,6 @@ import (
 // file is the pass's way to the mesh (passOrg), the stand zmina ls and the dispatcher's page show, and home's taking of
 // what a node hands it.
 
-// dispatchLine is the line zmina ls shows of who dispatches the crew now, "" for a dispatcher of its own.
-func dispatchLine(c *crew.Crew, key string, now time.Time) string {
-	if line := cli.DispatchStandOf(c, key, now).Line(c.Location()); line != "" {
-		return "dispatch: " + line
-	}
-
-	return ""
-}
-
 // passOrg is the pass's way to its organization's home, for the crew a runs for.
 type passOrg struct {
 	a   *app

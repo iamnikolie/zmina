@@ -179,7 +179,7 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 		fmt.Fprintln(a.Out, n)
 	}
 
-	if line := dispatchLine(s.Crew, a.CrewKey(), s.Now()); line != "" {
+	if line := cli.DispatchLine(s.Crew, a.CrewKey(), s.Now()); line != "" {
 		fmt.Fprintln(a.Out, line)
 	}
 
@@ -237,7 +237,7 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 		fmt.Fprintln(a.Out, line)
 	}
 
-	for _, line := range sourceFooter(s) {
+	for _, line := range cli.SourceFooter(s) {
 		fmt.Fprintln(a.Out, line)
 	}
 
@@ -399,7 +399,7 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 		fmt.Fprintln(a.Out, n)
 	}
 
-	if line := dispatchLine(s.Crew, a.CrewKey(), s.Now()); line != "" {
+	if line := cli.DispatchLine(s.Crew, a.CrewKey(), s.Now()); line != "" {
 		fmt.Fprintln(a.Out, line)
 	}
 
@@ -464,7 +464,7 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 		fmt.Fprintln(a.Out, line)
 	}
 
-	for _, line := range sourceFooter(s) {
+	for _, line := range cli.SourceFooter(s) {
 		fmt.Fprintln(a.Out, line)
 	}
 
@@ -722,7 +722,7 @@ func (a *app) downCommand() *cobra.Command {
 					return errors.New("--until puts one role to sleep: " + line)
 				}
 
-				return a.sleepRole(cmd, args[0], until, note, clear)
+				return a.SleepRole(cmd, args[0], until, note, clear)
 			case note != "":
 				return errors.New("--note is what a role is told when it wakes: zmina down <role> --until <when> --note <file>")
 			}
@@ -1387,7 +1387,7 @@ func (a *app) tickCommand() *cobra.Command {
 				}
 			}()
 			if deliver {
-				return a.deliverPass()
+				return a.DeliverPass()
 			}
 
 			// How full the plans are, and whether the host is short of memory, read before the lock is taken: the beat judges

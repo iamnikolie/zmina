@@ -83,7 +83,7 @@ func (a *app) attachCommand() *cobra.Command {
 				args = []string{c.Dispatcher}
 			case len(args) == 0:
 				// No role: the terminals of this node, or of the --node peer, as terminal ls listed them.
-				return a.printTerminals(cmd.Context(), node, asJSON)
+				return a.PrintTerminals(cmd.Context(), node, asJSON)
 			case len(args) == 2:
 				return fmt.Errorf("%q is no <node>/<crew> address: zmina attach <role>, or zmina attach <node>/<crew> <role>", args[0])
 			case asJSON:
@@ -93,7 +93,7 @@ func (a *app) attachCommand() *cobra.Command {
 				if crewKey == "" {
 					crewKey = "default"
 				}
-				return a.meshAttach(cmd.Context(), node, crewKey, args[0])
+				return a.MeshAttach(cmd.Context(), node, crewKey, args[0])
 			}
 
 			process, err := a.attachProcess(args[0], raw)
