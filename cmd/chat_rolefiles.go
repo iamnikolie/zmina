@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/fsx"
+
 	"github.com/iamnikolie/zmina/internal/chat"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -138,7 +140,7 @@ func roleSent(s *shift.Shift, role string) map[string]registry.SentFile {
 // than the send (ctime, which a link, a rename or a write moves and only root can set back), and no second link to it
 // (a hard link swapped in at the sent path to another file of that size).
 func asSent(st os.FileInfo, sent registry.SentFile) bool {
-	changed, links, ok := fileChange(st)
+	changed, links, ok := fsx.FileChange(st)
 
 	return ok && st.Size() == sent.Size && !st.ModTime().After(sent.At) && !changed.After(sent.At) && links == 1
 }

@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/fsx"
+
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/cli"
@@ -81,7 +83,7 @@ func statSig(path string) (fileSig, error) {
 	}
 
 	sig := fileSig{present: true, mtime: st.ModTime().UnixNano(), size: st.Size(), inode: fileInode(st)}
-	if changed, _, ok := fileChange(st); ok {
+	if changed, _, ok := fsx.FileChange(st); ok {
 		sig.ctime = changed.UnixNano()
 	}
 

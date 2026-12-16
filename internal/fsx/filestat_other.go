@@ -1,6 +1,6 @@
 //go:build !darwin && !linux
 
-package cmd
+package fsx
 
 import (
 	"os"
@@ -8,4 +8,4 @@ import (
 )
 
 // fileChange does not know a file's ctime or links here: a sent file outside the roots is not served.
-func fileChange(os.FileInfo) (time.Time, uint64, bool) { return time.Time{}, 0, false }
+func FileChange(os.FileInfo) (time.Time, uint64, bool) { return time.Time{}, 0, false }

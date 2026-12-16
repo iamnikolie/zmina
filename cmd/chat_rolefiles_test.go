@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/fsx"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -138,7 +140,7 @@ func TestRoleFileServesWhatTheRoleSent(t *testing.T) {
 			return false
 		}
 
-		changed, _, known := fileChange(st)
+		changed, _, known := fsx.FileChange(st)
 
 		return !known || changed.After(backdatedAt)
 	}, 5*time.Second, 5*time.Millisecond, "the change time of the file moved past the send")
