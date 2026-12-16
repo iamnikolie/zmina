@@ -1,4 +1,4 @@
-package cmd
+package showing
 
 import (
 	"context"
@@ -18,9 +18,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/task"
 )
 
-func init() { register(groupOwner, (*app).docCommand) }
+func init() { commands.Add(cli.GroupOwner, build((*area).docCommand)) }
 
-func (a *app) docCommand() *cobra.Command {
+func (a *area) docCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "doc",
 		Short: "Documents for the owner: versioned Markdown reports, read in the cockpit, printed as a PDF of one revision",
@@ -32,13 +32,8 @@ func (a *app) docCommand() *cobra.Command {
 	return c
 }
 
-// docStore is the crew's documents, next to its crew file.
-func (a *app) docStore() doc.Store {
-	return doc.Store{Dir: crew.Layout{Dir: filepath.Dir(a.CrewPath())}.Docs()}
-}
-
 // docURL is the document's page on the cockpit, as a path under the address zmina ui serves.
-func (a *app) docURL(slug string) string {
+func (a *area) docURL(slug string) string {
 	key := "default"
 
 	path := a.CrewPath()
@@ -51,7 +46,7 @@ func (a *app) docURL(slug string) string {
 	return "/doc/" + key + "/" + slug
 }
 
-func (a *app) docSaveCommand() *cobra.Command {
+func (a *area) docSaveCommand() *cobra.Command {
 	var (
 		file, base, taskID, note string
 		force                    bool
@@ -86,7 +81,7 @@ func (a *app) docSaveCommand() *cobra.Command {
 					taskID = docTaskOf(s)
 				}
 
-				r, changed, err := a.docStore().Save(args[0], string(raw), doc.SaveOpts{Base: base, Force: force,
+				r, changed, err := a.DocStore().Save(args[0], string(raw), doc.SaveOpts{Base: base, Force: force,
 					By: s.By, Session: cli.DocSession(), Task: taskID, Note: note, At: s.Now()})
 				if err != nil {
 					return err
@@ -141,7 +136,7 @@ func docTaskOf(s *shift.Shift) string {
 	return found
 }
 
-func (a *app) docLsCommand() *cobra.Command {
+func (a *area) docLsCommand() *cobra.Command {
 	var taskID string
 
 	c := &cobra.Command{
@@ -149,7 +144,7 @@ func (a *app) docLsCommand() *cobra.Command {
 		Short: "Every document: its latest revision, who saved it, and whether the owner has read it",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			st := a.docStore()
+			st := a.DocStore()
 
 			docs, err := st.Docs()
 			if err != nil {
@@ -204,7 +199,7 @@ func docHasTask(st doc.Store, slug, taskID string) bool {
 	return false
 }
 
-func (a *app) docShowCommand() *cobra.Command {
+func (a *area) docShowCommand() *cobra.Command {
 	var (
 		rev string
 		raw bool
@@ -215,7 +210,7 @@ func (a *app) docShowCommand() *cobra.Command {
 		Short: "A revision's Markdown (the latest by default), under a line that names it; --raw: the text alone",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			r, err := a.docStore().Get(args[0], rev)
+			r, err := a.DocStore().Get(args[0], rev)
 			if err != nil {
 				return err
 			}
@@ -246,13 +241,13 @@ func (a *app) docShowCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) docLogCommand() *cobra.Command {
+func (a *area) docLogCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "log <name>",
 		Short: "Every revision of a document, newest first",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			st := a.docStore()
+			st := a.DocStore()
 
 			log, err := st.Log(args[0])
 			if err != nil {
@@ -278,13 +273,13 @@ func (a *app) docLogCommand() *cobra.Command {
 	}
 }
 
-func (a *app) docDiffCommand() *cobra.Command {
+func (a *area) docDiffCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "diff <name> [<from> [<to>]]",
 		Short: "What changed between two revisions (default: the one before the latest, and the latest)",
 		Args:  cobra.RangeArgs(1, 3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			st := a.docStore()
+			st := a.DocStore()
 
 			log, err := st.Log(args[0])
 			if err != nil {
@@ -327,7 +322,7 @@ func (a *app) docDiffCommand() *cobra.Command {
 	}
 }
 
-func (a *app) docPDFCommand() *cobra.Command {
+func (a *area) docPDFCommand() *cobra.Command {
 	var (
 		rev, out, file, previewDir string
 		htmlOnly, preview          bool
@@ -353,7 +348,7 @@ func (a *app) docPDFCommand() *cobra.Command {
 
 				body, name = string(raw), strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))+"-draft"
 			case file == "" && len(args) == 1:
-				got, err := a.docStore().Get(args[0], rev)
+				got, err := a.DocStore().Get(args[0], rev)
 				if err != nil {
 					return err
 				}
@@ -443,7 +438,7 @@ func (a *app) docPDFCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) docSeenCommand() *cobra.Command {
+func (a *area) docSeenCommand() *cobra.Command {
 	var rev string
 
 	c := &cobra.Command{
@@ -451,7 +446,7 @@ func (a *app) docSeenCommand() *cobra.Command {
 		Short: "Mark a revision as read by the owner (the cockpit does it when he opens one)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			st := a.docStore()
+			st := a.DocStore()
 
 			r, err := st.Get(args[0], rev)
 			if err != nil {

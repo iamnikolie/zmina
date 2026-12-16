@@ -74,7 +74,7 @@ func (a *app) uiDocIndex() []uiDoc {
 			org, say = cr.Org, crewSay(cr.Org, cr.Name)
 		}
 
-		st := a.ForCrew(c.Path).docStore()
+		st := a.ForCrew(c.Path).DocStore()
 
 		docs, err := st.Docs()
 		if err != nil {
@@ -103,7 +103,7 @@ func (a *app) uiDocStore(w http.ResponseWriter, r *http.Request) (doc.Store, str
 		return doc.Store{}, "", false
 	}
 
-	return c.docStore(), key, true
+	return c.DocStore(), key, true
 }
 
 func docError(w http.ResponseWriter, err error) {

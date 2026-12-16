@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/autonomy"
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/doc"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/lesson"
@@ -133,3 +134,8 @@ func QuietRefusal(scheduled bool, why string) error {
 
 // OrgStore is the organizations' declarations this node holds: ~/.zmina/orgs/<org>/org.json.
 func OrgStore() org.Store { return orgops.Store() }
+
+// DocStore is the crew's documents, next to its crew file.
+func (a *App) DocStore() doc.Store {
+	return doc.Store{Dir: crew.Layout{Dir: filepath.Dir(a.CrewPath())}.Docs()}
+}

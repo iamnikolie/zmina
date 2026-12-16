@@ -1,4 +1,4 @@
-package cmd
+package showing
 
 import (
 	"fmt"
@@ -25,9 +25,9 @@ var anyIDRe = regexp.MustCompile(`^(?i)(T|A|L|S|R|LS)-?([0-9]{1,7})$`)
 const idFamilies = "T-n (task), A-n (question or check for the owner), L-n (parked), S-n (a line waiting for an ack), " +
 	"R-n (reminder or alarm), LS-n (lesson)"
 
-func init() { register(groupOwner, (*app).showCommand) }
+func init() { commands.Add(cli.GroupOwner, build((*area).showCommand)) }
 
-func (a *app) showCommand() *cobra.Command {
+func (a *area) showCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "show <id>...",
 		Short: "Any id in words: a task, question, parked item, line, reminder or lesson (T-, A-, L-, S-, R-, LS-)",
@@ -246,7 +246,7 @@ func itemState(c board.ItemCard) string {
 }
 
 // lineText is a line that waits, or waited, for its reader's ack.
-func (a *app) lineText(s *shift.Shift, id string) string {
+func (a *area) lineText(s *shift.Shift, id string) string {
 	c, _ := cli.LineCard(s, id)
 
 	return c.String()
