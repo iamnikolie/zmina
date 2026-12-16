@@ -44,12 +44,13 @@ var mapSkip = map[string]bool{"out": true, "coverage": true, "migrations": true,
 // mapShared are folder words whose names go first: the code a change most often should reuse.
 var mapShared = regexp.MustCompile(`(?i)(util|helper|lib|common|shared|service|component|hook|core|model|schema|api|internal)`)
 
-// Map is what a repository already has, in at most max characters: one line a folder, "folder/: Name, Name", the
-// names its source files export (a Go file's exported funcs and types, a TypeScript or JavaScript export, a Rust pub
-// item, a Python top-level def or class not starting with _), tests, fixtures and generated files left out; the
-// first three a file, one a file in a folder of more than eight, 30 a folder. Folders whose words say shared code
-// (lib, util, api, internal...) come first; the folders that do not fit are counted on the last line. Files are git's
-// in a git work tree (ignored ones left out), else those a walk finds outside the folders grep skips.
+// Map is what a repository already has, in at most max characters: one line a folder, "folder/: Name, Name", the names
+// its source files export (a Go file's exported funcs and types, a TypeScript or JavaScript export, a Rust pub item, a
+// Python top-level def or class not starting with _, a type at the top of a C# namespace), tests, fixtures and
+// generated files left out; the first three a file, one a file in a folder of more than eight, 30 a folder. Folders
+// whose words say shared code (lib, util, api, internal...) come first; the folders that do not fit are counted on the
+// last line. Files are git's in a git work tree (ignored ones left out), else those a walk finds outside the folders
+// grep skips.
 func Map(dir string, max int) (string, error) {
 	files, err := mapFiles(dir)
 	if err != nil {
@@ -183,11 +184,28 @@ func fileNames(path string) []string {
 	src, _ = Decode(src)
 	lang := Lang(path)
 
-	var out []string
+	var (
+		out []string
+		ns  []Symbol // the namespaces (a C# block namespace) around the symbol: their members count as top level
+	)
 
 	for _, s := range Outline(path, src) {
-		if s.Depth != 0 || s.Name == "" {
+		for len(ns) > 0 && (s.Start > ns[len(ns)-1].End || s.Depth <= ns[len(ns)-1].Depth) {
+			ns = ns[:len(ns)-1]
+		}
+
+		if strings.HasPrefix(strings.TrimSpace(s.Label), "namespace ") {
+			ns = append(ns, s)
+
 			continue
+		}
+
+		if s.Depth != len(ns) || s.Name == "" {
+			continue
+		}
+
+		if len(ns) > 0 {
+			s.Name = strings.TrimPrefix(s.Name, ns[len(ns)-1].Name+".")
 		}
 
 		// a Go const or var block is one entry named by its names joined with commas
@@ -243,7 +261,7 @@ func testFile(path string) bool {
 
 // mapFiles are the paths, relative to dir and sorted, the map covers.
 func mapFiles(dir string) ([]string, error) {
-	if files, ok := gitFiles(dir); ok {
+	if files, ok := listGitFiles(dir); ok {
 		return files, nil
 	}
 
@@ -280,6 +298,9 @@ func mapFiles(dir string) ([]string, error) {
 
 	return files, err
 }
+
+// listGitFiles is gitFiles; the fast tests put a stand-in here so that they run no real git.
+var listGitFiles = gitFiles
 
 // gitFiles are git's files under dir, tracked and untracked but not ignored, when dir is in a git work tree.
 func gitFiles(dir string) ([]string, bool) {

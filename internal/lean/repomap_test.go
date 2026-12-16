@@ -8,9 +8,18 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/iamnikolie/zmina/internal/testgit"
 )
+
+// noGit has the map walk dir instead of asking git, so that a fast test runs no real git (the git path is tested in
+// repomap_slow_test.go).
+func noGit(t *testing.T) {
+	t.Helper()
+
+	prev := listGitFiles
+	listGitFiles = func(string) ([]string, bool) { return nil, false }
+
+	t.Cleanup(func() { listGitFiles = prev })
+}
 
 func writeTree(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
@@ -25,6 +34,8 @@ func writeTree(t *testing.T, dir string, files map[string]string) {
 // The map lists each folder's exported names by its language's rule, shared folders first, and leaves out tests,
 // fixtures, skipped folders and unexported names.
 func TestMapListsExportedNamesByFolder(t *testing.T) {
+	noGit(t)
+
 	dir := t.TempDir()
 	writeTree(t, dir, map[string]string{
 		"cmd/root.go":                   "package cmd\n\nfunc Run() {}\n\nfunc helper() {}\n",
@@ -52,6 +63,8 @@ func TestMapListsExportedNamesByFolder(t *testing.T) {
 
 // A folder that does not fit the cap is counted, not cut in the middle; a folder of many files gives one name a file.
 func TestMapCountsTheFoldersPastTheCap(t *testing.T) {
+	noGit(t)
+
 	dir := t.TempDir()
 	files := map[string]string{}
 
@@ -74,31 +87,30 @@ func TestMapCountsTheFoldersPastTheCap(t *testing.T) {
 	assert.LessOrEqual(t, len(out), max)
 }
 
-// In a git work tree the map reads git's files: an ignored file is left out, an untracked one is in.
-func TestMapReadsGitFiles(t *testing.T) {
-	dir := t.TempDir()
-	git := testgit.In(t, dir)
-	git("init", "-q")
-	writeTree(t, dir, map[string]string{
-		".gitignore": "gen/\n",
-		"pkg/a.go":   "package pkg\n\nfunc Tracked() {}\n",
-		"pkg/b.go":   "package pkg\n\nfunc Untracked() {}\n",
-		"gen/out.go": "package gen\n\nfunc Ignored() {}\n",
-	})
-	git("add", ".gitignore", "pkg/a.go")
-
-	out, err := Map(dir, 2000)
-	require.NoError(t, err)
-	assert.Contains(t, out, "pkg/: Tracked, Untracked\n")
-	assert.NotContains(t, out, "Ignored")
-}
-
 // A directory with no source names says so.
 func TestMapOfNoSource(t *testing.T) {
+	noGit(t)
+
 	dir := t.TempDir()
 	writeTree(t, dir, map[string]string{"notes.md": "# x\n"})
 
 	out, err := Map(dir, 2000)
 	require.NoError(t, err)
 	assert.Equal(t, "no source files with exported names under "+dir+"\n", out)
+}
+
+// The types in a C# namespace, a block one or a file-scoped one, are listed by their own names; methods are not.
+func TestMapListsTheTypesOfACSharpNamespace(t *testing.T) {
+	noGit(t)
+
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{
+		"Billing/Service.cs": "using System;\n\nnamespace Acme.Billing\n{\n    public class Service\n    {\n" +
+			"        public void Run()\n        {\n        }\n    }\n\n    public interface IStore\n    {\n    }\n}\n",
+		"Billing/Invoice.cs": "namespace Acme.Billing;\n\npublic class Invoice\n{\n    public int Total() { return 0; }\n}\n",
+	})
+
+	out, err := Map(dir, 2000)
+	require.NoError(t, err)
+	assert.Equal(t, mapHead+"Billing/: Invoice, Service, IStore\n", out)
 }

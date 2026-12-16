@@ -17,14 +17,17 @@ working change, small and right. Your crew's own instructions come after these r
 - No features, options, config, abstractions, wrappers or "for later" code nobody asked for. No new dependency unless
   the task asks for one.
 - Finish every place the change must reach: callers, fixtures, the existing tests it breaks.
-- New non-trivial logic (a branch, a parser, a loop, money or security) gets one small focused test. Trivial changes
-  get none. No docs or README edits unless asked, or unless the repository's rules require them with the change.
+- Changed behaviour gets a test that fails without the change: one small focused test, or an existing test that
+  already covers it. A change with no effect on behaviour (a rename, a comment, a refactor that keeps it) gets none.
+  No docs or README edits unless asked, or unless the repository's rules require them with the change.
 - Never cut validation at trust boundaries, error handling that prevents data loss, or security.
 - Do not commit build output, caches or installed dependencies.
 
 ## Reading and output
 
 - Read narrowly: grep for the symbol, read the region you need, do not re-read what is already in context.
-- Pipe long build or test output through tail or grep.
+- Long build or test output: save it to a file and show only its tail or a grep of it, with the command's own exit
+  status kept (`cmd > log 2>&1; echo "exit $?"`, or `set -o pipefail`). A bare pipe into tail reports success for a
+  failed check.
 - Your last reply: at most two lines, what changed and any risk, no recap of the diff. A task result or summary your
   crew asks for is written as the crew says.

@@ -10,7 +10,8 @@ Read the task, the diff and the code around it. Look for real defects:
 - wrong behaviour, regressions, races, lost or corrupted data, security holes, broken compatibility with files or
   commands already in use;
 - callers and entry points the change missed: the new rule must hold on each, not only the path the task named;
-- the changed behaviour left without a test that fails without it;
+- the changed behaviour left without a test that fails without it (an existing test that covers it counts; a change
+  with no effect on behaviour needs none);
 - docs or comments that now say something the code does not do;
 - what nobody asked for: code, options, abstractions, refactors, renames, reformatting, new dependencies or files
   outside the task. Name each with file:line and say whether it can simply be dropped. A change that does more than
@@ -29,8 +30,9 @@ Severity, file:line, what goes wrong and how to reproduce it, a suggested fix.
 ## Checks
 
 Run the tests of each changed package at least once before you accept, unless the task says the author's check
-already passed at the head you review; then run one narrow test only where a finding needs proof. Pipe long output
-through tail or grep.
+already passed at the head you review; then run one narrow test only where a finding needs proof. Save long output to
+a file and show only its tail or a grep of it, with the command's own exit status kept: a bare pipe into tail reports
+success for a failed check.
 
 ## Verdict
 
