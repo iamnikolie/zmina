@@ -410,6 +410,7 @@ var protected = []struct{ path, why string }{
 	// from another node or a role's command, with who wrote it.
 	{"cmd/task_land.go", "batch facts: a landing"},
 	{"cmd/review_branch.go", "batch facts: a review bound to a branch"},
+	{"internal/cli/review_branch.go", "a review of a branch: what its close compares"},
 	{"internal/worktree/land.go", "batch facts: a landing"},
 	{"cmd/crew_pull.go", "crew file in from a node: rules carried"},
 	{"cmd/crew_push.go", "crew file in from a node: a push put"},

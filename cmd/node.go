@@ -961,7 +961,7 @@ func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPu
 	// What the far node takes, as it told in its last hello; an older zmina tells nothing and takes less.
 	peer := cli.PeerOf(me, to.Node)
 	if len(body) > peer.Takes() {
-		return fmt.Errorf("%d bytes: %s takes at most %d%s", len(body), to.Node, peer.Takes(), olderPeer(peer))
+		return fmt.Errorf("%d bytes: %s takes at most %d%s", len(body), to.Node, peer.Takes(), cli.OlderPeer(peer))
 	}
 
 	e, err := me.NewEnvelope(from.Crew, to, body, time.Now())
@@ -1259,15 +1259,6 @@ func (a *app) noteRemote(c usage.Crew, from mesh.Address, id, tellID, body strin
 	}
 
 	return id, nil
-}
-
-func olderPeer(p mesh.Peer) string {
-	if p.StoresLong() {
-		return ""
-	}
-
-	return fmt.Sprintf(" (it has not said it takes more: an older zmina, or not met directly; a zmina that stores "+
-		"long lines takes %d)", mesh.BodyMax)
 }
 
 func storedAs(id, node string) string {

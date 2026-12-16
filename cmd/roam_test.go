@@ -237,7 +237,7 @@ func TestACrewWithoutRoamIsAsItWas(t *testing.T) {
 	c, err := crew.LoadFile(w.fileA)
 	require.NoError(t, err)
 	assert.Empty(t, c.Roaming())
-	assert.Nil(t, roamOf(c, "analyst"))
+	assert.Nil(t, cli.RoamOf(c, "analyst"))
 
 	// A copy on each node: the line from dev on alpha waits for alpha's own analyst, and goes nowhere.
 	out, err := w.on("alpha", "dev", "send", "--when-idle", "analyst", "q")

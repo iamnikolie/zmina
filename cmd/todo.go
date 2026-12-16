@@ -64,7 +64,7 @@ func (a *app) todoCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "todo",
 		Short: "What waits on the owner: the dispatcher's asks (decisions, checks) and tasks in state waiting; without a command: the list, as todo ls",
-		Args:  noSubcommand,
+		Args:  cli.NoSubcommand,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 { // help, the one word noSubcommand lets by
 				return cmd.Help()
@@ -81,44 +81,6 @@ func (a *app) todoCommand() *cobra.Command {
 		a.todoAnswerCommand("ignore"), a.todoLiftCommand())
 
 	return c
-}
-
-// noSubcommand is the Args of a command that runs on its own and has commands under it: a word after it is no
-// command of its, refused as cobra refuses one at the top, with the commands meant (cobra checks only the root so).
-// help alone is let by: its run prints the help, as zmina help does at the top.
-func noSubcommand(cmd *cobra.Command, args []string) error {
-	if len(args) == 0 || len(args) == 1 && args[0] == "help" {
-		return nil
-	}
-
-	msg := fmt.Sprintf("unknown command %q for %q", args[0], cmd.CommandPath())
-
-	if cmd.SuggestionsMinimumDistance <= 0 {
-		cmd.SuggestionsMinimumDistance = 2 // cobra's default, which it sets only on the way to the root's suggestions
-	}
-
-	if meant := cmd.SuggestionsFor(args[0]); len(meant) > 0 {
-		msg += "\n\nDid you mean this?\n"
-		for _, m := range meant {
-			msg += "\t" + m + "\n"
-		}
-	}
-
-	return errors.New(msg)
-}
-
-// refuseStrayWords gives every command under root that only groups others (no run of its own) noSubcommand: a word after it
-// that is none of its commands is refused, exit 1, with the commands meant, where cobra printed the help and exited 0; with
-// no word, or help, it prints its help as before.
-func refuseStrayWords(root *cobra.Command) {
-	for _, c := range root.Commands() {
-		if c.HasSubCommands() && c.Run == nil && c.RunE == nil && c.Args == nil {
-			c.Args = noSubcommand
-			c.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
-		}
-
-		refuseStrayWords(c)
-	}
 }
 
 func (a *app) todoAddCommand() *cobra.Command {
@@ -221,7 +183,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 				ask.Reason = strings.TrimPrefix(ask.Reason+"; asked again: "+again, "; ")
 			} else if ask.Class != asks.Decide && ruleKind == "" {
 				var err error
-				if like, err = a.repeatOf(cmd.Context(), ask, time.Now()); err != nil {
+				if like, err = a.RepeatOf(cmd.Context(), ask, time.Now()); err != nil {
 					return err
 				}
 			}
@@ -252,7 +214,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 
 				var far *cli.AcrossFrom
 				if lead == "" {
-					lead, far = a.farLead(s, ask.Role)
+					lead, far = a.FarLead(s, ask.Role)
 				}
 
 				if lead != "" && !ask.Security {
@@ -294,12 +256,12 @@ func (a *app) todoAddCommand() *cobra.Command {
 				}
 
 				if like != nil {
-					fmt.Fprintln(a.Err, "zmina:", likeLine(*like, s.Crew.Location()))
+					fmt.Fprintln(a.Err, "zmina:", cli.LikeLine(*like, s.Crew.Location()))
 				}
 
 				switch {
 				case far != nil:
-					fmt.Fprintln(a.Err, "zmina:", a.tellFarLead(s, far, lead, added))
+					fmt.Fprintln(a.Err, "zmina:", a.TellFarLead(s, far, lead, added))
 				case lead != "":
 					if said := todoflow.TellLead(s, lead, added); said != "" {
 						fmt.Fprintln(a.Err, "zmina:", said)
@@ -645,7 +607,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 		}
 
 		items, problems := todolist.TodoFor(s.Crew, s.Now(), s.Views(), to, all)
-		withPushed(items, s.State)
+		cli.WithPushed(items, s.State)
 		for _, p := range problems {
 			fmt.Fprintln(a.Err, "zmina: warning:", p)
 		}
@@ -814,18 +776,18 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 			}
 
 			// A worker's question kept on another node is answered there, by the lead it is addressed to (lead_across.go).
-			ref, far, err := a.farID(args[0], "A-")
+			ref, far, err := a.FarID(args[0], "A-")
 
 			switch {
 			case err != nil:
 				return err
-			case far && !ref.here && (voice != "" || recSum != "" || from != ""):
+			case far && !ref.Here && (voice != "" || recSum != "" || from != ""):
 				return fmt.Errorf("%s is kept on %s: its lead answers it from here as itself, with no --from, --by or --rec-sum",
-					args[0], ref.node)
-			case far && !ref.here:
-				return a.replyAcross(ref, action, strings.Join(args[1:], " "))
+					args[0], ref.Node)
+			case far && !ref.Here:
+				return a.ReplyAcross(ref, action, strings.Join(args[1:], " "))
 			case far:
-				args[0] = ref.id
+				args[0] = ref.ID
 			}
 
 			return a.WithState(func(s *shift.Shift) error {

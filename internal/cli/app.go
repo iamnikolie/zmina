@@ -79,6 +79,9 @@ type App struct {
 	// cmd from the runtime area.
 	AnswerTurn func(a *App, s *shift.Shift, via, dialog, role, text string) error
 
+	// FarSend sends a line about a far id to the node it is kept on, through the crew lines (set by cmd from the mesh).
+	FarSend func(a *App, ref FarRef, what, kind string, payload any, head string) error
+
 	// Checks are the areas' doctor checks by name (Registry.AddCheck), set by cmd.
 	Checks map[string]func(a *App, c *crew.Crew, st *shift.State, add Add)
 	Wire   func(run *App)
@@ -99,6 +102,19 @@ func (a *App) Check(name string, c *crew.Crew, st *shift.State, add Add) {
 	if run, ok := a.Checks[name]; ok {
 		run(a, c, st, add)
 	}
+}
+
+// Copy is a with a run of its own, composed over itself: a command that runs another one quietly changes the copy's
+// writers, never a's.
+func (a *App) Copy() *App {
+	run := *a
+	run.Compose, run.Root, run.Wire = nil, nil, nil
+
+	if a.Wire != nil {
+		a.Wire(&run)
+	}
+
+	return &run
 }
 
 // RunRemote is App.Remote over this run; with none set, args go on here as they are.

@@ -21,10 +21,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
-// whenHelp is what every --until and <when> takes.
-const whenHelp = "morning (the next working day's start), today, tomorrow, a weekday (thu), a date (2026-11-08), " +
-	"any of them followed by 09:00, 09:00 alone, or +90m / +3h / +2d; on the crew's timezone, a day at its day_start"
-
 // readNote reads --note: a file, or - for stdin; empty is no note.
 func readNote(in io.Reader, path string) (string, error) {
 	var (
@@ -59,7 +55,7 @@ func (a *app) remindCommand() *cobra.Command {
 		Use: "remind <when> <text...>",
 		Short: "Set a reminder: for you (it lands on the todo and goes through the crew's notify command), for a role " +
 			"(--role: started if down, told with Enter) or for another crew's dispatcher (--to node/crew)",
-		Long: "Set a reminder. <when>: " + whenHelp + ". An alarm missed while the machine slept or the ticker was " +
+		Long: "Set a reminder. <when>: " + cli.WhenHelp + ". An alarm missed while the machine slept or the ticker was " +
 			"down rings once on the first beat after it.",
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -322,7 +318,7 @@ func (a *app) sleepCommand() *cobra.Command {
 		},
 	}
 
-	c.Flags().StringVar(&until, "until", "", "when it wakes: "+whenHelp)
+	c.Flags().StringVar(&until, "until", "", "when it wakes: "+cli.WhenHelp)
 	c.Flags().StringVar(&note, "note", "", "a markdown file with what it is told when it wakes (- reads stdin)")
 	c.Flags().BoolVar(&clear, "clear", false, "drop a draft (C-c) or close a dialog (Escape) first instead of refusing")
 	c.SetHelpFunc(func(cmd *cobra.Command, _ []string) {

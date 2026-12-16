@@ -168,7 +168,7 @@ func taskCard(t task.Task, crewKey, node, stateDir string) []byte {
 // recordCard is a checkpoint or a result of t, resolved: who saved it and when, then each of its sections whole. A record
 // that does not read here (retention archived it away, or it is damaged) is said, never left out silently.
 func recordCard(t task.Task, kind, revision, node, stateDir string) string {
-	d, err := record.Load(stateDir, kind, recordTask(t, kind, revision), revision)
+	d, err := record.Load(stateDir, kind, cli.RecordTask(t, kind, revision), revision)
 	if err != nil {
 		return fmt.Sprintf("Revision %s does not read on node %s (archived by retention, or damaged): its sections are not here.\n", revision, node)
 	}

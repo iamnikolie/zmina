@@ -99,7 +99,7 @@ func resultSummary(stateDir string, t task.Task) string {
 		return ""
 	}
 
-	d, err := record.Load(stateDir, "result", recordTask(t, "result", t.Result.Revision), t.Result.Revision)
+	d, err := record.Load(stateDir, "result", cli.RecordTask(t, "result", t.Result.Revision), t.Result.Revision)
 	if err != nil {
 		return ""
 	}

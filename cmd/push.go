@@ -227,10 +227,3 @@ func pushText(items []todolist.Item) string {
 
 	return fmt.Sprintf("%d wait on you: %s", len(items), strings.Join(parts, "; "))
 }
-
-// withPushed sets each todo item's last push from the state.
-func withPushed(items []todolist.Item, st *shift.State) {
-	for i := range items {
-		items[i].Pushed = st.Pushed[items[i].ID]
-	}
-}

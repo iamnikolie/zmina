@@ -13,7 +13,6 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -31,109 +30,48 @@ import (
 // yes|done|answer|ignore|lift <node>/A-n) goes back as a typed reply (mesh.KindAskReply) that node takes only from the ask's
 // addressee. Each is applied as the node takes it, and a read receipt says so; a refusal goes back with why.
 
-// farRef is a task or an ask named on another node of the crew: <node>/T-<n>, <node>/A-<n>. here says the node is this one: id is
-// then the local one.
-type farRef struct {
-	node, id string
-	here     bool
-}
-
 // farTaskRe is a task's id as a far id may write it: T-14, t14 (an address <node>/<crew> is not one).
 var farTaskRe = regexp.MustCompile(`^(?i)t-?[0-9]{1,9}$`)
 
-// farNumRe is the number of a far id.
-var farNumRe = regexp.MustCompile(`^[0-9]{1,9}$`)
-
-// farID reads id as <node>/<prefix><n> (T- or A-): ok is false for an id with no node, which is this node's as before. A node the
-// crew file does not list is refused.
-func (a *app) farID(id, prefix string) (farRef, bool, error) {
-	m := cli.FarIDRe.FindStringSubmatch(strings.TrimSpace(id))
-	if m == nil {
-		return farRef{}, false, nil
-	}
-
-	c, err := crew.Load(a.CrewPath())
-	if err != nil {
-		return farRef{}, false, err
-	}
-
-	local := task.Normalize(m[2])
-	if prefix == "A-" {
-		local = asks.Normalize(m[2])
-	}
-
-	if !strings.HasPrefix(local, prefix) || !farNumRe.MatchString(strings.TrimPrefix(local, prefix)) {
-		return farRef{}, false, fmt.Errorf("%s: an id on another node is <node>/%s<n>", id, prefix)
-	}
-
-	switch {
-	case !c.Spread():
-		return farRef{}, false, fmt.Errorf("%s: this crew file declares no nodes:, so nothing of it is kept on another node", id)
-	case !c.HasNode(m[1]):
-		return farRef{}, false, fmt.Errorf("%s: %s is not one of nodes: (%s)", id, m[1], strings.Join(c.NodeNames(), ", "))
-	}
-
-	return farRef{node: m[1], id: local, here: m[1] == c.Here}, true, nil
-}
-
 // closeAcross sends a close, drop or reopen of task ref.id kept on ref.node, from the calling role: only --note goes with it;
 // the node there checks the caller filed it.
-func (a *app) closeAcross(ref farRef, st task.State, o taskChange) error {
+func (a *app) closeAcross(ref cli.FarRef, st task.State, o taskChange) error {
 	if st != task.Done && st != task.Dropped && st != task.Open {
 		return fmt.Errorf("%s/%s is kept on %s: from here it is closed (done, dropped) or opened again (open), nothing else",
-			ref.node, ref.id, ref.node)
+			ref.Node, ref.ID, ref.Node)
 	}
 
 	if o.role != "" || o.on != "" || o.title != "" || o.project != "" || o.url != "" ||
 		len(o.refs) > 0 || len(o.unrefs) > 0 || o.budget != "" || o.force ||
 		o.verdict != "" || o.noReview || o.findings != nil || o.setCriteria != nil || o.check != nil || o.clearCheck ||
 		o.handoff != "" {
-		return fmt.Errorf("%s/%s is kept on %s: a close of it from here carries only --note", ref.node, ref.id, ref.node)
+		return fmt.Errorf("%s/%s is kept on %s: a close of it from here carries only --note", ref.Node, ref.ID, ref.Node)
 	}
 
-	head := string(st) + " " + ref.id
+	head := string(st) + " " + ref.ID
 	if o.note != "" {
 		head += ": " + o.note
 	}
 
-	return a.farSend(ref, "a close of it", mesh.KindTaskClose, mesh.TaskClose{TaskID: ref.id, State: string(st), Note: o.note}, head)
-}
-
-// replyAcross sends an answer to, or a lift of, ask ref.id kept on ref.node, from the calling role: the node there checks the
-// ask is addressed to it. A park is the owner's list's: a lead lifts what it cannot settle.
-func (a *app) replyAcross(ref farRef, action, words string) error {
-	switch {
-	case action == "park":
-		return fmt.Errorf("%s/%s waits on you, not on the owner: answer it, or lift it to him (zmina todo lift %s/%s)",
-			ref.node, ref.id, ref.node, ref.id)
-	case action == "answer" && strings.TrimSpace(words) == "":
-		return errors.New("an answer needs words")
-	}
-
-	head := action + " " + ref.id
-	if words != "" {
-		head += ": " + words
-	}
-
-	return a.farSend(ref, "an answer to it", mesh.KindAskReply, mesh.AskReply{AskID: ref.id, Action: action, Answer: words}, head)
+	return a.farSend(ref, "a close of it", mesh.KindTaskClose, mesh.TaskClose{TaskID: ref.ID, State: string(st), Note: o.note}, head)
 }
 
 // farSend queues a typed body of kind for ref's node from the calling role, under the crew's lock, then hands it over at once
 // when that node is reachable.
-func (a *app) farSend(ref farRef, what, kind string, payload any, head string) error {
-	var line *acrossLine
+func (a *app) farSend(ref cli.FarRef, what, kind string, payload any, head string) error {
+	var line *cli.AcrossLine
 
 	err := a.WithState(func(s *shift.Shift) error {
-		x, err := a.acrossFromHere(s, ref.node, ref.node+"/"+ref.id+" is kept on "+ref.node, what)
+		x, err := a.AcrossFromHere(s, ref.Node, ref.Node+"/"+ref.ID+" is kept on "+ref.Node, what)
 		if err != nil {
 			return err
 		}
 
-		if line, err = a.queueAcross(s, x, "", kind, payload, head, ref.id); err != nil {
+		if line, err = a.QueueAcross(s, x, "", kind, payload, head, ref.ID); err != nil {
 			return err
 		}
 
-		s.Log(x.From, kind+"-across", "", fmt.Sprintf("%s to %s: %s", line.rec.RequestID, ref.node, line.rec.Head))
+		s.Log(x.From, kind+"-across", "", fmt.Sprintf("%s to %s: %s", line.Rec.RequestID, ref.Node, line.Rec.Head))
 
 		return nil
 	})
@@ -410,7 +348,7 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 		defer func() { s.By = prev }()
 
 		if p.Action == "lift" {
-			_, err = a.liftAsk(s, ask.ID)
+			_, err = a.LiftAsk(s, ask.ID)
 		} else {
 			_, err = todoanswer.FarLeadAnswer(s, by, p.Action, ask, p.Answer)
 		}
@@ -450,123 +388,4 @@ func takenReceipt(key string, from mesh.Address, id string, b mesh.CrewBody) err
 	_, err = me.QueueReceipt(key, from, &b, mesh.Receipt{Envelope: id, Track: mesh.TrackDelivery, Stage: "read", At: now}, now)
 
 	return err
-}
-
-// farLead is the lead role works under when that lead runs on another node of the crew, with the way a line to it goes from here:
-// "" and nil when role has no lead, its lead runs here or is moving, the caller is not role itself, or no line to it can go from
-// here (the question then goes to the owner, as it did before).
-func (a *app) farLead(s *shift.Shift, role string) (string, *cli.AcrossFrom) {
-	r, err := s.Role(role)
-	if err != nil || r.Lead == "" || todoflow.BaseRole(s.By) != todoflow.BaseRole(role) {
-		return "", nil
-	}
-
-	lr, err := s.Role(r.Lead)
-	if err != nil || s.Crew.PlacedHere(lr) || s.MovingLine(r.Lead) != "" {
-		return "", nil
-	}
-
-	x, err := a.acrossOf(s, r.Lead, "", "a question to it")
-	if err != nil || x == nil {
-		return "", nil
-	}
-
-	return r.Lead, x
-}
-
-// tellFarLead sends a worker's lead on another node a line of the question ask (on its list, or on the owner's for security), as
-// tellLead says it to a lead here, with the ask named <node>/A-n. A line that cannot be queued leaves the question on the owner's
-// list. It returns what the asker is told on stderr.
-func (a *app) tellFarLead(s *shift.Shift, x *cli.AcrossFrom, lead string, ask asks.Ask) string {
-	ref := txt.IfEmpty(s.Crew.Here, s.Node) + "/" + ask.ID
-
-	var text string
-
-	if ask.ForOwner() {
-		text = "your worker asked the owner " + ref + " «" + todoflow.Quoted(todoflow.CmpTitle(ask), todoflow.TurnHeadMax) + "»: a question about " +
-			"security goes to him at once; his answer goes to " + ask.Role + "."
-	} else {
-		text = "asks you " + ref + " " + farQuestion(ask) + ": answer it with zmina todo yes|done|answer " + ref +
-			", or lift it to the owner with zmina todo lift " + ref + " (it is kept there; this line is all of it that reaches you)."
-	}
-
-	about := ""
-	if ask.Task != "" {
-		about = x.Me.Name + " " + ask.Task
-	}
-
-	where := ask.ID + " is on the list of your lead " + lead + " on " + x.Node + ", who"
-	if ask.ForOwner() {
-		where = ask.ID + " is on the owner's list (security), and your lead " + lead + " on " + x.Node
-	}
-
-	line, err := a.queueAcross(s, x, lead, mesh.KindCrewLine, mesh.CrewLine{Text: text, Task: about}, text, about)
-	if err != nil {
-		if ask.ForOwner() {
-			return where + " could not be told: " + err.Error()
-		}
-
-		// Its lead never hears of it: the owner's list has it, as it would have before leads.
-		ask.To, ask.Updated = "", s.Now()
-		if perr := cli.AskStore(s.Crew).Put(ask); perr != nil {
-			return ask.ID + ": its lead " + lead + " on " + x.Node + " could not be told (" + err.Error() + "), and it stays on its list: " +
-				perr.Error()
-		}
-
-		return ask.ID + " is on the owner's list: its lead " + lead + " on " + x.Node + " could not be told: " + err.Error()
-	}
-
-	s.Log(x.From, "line-across", ask.Task, fmt.Sprintf("%s to %s on %s: %s", line.rec.RequestID, lead, x.Node, ask.ID))
-
-	return where + " is sent it (zmina lines receipts show " + line.rec.RequestID + "; it goes with the next sync)"
-}
-
-// farQuestionMax bounds farQuestion, as its line's body encodes it: the rest of the line and its envelope fit with it into what a
-// node that has not said it takes more takes (mesh.OldBodyMax), so a long question is cut rather than its line refused.
-const farQuestionMax = 2400
-
-// farQuestionLeast is the fewest characters farQuestion cuts each part to: twelve options of it still fit.
-const farQuestionLeast = 16
-
-// farQuestion is a worker's question as its lead on another node reads it, whole: the line is all of it that crosses (no read of an
-// ask kept on another node is built), so it carries the question, not only its title, with the options and the recommendation and
-// its reason, each bounded as a line quotes them, and cut shorter while the whole is over farQuestionMax.
-func farQuestion(ask asks.Ask) string {
-	n := todoflow.TurnAnswerMax
-	for {
-		q := farQuestionCut(ask, n)
-		if b, err := json.Marshal(q); err != nil || len(b) <= farQuestionMax || n <= farQuestionLeast {
-			return q
-		}
-
-		n = n * 3 / 4
-	}
-}
-
-// farQuestionCut is farQuestion with the question, the recommendation and its reason each cut to n characters.
-func farQuestionCut(ask asks.Ask, n int) string {
-	head := min(n, todoflow.TurnHeadMax)
-
-	q := "«" + todoflow.Quoted(ask.Text, n) + "»"
-	if t := strings.TrimSpace(ask.Title); t != "" && t != strings.TrimSpace(ask.Text) {
-		q = "«" + todoflow.Quoted(t, head) + "»: " + q
-	}
-
-	if len(ask.Options) > 0 {
-		opts := make([]string, 0, len(ask.Options))
-		for _, o := range ask.Options {
-			opts = append(opts, "«"+todoflow.Quoted(o, head)+"»")
-		}
-
-		q += " · options: " + strings.Join(opts, " | ")
-	}
-
-	if ask.Rec != "" {
-		q += " · recommended: «" + todoflow.Quoted(ask.Rec, n) + "»"
-		if ask.Reason != "" {
-			q += ", because «" + todoflow.Quoted(ask.Reason, n) + "»"
-		}
-	}
-
-	return q
 }

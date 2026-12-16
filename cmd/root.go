@@ -65,6 +65,12 @@ func (a *app) wired() *cli.App {
 			return (&app{App: run}).remote(cmd, args, interactive)
 		}
 	}
+	if a.FarSend == nil {
+		a.FarSend = func(run *cli.App, ref cli.FarRef, what, kind string, payload any, head string) error {
+			return (&app{App: run}).farSend(ref, what, kind, payload, head)
+		}
+	}
+
 	if a.Compose == nil {
 		a.Compose = a.composeShift
 	}
@@ -186,7 +192,7 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 	root.AddCommand(a.sysCommands()...)
 	root.AddCommand(movedCommands(a)...)
 	groupRest(root)
-	refuseStrayWords(root)
+	cli.RefuseStrayWords(root)
 	// A line cobra refuses (a flag the command has not, words it does not take) says how the command is used (usage_errors.go).
 	root.SetFlagErrorFunc(cli.FlagRefusal)
 	cli.WrapArgErrors(root)

@@ -72,7 +72,7 @@ func (a *app) ownRoleTarget(s *shift.Shift, arg string) (string, bool) {
 // the record first, then the envelope. On this node it is checked first as the receiving crew checks it, so a line that
 // would be refused there is refused here, with why; on another node the receiving crew's file is out of reach, and the
 // declaration's binding of its node is what this side checks.
-func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, error) {
+func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*cli.AcrossLine, error) {
 	t, err := orgops.ParseTarget(arg)
 	if err != nil {
 		return nil, err
@@ -93,7 +93,7 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 
 	// Its answer and receipts come back to the crew of this name here: that has to be this crew file.
 	key := a.CrewKey()
-	if reg, err := cli.LocalCrew(key); err != nil || !sameFile(reg.Path, s.Crew.Path) {
+	if reg, err := cli.LocalCrew(key); err != nil || !cli.SameFile(reg.Path, s.Crew.Path) {
 		return nil, fmt.Errorf("send to %s: a line to another crew's role goes from a crew registered on this node, and %s is not one "+
 			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml", arg, s.Crew.Path)
 	}
@@ -167,7 +167,7 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 	}
 
 	if peer := cli.PeerOf(me, node); node != me.Name && len(e.Body) > peer.Takes() {
-		return nil, fmt.Errorf("send to %s: %d bytes: %s takes at most %d%s", arg, len(e.Body), node, peer.Takes(), olderPeer(peer))
+		return nil, fmt.Errorf("send to %s: %d bytes: %s takes at most %d%s", arg, len(e.Body), node, peer.Takes(), cli.OlderPeer(peer))
 	}
 
 	rec := message.CrewLineOut{RequestID: rid, Envelope: e.ID, From: mesh.Address{Node: me.Name, Crew: key}.String(),
@@ -193,22 +193,22 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 
 	s.Log(from, "line-org", taskID, fmt.Sprintf("%s to %s on %s (organization %s rev %d): %s", rid, t, node, d.Name, d.Rev, rec.Head))
 
-	return &acrossLine{me: me, env: e, rec: rec, node: node, space: refs}, nil
+	return &cli.AcrossLine{Me: me, Env: e, Rec: rec, Node: node, Space: refs}, nil
 }
 
 // handOrg says the line is queued, then hands it to its crew on this node at once (the ticker tries within a minute
 // otherwise), and says where it is.
-func (a *app) handOrg(x *acrossLine) {
-	to := mustAddr(x.rec.To)
-	fmt.Fprintf(a.Out, "queued %s: a line for %s/%s on %s\n", x.rec.RequestID, to.Crew, x.rec.ToRole, x.node)
+func (a *app) handOrg(x *cli.AcrossLine) {
+	to := mustAddr(x.Rec.To)
+	fmt.Fprintf(a.Out, "queued %s: a line for %s/%s on %s\n", x.Rec.RequestID, to.Crew, x.Rec.ToRole, x.Node)
 
 	a.sayNames(x)
 
 	err := a.pumpLocalReports()
 
-	switch problem, _ := x.me.PendingError(x.env.ID); {
-	case !queued(x.me, x.env.ID):
-		fmt.Fprintf(a.Out, "handed over: %s\n", a.crewLineWhere(x.rec))
+	switch problem, _ := x.Me.PendingError(x.Env.ID); {
+	case !queued(x.Me, x.Env.ID):
+		fmt.Fprintf(a.Out, "handed over: %s\n", a.crewLineWhere(x.Rec))
 	case problem != "":
 		fmt.Fprintf(a.Out, "it waits here: %s\n", problem)
 	case err != nil:
@@ -217,7 +217,7 @@ func (a *app) handOrg(x *acrossLine) {
 		fmt.Fprintf(a.Out, "it goes with the next sync (the ticker, every minute)\n")
 	}
 
-	fmt.Fprintf(a.Out, "receipts: zmina lines receipts show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
+	fmt.Fprintf(a.Out, "receipts: zmina lines receipts show %s (queued, submitted, read as %s takes it)\n", x.Rec.RequestID, x.Rec.ToRole)
 }
 
 // orgReceiver is the receiving crew's check as the writer can make it on this node: the crew is here, its file reads and
@@ -450,10 +450,10 @@ func crewLineDest(t message.CrewLineOut) string {
 // line's, and the revisions are those on the text it carries.
 
 // sayNames says, for each file of the space a line names, that it waits on its node for the revision named.
-func (a *app) sayNames(x *acrossLine) {
-	for _, r := range x.space {
-		fmt.Fprintf(a.Out, "it names %s: on %s it goes to %s once that node's copy of the space has revision %s\n", r, x.node,
-			x.rec.ToRole, shortID(r.Rev))
+func (a *app) sayNames(x *cli.AcrossLine) {
+	for _, r := range x.Space {
+		fmt.Fprintf(a.Out, "it names %s: on %s it goes to %s once that node's copy of the space has revision %s\n", r, x.Node,
+			x.Rec.ToRole, shortID(r.Rev))
 	}
 }
 

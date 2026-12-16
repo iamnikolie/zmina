@@ -86,7 +86,7 @@ func parseTaskWait(o *taskNewOpts) error {
 // was closed with; "" when it has neither. A result that does not read is err, and the note answers in its place.
 func taskAnswer(stateDir string, t task.Task) (answer string, err error) {
 	if t.Result != nil && t.Result.Revision != "" {
-		d, lerr := record.Load(stateDir, "result", recordTask(t, "result", t.Result.Revision), t.Result.Revision)
+		d, lerr := record.Load(stateDir, "result", cli.RecordTask(t, "result", t.Result.Revision), t.Result.Revision)
 
 		var parts []string
 
@@ -222,7 +222,7 @@ func (a *app) saidClosed(what, role, state, answer string, aerr error, closed *t
 // waitAcross waits for the task a request x asked of another node to close there, then prints its answer. The look reads the
 // record this node keeps of the request, which the node's receipts and outcomes fill; between looks the command runs a round with
 // that node itself (every taskWaitSync), as zmina node sync does, so the answer is not left to the ticker's next minute.
-func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, span time.Duration) error {
+func (a *app) waitAcross(parent context.Context, path string, x *cli.AcrossLine, span time.Duration) error {
 	c, err := crew.Load(path)
 	if err != nil {
 		return err
@@ -233,7 +233,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 
 	var (
 		store  = cli.CrewLineStore(c)
-		id     = x.rec.RequestID
+		id     = x.Rec.RequestID
 		rec    message.CrewLineOut
 		synced = a.clock.Now()
 		fails  int
@@ -243,7 +243,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 	quiet.Out, quiet.Err = io.Discard, io.Discard
 
 	// handAcross has just run a round with a node it has an address for; a node reached only through others had none.
-	if len(cli.PeerOf(x.me, x.node).Addrs) == 0 {
+	if len(cli.PeerOf(x.Me, x.Node).Addrs) == 0 {
 		synced = time.Time{}
 	}
 
@@ -264,12 +264,12 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 
 		if fails++; fails == 2 {
 			fmt.Fprintf(a.Err, "zmina: the rounds with %s keep failing (%v): the answer comes only with the ticker's sync, if that reaches it\n",
-				x.node, err)
+				x.Node, err)
 		}
 	}
 
 	fmt.Fprintf(a.Err, "zmina: waiting up to %s for %s on %s to close the task (request %s; Ctrl-C stops the wait, the task stays as it is)\n",
-		span, x.rec.ToRole, x.node, id)
+		span, x.Rec.ToRole, x.Node, id)
 
 	timedOut, err := a.waitLoop(ctx, span, func() (bool, error) {
 		if done, err := read(); done || err != nil {
@@ -282,7 +282,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 
 		if me, err := cli.OpenNode(); err != nil {
 			failed(err)
-		} else if err := quiet.waitRound(ctx, me, x.node); err != nil {
+		} else if err := quiet.waitRound(ctx, me, x.Node); err != nil {
 			failed(err)
 		} else {
 			fails = 0
@@ -300,7 +300,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 
 	later := fmt.Sprintf("request %s stays as it is; the answer is kept here for a year after the task closes: zmina lines receipts show %s", id, id)
 	if far != "" {
-		later += fmt.Sprintf(" (zmina task show %s/%s --full reads it there)", x.node, far)
+		later += fmt.Sprintf(" (zmina task show %s/%s --full reads it there)", x.Node, far)
 	}
 
 	switch {
@@ -310,16 +310,16 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 			state = far + " is still open"
 		}
 
-		return &cli.ExitError{Code: taskWaitTimedOut, Msg: fmt.Sprintf("no answer in %s: %s on %s: %s; %s", span, x.rec.ToRole, x.node, state, later)}
+		return &cli.ExitError{Code: taskWaitTimedOut, Msg: fmt.Sprintf("no answer in %s: %s on %s: %s; %s", span, x.Rec.ToRole, x.Node, state, later)}
 	case err != nil:
 		return waitStopped(err, later)
 	case rec.Rejected != nil:
-		return fmt.Errorf("%s on %s refused the task, so none is made: %s", x.rec.ToRole, x.node, rejectedWhy(rec.Rejected.Reason))
+		return fmt.Errorf("%s on %s refused the task, so none is made: %s", x.Rec.ToRole, x.Node, rejectedWhy(rec.Rejected.Reason))
 	}
 
 	o := rec.Closure
 
-	return a.saidClosed(txt.IfEmpty(o.TaskID, far)+" on "+x.node, x.rec.ToRole, o.Event, mesh.PlainText(strings.TrimSpace(o.Answer)), nil, nil)
+	return a.saidClosed(txt.IfEmpty(o.TaskID, far)+" on "+x.Node, x.Rec.ToRole, o.Event, mesh.PlainText(strings.TrimSpace(o.Answer)), nil, nil)
 }
 
 // waitRound is one round of a wait on a task of node: a session with node (or, when this node knows no address of its own for it,

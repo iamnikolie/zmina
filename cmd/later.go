@@ -86,7 +86,7 @@ func (a *app) laterAddCommand() *cobra.Command {
 	}
 
 	c.Flags().StringVar(&note, "note", "", "a note")
-	c.Flags().StringVar(&until, "until", "", "bring it back to your todo then: "+whenHelp)
+	c.Flags().StringVar(&until, "until", "", "bring it back to your todo then: "+cli.WhenHelp)
 
 	return c
 }
@@ -314,7 +314,7 @@ func (a *app) laterTakeCommand() *cobra.Command {
 				}
 
 				// A review put away is taken up as the same review again, and the task it is of follows it.
-				reviewed, isReview := continueReview(s, &n, it, role)
+				reviewed, isReview := cli.ContinueReview(s, &n, it, role)
 
 				// The works a parked step held go on with the task it is taken as (the beat drops the parked one).
 				if len(n.Works) == 0 {

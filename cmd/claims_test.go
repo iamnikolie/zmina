@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/claim"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/testgit"
 )
@@ -398,9 +399,9 @@ func TestAPathInAMacGuardedPlaceIsNeverLookedAt(t *testing.T) {
 		"/Users/alex/development/acme/a.go":                "",
 		"/tmp/Documents/a":                                 "",
 	} {
-		assert.Equal(t, want, guardedPlace(p, home), p)
+		assert.Equal(t, want, cli.GuardedPlace(p, home), p)
 	}
-	assert.Empty(t, guardedPlace("/Users/alex/Documents/a", ""), "no home: only the absolute places")
+	assert.Empty(t, cli.GuardedPlace("/Users/alex/Documents/a", ""), "no home: only the absolute places")
 
 	if runtime.GOOS != "darwin" {
 		return
@@ -411,7 +412,7 @@ func TestAPathInAMacGuardedPlaceIsNeverLookedAt(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "Documents", "acme"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "Documents", "acme", "a.md"), nil, 0o644))
 
-	w := newTaskWorld(task.Task{Worktree: filepath.Join(dir, "Documents", "acme")})
+	w := cli.NewTaskWorld(task.Task{Worktree: filepath.Join(dir, "Documents", "acme")})
 	for _, p := range []string{"~/Documents/acme/a.md", filepath.Join(dir, "Documents", "acme", "a.md"), "a.md"} {
 		ok, err := w.Exists(p)
 		assert.False(t, ok, p)
@@ -419,7 +420,7 @@ func TestAPathInAMacGuardedPlaceIsNeverLookedAt(t *testing.T) {
 		assert.Contains(t, err.Error(), "zmina does not look there", p)
 	}
 
-	ok, err := newTaskWorld(task.Task{Worktree: dir}).Exists("Documents/acme/a.md")
+	ok, err := cli.NewTaskWorld(task.Task{Worktree: dir}).Exists("Documents/acme/a.md")
 	assert.False(t, ok)
 	require.Error(t, err, "a relative path that lands in Documents is not looked at either")
 
@@ -434,8 +435,8 @@ func TestAPathInAMacGuardedPlaceIsNeverLookedAt(t *testing.T) {
 	require.NoError(t, os.Symlink("plain.md", filepath.Join(work, "plain-link.md")))
 
 	var looked []string
-	look := func(w *taskWorld) *taskWorld {
-		w.lstat = func(p string) (fs.FileInfo, error) { looked = append(looked, p); return os.Lstat(p) }
+	look := func(w *cli.TaskWorld) *cli.TaskWorld {
+		w.Lstat = func(p string) (fs.FileInfo, error) { looked = append(looked, p); return os.Lstat(p) }
 		return w
 	}
 	for _, c := range []struct{ worktree, path string }{
@@ -450,22 +451,22 @@ func TestAPathInAMacGuardedPlaceIsNeverLookedAt(t *testing.T) {
 		{work, strings.ToUpper(dir[:2]) + dir[2:] + "/DOCUMENTS/acme/a.md"},
 	} {
 		looked = nil
-		ok, err := look(newTaskWorld(task.Task{Worktree: c.worktree})).Exists(c.path)
+		ok, err := look(cli.NewTaskWorld(task.Task{Worktree: c.worktree})).Exists(c.path)
 		assert.False(t, ok, c.path)
 		require.Error(t, err, c.path)
 		assert.Contains(t, err.Error(), "zmina does not look there", c.path)
 		for _, p := range looked {
-			assert.Empty(t, guardedPlace(p, dir), "%s: looked at %s", c.path, p)
+			assert.Empty(t, cli.GuardedPlace(p, dir), "%s: looked at %s", c.path, p)
 		}
 	}
 
 	looked = nil
-	ok, err = look(newTaskWorld(task.Task{Worktree: work})).Exists("plain-link.md")
+	ok, err = look(cli.NewTaskWorld(task.Task{Worktree: work})).Exists("plain-link.md")
 	assert.True(t, ok, "a link to a plain file is followed")
 	require.NoError(t, err)
-	ok, err = newTaskWorld(task.Task{Worktree: work}).Exists("missing.md")
+	ok, err = cli.NewTaskWorld(task.Task{Worktree: work}).Exists("missing.md")
 	assert.False(t, ok)
 	require.NoError(t, err)
-	assert.Empty(t, guardedPlace("/Users/alex/DocumentsOld/a", "/Users/alex"))
-	assert.Equal(t, "~/Documents", guardedPlace("/users/ALEX/documents/a", "/Users/alex"))
+	assert.Empty(t, cli.GuardedPlace("/Users/alex/DocumentsOld/a", "/Users/alex"))
+	assert.Equal(t, "~/Documents", cli.GuardedPlace("/users/ALEX/documents/a", "/Users/alex"))
 }

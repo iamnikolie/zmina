@@ -746,7 +746,7 @@ func (a *app) downCommand() *cobra.Command {
 	c.Flags().BoolVar(&force, "force", false, "also end the dispatcher")
 	c.Flags().BoolVar(&clear, "clear", false, "drop a draft (C-c) or close a dialog (Escape) first instead of refusing")
 	c.Flags().BoolVar(&wholeShift, "shift", false, "stop the shift: the ticker starts nothing, then every role goes down, the dispatcher too")
-	c.Flags().StringVar(&until, "until", "", "put the role to sleep, holding what it holds, and wake it then: "+whenHelp)
+	c.Flags().StringVar(&until, "until", "", "put the role to sleep, holding what it holds, and wake it then: "+cli.WhenHelp)
 	c.Flags().StringVar(&note, "note", "", "with --until: a markdown file with what it is told when it wakes (- reads stdin)")
 
 	return c
@@ -1238,7 +1238,7 @@ func (a *app) sendCommand() *cobra.Command {
 				return errors.New("--by answers a question a role of this crew ended its turn on, never another crew's role")
 			}
 
-			var across, inOrg *acrossLine
+			var across, inOrg *cli.AcrossLine
 
 			err := a.WithState(func(s *shift.Shift) error {
 				if via != "" {
@@ -1356,7 +1356,7 @@ func (a *app) sendCommand() *cobra.Command {
 			}
 
 			// On this node at once; to another node over the mesh, as a line to this crew's role there goes.
-			if err == nil && inOrg != nil && inOrg.node == inOrg.me.Name {
+			if err == nil && inOrg != nil && inOrg.Node == inOrg.Me.Name {
 				a.handOrg(inOrg)
 			} else if err == nil && inOrg != nil {
 				a.handAcross(cmd.Context(), inOrg)

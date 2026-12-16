@@ -162,7 +162,7 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 		if pre != nil && pre.basis == marksBasis(t, d.Shape) {
 			ref.Marks = pre.marks
 		} else {
-			ref.Marks = judgeRecord(t, d)
+			ref.Marks = cli.JudgeRecord(t, d)
 		}
 		previous := t.Result
 		// A checkpoint records the task's working brief the role wrote beside it, and says when it is over its cap.
@@ -219,7 +219,7 @@ const (
 )
 
 func (a *app) printTaskRecord(s *shift.Shift, t task.Task, kind, revision string, view int) error {
-	return a.printRecord(s, t, kind, recordTask(t, kind, revision), revision, view)
+	return a.printRecord(s, t, kind, cli.RecordTask(t, kind, revision), revision, view)
 }
 
 // printRecord prints revision of the record kept under task src (t's own id, or the task it was carried from).
@@ -285,17 +285,6 @@ func recordGist(d record.Document) string {
 // rev whole: --revision takes a hash's start as well as the hash, as long as one record in all those places has it.
 func resolveRecord(s *shift.Shift, t task.Task, kind, rev string) (string, string, error) {
 	return record.Find(s.Crew.StateDir(), kind, t.RecordSources(kind), rev)
-}
-
-func recordTask(t task.Task, kind, revision string) string {
-	ref := t.Result
-	if kind == "checkpoint" {
-		ref = t.Checkpoint
-	}
-	if ref != nil && ref.Revision == revision && ref.Task != "" {
-		return ref.Task
-	}
-	return t.ID
 }
 
 // recordShape is the shape a record is held to: the role's handoff shape without its lessons section. A shape names

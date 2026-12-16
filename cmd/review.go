@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/review"
 	"github.com/iamnikolie/zmina/internal/route"
@@ -49,7 +48,7 @@ func (a *app) reviewStep(s *shift.Shift, id string) (said []string, err error) {
 	}
 
 	t, ok := byID[task.Normalize(id)]
-	if !ok || branchReviewOf(t) {
+	if !ok || cli.BranchReviewOf(t) {
 		// A review of a whole branch is of no task: its verdict is the lander's to read (branchReviewClosed).
 		return nil, nil
 	}
@@ -195,7 +194,7 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 		Project:  root.Project,
 		Review:   &task.Review{Of: root.ID, Round: round, Head: root.Closed.Review.Head, Depth: depth},
 		Works:    root.Works,
-		AskedFor: reviewAskedFor(s, root, byID, round, rounds, depth, planted.Copy()),
+		AskedFor: cli.ReviewAskedFor(s, root, byID, round, rounds, depth, planted.Copy()),
 	})
 
 	planted.Done(s, root, t)
@@ -230,84 +229,6 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 	}
 
 	return []string{said}, nil
-}
-
-// reviewAskedFor builds the text of the review of root in a round once the review has its id. The review before it is named when
-// it rejected the work: this one is told to check its notes. cp, when set, is the review copy the review reads instead of the
-// work's worktree (auto_review's plant). depth is the review's (auto_review's sample): a deep one asks for a deep check.
-func reviewAskedFor(s *shift.Shift, root task.Task, byID map[string]task.Task, round, rounds int, depth string, cp review.Copy) func(id string) string {
-	prev, _ := review.Made(byID, root.ID, round-1)
-	if prev.Review == nil || prev.Review.Verdict != task.VerdictReject {
-		prev = task.Task{}
-	}
-
-	crewCmd, verify, held := review.Zmina(s), s.Crew.AutoReviewVerify(), review.HeldBeforeOf(byID, root.ID, round)
-
-	return func(id string) string {
-		return review.Asked(review.Text{ID: id, Of: root, Round: round, Rounds: rounds, Prev: prev, Crew: crewCmd, Verify: verify, Held: held,
-			Marks: reviewMarks(s.Crew.StateDir(), root, crewCmd), Copy: cp, Deep: depth == task.DepthDeep})
-	}
-}
-
-// continueReview makes the task a parked review becomes a review again (later take): the same round of the same task, its text
-// built afresh for the new task, and, once it is made, the closing of the task it is of names it (review.Link), so that the loop
-// follows it and its verdict is acted on. It does so only while the task is waiting on that review and the seat is not the author's;
-// any other is taken as the plain task it then is. It returns the task it is a review of. A review of a whole branch is taken up as
-// the same review of the branch and returns no task.
-func continueReview(s *shift.Shift, n *ledger.NewTask, it later.Item, role string) (task.Task, bool) {
-	if it.From == "" {
-		return task.Task{}, false
-	}
-
-	from, err := s.Tasks.Get(it.From)
-	if err != nil || from.Review == nil {
-		return task.Task{}, false
-	}
-
-	// A review of a branch is taken up as the same review, auto_review or not: of the head it was filed at, which its close
-	// compares with the branch's. It is of no task: nothing follows it.
-	if branchReviewOf(from) {
-		n.Review = &task.Review{Branch: from.Review.Branch, Head: from.Review.Head, Round: from.Review.Round}
-		n.Title = from.Title
-
-		if n.Repo == "" {
-			n.Repo, n.Project = from.Repo, from.Project
-		}
-
-		return task.Task{}, false
-	}
-
-	rounds := s.Crew.AutoReviewRounds()
-	if rounds == 0 {
-		return task.Task{}, false
-	}
-
-	root, err := s.Tasks.Get(from.Review.Of)
-	if err != nil || root.State != task.Done || root.Closed == nil || root.Closed.Review == nil || root.Closed.Review.Task != from.ID ||
-		route.Base(role) == route.Base(root.Role) {
-		return task.Task{}, false
-	}
-
-	all, err := s.Tasks.All()
-	if err != nil {
-		return task.Task{}, false
-	}
-
-	byID := make(map[string]task.Task, len(all))
-	for _, t := range all {
-		byID[t.ID] = t
-	}
-
-	// The review taken up again keeps the depth the sample gave it, and so its rounds.
-	n.Review = &task.Review{Of: root.ID, Round: from.Review.Round, Depth: from.Review.Depth}
-	n.Title = review.Title(root)
-	n.AskedFor = reviewAskedFor(s, root, byID, from.Review.Round, review.SampledRounds(byID, root, rounds), from.Review.Depth, review.Copy{})
-
-	if n.Repo == "" {
-		n.Repo, n.Project = from.Repo, from.Project
-	}
-
-	return root, true
 }
 
 // reviewRejected hands a reject back: the author's task is reopened with the reviewer's notes, and the author gets it. A

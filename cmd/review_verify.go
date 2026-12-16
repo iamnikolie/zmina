@@ -101,7 +101,7 @@ func (a *app) reviewFindings(s *shift.Shift, rev task.Task) ([]task.Finding, err
 // reviewParts is what review rev wrote: its result's sections, in the order of its shape, else the note it was closed with.
 func (a *app) reviewParts(s *shift.Shift, rev task.Task) ([]string, error) {
 	if rev.Result != nil {
-		d, err := record.Load(s.Crew.StateDir(), "result", recordTask(rev, "result", rev.Result.Revision), rev.Result.Revision)
+		d, err := record.Load(s.Crew.StateDir(), "result", cli.RecordTask(rev, "result", rev.Result.Revision), rev.Result.Revision)
 		if err != nil {
 			return nil, fmt.Errorf("its result does not read: %w", err)
 		}

@@ -90,6 +90,3 @@ func (a *app) branchReviewClosed(s *shift.Shift, t task.Task) {
 
 	s.Log(t.Role, "review-verdict", t.ID, detail)
 }
-
-// branchReviewOf says whether t is a review of a whole branch rather than of a task.
-func branchReviewOf(t task.Task) bool { return t.Review != nil && t.Review.Branch != "" }

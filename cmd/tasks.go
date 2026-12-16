@@ -211,8 +211,8 @@ func (a *app) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) e
 
 // makeTaskNew makes the task, under the crew lock: on this node, or the request for the node the role is placed on, which it
 // returns to be handed over once the lock is let go.
-func (a *app) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*acrossLine, error) {
-	var across *acrossLine
+func (a *app) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*cli.AcrossLine, error) {
+	var across *cli.AcrossLine
 
 	err := a.WithState(func(s *shift.Shift) error {
 		o.crewPath = s.Crew.Path
@@ -267,7 +267,7 @@ func (a *app) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*a
 // taskNewAway asks the task of another node's ledger when the crew file places the role there (a copy of it, or the whole
 // role): it returns what to hand over once the lock is let go. It returns nil for a role on this node, and sets args[0] to the
 // role without its node.
-func (a *app) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o *taskNewOpts) (*acrossLine, error) {
+func (a *app) taskNewAway(s *shift.Shift, cmd *cobra.Command, args []string, o *taskNewOpts) (*cli.AcrossLine, error) {
 	// A role the crew file places on another node of the crew: the task is asked of that node's ledger, signed,
 	// from the calling role, and made there by its ticker; its id comes back as a receipt.
 	// role@node: one node's copy of a role. Another node's is asked as below; this node's is the bare name.
@@ -647,14 +647,14 @@ func (a *app) taskShowCommand() *cobra.Command {
 			// <node>/T-n: a task of this crew kept on another of its nodes (a lead's worker's), read there as task show
 			// <node>/<crew> T-n reads it; this node's own is read here.
 			if m := cli.FarIDRe.FindStringSubmatch(strings.TrimSpace(args[0])); len(args) == 1 && m != nil && farTaskRe.MatchString(m[2]) {
-				ref, far, err := a.farID(args[0], "T-")
+				ref, far, err := a.FarID(args[0], "T-")
 				switch {
 				case err != nil:
 					return err
-				case far && ref.here:
-					args = []string{ref.id}
+				case far && ref.Here:
+					args = []string{ref.ID}
 				case far:
-					args = []string{ref.node + "/" + a.CrewKey(), ref.id}
+					args = []string{ref.Node + "/" + a.CrewKey(), ref.ID}
 				}
 			}
 
@@ -1366,12 +1366,12 @@ func (a *app) alreadyDone(id string) error {
 
 func (a *app) setTask(id string, st task.State, o taskChange) error {
 	// A worker's task its lead filed on another node is closed or reopened there (lead_across.go).
-	if ref, far, err := a.farID(id, "T-"); err != nil {
+	if ref, far, err := a.FarID(id, "T-"); err != nil {
 		return err
-	} else if far && !ref.here {
+	} else if far && !ref.Here {
 		return a.closeAcross(ref, st, o)
 	} else if far {
-		id = ref.id
+		id = ref.ID
 	}
 
 	var (

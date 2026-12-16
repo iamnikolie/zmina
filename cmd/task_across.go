@@ -41,8 +41,8 @@ var routePickFlags = []string{"route", "kind", "after"}
 // one), from the calling role: the flags it may carry, its repo named as the crew there names it, then the record and the
 // envelope. nil, nil when the task is not one that crosses (acrossOf): the caller refuses it as before. away is the line
 // that refuses it here (PlacedAway's, or AwayCopy's for role@node).
-func (a *app) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, away string, n ledger.NewTask) (*acrossLine, error) {
-	x, err := a.acrossOf(s, role, node, "a task for it")
+func (a *app) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, away string, n ledger.NewTask) (*cli.AcrossLine, error) {
+	x, err := a.AcrossOf(s, role, node, "a task for it")
 
 	// The owner's hand, or a role not placed here: the way it had, its dispatcher there, is said with why this one is not.
 	if fr, rerr := s.Role(s.By); err != nil && (rerr != nil || !s.Crew.PlacedHere(fr)) {
@@ -89,12 +89,12 @@ func (a *app) taskAcross(s *shift.Shift, cmd *cobra.Command, role, node, asked, 
 		head = p.Title
 	}
 
-	line, err := a.queueAcross(s, x, role, mesh.KindTaskRequest, p, head, "")
+	line, err := a.QueueAcross(s, x, role, mesh.KindTaskRequest, p, head, "")
 	if err != nil {
 		return nil, err
 	}
 
-	s.Log(x.From, "task-across", "", fmt.Sprintf("%s for %s on %s: %s", line.rec.RequestID, role, x.Node, line.rec.Head))
+	s.Log(x.From, "task-across", "", fmt.Sprintf("%s for %s on %s: %s", line.Rec.RequestID, role, x.Node, line.Rec.Head))
 
 	return line, nil
 }

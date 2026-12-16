@@ -129,7 +129,7 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 		}
 		return a.PrintJSON(decisions.Groups(s.Crew, all, works, now))
 	case "conflicts":
-		words, bad, err := saidStore(s.Crew).Scan()
+		words, bad, err := cli.SaidStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}

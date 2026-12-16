@@ -29,128 +29,10 @@ import (
 // stages, reconcileCrewLines sends each stage back once as a signed receipt; a refusal goes back as a rejected
 // receipt with its reason (mesh). The sender's record takes them: zmina lines receipts.
 
-// acrossLine is a line, or a request for a task, queued for a role on another node, to hand over once the crew lock is let
-// go.
-type acrossLine struct {
-	me   *mesh.Node
-	env  mesh.Envelope
-	rec  message.CrewLineOut
-	node string
-	// space are the files of the organization's shared space a line between crews names, at their revisions.
-	space []space.Ref
-}
-
-// acrossOf checks a line or a task (what: "a line to it", "a task for it") from the calling role to role's copy on node
-// (role@node; "" for the node its bare name means, as the crew file places it on another node) may go. nil, nil when it is
-// not one that crosses (a crew that is not spread, or that this machine runs nothing of, the dispatcher, a role the file
-// does not have, a node that does not run it): the caller refuses it as before.
-func (a *app) acrossOf(s *shift.Shift, role, node, what string) (*cli.AcrossFrom, error) {
-	r, err := s.Role(role)
-	if err != nil || !s.Crew.Spread() || !s.Crew.Runs() || r.Name == s.Crew.Dispatcher {
-		return nil, nil
-	}
-
-	if node == "" {
-		node = s.Crew.PlacementOf(r)
-	}
-
-	if !s.Crew.HasNode(node) || node == s.Crew.Here || !s.Crew.PlacedOn(r, node) {
-		return nil, nil
-	}
-
-	// The owner's hand, or a role not placed here: refused with the command that does reach the seat there.
-	if fr, err := s.Role(s.By); err != nil || !s.Crew.PlacedHere(fr) {
-		return nil, fmt.Errorf("%s is placed on %s: %s goes from a role of this crew placed here, as itself ($ZMINA_ROLE), "+
-			"and %q is none; the owner reaches it with zmina attach %s %s", role, node, what, s.By,
-			mesh.Address{Node: node, Crew: a.CrewKey()}, role)
-	}
-
-	return a.acrossFromHere(s, node, role+" is placed on "+node, what)
-}
-
-// acrossFromHere is where a typed body to node goes from: the calling role, which has to be a role of this crew placed here, and
-// this crew registered here under its name. head opens a refusal ("analyst is placed on beta").
-func (a *app) acrossFromHere(s *shift.Shift, node, head, what string) (*cli.AcrossFrom, error) {
-	// Only a role writes to a role: the receiver checks the role it is written by is placed on this node.
-	from := s.By
-
-	fr, err := s.Role(from)
-	if err != nil || !s.Crew.PlacedHere(fr) {
-		return nil, fmt.Errorf("%s: %s goes from a role of this crew placed here, as itself ($ZMINA_ROLE), "+
-			"and %q is none; the owner talks to it through zmina attach there", head, what, from)
-	}
-
-	// The receipts and the answer come back to the crew the address names: that has to be this crew file, registered here
-	// under that name, never a name taken from the file's own name or another crew's.
-	key := a.CrewKey()
-	if reg, err := cli.LocalCrew(key); err != nil || !sameFile(reg.Path, s.Crew.Path) {
-		return nil, fmt.Errorf("%s: %s goes from a crew registered on this node, and %s is not one "+
-			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml",
-			head, what, s.Crew.Path)
-	}
-
-	me, err := cli.OpenNode()
-	if err != nil {
-		return nil, err
-	}
-
-	return &cli.AcrossFrom{Me: me, Node: node, Key: key, From: from}, nil
-}
-
-// queueAcross writes a typed body of kind with payload from x's role to role, keeps its record (head and about are what
-// the record shows of it), then queues its envelope: the record first, so its receipts have one to land on.
-func (a *app) queueAcross(s *shift.Shift, x *cli.AcrossFrom, role, kind string, payload any, head, about string) (*acrossLine, error) {
-	me := x.Me
-	to := mesh.Address{Node: x.Node, Crew: x.Key}
-	now := s.Now()
-
-	rid, err := mesh.NewRequestID(me.Name, now)
-	if err != nil {
-		return nil, err
-	}
-
-	b, err := mesh.NewCrewBody(kind, rid, x.From, role, "", payload)
-	if err != nil {
-		return nil, err
-	}
-
-	b.Roam = roamOf(s.Crew, role)
-
-	e, err := me.NewCrewEnvelope(x.Key, to, b, now)
-	if err != nil {
-		return nil, err
-	}
-
-	if peer := cli.PeerOf(me, x.Node); len(e.Body) > peer.Takes() {
-		return nil, fmt.Errorf("%d bytes: %s takes at most %d%s", len(e.Body), x.Node, peer.Takes(), olderPeer(peer))
-	}
-
-	rec := message.CrewLineOut{RequestID: rid, Envelope: e.ID, From: mesh.Address{Node: me.Name, Crew: x.Key}.String(),
-		FromRole: x.From, To: to.String(), ToRole: role, Task: about, Head: cli.TellHead(head), Sent: now.UTC()}
-	if kind != mesh.KindCrewLine {
-		rec.Kind = kind
-	}
-
-	store := cli.CrewLineStore(s.Crew)
-	if err := store.PruneOut(now, message.CrewLineKeep); err != nil {
-		return nil, err
-	}
-
-	if err := store.SaveOut(rec); err != nil {
-		return nil, err
-	}
-
-	if err := me.Queue(e); err != nil {
-		return nil, err
-	}
-
-	return &acrossLine{me: me, env: e, rec: rec, node: x.Node}, nil
-}
-
 // lineAcross writes and queues a line from the calling role to role's copy on node ("" for the node the crew file places
 // it on, another one): the record first, then the envelope. nil, nil when the line is not one that crosses (acrossOf).
-func (a *app) lineAcross(s *shift.Shift, role, node, text, taskID string) (*acrossLine, error) {
-	x, err := a.acrossOf(s, role, node, "a line to it")
+func (a *app) lineAcross(s *shift.Shift, role, node, text, taskID string) (*cli.AcrossLine, error) {
+	x, err := a.AcrossOf(s, role, node, "a line to it")
 	if x == nil || err != nil {
 		return nil, err
 	}
@@ -167,58 +49,58 @@ func (a *app) lineAcross(s *shift.Shift, role, node, text, taskID string) (*acro
 		about = x.Me.Name + " " + t.ID
 	}
 
-	line, err := a.queueAcross(s, x, role, mesh.KindCrewLine, mesh.CrewLine{Text: text, Task: about}, text, about)
+	line, err := a.QueueAcross(s, x, role, mesh.KindCrewLine, mesh.CrewLine{Text: text, Task: about}, text, about)
 	if err != nil {
 		return nil, err
 	}
 
-	s.Log(x.From, "line-across", taskID, fmt.Sprintf("%s to %s on %s: %s", line.rec.RequestID, role, x.Node, line.rec.Head))
+	s.Log(x.From, "line-across", taskID, fmt.Sprintf("%s to %s on %s: %s", line.Rec.RequestID, role, x.Node, line.Rec.Head))
 
 	return line, nil
 }
 
 // handAcross says the line or task request is queued, then hands it to its node now when that node is reachable (the ticker tries
 // within a minute otherwise), and says where it is.
-func (a *app) handAcross(ctx context.Context, x *acrossLine) {
-	fmt.Fprintf(a.Out, "queued %s: a %s for %s on %s\n", x.rec.RequestID, crewRecordNoun(x.rec), crewLineTarget(x.rec), x.node)
+func (a *app) handAcross(ctx context.Context, x *cli.AcrossLine) {
+	fmt.Fprintf(a.Out, "queued %s: a %s for %s on %s\n", x.Rec.RequestID, crewRecordNoun(x.Rec), crewLineTarget(x.Rec), x.Node)
 	a.sayNames(x)
 
-	me := x.me
+	me := x.Me
 	me.CrewLines = a.crewLinesFrom()
 	me.OrgLines = true
 
 	ok := false
 
-	for _, s := range me.Sync(ctx, a.Transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), x.node,
+	for _, s := range me.Sync(ctx, a.Transport(), []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), x.Node,
 		cli.PeerTimeout, 0, time.Now) {
 		ok = ok || s.Err == nil
 	}
 
-	switch problem, _ := me.PendingError(x.env.ID); {
-	case !queued(me, x.env.ID):
-		fmt.Fprintf(a.Out, "handed over to %s: %s\n", x.node, a.crewLineWhere(x.rec))
+	switch problem, _ := me.PendingError(x.Env.ID); {
+	case !queued(me, x.Env.ID):
+		fmt.Fprintf(a.Out, "handed over to %s: %s\n", x.Node, a.crewLineWhere(x.Rec))
 	case problem != "":
 		fmt.Fprintf(a.Out, "it waits here: %s\n", problem)
 	case !ok:
 		fmt.Fprintf(a.Out, "it goes with the next sync (the ticker, every minute) — zmina node ls\n")
 	default:
-		fmt.Fprintf(a.Out, "%s did not take it yet: it goes with the next sync\n", x.node)
+		fmt.Fprintf(a.Out, "%s did not take it yet: it goes with the next sync\n", x.Node)
 	}
 
-	if x.rec.IsTask() {
+	if x.Rec.IsTask() {
 		fmt.Fprintf(a.Out, "receipts: zmina lines receipts show %s (created, with the task's id on %s, or refused, with why)\n",
-			x.rec.RequestID, x.node)
+			x.Rec.RequestID, x.Node)
 
 		return
 	}
 
-	if x.rec.IsFar() {
-		fmt.Fprintf(a.Out, "receipts: zmina lines receipts show %s (taken on %s, or refused, with why)\n", x.rec.RequestID, x.node)
+	if x.Rec.IsFar() {
+		fmt.Fprintf(a.Out, "receipts: zmina lines receipts show %s (taken on %s, or refused, with why)\n", x.Rec.RequestID, x.Node)
 
 		return
 	}
 
-	fmt.Fprintf(a.Out, "receipts: zmina lines receipts show %s (queued, submitted, read as %s takes it)\n", x.rec.RequestID, x.rec.ToRole)
+	fmt.Fprintf(a.Out, "receipts: zmina lines receipts show %s (queued, submitted, read as %s takes it)\n", x.Rec.RequestID, x.Rec.ToRole)
 }
 
 // crewLineTarget is the role a sent line or task request is for, as its writer names it: the role, or <crew>/<role> for
@@ -275,18 +157,6 @@ func (a *app) crewLineWhere(rec message.CrewLineOut) string {
 	}
 
 	return "no receipt yet"
-}
-
-// sameFile reports whether two paths name one file: the same path, or the same file through a link.
-func sameFile(x, y string) bool {
-	if cli.SamePath(x, y) {
-		return true
-	}
-
-	fx, err1 := os.Stat(x)
-	fy, err2 := os.Stat(y)
-
-	return err1 == nil && err2 == nil && os.SameFile(fx, fy)
 }
 
 func mustAddr(s string) mesh.Address {
@@ -487,22 +357,6 @@ func crewLineRefusal(s *shift.Shift, from mesh.Address, b mesh.CrewBody, what st
 	}
 
 	return ""
-}
-
-// roamOf is the holder record of role that goes on a body for it, nil when the role does not roam: the receiver takes it
-// when it is later than its own.
-func roamOf(c *crew.Crew, role string) *mesh.RoamHolder {
-	r := c.Roles[c.Canonical(role)]
-	if !c.Roams(r) {
-		return nil
-	}
-
-	h := c.HolderOf(r)
-	if h.Node == "" {
-		return nil
-	}
-
-	return &mesh.RoamHolder{Role: role, Holder: h.Node, Epoch: h.Epoch, Hop: h.Hop}
 }
 
 // crewWriterRefusal is the writer's half of crewLineRefusal: this crew spread over nodes and run here, the writer's node one of
