@@ -1,4 +1,4 @@
-package cmd
+package learning
 
 import (
 	"context"
@@ -29,7 +29,7 @@ var learnSeat func(model string) lesson.Seat
 // learnNow is the pass's clock: a test steps it.
 var learnNow = time.Now
 
-func (a *app) learnPassCommand() *cobra.Command {
+func (a *area) learnPassCommand() *cobra.Command {
 	var dry, scheduled bool
 
 	c := &cobra.Command{
@@ -50,7 +50,7 @@ func (a *app) learnPassCommand() *cobra.Command {
 
 // learnPass is one weekly pass on the crew that carries learn: judge, gather, ask the seat, write the revision and
 // the owner's question. It makes no task.
-func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
+func (a *area) learnPass(ctx context.Context, dry, scheduled bool) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -240,7 +240,7 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 }
 
 // learnRunPass is the pass's work out of the lock; budget is what its seat may spend.
-func (a *app) learnRunPass(ctx context.Context, c *crew.Crew, st learn.State, now time.Time, budget float64,
+func (a *area) learnRunPass(ctx context.Context, c *crew.Crew, st learn.State, now time.Time, budget float64,
 	dry bool,
 ) (learn.Result, error) {
 	var res learn.Result
@@ -393,7 +393,7 @@ func (a *app) learnRunPass(ctx context.Context, c *crew.Crew, st learn.State, no
 
 // learnAsk puts the week's question on the owner's list: a candidate or nothing, nothing recommended, so a question
 // left to lapse starts nothing.
-func (a *app) learnAsk(c *crew.Crew, cands []learn.Candidate, rev int) (string, error) {
+func (a *area) learnAsk(c *crew.Crew, cands []learn.Candidate, rev int) (string, error) {
 	opts := make([]string, 0, len(cands)+1)
 	for _, cd := range cands {
 		opts = append(opts, learn.Option(cd))
@@ -425,7 +425,7 @@ func (a *app) learnAsk(c *crew.Crew, cands []learn.Candidate, rev int) (string, 
 // learnExamples fills the input's examples from this node's crews: the newest MaxExamples events of each risen signal in
 // the days given, the detail cut and scanned as a lesson is (a finding drops the example whole). It returns the tasks
 // each signal fell on, all of them, for the cost.
-func (a *app) learnExamples(in *learn.Input, first, last string) map[string]map[string]bool {
+func (a *area) learnExamples(in *learn.Input, first, last string) map[string]map[string]bool {
 	tasks := map[string]map[string]bool{}
 	want := map[string]bool{}
 
@@ -482,7 +482,7 @@ func (a *app) learnExamples(in *learn.Input, first, last string) map[string]map[
 }
 
 // learnCost is what the tasks each signal fell on cost, from this node's transcripts since then.
-func (a *app) learnCost(tasks map[string]map[string]bool, since time.Time) []learn.SigCost {
+func (a *area) learnCost(tasks map[string]map[string]bool, since time.Time) []learn.SigCost {
 	prices, err := cost.Load(cli.PricesPath())
 	if err != nil {
 		return nil

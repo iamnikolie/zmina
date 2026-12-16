@@ -181,31 +181,6 @@ func TestTellRefusesACrewThatIsNotRunning(t *testing.T) {
 	require.ErrorContains(t, err, "Its live crew: box/ops")
 }
 
-// farBox is a second node of this owner in its own home, reached through a helper process, with one crew named ops.
-func farBox(t *testing.T, homeA, from string) string {
-	t.Helper()
-
-	homeB := t.TempDir()
-	ops := filepath.Join(homeB, ".zmina", "ops", "crew.yaml")
-	require.NoError(t, os.MkdirAll(filepath.Dir(ops), 0o700))
-	require.NoError(t, os.WriteFile(ops, []byte("name: acme\nnamespace: "+filepath.Join(homeB, "ns")+"\ndir: "+homeB+
-		"\nroles:\n  dispatcher:\n  dev:\n"), 0o600))
-
-	r, err := mesh.Init(filepath.Join(homeB, ".zmina", "mesh"), "box")
-	require.NoError(t, err)
-	g, err := mesh.SignRequest(filepath.Join(homeA, ".zmina", "mesh"), r, time.Now())
-	require.NoError(t, err)
-	require.NoError(t, mesh.Accept(filepath.Join(homeB, ".zmina", "mesh"), g))
-
-	script := filepath.Join(t.TempDir(), "box-zmina")
-	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\nHOME='"+homeB+"' ZMINA_TELL_RECEIPTS_PROCESS=1 exec '"+
-		os.Args[0]+"' -test.run='^TestTellReceiptsHelperProcess$' -- \"$@\"\n"), 0o700))
-	_, _, err = zm(t, from, "node", "peer", "add", "box", "--cmd", script)
-	require.NoError(t, err)
-
-	return ops
-}
-
 // TestTellAsksTheFarNode: the far node tells how its crews stand in its signed hello; tell asks before it queues, and
 // names a crew of that name it knows of, as that and no more.
 func TestTellAsksTheFarNode(t *testing.T) {

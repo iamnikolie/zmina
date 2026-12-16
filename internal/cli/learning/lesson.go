@@ -1,4 +1,4 @@
-package cmd
+package learning
 
 import (
 	"context"
@@ -30,9 +30,9 @@ var lessonSeat func(model string) lesson.Seat
 // lessonTrigger stands in for the trigger test (claude plugin eval) in tests.
 var lessonTrigger lesson.TriggerTest
 
-func init() { register(groupPlumbing, (*app).lessonCommand) }
+func init() { commands.Add(cli.GroupPlumbing, build((*area).lessonCommand)) }
 
-func (a *app) lessonCommand() *cobra.Command {
+func (a *area) lessonCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "lesson",
 		Short: "Lessons the roles learned: add one, list them; a daily triage offers them as one draft MR (lessons: on)",
@@ -44,7 +44,7 @@ func (a *app) lessonCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) lessonAddCommand() *cobra.Command {
+func (a *area) lessonAddCommand() *cobra.Command {
 	var (
 		why, applies, inFile, taskID, file, role string
 	)
@@ -130,7 +130,7 @@ func readInput(file string) ([]byte, error) {
 	return raw, nil
 }
 
-func (a *app) lessonLsCommand() *cobra.Command {
+func (a *area) lessonLsCommand() *cobra.Command {
 	var all bool
 
 	c := &cobra.Command{
@@ -164,7 +164,7 @@ func (a *app) lessonLsCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) lessonShowCommand() *cobra.Command {
+func (a *area) lessonShowCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "show <id>",
 		Short: "One lesson whole",
@@ -192,7 +192,7 @@ func (a *app) lessonShowCommand() *cobra.Command {
 	}
 }
 
-func (a *app) lessonDropCommand() *cobra.Command {
+func (a *area) lessonDropCommand() *cobra.Command {
 	var reason string
 
 	c := &cobra.Command{
@@ -229,7 +229,7 @@ func (a *app) lessonDropCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) lessonTriageCommand() *cobra.Command {
+func (a *area) lessonTriageCommand() *cobra.Command {
 	var dry, scheduled bool
 
 	c := &cobra.Command{
@@ -248,7 +248,7 @@ func (a *app) lessonTriageCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) lessonRevertCommand() *cobra.Command {
+func (a *area) lessonRevertCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "revert <id>",
 		Short: "Take back a lesson zmina merged itself (lessons.merge: auto): revert its commit on the branch (owner's hand); its rule is not filed or merged again",
@@ -344,7 +344,7 @@ func (a *app) lessonRevertCommand() *cobra.Command {
 
 // lessonTriage runs one triage: the start under the lock (is one due, which lessons, mark it running), the seat and
 // the git work outside it, then the record under the lock again.
-func (a *app) lessonTriage(ctx context.Context, dry, scheduled bool) error {
+func (a *area) lessonTriage(ctx context.Context, dry, scheduled bool) error {
 	var run lesson.Run
 
 	err := a.WithState(func(s *shift.Shift) error {
@@ -427,7 +427,7 @@ func (a *app) lessonTriage(ctx context.Context, dry, scheduled bool) error {
 	return err
 }
 
-func (a *app) printPlan(res lesson.Result) {
+func (a *area) printPlan(res lesson.Result) {
 	for _, ap := range res.Merged {
 		state := "to land"
 		if res.AutoPushed {
@@ -473,7 +473,7 @@ func (a *app) printPlan(res lesson.Result) {
 
 // lessonsBeat is the ticker's part: follow the open lessons MR (hourly) and start the day's run when one is due. The
 // run goes in a process of its own, so a beat never waits for the seat.
-func (a *app) lessonsBeat(now time.Time) {
+func (a *area) lessonsBeat(now time.Time) {
 	var (
 		c       *crew.Crew
 		st      lesson.RunState
@@ -525,7 +525,7 @@ var lessonFinished = lesson.Finished
 // lessonsFollow looks at the open MR: the owner marked its todo done, or it is merged or gone on the remote. Then
 // its lessons are settled, the todo is done, and the roles' checkout is brought up to it (or the owner gets the one
 // command). While it is open, its todo tells how many new lessons wait.
-func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now time.Time) {
+func (a *area) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now time.Time) {
 	open := st.Open
 
 	ownerDone := false
@@ -661,4 +661,4 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 
 // spawnLessonRun starts `zmina lesson triage --scheduled` for the crew in a process of its own, its output in the
 // lessons dir.
-func (a *app) spawnLessonRun(c *crew.Crew) { lesson.Spawn(c, "triage") }
+func (a *area) spawnLessonRun(c *crew.Crew) { lesson.Spawn(c, "triage") }

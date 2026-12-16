@@ -124,12 +124,12 @@ func TestReadGuardCommand(t *testing.T) {
 func zm(t *testing.T, crewFile string, args ...string) (string, string, error) {
 	t.Helper()
 
-	return clitest.Run(t, crewFile, Commands(), args...)
+	return clitest.Run(t, crewFile, Area().Commands(), args...)
 }
 
 // testRoot is a fresh root of this area's commands.
 func testRoot(out, errw *bytes.Buffer) *cobra.Command {
-	root, _ := clitest.Root(out, errw, Commands())
+	root, _ := clitest.Root(out, errw, Area().Commands())
 
 	return root
 }

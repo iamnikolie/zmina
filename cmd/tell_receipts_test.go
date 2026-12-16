@@ -19,28 +19,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-// TestTellReceiptsHelperProcess is the far node's zmina in TestTellReceiptsAcrossNodes: what --cmd runs.
-func TestTellReceiptsHelperProcess(t *testing.T) {
-	if os.Getenv("ZMINA_TELL_RECEIPTS_PROCESS") != "1" {
-		return
-	}
-
-	for i, arg := range os.Args {
-		if arg == "--" {
-			root := NewRoot(os.Stdout, os.Stderr)
-			root.SetArgs(os.Args[i+1:])
-
-			if root.Execute() != nil {
-				os.Exit(1)
-			}
-
-			os.Exit(0)
-		}
-	}
-
-	t.Fatal("missing child command")
-}
-
 func outStore(t *testing.T, file string) message.TellStore {
 	t.Helper()
 
@@ -63,23 +41,6 @@ func setStage(t *testing.T, file, id, stage string) {
 		// Not committed yet: no receipt goes for it in this pass.
 		return a.reconcileMessages(s)
 	}))
-}
-
-func outboxBodies(t *testing.T) []string {
-	t.Helper()
-
-	me, err := mesh.Open(cli.MeshDir())
-	require.NoError(t, err)
-
-	out, err := me.Outbox()
-	require.NoError(t, err)
-
-	var bodies []string
-	for _, e := range out {
-		bodies = append(bodies, e.Body)
-	}
-
-	return bodies
 }
 
 // TestTellReceiptsAcrossNodes: a plain line to another node comes back as queued in the same session; submitted

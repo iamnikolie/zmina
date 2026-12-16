@@ -90,6 +90,13 @@ var allowed = map[string][]string{
 var legacyFrom = map[string]bool{"cmd": true}
 
 // edgeError says why the import of to from a file of from breaks the layers, or "" when it does not.
+// integrationEdge reports whether an import is one an area's integration tests make: its external test package
+// (<area>_test) runs the whole tree through cmd and reaches the area's own code, the rest of its internals through
+// its export_test.go.
+func integrationEdge(from, to string) bool {
+	return layerOf(from) == area && (layerOf(to) == entry || layerOf(to) == area && areaOf(to) == areaOf(from))
+}
+
 func edgeError(from, to string, test bool) string {
 	lf, lt := layerOf(from), layerOf(to)
 
@@ -120,6 +127,15 @@ func edgeError(from, to string, test bool) string {
 	}
 
 	return fmt.Sprintf("%s imports %s", lf, lt)
+}
+
+// An area's integration tests may run the whole tree and their own area's code; never another area's.
+func TestIntegrationEdges(t *testing.T) {
+	assert.True(t, integrationEdge("internal/cli/learning", "cmd"))
+	assert.True(t, integrationEdge("internal/cli/learning", "internal/cli/learning"))
+	assert.False(t, integrationEdge("internal/cli/learning", "internal/cli/reading"))
+	assert.False(t, integrationEdge("internal/cli", "cmd"))
+	assert.False(t, integrationEdge("internal/shift", "cmd"))
 }
 
 // The rule itself, on edges made up for it.
@@ -208,6 +224,7 @@ func TestLayers(t *testing.T) {
 		}
 
 		test := strings.HasSuffix(path, "_test.go")
+		external := test && strings.HasSuffix(f.Name.Name, "_test")
 
 		for _, imp := range f.Imports {
 			p, _ := strconv.Unquote(imp.Path.Value)
@@ -216,6 +233,10 @@ func TestLayers(t *testing.T) {
 			}
 
 			to := strings.TrimPrefix(strings.TrimPrefix(p, module), "/")
+			if external && integrationEdge(from, to) {
+				continue
+			}
+
 			if why := edgeError(from, to, test); why != "" {
 				name, _ := filepath.Rel(root, path)
 				bad = append(bad, fmt.Sprintf("%s imports %s: %s", name, to, why))

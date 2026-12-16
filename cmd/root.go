@@ -71,7 +71,7 @@ func (a *app) copy() app {
 
 // wired is a's run with what cmd composes into each shift it builds: the version and Compose (composeShift).
 func (a *app) wired() *cli.App {
-	a.Version = version
+	a.Version, a.Beats = version, areaBeats
 	if a.Compose == nil {
 		a.Compose = a.composeShift
 	}
@@ -86,6 +86,10 @@ func (a *app) wired() *cli.App {
 
 	return a.App
 }
+
+// Wire composes run as cmd composes its own: the version, the areas' work for the beat and what each shift it builds
+// gets. The areas' integration tests build their runs with it.
+func Wire(run *cli.App) *cli.App { return (&app{App: run}).wired() }
 
 // ForCrew is this run aimed at one crew file (cli.App.Aimed), as cmd's app.
 func (a *app) ForCrew(path string) *app { return &app{App: a.Aimed(path)} }

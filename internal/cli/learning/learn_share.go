@@ -1,4 +1,4 @@
-package cmd
+package learning
 
 import (
 	"context"
@@ -47,7 +47,7 @@ func verifiedLesson(ctx context.Context, path, place, id, probe string) (lesson.
 	return export, nil
 }
 
-func (a *app) learnExportCommand() *cobra.Command {
+func (a *area) learnExportCommand() *cobra.Command {
 	var probe string
 	c := &cobra.Command{Use: "export-lesson LS-n", Hidden: true, Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -67,7 +67,7 @@ func (a *app) learnExportCommand() *cobra.Command {
 	return c
 }
 
-type shareResult struct {
+type ShareResult struct {
 	Source  lesson.Export `json:"source"`
 	To      string        `json:"to"`
 	Role    string        `json:"role"`
@@ -77,7 +77,7 @@ type shareResult struct {
 	Added   bool          `json:"added"`
 }
 
-func (a *app) readShare(ctx context.Context, place, id, probe string) (lesson.Export, error) {
+func (a *area) readShare(ctx context.Context, place, id, probe string) (lesson.Export, error) {
 	places, err := a.CoordPlaces([]string{place}, "", false)
 	if err != nil {
 		return lesson.Export{}, err
@@ -108,47 +108,47 @@ func (a *app) readShare(ctx context.Context, place, id, probe string) (lesson.Ex
 	return x, nil
 }
 
-func (a *app) receiveShare(x lesson.Export, place, id, probe, role, approve string) (shareResult, error) {
+func (a *area) receiveShare(x lesson.Export, place, id, probe, role, approve string) (ShareResult, error) {
 	s, err := a.NewShift()
 	if err != nil {
-		return shareResult{}, err
+		return ShareResult{}, err
 	}
 	l, err := shift.TryLockAs(s.Crew.StateDir(), shift.LockOpts{Verb: "learn share"})
 	if err != nil {
-		return shareResult{}, err
+		return ShareResult{}, err
 	}
 	defer l.Release()
 	s.State = l.State
 	s.FoldWas()
 	a.ActAs(s)
 	if err := a.OwnerHandIn(s, "learn share"); err != nil {
-		return shareResult{}, err
+		return ShareResult{}, err
 	}
 	if _, err := s.Crew.Role(role); err != nil {
-		return shareResult{}, err
+		return ShareResult{}, err
 	}
 	now := time.Now().UTC()
 	if x.At.Before(now.Add(-coord.Fresh)) || x.At.After(now.Add(coord.ClockSkew)) {
-		return shareResult{}, errors.New("stale lesson preview")
+		return ShareResult{}, errors.New("stale lesson preview")
 	}
 	if err := x.Check(s.Crew, place, id, probe); err != nil {
-		return shareResult{}, err
+		return ShareResult{}, err
 	}
 	x.Probe = ""
 	to := a.CoordHere()
-	r := shareResult{Source: x, To: to, Role: role, Receipt: x.Receipt(to, role)}
+	r := ShareResult{Source: x, To: to, Role: role, Receipt: x.Receipt(to, role)}
 	if approve == "" {
 		return r, nil
 	}
 	saved, added, err := cli.LessonStore(s.Crew).Receive(x, to, role, approve, now)
 	if err != nil {
-		return shareResult{}, err
+		return ShareResult{}, err
 	}
 	r.LocalID, r.State, r.Added = saved.ID, saved.State, added
 	return r, nil
 }
 
-func (a *app) learnShareCommand() *cobra.Command {
+func (a *area) learnShareCommand() *cobra.Command {
 	var role, approve string
 	var asJSON bool
 	c := &cobra.Command{Use: "share [node/]crew LS-n", Short: "Preview a verified rule from another crew and optionally file it for local triage", Args: cobra.ExactArgs(2),

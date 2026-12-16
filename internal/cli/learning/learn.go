@@ -1,4 +1,4 @@
-package cmd
+package learning
 
 import (
 	"context"
@@ -26,7 +26,7 @@ import (
 
 // learnCarrier is the crew of this node that carries learn: the first one, in the cockpit's order, whose crew file
 // turns it on. One is enough; a second one with it on counts nothing, so there is one history a node.
-func (a *app) learnCarrier() *crew.Crew {
+func (a *area) learnCarrier() *crew.Crew {
 	for _, uc := range cli.LocalCrews(a.ExtraCrew()) {
 		c, err := crew.Load(uc.Path)
 		if err == nil && c.Learn.On {
@@ -39,7 +39,7 @@ func (a *app) learnCarrier() *crew.Crew {
 
 // learnCrews are every crew of this user on this node, as the cockpit finds them, whether or not it turns learn on:
 // counting is reading their event logs. A crew file that does not load is still counted, on this machine's clock.
-func (a *app) learnCrews() []learn.Crew {
+func (a *area) learnCrews() []learn.Crew {
 	var out []learn.Crew
 
 	for _, uc := range cli.LocalCrews(a.ExtraCrew()) {
@@ -58,7 +58,7 @@ func (a *app) learnCrews() []learn.Crew {
 // learnBeat is the ticker's part, on the crew that carries learn: once a day, after midnight on its clock, it
 // counts every crew of the node up to yesterday into the history, from the day after the last one it holds (or as far
 // back as a log goes, the first time). No model, no network.
-func (a *app) learnBeat(now time.Time) {
+func (a *area) learnBeat(now time.Time) {
 	c, err := a.LoadCrew()
 	if err != nil || !c.Learn.On {
 		return
@@ -126,7 +126,7 @@ func (a *app) learnBeat(now time.Time) {
 // rows it added. A crew's newest day, counted the morning after, carries the zmina that counted it. A crew whose clock
 // is behind the carrier's is counted up to its own yesterday at now: a day still running there is never written, as a
 // written day is not counted again; the next beat adds it.
-func (a *app) learnCount(c *crew.Crew, last string, now time.Time) (int, error) {
+func (a *area) learnCount(c *crew.Crew, last string, now time.Time) (int, error) {
 	store := learn.StoreOf(c)
 
 	have, err := store.Load()
@@ -160,7 +160,7 @@ func (a *app) learnCount(c *crew.Crew, last string, now time.Time) (int, error) 
 
 		for i := range got {
 			if got[i].Day == last {
-				got[i].Version = version
+				got[i].Version = a.Version
 			}
 		}
 
@@ -173,7 +173,7 @@ func (a *app) learnCount(c *crew.Crew, last string, now time.Time) (int, error) 
 }
 
 // logCrew writes an event to a crew's log, by the ticker.
-func (a *app) logCrew(c *crew.Crew, event, detail string) {
+func (a *area) logCrew(c *crew.Crew, event, detail string) {
 	_ = logCrewErr(c, event, detail)
 }
 
@@ -186,7 +186,7 @@ func logCrewErr(c *crew.Crew, event, detail string) error {
 
 // learnRows are the rows of every crew of this node from first to last: the history's where it has them, a count of
 // the logs for the rest (so the table is there with learn off, and has today's view before the beat ran).
-func (a *app) learnRows(first, last string) ([]learn.Row, []string) {
+func (a *area) learnRows(first, last string) ([]learn.Row, []string) {
 	var (
 		have     []learn.Row
 		problems []string
@@ -311,9 +311,9 @@ func peerLearn(ctx context.Context, p mesh.Peer, weeks int) (learn.Cells, error)
 	return learn.Cells{}, cli.FirstLine(errors.Join(errs...))
 }
 
-func init() { register(groupOwner, (*app).learnCommand) }
+func init() { commands.Add(cli.GroupOwner, build((*area).learnCommand)) }
 
-func (a *app) learnCommand() *cobra.Command {
+func (a *area) learnCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "learn",
 		Short: "zmina's count of its own shifts: hard signals a day per crew and role, and what rose",
@@ -325,7 +325,7 @@ func (a *app) learnCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) learnCountsCommand() *cobra.Command {
+func (a *area) learnCountsCommand() *cobra.Command {
 	var (
 		weeks       int
 		all, asJSON bool
@@ -389,7 +389,7 @@ model, no network (--all asks the mesh's nodes for their numbers).`,
 }
 
 // learnClock is the clock the days are cut on: the crew that carries learn's, else this crew's, else this machine's.
-func (a *app) learnClock() *time.Location {
+func (a *area) learnClock() *time.Location {
 	if c := a.learnCarrier(); c != nil {
 		return c.Location()
 	}

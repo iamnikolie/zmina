@@ -11,11 +11,11 @@ import (
 // area is the run as this area's commands see it.
 type area struct{ *cli.App }
 
-// commands are the area's commands, each added by its own file.
+// commands are the area's commands (and its work for the beat), each added by its own file.
 var commands cli.Registry
 
-// Commands are the area's commands, for cmd to add: sim hangs under sys.
-func Commands() []cli.Command { return commands.Commands() }
+// Area is what the area adds to the run, for cmd to compose.
+func Area() *cli.Registry { return &commands }
 
 // build is a constructor over the area as one over the run: the same run, wrapped.
 func build(f func(*area) *cobra.Command) func(*cli.App) *cobra.Command {

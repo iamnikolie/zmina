@@ -43,8 +43,8 @@ func (a *app) addTopCommands(root *cobra.Command) {
 	}
 
 	// The areas that moved out of cmd (docs/cli-layers.md), over the same run.
-	for _, commands := range areas {
-		if err := cli.AddTo(root, a.App, commands()); err != nil {
+	for _, r := range areas {
+		if err := cli.AddTo(root, a.App, r.Commands()); err != nil {
 			panic(err)
 		}
 	}

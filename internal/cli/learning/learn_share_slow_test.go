@@ -1,6 +1,6 @@
 //go:build slow
 
-package cmd
+package learning_test
 
 import (
 	"encoding/json"
@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/learning"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/retro"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -62,7 +63,7 @@ func TestLearnShareVerifiedCandidateAndRetry(t *testing.T) {
 	args := []string{"learn", "share", "ops", "LS-1", "--as", "dispatcher", "--json"}
 	dst := cli.LessonStore(mustCrew(t, file))
 	out := coordRun(t, file, args...)
-	var preview shareResult
+	var preview learning.ShareResult
 	require.NoError(t, json.Unmarshal([]byte(out), &preview))
 	require.Equal(t, source.Rule, preview.Source.Rule)
 	require.Equal(t, "laptop/ops", preview.Source.Place)
@@ -76,7 +77,7 @@ func TestLearnShareVerifiedCandidateAndRetry(t *testing.T) {
 	approve := append(args, "--approve", preview.Receipt)
 	for i := range 2 {
 		out = coordRun(t, file, approve...)
-		var result shareResult
+		var result learning.ShareResult
 		require.NoError(t, json.Unmarshal([]byte(out), &result))
 		require.Equal(t, i == 0, result.Added)
 		require.Equal(t, "LS-1", result.LocalID)
@@ -163,19 +164,19 @@ func TestLearnRetroAndShareCertifiedPeer(t *testing.T) {
 	require.NotContains(t, out, "private")
 	require.Contains(t, out, "box/ops")
 	require.Contains(t, out, "laptop/default")
-	a := &app{App: &cli.App{CrewFile: file}}
-	local, err := a.retroReport(t.Context(), "acme", report.Window, time.Now(), false)
+	a := over(&cli.App{CrewFile: file})
+	local, err := a.RetroReport(t.Context(), "acme", report.Window, time.Now(), false)
 	require.NoError(t, err)
 	require.Len(t, local.Crews, 1)
 	require.Contains(t, strings.Join(local.Problems, " "), "remote member excluded")
 	args := []string{"learn", "share", "box/ops", "LS-1", "--as", "dispatcher", "--json"}
 	out = coordRun(t, file, args...)
-	var preview shareResult
+	var preview learning.ShareResult
 	require.NoError(t, json.Unmarshal([]byte(out), &preview))
 	require.Equal(t, source.Commit, preview.Source.Commit)
 	require.NotContains(t, out, "private")
 	out = coordRun(t, file, append(args, "--approve", preview.Receipt)...)
-	var result shareResult
+	var result learning.ShareResult
 	require.NoError(t, json.Unmarshal([]byte(out), &result))
 	require.True(t, result.Added)
 	require.Equal(t, "box/ops", result.Source.Place)

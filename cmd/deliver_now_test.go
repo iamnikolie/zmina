@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -139,15 +138,6 @@ func (n *nowRoles) up(t *testing.T, file string, beat time.Time) {
 			n.hook(t, file, name, "startup")
 		}
 	}
-}
-
-func stateOf(t *testing.T, file string) *shift.State {
-	t.Helper()
-
-	st, err := shift.Read(filepath.Dir(file))
-	require.NoError(t, err)
-
-	return st
 }
 
 func TestSendWhenIdleDeliversWithinTheCommand(t *testing.T) {

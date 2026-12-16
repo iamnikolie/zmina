@@ -1,4 +1,4 @@
-package cmd
+package learning_test
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/learning"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/learn"
@@ -21,7 +22,7 @@ import (
 
 // learnWeekCrew is a carrier with the weekly pass on and a rise to pass over; seat answers each model run with its
 // budget.
-func learnWeekCrew(t *testing.T, now time.Time, seat func(budget float64) float64) (*app, *crew.Crew) {
+func learnWeekCrew(t *testing.T, now time.Time, seat func(budget float64) float64) (*learning.Learning, *crew.Crew) {
 	t.Helper()
 
 	repo, _ := learnRepo(t)
@@ -31,13 +32,13 @@ func learnWeekCrew(t *testing.T, now time.Time, seat func(budget float64) float6
 	c, err := crew.Load(path)
 	require.NoError(t, err)
 
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
+	a := over(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path})
 
 	// The rise is in the history: a log lost later still has something to pass over.
-	_, err = a.learnCount(c, learn.Yesterday(now, c.Location()), now)
+	_, err = a.LearnCount(c, learn.Yesterday(now, c.Location()), now)
 	require.NoError(t, err)
 
-	learnSeat = func(string) lesson.Seat {
+	*learning.LearnSeat = func(string) lesson.Seat {
 		return func(_ context.Context, _, _, _ string, budget float64) ([]byte, error) {
 			out, err := json.Marshal(map[string]any{"total_cost_usd": seat(budget),
 				"structured_output": map[string]any{"candidates": []any{}}})
@@ -45,7 +46,7 @@ func learnWeekCrew(t *testing.T, now time.Time, seat func(budget float64) float6
 			return out, err
 		}
 	}
-	t.Cleanup(func() { learnSeat = nil; learnNow = time.Now })
+	t.Cleanup(func() { *learning.LearnSeat = nil; *learning.LearnNow = time.Now })
 
 	return a, c
 }
@@ -73,9 +74,9 @@ func TestLearnLogOnlySpendBecomesDurable(t *testing.T) {
 	})
 
 	// An older zmina wrote this week's cost to the log only.
-	require.NoError(t, logCrewErr(c, "learn-cost", "$3.00"))
+	require.NoError(t, learning.LogCrewErr(c, "learn-cost", "$3.00"))
 
-	require.NoError(t, a.learnPass(context.Background(), false, false))
+	require.NoError(t, a.LearnPass(context.Background(), false, false))
 	require.Equal(t, []float64{1}, budgets, "the log's spend is taken off the budget")
 
 	monday := learn.Monday(now, c.Location())
@@ -84,7 +85,7 @@ func TestLearnLogOnlySpendBecomesDurable(t *testing.T) {
 	// The log goes: the week keeps what it spent.
 	require.NoError(t, os.Remove(c.Layout().Events()))
 	learnWake(t, c)
-	require.NoError(t, a.learnPass(context.Background(), false, false))
+	require.NoError(t, a.LearnPass(context.Background(), false, false))
 	require.Equal(t, []float64{1, 0.5}, budgets)
 	assert.InDelta(t, 4.0, learn.LoadState(c).WeekSpent(monday), 0.001)
 }
@@ -100,21 +101,21 @@ func TestLearnClockExcursionDoesNotRefundTheWeek(t *testing.T) {
 		return budget
 	})
 
-	require.NoError(t, a.learnPass(context.Background(), false, false))
+	require.NoError(t, a.LearnPass(context.Background(), false, false))
 	require.Equal(t, []float64{4}, budgets)
 
 	// The clock steps a week ahead and a pass runs there, then it comes back and the log is lost.
-	learnNow = func() time.Time { return now.AddDate(0, 0, 7) }
+	*learning.LearnNow = func() time.Time { return now.AddDate(0, 0, 7) }
 	learnWake(t, c)
-	_ = a.learnPass(context.Background(), false, false)
+	_ = a.LearnPass(context.Background(), false, false)
 
-	learnNow = func() time.Time { return now }
+	*learning.LearnNow = func() time.Time { return now }
 
 	require.NoError(t, os.Remove(c.Layout().Events()))
 	learnWake(t, c)
 
 	ran := len(budgets)
-	require.NoError(t, a.learnPass(context.Background(), false, false))
+	require.NoError(t, a.LearnPass(context.Background(), false, false))
 	assert.Len(t, budgets, ran, "the week's budget stays spent: no model run")
 
 	st := learn.LoadState(c)
@@ -154,7 +155,7 @@ func TestLearnOldStateKeepsItsWeek(t *testing.T) {
 	assert.NotContains(t, saved, "spent")
 	assert.Equal(t, map[string]any{monday: 3.0}, saved["weeks"])
 
-	require.NoError(t, a.learnPass(context.Background(), false, false))
+	require.NoError(t, a.LearnPass(context.Background(), false, false))
 	assert.Equal(t, []float64{1}, budgets, "the old week's spend is off the budget")
 }
 

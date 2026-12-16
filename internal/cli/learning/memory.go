@@ -1,4 +1,4 @@
-package cmd
+package learning
 
 import (
 	"context"
@@ -157,7 +157,7 @@ func memoryDue(c *crew.Crew, st memoryState, now time.Time) []string {
 
 // memoryBeat is the ticker's part: when a memory directory of the crew is due, it starts `zmina memory tidy
 // --scheduled` in a process of its own, its output in memory/run.log. None while the Claude plan is held.
-func (a *app) memoryBeat(now time.Time) {
+func (a *area) memoryBeat(now time.Time) {
 	c, err := a.LoadCrew()
 	if err != nil || !c.Memory.On() {
 		return
@@ -193,9 +193,9 @@ func (a *app) memoryBeat(now time.Time) {
 	}
 }
 
-func init() { register(groupSetup, (*app).memoryCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).memoryCommand)) }
 
-func (a *app) memoryCommand() *cobra.Command {
+func (a *area) memoryCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "memory",
 		Short: "zmina's memory pass: a model tidies the Claude auto memory of the crew's directories (MEMORY.md and its files)",
@@ -207,7 +207,7 @@ func (a *app) memoryCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) memoryTidyCommand() *cobra.Command {
+func (a *area) memoryTidyCommand() *cobra.Command {
 	var (
 		dir            string
 		dry, scheduled bool
@@ -260,7 +260,7 @@ func memoryLock(c *crew.Crew) (func(), bool) {
 }
 
 // memoryTidy runs the pass: on the directories due (scheduled), on every one of the crew's or the one named (by hand).
-func (a *app) memoryTidy(ctx context.Context, out io.Writer, only, mode string, dry, scheduled bool) error {
+func (a *area) memoryTidy(ctx context.Context, out io.Writer, only, mode string, dry, scheduled bool) error {
 	c, err := a.LoadCrew()
 	if err != nil {
 		return err
@@ -340,7 +340,7 @@ func (a *app) memoryTidy(ctx context.Context, out io.Writer, only, mode string, 
 // memoryOne tidies one directory: the snapshot, the model's plan, the check, and (not dry) the archive, the change, the
 // record, the owner's todo item and the cost in the log. A run that asked the model is recorded even when it failed;
 // the ticker tries a failed directory again a day later (memoryRetry).
-func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir, mode string, dry bool) (memoryRun, error) {
+func (a *area) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir, mode string, dry bool) (memoryRun, error) {
 	before, err := memory.Read(dir)
 	if err != nil {
 		return memoryRun{}, err
@@ -419,7 +419,7 @@ func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir, m
 }
 
 // memoryAsk puts the run's look on the owner's todo; its id, or empty when it could not be written.
-func (a *app) memoryAsk(c *crew.Crew, title, text string) string {
+func (a *area) memoryAsk(c *crew.Crew, title, text string) string {
 	var id string
 
 	_ = a.WithState(func(s *shift.Shift) error {
@@ -480,7 +480,7 @@ func memoryRuns(c *crew.Crew) []memoryRun {
 	return out
 }
 
-func (a *app) memoryLsCommand() *cobra.Command {
+func (a *area) memoryLsCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "ls",
 		Short: "The crew's memory directories with their index size, and the runs",
@@ -546,7 +546,7 @@ func memoryRunLine(r memoryRun) string {
 	return fmt.Sprintf("%s  %s  $%.2f  %s", r.ID, cli.TildeHome(r.Dir), r.Cost, what)
 }
 
-func (a *app) memoryRun(c *crew.Crew, id string) (memoryRun, error) {
+func (a *area) memoryRun(c *crew.Crew, id string) (memoryRun, error) {
 	for _, r := range memoryRuns(c) {
 		if r.ID == id {
 			return r, nil
@@ -556,7 +556,7 @@ func (a *app) memoryRun(c *crew.Crew, id string) (memoryRun, error) {
 	return memoryRun{}, fmt.Errorf("no memory run %s: zmina memory ls", id)
 }
 
-func (a *app) memoryShowCommand() *cobra.Command {
+func (a *area) memoryShowCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "show <run>",
 		Short: "One run: what it did, each file it dropped and why",
@@ -600,7 +600,7 @@ func (a *app) memoryShowCommand() *cobra.Command {
 	}
 }
 
-func (a *app) memoryRevertCommand() *cobra.Command {
+func (a *area) memoryRevertCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "revert <run>",
 		Short: "Put a memory directory back as it was before a run (what is there now is archived first)",

@@ -37,7 +37,8 @@ a table in the test; base is a fixed list (`txt`, `fsx`, `tmux`, `events`, `host
 3. Domain and base import no area, no `internal/cli`, no `cmd`; base imports no domain. A test file may also import
    the domain below its own layer (fsx's tests read every store).
 4. Production code never imports `internal/cli/clitest`.
-5. Only `cmd` imports areas. Tests that need the whole tree live in `cmd` (the integration tests).
+5. Only `cmd` imports areas. An area's integration tests, its external test package (`<area>_test`), may import
+   `cmd` to run the whole tree and their own area; nothing else imports `cmd`.
 6. `cmd` holds no logic: the root, the version, composition (which area's commands hang where, aliases, help groups).
 
 The checks turn on as each package moves, with a list of legacy edges still allowed in `cmd` that only shrinks. What
@@ -84,11 +85,14 @@ fields stay with the `ui` area, outside `App`.
 
 ## Go mechanics
 
-- An area cannot add methods to `cli.App`. Each area has its own `type commands struct{ *cli.App }`; its command
+- An area cannot add methods to `cli.App`. Each area has its own `type area struct{ *cli.App }`; its command
   constructors are methods on it. Embedding is not virtual dispatch: an `App` method never calls an area's.
 - Registration: each command file's `init` adds a factory to its area's registry (`func(*cli.App) *cobra.Command`, a
-  closure that wraps the same `*cli.App` pointer of the run in the area's `commands`). The area exports one entry
-  point, `Commands()`, that `cmd` calls. Factories, never built commands: every root is fresh. A duplicate path fails.
+  closure that wraps the same `*cli.App` pointer of the run in the area's type). The area exports one entry point,
+  `Area()`, its `*cli.Registry`, that `cmd` composes. Factories, never built commands: every root is fresh. A
+  duplicate path fails.
+- Work an area does on the ticker's beat is registered by name (`Registry.AddBeat`); the beat calls
+  `App.Beat(name, now)` in its own order, so the order stays in one place and no area imports the beat's.
 - `cmd` composes: it builds the root, asks each area for its commands, hangs them under their parents (`sys` gathers
   children from several areas), adds aliases, help groups and the pre-run hook.
 - `sim` runs whole command lines through a fresh root. `cmd` puts its factories on the run: `App.Root` builds the
@@ -109,10 +113,17 @@ fields stay with the `ui` area, outside `App`.
   handed a root constructor. It never imports `cmd`.
 - The sandbox in `cmd/main_test.go` (clears the live crew's and session's environment, its own HOME and tmux, no source
   commits or syncs, subprocess re-entry) is a `TestMain` every new test package gets before its first test runs.
-- An area's own tests build only its commands. Tests that need several areas, the whole tree, the hook lines
-  (`hooks_contract_test.go`), by-name lines or aliases stay in `cmd`.
-- Test seams are explicit dependencies, not private state exported for a test (`testCrew` sets `hasTranscript`,
-  `diskFree`, `loginRead` today).
+- An area's tests move with it. A test of its own commands and code is an internal test (`package <area>`) over
+  `clitest.Run` with the area's commands. A test that also runs commands of other areas (todo, task, log...) is an
+  integration test in the area's external test package (`package <area>_test`): it runs the whole tree through
+  `cmd.NewRoot`, builds its runs with `cmd.Wire`, and reaches the area's internals and seams through the area's
+  `export_test.go` (`learning.Over(run).LearnPass(...)`, `*learning.LearnSeat = ...`).
+- The whole-tree fixtures (a node home, a far node reached through a helper process, the outbox) take a
+  `clitest.Runner`, so `cmd`'s tests and the areas' integration tests share them.
+- Beats `cmd` still holds that an area's tests run (todo, plugin delivery) are registered by name like the areas'
+  beats until their area moves.
+- Tests that are about several areas at once, the hook lines (`hooks_contract_test.go`), by-name lines or aliases stay
+  in `cmd`.
 
 ## Proof that nothing changed
 

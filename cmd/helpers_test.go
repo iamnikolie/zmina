@@ -3,17 +3,10 @@ package cmd
 import (
 	"bytes"
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
-	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/doctor"
-	"github.com/iamnikolie/zmina/internal/tmux"
-	"github.com/stretchr/testify/require"
 )
 
 // zm runs one command line against a crew file, as a fresh process would.
@@ -29,56 +22,23 @@ func zm(t *testing.T, crewFile string, args ...string) (string, string, error) {
 	return out.String(), errb.String(), err
 }
 
-// fakeClaude prints its arguments and an input line (a ❯ under a rule), logs every line it takes to typed.log next
-// to itself, echoes it and ends on /exit. C-c drops what is typed and draws a fresh input line, as Claude Code does.
-// bash, not sh: dash (Debian's sh) runs the INT trap only once read returns, so C-c would draw nothing.
-const fakeClaude = `#!/usr/bin/env bash
-echo "claude $*"
-prompt() { printf '───\n❯ '; }
-trap 'echo; prompt' INT
-prompt
-while :; do
-  read l || { [ $? -gt 128 ] && continue; exit 0; }
-  echo "$l" >> "$(dirname "$0")/typed.log"
-  [ "$l" = /exit ] && exit 0
-  echo "got: $l"
-  prompt
-done
-`
+// The fixtures every area's tests share (internal/cli/clitest), by their old names here.
+const fakeClaude = clitest.FakeClaude
 
-// testCrew writes a crew file in a temp dir with its own tmux server and a fake claude (fakeClaude), and returns
-// its path. The tmux server is killed after the test.
+var (
+	mustRead  = clitest.MustRead
+	mustCrew  = clitest.MustCrew
+	stateOf   = clitest.StateOf
+	signalsOf = clitest.SignalsOf
+	withTop   = clitest.WithTop
+)
+
+// testCrew is clitest.Crew with what cmd's own beat would read of the machine kept out of the test: its free space and
+// whether claude's login holds.
 func testCrew(t *testing.T, roles string) string {
 	t.Helper()
-	// Tests must not discover the operator's mesh or crew files through HOME.
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	t.Setenv("ZMINA_ROLE", "")
 
-	dir := t.TempDir()
-	name := fmt.Sprintf("t%d", time.Now().UnixNano()%1_000_000_000)
-
-	claude := filepath.Join(dir, "claude")
-	require.NoError(t, os.WriteFile(claude, []byte(fakeClaude), 0o700))
-
-	path := filepath.Join(dir, "crew.yaml")
-	require.NoError(t, os.WriteFile(path, []byte(fmt.Sprintf(`name: %s
-namespace: %s
-dir: %s
-claude: %s
-remote_control: false
-roles:
-  dispatcher:
-    boot: hello
-%s`, name, filepath.Join(dir, "ns"), dir, claude, roles)), 0o600))
-
-	t.Cleanup(func() { tmux.KillServer("zmina-" + name) })
-
-	// The fake claude keeps no transcripts: a resume test names any session it likes. TestUpResumeThatEndsAtOnce puts
-	// the real check back.
-	keep := cli.HasTranscript
-	cli.HasTranscript = func(string, string) bool { return true }
-	t.Cleanup(func() { cli.HasTranscript = keep })
+	path := clitest.Crew(t, roles)
 
 	// The free space of the machine the tests run on is no business of theirs: a crew has room unless a test says not.
 	keepFree := diskFree
@@ -93,20 +53,10 @@ roles:
 	return path
 }
 
-func mustRead(t *testing.T, path string) []byte {
-	t.Helper()
+// The whole-tree fixtures (internal/cli/clitest) over cmd's root.
+func nodeHome(t *testing.T) (def, ops string)        { return clitest.NodeHome(t, zm) }
+func farBox(t *testing.T, homeA, from string) string { return clitest.FarBox(t, homeA, from, zm) }
 
-	raw, err := os.ReadFile(path)
-	require.NoError(t, err)
+var outboxBodies = clitest.OutboxBodies
 
-	return raw
-}
-
-func mustCrew(t *testing.T, file string) *crew.Crew {
-	t.Helper()
-
-	c, err := crew.Load(file)
-	require.NoError(t, err)
-
-	return c
-}
+func TestTellReceiptsHelperProcess(t *testing.T) { clitest.HelperProcess(t, NewRoot) }

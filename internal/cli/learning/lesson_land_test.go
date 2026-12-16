@@ -1,4 +1,4 @@
-package cmd
+package learning_test
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/learning"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
@@ -21,10 +22,10 @@ import (
 func landSeat(t *testing.T, widen bool) {
 	t.Helper()
 
-	was := lessonSeat
-	t.Cleanup(func() { lessonSeat = was })
+	was := (*learning.LessonSeat)
+	t.Cleanup(func() { *learning.LessonSeat = was })
 
-	lessonSeat = func(string) lesson.Seat {
+	*learning.LessonSeat = func(string) lesson.Seat {
 		return func(_ context.Context, _, _, schema string, _ float64) ([]byte, error) {
 			var structured any = lesson.Plan{Items: []lesson.Item{
 				{ID: "LS-1", Verdict: "every", File: "CLAUDE.md", New: "- Say which file a result is in.", Reason: "all"},
@@ -72,7 +73,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 
 	var landed asks.Ask
 
-	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).ReadState(func(s *shift.Shift) error {
+	require.NoError(t, (over(&cli.App{CrewFile: file})).ReadState(func(s *shift.Shift) error {
 		l, err := cli.LessonStore(s.Crew).Get("LS-1")
 		require.NoError(t, err)
 		assert.Equal(t, testgit.Run(t, origin, "rev-parse", "main"), l.Commit)
@@ -107,7 +108,7 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, todo, "Lesson did not hold: LS-1")
 
-	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).ReadState(func(s *shift.Shift) error {
+	require.NoError(t, (over(&cli.App{CrewFile: file})).ReadState(func(s *shift.Shift) error {
 		l, err := cli.LessonStore(s.Crew).Get("LS-1")
 		require.NoError(t, err)
 		assert.True(t, l.Relapsed)

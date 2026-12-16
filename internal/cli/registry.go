@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -39,10 +40,11 @@ type Command struct {
 	Build  func(*App) *cobra.Command
 }
 
-// Registry is an area's top-level commands, added by each command's own file in its init: no shared list to edit. The
-// area exports them (Commands) for cmd, which composes the root.
+// Registry is an area's commands and its work for the beat, added by each command's own file in its init: no shared
+// list to edit. The area exports it (Area) for cmd, which composes the root.
 type Registry struct {
 	commands []Command
+	beats    []Beat
 }
 
 // Add registers a top-level command: build is its constructor over the run, group its help group.
@@ -53,6 +55,20 @@ func (r *Registry) Add(group string, build func(*App) *cobra.Command) {
 // Commands are the commands registered, in the order their files' init functions ran (the order means nothing:
 // cobra lists commands by name).
 func (r *Registry) Commands() []Command { return r.commands }
+
+// Beat is work an area does on the ticker's beat, by name: the beat calls each one in its own order (App.Beat).
+type Beat struct {
+	Name string
+	Run  func(a *App, now time.Time)
+}
+
+// AddBeat registers work for the ticker's beat under name.
+func (r *Registry) AddBeat(name string, run func(a *App, now time.Time)) {
+	r.beats = append(r.beats, Beat{Name: name, Run: run})
+}
+
+// Beats are the area's work for the ticker's beat.
+func (r *Registry) Beats() []Beat { return r.beats }
 
 // AddUnder registers a command that hangs under the command parent (zmina sys sim): build is its constructor over
 // the run.

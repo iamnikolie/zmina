@@ -1,4 +1,4 @@
-package cmd
+package learning
 
 import (
 	"context"
@@ -21,7 +21,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func (a *app) learnRetroCommand() *cobra.Command {
+func (a *area) learnRetroCommand() *cobra.Command {
 	var week, org, probe string
 	var n int
 	var asJSON bool
@@ -126,7 +126,7 @@ func retroLocal(path, place, probe string, w retro.Window, now time.Time) (retro
 	return result, nil
 }
 
-func (a *app) retroReport(ctx context.Context, org string, w retro.Window, now time.Time, peers bool) (retro.Report, error) {
+func (a *area) retroReport(ctx context.Context, org string, w retro.Window, now time.Time, peers bool) (retro.Report, error) {
 	if org == "" {
 		c, err := retroLocal(a.CrewPath(), a.CoordHere(), "", w, now)
 		if err != nil {
@@ -190,7 +190,7 @@ func (a *app) retroReport(ctx context.Context, org string, w retro.Window, now t
 	return retro.Collect(org, w, now, crews, missing), nil
 }
 
-func (a *app) weeklyRetro(c *crew.Crew, now time.Time) error {
+func (a *area) weeklyRetro(c *crew.Crew, now time.Time) error {
 	dir, name := learn.Dir(c), c.Learn.Retro
 	w, err := retro.Weeks(now, "", 4)
 	if err != nil {
@@ -206,7 +206,7 @@ func (a *app) weeklyRetro(c *crew.Crew, now time.Time) error {
 	return retro.Archive(dir, report)
 }
 
-func (a *app) printRetro(r retro.Report) {
+func (a *area) printRetro(r retro.Report) {
 	fmt.Fprintf(a.Out, "Completed weeks UTC · %d crew locations · current backlog at %s\n", len(r.Crews), r.At.UTC().Format(time.RFC3339))
 	for _, p := range r.Problems {
 		fmt.Fprintln(a.Out, "partial ·", p)

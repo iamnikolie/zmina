@@ -1,4 +1,4 @@
-package cmd
+package learning
 
 import (
 	"fmt"
@@ -17,7 +17,7 @@ import (
 
 // learnFollow is the beat's part after the count: the owner's answer to the week's question (a pick becomes a task,
 // nothing else does), and the verdicts of the picks whose window has passed. Under the learn lock.
-func (a *app) learnFollow(c *crew.Crew, st *learn.State, now time.Time) {
+func (a *area) learnFollow(c *crew.Crew, st *learn.State, now time.Time) {
 	if st.Open != nil {
 		a.learnAnswered(c, st, now)
 	}
@@ -85,7 +85,7 @@ func (a *app) learnFollow(c *crew.Crew, st *learn.State, now time.Time) {
 // learnAnswered reads the owner's answer once the question is closed: the candidate it names becomes a task for the seat
 // the routes give project zmina; nothing, or a lapse (its recommendation is nothing), makes none. A pick whose task
 // could not be made, nor the dispatcher told, keeps the question open: the next beat tries again.
-func (a *app) learnAnswered(c *crew.Crew, st *learn.State, now time.Time) {
+func (a *area) learnAnswered(c *crew.Crew, st *learn.State, now time.Time) {
 	ask, err := cli.AskStore(c).Get(st.Open.Ask)
 	if err != nil || ask.Open() {
 		return
@@ -143,7 +143,7 @@ func (a *app) learnAnswered(c *crew.Crew, st *learn.State, now time.Time) {
 // by is saved before the first try, so a try after a crash or a lost save finds it too. A task found dropped (its
 // worktree was not made) is no task of the pick's: another is made, at once after the first such, a day after the last
 // one after that, so a git that keeps failing does not leave a dropped task each beat.
-func (a *app) learnTask(c *crew.Crew, st *learn.State, cd learn.Candidate, now time.Time) (string, error) {
+func (a *area) learnTask(c *crew.Crew, st *learn.State, cd learn.Candidate, now time.Time) (string, error) {
 	open := st.Open
 
 	mark := fmt.Sprintf("zmina learn %s (the owner picked it on %s)", cd.ID, open.Ask)
@@ -194,7 +194,7 @@ func (a *app) learnTask(c *crew.Crew, st *learn.State, cd learn.Candidate, now t
 
 	var id string
 
-	err := a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
+	err := a.Aimed(c.Path).WithState(func(s *shift.Shift) error {
 		s.By = "zmina"
 
 		pick, err := a.PickRole(s, cli.RouteAsk{Project: "zmina"}, true, "", []string{text})

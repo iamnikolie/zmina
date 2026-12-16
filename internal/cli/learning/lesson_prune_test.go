@@ -1,4 +1,4 @@
-package cmd
+package learning_test
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/learning"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -52,10 +53,10 @@ func withPruneSeat(t *testing.T) *int {
 	t.Helper()
 
 	calls := 0
-	was := lessonSeat
-	t.Cleanup(func() { lessonSeat = was })
+	was := (*learning.LessonSeat)
+	t.Cleanup(func() { *learning.LessonSeat = was })
 
-	lessonSeat = func(string) lesson.Seat {
+	*learning.LessonSeat = func(string) lesson.Seat {
 		return func(_ context.Context, _, _, schema string, _ float64) ([]byte, error) {
 			calls++
 
@@ -125,7 +126,7 @@ func TestLessonPruneEndToEnd(t *testing.T) {
 
 	var text string
 
-	a := &app{App: &cli.App{Out: os.Stdout, Err: os.Stderr, CrewFile: file}}
+	a := over(&cli.App{Out: os.Stdout, Err: os.Stderr, CrewFile: file})
 	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		ask, err := cli.AskStore(s.Crew).Get(pst.Open.Todo)
 		require.NoError(t, err)
@@ -158,7 +159,7 @@ func TestLessonPruneEndToEnd(t *testing.T) {
 	testgit.Run(t, other, "commit", "-q", "-m", "Prune rules")
 	testgit.Run(t, other, "push", "-q", "origin", "main", ":"+branch)
 
-	a.pruneBeat(time.Now().Add(lesson.CheckEvery))
+	a.PruneBeat(time.Now().Add(lesson.CheckEvery))
 
 	pst, err = lesson.LoadPruneState(cli.LessonDir(c))
 	require.NoError(t, err)

@@ -20,8 +20,8 @@ func (a *app) sysCommands() []*cobra.Command {
 		a.rotationCommand())
 
 	// The areas that moved out of cmd hang their plumbing under sys too (zmina sys sim).
-	for _, commands := range areas {
-		if err := cli.AddChildren(sys, a.App, commands()); err != nil {
+	for _, r := range areas {
+		if err := cli.AddChildren(sys, a.App, r.Commands()); err != nil {
 			panic(err)
 		}
 	}

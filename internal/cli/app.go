@@ -2,6 +2,7 @@ package cli
 
 import (
 	"io"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -47,5 +48,18 @@ type App struct {
 	// Compose, Root, Wire): for a command that runs other command lines in this process, as zmina sim does (nil:
 	// none; cmd sets them for every run it builds).
 	Root func(run *App) *cobra.Command
-	Wire func(run *App)
+	// Beats are the areas' work for the ticker's beat by name (Registry.AddBeat), set by cmd.
+	Beats map[string]func(a *App, now time.Time)
+	Wire  func(run *App)
+}
+
+// Beat runs the areas' work for the ticker's beat registered under name. A name no area registered is a bug in the
+// composition: it panics.
+func (a *App) Beat(name string, now time.Time) {
+	run, ok := a.Beats[name]
+	if !ok {
+		panic("zmina: no beat " + name)
+	}
+
+	run(a, now)
 }

@@ -1,4 +1,4 @@
-package cmd
+package learning_test
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/learning"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/learn"
@@ -29,14 +30,14 @@ func TestReview564LogFailureKeepsSpentBudget(t *testing.T) {
 	path := learnHome(t, "learn:\n  weekly: on\n  repo: "+repo+"\n", map[string][]events.Event{"default": {
 		{TS: now.AddDate(0, 0, -40), Event: "up"}, {TS: now.AddDate(0, 0, -1), Event: "panic"},
 	}})
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
+	a := over(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path})
 	c, err := crew.Load(path)
 	require.NoError(t, err)
-	_, err = a.learnCount(c, learn.Yesterday(now, c.Location()), now)
+	_, err = a.LearnCount(c, learn.Yesterday(now, c.Location()), now)
 	require.NoError(t, err)
 	eventPath := c.Layout().Events()
 	calls := 0
-	learnSeat = func(string) lesson.Seat {
+	*learning.LearnSeat = func(string) lesson.Seat {
 		return func(_ context.Context, _, _, _ string, budget float64) ([]byte, error) {
 			calls++
 			t.Logf("model invocation %d budget %.2f", calls, budget)
@@ -47,15 +48,15 @@ func TestReview564LogFailureKeepsSpentBudget(t *testing.T) {
 			return []byte(`{"total_cost_usd":4,"is_error":true,"result":"failed after spending its budget"}`), nil
 		}
 	}
-	t.Cleanup(func() { learnSeat = nil })
-	require.Error(t, a.learnPass(context.Background(), false, false))
+	t.Cleanup(func() { *learning.LearnSeat = nil })
+	require.Error(t, a.LearnPass(context.Background(), false, false))
 	assert.InDelta(t, 4.0, learn.LoadState(c).Reserved, 0.001, "the cost the log did not take is held")
-	_ = a.learnPass(context.Background(), false, false)
+	_ = a.LearnPass(context.Background(), false, false)
 	assert.Equal(t, 1, calls, "failure to persist cost must not allow a second full-budget model call")
 
 	// The log is writable again: the next pass writes the held cost first, and the week has nothing left to give.
 	require.NoError(t, os.Remove(eventPath))
-	_ = a.learnPass(context.Background(), false, false)
+	_ = a.LearnPass(context.Background(), false, false)
 	assert.Equal(t, 1, calls)
 	assert.InDelta(t, 4.0, learnSpent(t, c, now), 0.001)
 	assert.Zero(t, learn.LoadState(c).Reserved)
@@ -82,8 +83,8 @@ func TestReview564PickRestartDoesNotDuplicate(t *testing.T) {
 	require.NoError(t, err)
 	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
 	require.NoError(t, learn.SaveState(c, st))
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
-	a.learnAnswered(c, &st, now)
+	a := over(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path})
+	a.LearnAnswered(c, &st, now)
 	require.Nil(t, st.Open, "first try creates task")
 	first, err := cli.TaskStore(c).Highest()
 	require.NoError(t, err)
@@ -91,7 +92,7 @@ func TestReview564PickRestartDoesNotDuplicate(t *testing.T) {
 	// A process dies or its learn state save fails after task creation, before Open.After/Open completion is saved.
 	restarted := learn.LoadState(c)
 	require.NotNil(t, restarted.Open)
-	a.learnAnswered(c, &restarted, now.Add(time.Minute))
+	a.LearnAnswered(c, &restarted, now.Add(time.Minute))
 	highest, err := cli.TaskStore(c).Highest()
 	require.NoError(t, err)
 	assert.Equal(t, first, highest, "the same answered owner pick must not create another task after restart")
@@ -121,8 +122,8 @@ func TestReview564UnknownVersionsAreNotVerifiedCoverage(t *testing.T) {
 	tk, err := cli.TaskStore(c).Add(task.Task{Role: "dispatcher", State: task.Done, Repo: repo, Branch: "zmina/t-1", Base: "main", Fork: fork}, now)
 	require.NoError(t, err)
 	st := learn.State{Picks: []learn.Pick{{ID: "2026-11-01 C-1", Signal: "stuck", Base: 4, Task: tk.ID, Crews: []string{"default"}}}}
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
-	a.learnFollow(c, &st, now)
+	a := over(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path})
+	a.LearnFollow(c, &st, now)
 	require.Equal(t, fix, st.Picks[0].Commit)
 	require.Equal(t, learn.AddDays(ship, 1), st.Picks[0].From)
 	assert.NotEqual(t, learn.Helped, st.Picks[0].Verdict, "a window with no known deployed version on any day cannot establish helped")
@@ -141,14 +142,14 @@ func TestReview564NewPassDoesNotAbandonOpenChoice(t *testing.T) {
 	st := learn.State{Passed: learn.Monday(now.AddDate(0, 0, -7), c.Location()), Open: &learn.Open{Ask: q.ID, Day: learn.AddDays(learn.Yesterday(now, c.Location()), -3),
 		Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Earlier fix"}}, Base: map[string]float64{"stuck": 4}, Crews: []string{"default"}}}
 	require.NoError(t, learn.SaveState(c, st))
-	learnSeat = func(string) lesson.Seat {
+	*learning.LearnSeat = func(string) lesson.Seat {
 		return func(context.Context, string, string, string, float64) ([]byte, error) {
 			return []byte(`{"total_cost_usd":1,"structured_output":{"candidates":[{"signal":"panic","title":"New fix","evidence":"e","cause":"c","change":"x","forecast":"f","risk":"r"}]}}`), nil
 		}
 	}
-	t.Cleanup(func() { learnSeat = nil })
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
-	_ = a.learnPass(context.Background(), false, true)
+	t.Cleanup(func() { *learning.LearnSeat = nil })
+	a := over(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path})
+	_ = a.LearnPass(context.Background(), false, true)
 	st = learn.LoadState(c)
 	old, err := cli.AskStore(c).Get(q.ID)
 	require.NoError(t, err)
@@ -157,7 +158,7 @@ func TestReview564NewPassDoesNotAbandonOpenChoice(t *testing.T) {
 	if old.Open() {
 		_, err = cli.AskStore(c).Close(q.ID, asks.Answered, "C-1", now)
 		require.NoError(t, err)
-		a.learnAnswered(c, &st, now)
+		a.LearnAnswered(c, &st, now)
 		assert.Len(t, st.Picks, 1, "the owner's answer to the earlier still-open question must not be silently ignored")
 	}
 }
@@ -174,8 +175,8 @@ func TestReview564OwnTaskCanReachObservation(t *testing.T) {
 	require.NoError(t, err)
 	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: learn.AddDays(learn.Yesterday(now, c.Location()), -30),
 		Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}, Base: map[string]float64{"stuck": 4}, Crews: []string{"default"}}}
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
-	a.learnAnswered(c, &st, now.AddDate(0, 0, -25))
+	a := over(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path})
+	a.LearnAnswered(c, &st, now.AddDate(0, 0, -25))
 	require.Len(t, st.Picks, 1)
 	tk, err := cli.TaskStore(c).Get(st.Picks[0].Task)
 	require.NoError(t, err)
@@ -204,7 +205,7 @@ func TestReview564OwnTaskCanReachObservation(t *testing.T) {
 	}
 	_, err = learn.StoreOf(c).Add(rows, learn.AddDays(last, 1))
 	require.NoError(t, err)
-	a.learnFollow(c, &st, now)
+	a.LearnFollow(c, &st, now)
 	assert.NotEmpty(t, st.Picks[0].From, "the loop's own task is done, its fix is merged and counted, but observation must start")
 	assert.NotEmpty(t, st.Picks[0].Commit, "the loop must bind the deployed candidate it created")
 }
@@ -219,19 +220,19 @@ func TestReview575BudgetSurvivesHistoryLoss(t *testing.T) {
 			}})
 			c, err := crew.Load(path)
 			require.NoError(t, err)
-			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
-			_, err = a.learnCount(c, learn.Yesterday(now, c.Location()), now)
+			a := over(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path})
+			_, err = a.LearnCount(c, learn.Yesterday(now, c.Location()), now)
 			require.NoError(t, err)
 			calls := 0
-			learnSeat = func(string) lesson.Seat {
+			*learning.LearnSeat = func(string) lesson.Seat {
 				return func(_ context.Context, _, _, _ string, budget float64) ([]byte, error) {
 					calls++
 					t.Logf("model invocation %d budget %.2f", calls, budget)
 					return []byte(`{"total_cost_usd":4,"is_error":true,"result":"failed after full budget"}`), nil
 				}
 			}
-			t.Cleanup(func() { learnSeat = nil })
-			require.Error(t, a.learnPass(context.Background(), false, false))
+			t.Cleanup(func() { *learning.LearnSeat = nil })
+			require.Error(t, a.LearnPass(context.Background(), false, false))
 			require.Equal(t, 1, calls)
 			require.InDelta(t, 4.0, learnSpent(t, c, now), 0.001)
 			if mode == "truncation" {
@@ -253,7 +254,7 @@ func TestReview575BudgetSurvivesHistoryLoss(t *testing.T) {
 				t.Logf("rotation constants MaxSize=%d Generations=%d", events.MaxSize, events.Generations)
 			}
 			t.Logf("spend after %s %.2f, state reserved %.2f", mode, learnSpent(t, c, now), learn.LoadState(c).Reserved)
-			_ = a.learnPass(context.Background(), false, false)
+			_ = a.LearnPass(context.Background(), false, false)
 			assert.Equal(t, 1, calls, "weekly cap must survive normal history rotation or truncation")
 		})
 	}
@@ -273,8 +274,8 @@ func TestReview575WorktreeFailureIsRetried(t *testing.T) {
 	require.NoError(t, err)
 	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
 	require.NoError(t, learn.SaveState(c, st))
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
-	a.learnAnswered(c, &st, now)
+	a := over(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path})
+	a.LearnAnswered(c, &st, now)
 	require.NotNil(t, st.Open, "failed worktree keeps question for retry")
 	tk, err := cli.TaskStore(c).Get("T-1")
 	require.NoError(t, err)
@@ -284,7 +285,7 @@ func TestReview575WorktreeFailureIsRetried(t *testing.T) {
 	restarted := learn.LoadState(c)
 	require.NotNil(t, restarted.Open)
 	require.NotNil(t, restarted.Open.After)
-	a.learnAnswered(c, &restarted, now.Add(time.Minute))
+	a.LearnAnswered(c, &restarted, now.Add(time.Minute))
 	if assert.Len(t, restarted.Picks, 1) {
 		picked, err := cli.TaskStore(c).Get(restarted.Picks[0].Task)
 		require.NoError(t, err)
@@ -311,11 +312,11 @@ func TestLearnDroppedTaskIsRetriedADayLater(t *testing.T) {
 	require.NoError(t, err)
 
 	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
+	a := over(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path})
 
 	for range 3 {
 		require.NotNil(t, st.Open, "a dropped task is not the pick's")
-		a.learnAnswered(c, &st, now)
+		a.LearnAnswered(c, &st, now)
 	}
 
 	highest, err := cli.TaskStore(c).Highest()
@@ -324,7 +325,7 @@ func TestLearnDroppedTaskIsRetriedADayLater(t *testing.T) {
 	require.NotNil(t, st.Open)
 	assert.Contains(t, st.Open.Failed, "T-2 was dropped")
 
-	a.learnAnswered(c, &st, now.Add(learn.TaskRetry+time.Minute))
+	a.LearnAnswered(c, &st, now.Add(learn.TaskRetry+time.Minute))
 
 	highest, err = cli.TaskStore(c).Highest()
 	require.NoError(t, err)
@@ -348,18 +349,18 @@ func TestLearnStateThatDoesNotReadStartsNoPass(t *testing.T) {
 	require.NoError(t, os.WriteFile(state, []byte(`{"week": "`), 0o600))
 
 	calls := 0
-	learnSeat = func(string) lesson.Seat {
+	*learning.LearnSeat = func(string) lesson.Seat {
 		return func(context.Context, string, string, string, float64) ([]byte, error) {
 			calls++
 
 			return []byte(`{"total_cost_usd":1}`), nil
 		}
 	}
-	t.Cleanup(func() { learnSeat = nil })
+	t.Cleanup(func() { *learning.LearnSeat = nil })
 
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
-	require.ErrorContains(t, a.learnPass(context.Background(), false, false), "does not read")
-	a.learnBeat(now)
+	a := over(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path})
+	require.ErrorContains(t, a.LearnPass(context.Background(), false, false), "does not read")
+	a.LearnBeat(now)
 
 	assert.Zero(t, calls)
 	raw, err := os.ReadFile(state)

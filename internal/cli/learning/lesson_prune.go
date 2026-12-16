@@ -1,4 +1,4 @@
-package cmd
+package learning
 
 import (
 	"context"
@@ -24,7 +24,7 @@ import (
 // pruneFinished asks the remote whether the prune MR is merged or gone; a seam for tests.
 var pruneFinished = lesson.FinishedPrune
 
-func (a *app) lessonPruneCommand() *cobra.Command {
+func (a *area) lessonPruneCommand() *cobra.Command {
 	var dry, hand, scheduled bool
 
 	c := &cobra.Command{
@@ -45,7 +45,7 @@ func (a *app) lessonPruneCommand() *cobra.Command {
 }
 
 // lessonPrune runs one pass: the start under the lock, the seats and git outside it, the record under the lock again.
-func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error {
+func (a *area) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error {
 	var run lesson.PruneRun
 
 	err := a.WithState(func(s *shift.Shift) error {
@@ -109,7 +109,7 @@ func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error 
 	return err
 }
 
-func (a *app) printPrune(res lesson.PruneResult, run lesson.PruneRun) {
+func (a *area) printPrune(res lesson.PruneResult, run lesson.PruneRun) {
 	for _, p := range res.Pruned {
 		fmt.Fprintf(a.Out, "%s %s (%s, %s): %s\n", p.ID, p.Verdict, p.File, txt.ShortSHA(p.Commit), p.Evidence)
 	}
@@ -136,7 +136,7 @@ func (a *app) printPrune(res lesson.PruneResult, run lesson.PruneRun) {
 
 // pruneBeat is the ticker's part: follow the open prune MR (hourly) and start the week's pass when one is due, in a
 // process of its own.
-func (a *app) pruneBeat(now time.Time) {
+func (a *area) pruneBeat(now time.Time) {
 	var (
 		c   *crew.Crew
 		pst lesson.PruneState
@@ -170,7 +170,7 @@ func (a *app) pruneBeat(now time.Time) {
 
 // pruneFollow looks at the open prune MR: merged or gone on the remote (or its todo marked done) settles it, closes the
 // todo and brings the roles' checkout up to a merge, or gives the owner the one command.
-func (a *app) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
+func (a *area) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 	open := pst.Open
 
 	ownerDone := false

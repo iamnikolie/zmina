@@ -1,4 +1,4 @@
-package cmd
+package learning_test
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/learning"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/registry"
@@ -53,7 +54,7 @@ func memoryCrew(t *testing.T, extra string, n int) (string, string) {
 func fakeMemorySeat(t *testing.T, calls *int, inlined *bool) {
 	t.Helper()
 
-	memorySeat = func(_, model string) lesson.Seat {
+	*learning.MemorySeat = func(_, model string) lesson.Seat {
 		return func(_ context.Context, dir, prompt, schema string, budget float64) ([]byte, error) {
 			*calls++
 			assert.Equal(t, "opus", model)
@@ -77,7 +78,7 @@ func fakeMemorySeat(t *testing.T, calls *int, inlined *bool) {
 		}
 	}
 
-	t.Cleanup(func() { memorySeat = nil })
+	t.Cleanup(func() { *learning.MemorySeat = nil })
 }
 
 func TestMemoryTidyAppliesRecordsAndReverts(t *testing.T) {
@@ -113,7 +114,7 @@ func TestMemoryTidyAppliesRecordsAndReverts(t *testing.T) {
 	c, err := crew.Load(path)
 	require.NoError(t, err)
 
-	runs := memoryRuns(c)
+	runs := learning.MemoryRuns(c)
 	require.Len(t, runs, 1)
 	assert.InDelta(t, 0.5, runs[0].Cost, 0.001)
 
@@ -144,26 +145,26 @@ func TestMemoryDue(t *testing.T) {
 	require.NoError(t, err)
 
 	now := time.Now()
-	st := memoryState{Dirs: map[string]time.Time{}}
-	assert.Equal(t, []string{mem}, memoryDue(c, st, now))
+	st := learning.MemoryState{Dirs: map[string]time.Time{}}
+	assert.Equal(t, []string{mem}, learning.MemoryDue(c, st, now))
 
 	st.Dirs[mem] = now.Add(-24 * time.Hour)
-	assert.Empty(t, memoryDue(c, st, now), "tidied a day ago")
+	assert.Empty(t, learning.MemoryDue(c, st, now), "tidied a day ago")
 
 	st.Dirs[mem] = now.Add(-8 * 24 * time.Hour)
-	assert.Equal(t, []string{mem}, memoryDue(c, st, now))
+	assert.Equal(t, []string{mem}, learning.MemoryDue(c, st, now))
 
 	delete(st.Dirs, mem)
 	st.Failed = map[string]time.Time{mem: now.Add(-time.Hour)}
-	assert.Empty(t, memoryDue(c, st, now), "failed an hour ago")
+	assert.Empty(t, learning.MemoryDue(c, st, now), "failed an hour ago")
 
 	st.Failed[mem] = now.Add(-25 * time.Hour)
-	assert.Equal(t, []string{mem}, memoryDue(c, st, now), "failed yesterday: tried again")
+	assert.Equal(t, []string{mem}, learning.MemoryDue(c, st, now), "failed yesterday: tried again")
 
 	small, _ := memoryCrew(t, "", 2)
 	cs, err := crew.Load(small)
 	require.NoError(t, err)
-	assert.Empty(t, memoryDue(cs, memoryState{}, now), "under memory.max")
+	assert.Empty(t, learning.MemoryDue(cs, learning.MemoryState{}, now), "under memory.max")
 
 	off, _ := memoryCrew(t, "memory: off\n", 12)
 	co, err := crew.Load(off)
@@ -175,12 +176,12 @@ func TestMemoryDue(t *testing.T) {
 func TestMemoryTidyFailureIsRetriedNotTidied(t *testing.T) {
 	path, mem := memoryCrew(t, "", 12)
 
-	memorySeat = func(_, _ string) lesson.Seat {
+	*learning.MemorySeat = func(_, _ string) lesson.Seat {
 		return func(context.Context, string, string, string, float64) ([]byte, error) {
 			return nil, errors.New("claude: no answer in 50m0s")
 		}
 	}
-	t.Cleanup(func() { memorySeat = nil })
+	t.Cleanup(func() { *learning.MemorySeat = nil })
 
 	_, _, err := zm(t, path, "memory", "tidy")
 	require.ErrorContains(t, err, "no answer")
@@ -188,10 +189,10 @@ func TestMemoryTidyFailureIsRetriedNotTidied(t *testing.T) {
 	c, err := crew.Load(path)
 	require.NoError(t, err)
 
-	st := loadMemoryState(c)
+	st := learning.LoadMemoryState(c)
 	assert.NotContains(t, st.Dirs, mem)
 	assert.Contains(t, st.Failed, mem)
-	assert.Empty(t, memoryDue(c, st, time.Now()))
+	assert.Empty(t, learning.MemoryDue(c, st, time.Now()))
 
 	out, _, err := zm(t, path, "memory", "ls")
 	require.NoError(t, err)

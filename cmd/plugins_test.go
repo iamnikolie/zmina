@@ -16,6 +16,7 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/clitest"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/plugin"
@@ -27,59 +28,18 @@ func pluginCrew(t *testing.T, roles, plugins string) string {
 	t.Helper()
 
 	file := testCrew(t, roles)
-	f, err := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0)
-	require.NoError(t, err)
-	_, err = f.WriteString("\nplugins:\n" + plugins)
-	require.NoError(t, err)
-	require.NoError(t, f.Close())
+	clitest.AddPlugins(t, file, plugins)
 
 	return file
 }
 
-// recorder writes a plugin program into the crew's plugins/ directory: it appends `<event>|<line>` to the returned log for
-// each event it gets, then runs after (a shell fragment, default: exit 0).
-func recorder(t *testing.T, crewFile, name, after string) string {
-	t.Helper()
+// The plugin fixtures every area's tests share (internal/cli/clitest).
+var (
+	recorder = clitest.Recorder
+	told     = clitest.Told
+)
 
-	dir := filepath.Join(filepath.Dir(crewFile), "plugins")
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-
-	log := filepath.Join(filepath.Dir(crewFile), name+".got")
-	body := "#!/bin/sh\nIFS= read -r line\nprintf '%s|%s|%s\\n' \"$ZMINA_PLUGIN_EVENT\" \"$ZMINA_PLUGIN\" \"$line\" >> " + log + "\n" + after + "\n"
-	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o700))
-
-	return log
-}
-
-type got struct {
-	Event, Plugin string
-	Line          map[string]any
-}
-
-// told is what a recorder got, in order.
-func told(t *testing.T, log string) []got {
-	t.Helper()
-
-	raw, err := os.ReadFile(log)
-	if os.IsNotExist(err) {
-		return nil
-	}
-
-	require.NoError(t, err)
-
-	var out []got
-
-	for _, l := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
-		parts := strings.SplitN(l, "|", 3)
-		require.Len(t, parts, 3, l)
-
-		g := got{Event: parts[0], Plugin: parts[1]}
-		require.NoError(t, json.Unmarshal([]byte(parts[2]), &g.Line), l)
-		out = append(out, g)
-	}
-
-	return out
-}
+type got = clitest.PluginLine
 
 func toldIDs(t *testing.T, log string) []string {
 	var out []string

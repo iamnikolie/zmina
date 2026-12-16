@@ -1,4 +1,4 @@
-package cmd
+package learning_test
 
 import (
 	"encoding/json"
@@ -83,15 +83,15 @@ func TestLearnRetroWeeklyCarrierAndUnknownMembers(t *testing.T) {
 	other := filepath.Join(filepath.Dir(path), "acme", "crew.yaml")
 	retroFixture(t, other)
 	c := mustCrew(t, path)
-	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
+	a := over(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path})
 	now := time.Date(2026, 1, 12, 1, 0, 0, 0, time.UTC)
 	archive := filepath.Join(learn.Dir(c), "retro", "acme", "2026-01-05.json")
 	l, err := shift.Lock(mustCrew(t, other).StateDir())
 	require.NoError(t, err)
-	a.learnBeat(now)
+	a.LearnBeat(now)
 	l.Release()
 	require.NoFileExists(t, archive, "retry a busy local crew on the next daily count")
-	a.learnBeat(now.AddDate(0, 0, 1))
+	a.LearnBeat(now.AddDate(0, 0, 1))
 	data, err := os.ReadFile(archive)
 	require.NoError(t, err)
 	var report retro.Report
@@ -101,11 +101,11 @@ func TestLearnRetroWeeklyCarrierAndUnknownMembers(t *testing.T) {
 	require.Equal(t, "here/acme", report.Crews[0].Place)
 	require.Equal(t, 3, report.Totals[3].Done)
 	require.NotContains(t, string(data), "private")
-	a.learnBeat(now.AddDate(0, 0, 2))
+	a.LearnBeat(now.AddDate(0, 0, 2))
 	again, err := os.ReadFile(archive)
 	require.NoError(t, err)
 	require.Equal(t, data, again)
-	a.learnBeat(now.AddDate(0, 0, 7))
+	a.LearnBeat(now.AddDate(0, 0, 7))
 	require.FileExists(t, filepath.Join(filepath.Dir(archive), "2026-01-12.json"))
 	out := coordRun(t, path, "learn", "retro", "--org", "acme", "--week", "2026-01-05")
 	require.Contains(t, out, "here/acme")

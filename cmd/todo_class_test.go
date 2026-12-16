@@ -12,7 +12,6 @@ import (
 
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
-	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/todolist"
 )
@@ -245,14 +244,3 @@ func TestALapsedCheckAboutAWaitingTaskSettlesIt(t *testing.T) {
 }
 
 // signalsOf are the dispatcher's queued notes and signals, as their text.
-func signalsOf(t *testing.T, c interface{ StateDir() string }) []string {
-	t.Helper()
-
-	st, err := shift.Read(c.StateDir())
-	require.NoError(t, err)
-
-	out := append([]string{}, st.Notes...)
-	out = append(out, st.Signals...)
-
-	return out
-}

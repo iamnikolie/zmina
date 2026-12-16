@@ -1,4 +1,4 @@
-package cmd
+package learning_test
 
 import (
 	"bytes"
@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/learning"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/lesson"
 	"github.com/iamnikolie/zmina/internal/shift"
@@ -46,11 +47,11 @@ func lessonsCrew(t *testing.T, before func(c *crew.Crew)) (file, origin string, 
 	c, err = crew.Load(file)
 	require.NoError(t, err)
 
-	was := lessonSeat
+	was := (*learning.LessonSeat)
 
-	t.Cleanup(func() { lessonSeat = was })
+	t.Cleanup(func() { *learning.LessonSeat = was })
 
-	lessonSeat = func(string) lesson.Seat {
+	*learning.LessonSeat = func(string) lesson.Seat {
 		return func(_ context.Context, _, _, schema string, _ float64) ([]byte, error) {
 			if before != nil {
 				before(c)
@@ -181,8 +182,8 @@ func TestLessonsFollowSaysWhenAMergedLessonCannotBeSaved(t *testing.T) {
 
 	var out bytes.Buffer
 
-	a := &app{App: &cli.App{Out: &out, Err: os.Stderr, CrewFile: file}}
-	a.lessonsBeat(time.Now().Add(lesson.Recheck))
+	a := over(&cli.App{Out: &out, Err: os.Stderr, CrewFile: file})
+	a.LessonsBeat(time.Now().Add(lesson.Recheck))
 
 	assert.Contains(t, out.String(), "lessons: ")
 	assert.Contains(t, out.String(), "lesson LS-1")
