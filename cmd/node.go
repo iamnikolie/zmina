@@ -920,10 +920,10 @@ func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPu
 	// Told before anything is queued: a line for a crew that is not running would only look delivered.
 	reached := a.freshStanding(cmd.Context(), me, to)
 
-	if h, at, ok := crewStanding(me, to); ok && !h.Running() && !onPurpose {
+	if h, at, ok := cli.CrewStanding(me, to); ok && !h.Running() && !onPurpose {
 		cmd.SilenceUsage = true
 
-		return fmt.Errorf("%s. To queue it on purpose: zmina send --queue %s <text>", notRunning(to, h, at), to)
+		return fmt.Errorf("%s. To queue it on purpose: zmina send --queue %s <text>", cli.NotRunning(to, h, at), to)
 	}
 
 	if to.Node == me.Name {
@@ -1153,7 +1153,7 @@ func (a *app) nodeDrop() *cobra.Command {
 // sayWaits follows a line queued on purpose for a crew that is not running: what the sender reads last is that nobody
 // has it yet.
 func (a *app) sayWaits(me *mesh.Node, to mesh.Address) {
-	if h, _, ok := crewStanding(me, to); ok && !h.Running() {
+	if h, _, ok := cli.CrewStanding(me, to); ok && !h.Running() {
 		fmt.Fprintf(a.Out, "%s is not running (%s): the line waits until someone starts it\n", to, h.Why())
 	}
 }

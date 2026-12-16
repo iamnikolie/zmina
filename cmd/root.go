@@ -123,7 +123,7 @@ func (a *app) composeShift(s *shift.Shift) {
 	}
 
 	s.ReconcileMessages = a.reconcileMessages
-	s.OtherCrews = func() []string { return otherCrews(a.CrewKey(), mesh.Address{}) }
+	s.OtherCrews = func() []string { return cli.OtherCrews(a.CrewKey(), mesh.Address{}) }
 	s.ScoutTask = spending.ScoutTask(a.App)
 
 	// What the crews of this machine share (a clone, a login, the node's certificates) is put on the owner's todo by one of them.
@@ -131,7 +131,7 @@ func (a *app) composeShift(s *shift.Shift) {
 
 	// A crew over nodes asks the address book which other nodes lately told its roles up (the backstop against one role on two).
 	if c.Spread() {
-		s.PeerHeld = func() map[string][]string { return peersHeld(a.CrewKey(), time.Now()) }
+		s.PeerHeld = func() map[string][]string { return cli.PeersHeld(a.CrewKey(), time.Now()) }
 	}
 
 	// A line another crew's role wrote goes only while the two crews still stand in one organization.

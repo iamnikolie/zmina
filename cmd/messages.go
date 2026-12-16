@@ -214,8 +214,8 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 	}
 	// A report is durable by design: it is kept for that crew, and the sender hears who is not there to read it. Asked
 	// last, so it reads what this report's own sessions learned.
-	if h, at, ok := crewStanding(me, to); ok && !h.Running() {
-		fmt.Fprintln(a.Err, "zmina: warning:", notRunning(to, h, at))
+	if h, at, ok := cli.CrewStanding(me, to); ok && !h.Running() {
+		fmt.Fprintln(a.Err, "zmina: warning:", cli.NotRunning(to, h, at))
 	}
 	fmt.Fprintf(a.Out, "report %s queued; zmina lines receipts show %s reports observed stages, not assumed delivery\n", id, id)
 	return nil

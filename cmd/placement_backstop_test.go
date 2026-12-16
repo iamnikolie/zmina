@@ -57,10 +57,10 @@ func TestPeersHeldReadsTheBook(t *testing.T) {
 			mesh.Peer{Name: "eps", Cert: &cert, Crews: []mesh.CrewHealth{{Crew: "ops", Held: []string{"dev"}}}})
 	}))
 
-	got := peersHeld("ops", now)
+	got := cli.PeersHeld("ops", now)
 	assert.Equal(t, map[string][]string{"dev": {"beta"}, "docs": {"beta"}}, got, "a stale word and a peer that never told are no evidence")
 
-	assert.Empty(t, peersHeld("nonesuch", now))
+	assert.Empty(t, cli.PeersHeld("nonesuch", now))
 }
 
 // The ticker's shift of a crew over nodes reads that book; one of a crew that is not spread never does.
