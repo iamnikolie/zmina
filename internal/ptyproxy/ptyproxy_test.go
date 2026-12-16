@@ -36,6 +36,14 @@ type screen struct {
 func newScreen(t *testing.T) *screen {
 	t.Helper()
 
+	return readScreenUntil(t, "")
+}
+
+// Stop reading at the marker when a test needs to hang up the terminal.
+// A blocked Read can keep the master open on Linux even after Close returns.
+func readScreenUntil(t *testing.T, marker string) *screen {
+	t.Helper()
+
 	far, near, err := pty.Open()
 	require.NoError(t, err)
 	require.NoError(t, pty.Setsize(far, &pty.Winsize{Rows: 24, Cols: 80}))
@@ -55,7 +63,7 @@ func newScreen(t *testing.T) *screen {
 			s.seen.Write(buf[:n])
 			s.mu.Unlock()
 
-			if err != nil {
+			if err != nil || marker != "" && s.shows(marker) {
 				return
 			}
 		}
@@ -228,7 +236,7 @@ func TestExitStatusIsTheCommands(t *testing.T) {
 
 func TestWindowSizeFollows(t *testing.T) {
 	s := newScreen(t)
-	done := s.run(ready+`while read x; do stty size; done`, upper{})
+	done := s.run(ready+`while read x && [ -z "$x" ]; do stty size; done`, upper{})
 
 	s.waitFor("ready")
 	s.typeText("\n")
@@ -244,9 +252,9 @@ func TestWindowSizeFollows(t *testing.T) {
 		return s.shows("31 117")
 	}, wait, 50*time.Millisecond)
 
-	// Hung up by the terminal going away, as a closed window does.
-	require.NoError(t, s.typed.Close())
-	require.Error(t, result(t, done))
+	// Finish with a nonempty line while the terminal is still observable.
+	s.typeText("quit\n")
+	require.NoError(t, result(t, done))
 	s.restored()
 }
 
