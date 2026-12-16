@@ -75,7 +75,9 @@ func callWorld(t *testing.T) (hub, laptop *Node, p *hubPipes, target *hopTarget,
 func syncIn(t *testing.T, n *Node, p *hubPipes) Session {
 	t.Helper()
 
-	ss := n.Sync(putCtx(t), p, []Discovery{Book{n}}, (&inbox{}).deliver, "", 5*time.Second, 0, time.Now)
+	// Give the session the same budget as putCtx. A large transcript can
+	// take more than five seconds to cross the pipe under the race detector.
+	ss := n.Sync(putCtx(t), p, []Discovery{Book{n}}, (&inbox{}).deliver, "", time.Minute, 0, time.Now)
 	require.Len(t, ss, 1)
 
 	return ss[0]
@@ -279,6 +281,24 @@ func waitServed(t *testing.T, served chan error) error {
 
 		return nil
 	}
+}
+
+// Observe the exact instant work can resume, without relying on the scheduler.
+func TestCallBackPublishesReadErrorBeforeCancellation(t *testing.T) {
+	m := &callMux{c: newConn(new(bytes.Buffer))}
+	done := make(chan error, 1)
+	var canceled bool
+	m.read(func() {
+		canceled = true
+		select {
+		case err := <-done:
+			assert.ErrorIs(t, err, io.EOF)
+		default:
+			t.Error("work woke before the reader published its error")
+		}
+	}, done)
+	assert.True(t, canceled)
+	assert.ErrorIs(t, m.failed, io.EOF)
 }
 
 // The node that calls in only answers: a call/open (or any frame but data, close and end) from it ends the call-back, the work's

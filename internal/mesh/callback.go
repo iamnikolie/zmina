@@ -190,9 +190,10 @@ func (m *callMux) open(ctx context.Context) (io.ReadWriteCloser, error) {
 	return s, nil
 }
 
-// read takes the frames the calling node sends until its call/end, putting each session's bytes where that session reads them. A
-// stream that breaks ends every session, and stop is called first, so the work knows its context ended rather than its peer failed.
-func (m *callMux) read(stop func()) error {
+// read routes incoming frames and publishes the terminal result to a buffered
+// channel. On failure it cancels the work before closing individual streams so
+// that a broken connection is distinguishable from a failed session.
+func (m *callMux) read(stop func(), done chan<- error) {
 	for {
 		var w wire
 
@@ -219,16 +220,21 @@ func (m *callMux) read(stop func()) error {
 			continue
 		case w.Op == opCallEnd:
 			m.fail(errors.New("the call-back ended"))
+			done <- nil
 
-			return nil
+			return
 		default:
 			err = fmt.Errorf("a call-back carries %q", Plain(w.Op))
 		}
 
+		// Publish the read error before waking work blocked on ctx.Done.
+		// Otherwise the hub can mistake cancellation for normal completion
+		// and try to send call/end to a peer that has stopped reading.
+		done <- err
 		stop()
 		m.fail(err)
 
-		return err
+		return
 	}
 }
 
@@ -401,7 +407,7 @@ func (n *Node) serveCallBack(ctx context.Context, c *conn, s *TerminalServices, 
 	m := &callMux{c: c, subs: map[int]*callPipe{}}
 	done := make(chan error, 1)
 
-	go func() { done <- m.read(cancel) }()
+	go m.read(cancel, done)
 
 	work(ctx, &callBack{next: t, node: c.peer.Name, mux: m})
 
