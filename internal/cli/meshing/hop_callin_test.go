@@ -216,7 +216,7 @@ func TestHopToANodeWithNoAddressGoesWhenItCallsIn(t *testing.T) {
 
 	w.hopEnd(true)
 	assert.Equal(t, id, w.holder("alpha", "roam").Hop)
-	assert.Contains(t, w.screen("beta", "roam"), "--resume "+transcriptSID)
+	w.assertResumed("beta", "roam")
 	assert.False(t, w.up("alpha", "roam"))
 
 	// The next call-in finds nothing waiting.
@@ -421,5 +421,5 @@ func TestHopCutShortInACallInGoesOnAtTheNext(t *testing.T) {
 
 	w.callIn()
 	w.hopEnd(true)
-	assert.Contains(t, w.screen("beta", "roam"), "--resume "+transcriptSID)
+	w.assertResumed("beta", "roam")
 }
