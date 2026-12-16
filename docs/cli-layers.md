@@ -21,21 +21,21 @@ Top to bottom. A layer imports only layers below it.
 |---|---|---|---|
 | entry | `main.go`, `cmd` | `Execute`, the root command, the version; adds every area's commands | areas, `cli` |
 | areas | `internal/cli/<area>` | one package per area of commands: flags, arguments, output, calls into the layers below | `cli`, domain, base |
-| run | `internal/cli` | `App`, one run of the command line: its writers, which crew file, the state lock and its transaction, exit codes, metering, the area registry, the seams tests replace. Small: nothing an area alone needs | ops, domain, base |
-| ops | `internal/<subject>ops` (`workops`, `orgops`, `rulework` exist) | workflows with effects that more than one area or the ticker runs: close a task, move a review on, reconcile messages, file a scout task. They take a shift or ledger already locked and never lock it again | domain, base |
-| domain | `internal/<subject>` (exists) | the logic, one package per subject, facts taken as arguments where it can | domain below it, base |
+| run | `internal/cli` | `App`, one run of the command line: its writers, which crew file, the state lock and its transaction, exit codes, metering, the area registry, the seams tests replace. Small: nothing an area alone needs | domain, base |
+| domain | `internal/<subject>` (exists) | the logic, one package per subject, facts taken as arguments where it can; beside a pure package, its `*ops` sibling does the work with effects (`workops`, `orgops`, `rulework` exist), and the workflows more than one area or the ticker runs live there too: close a task, move a review on, reconcile messages, file a scout task. They take a shift or ledger already locked and never lock it again | domain, base |
 | base | `internal/txt`, `fsx`, `tmux`, `events`, ... | small shared tools | base |
 | texts | `internal/docs` | the embedded `zmina skill` sections and the role texts (planner, dev, reviewer) | nothing |
 
 Rules, each one checked by `internal/cli/layers_test.go`. It parses imports with go/parser (ImportsOnly), every Go file
 included (slow and platform files too), no `go list`, no subprocess; its rule predicate has its own small tests of
-allowed and forbidden edges. Every package is classified (entry, area, run, ops, domain, base, texts, test fixture) by
-a table in the test; an unclassified package fails it.
+allowed and forbidden edges. Every package is classified (entry, area, run, domain, base, texts, test fixture, tool) by
+a table in the test; base is a fixed list (`txt`, `fsx`, `tmux`, `events`, `host`, `cron`), every other internal package is domain.
 
 1. An area never imports another area. What two areas share goes down: into `internal/cli` when it is about the run,
-   into an ops package when it is a workflow with effects, into a domain package when it is logic.
+   into an ops package of the domain layer when it is a workflow with effects, into a domain package when it is logic.
 2. `internal/cli` imports no area and no `cmd`.
-3. Ops, domain and base import no area, no `internal/cli`, no `cmd`; base imports no domain.
+3. Domain and base import no area, no `internal/cli`, no `cmd`; base imports no domain. A test file may also import
+   the domain below its own layer (fsx's tests read every store).
 4. Production code never imports `internal/cli/clitest`.
 5. Only `cmd` imports areas. Tests that need the whole tree live in `cmd` (the integration tests).
 6. `cmd` holds no logic: the root, the version, composition (which area's commands hang where, aliases, help groups).
@@ -74,7 +74,7 @@ The table is provisional. Declarations are placed by what they do and who calls 
 
 - about the run (which crew, the lock and its transaction, how a command prints and exits): `internal/cli`;
 - a workflow with effects that several callers run (task close and the ticker both move reviews on; root wires message
-  reconciling and scout tasks): an ops package;
+  reconciling and scout tasks): an ops package in the domain layer;
 - logic (a parser, a rule, a ranking, a store): the domain package of its subject, new or existing;
 - used by one other area only, and belongs there: that area.
 
@@ -121,7 +121,8 @@ tests leave `cmd`.
 
 Each step is one pull request, `make verify` green, no change in what any command does or prints.
 
-0. The safety net: the command inventory golden test and `layers_test.go` with every edge of today allowed as legacy.
+0. The safety net: the command inventory golden test (`cmd/inventory_test.go`, `cmd/testdata/commands.golden`) and
+   `internal/cli/layers_test.go`, with `cmd` as the one package whose imports are not checked yet.
 1. Texts: `cmd/skill_*.md`, `planner.md`, `dev.md`, `reviewer.md` move to `internal/docs`, embedded there, order kept.
 2. Run layer, the riskiest step: name `App`'s small API first; move the lock transaction unchanged; `register` becomes
    per-area registries composed in `cmd`; `clitest` and the sandbox `TestMain`. Then one vertical slice end to end

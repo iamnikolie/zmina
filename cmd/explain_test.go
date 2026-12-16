@@ -366,7 +366,7 @@ func goldenExplain(out string) string {
 	return regexp.MustCompile(`pid=\d+`).ReplaceAllString(out, "pid=PID")
 }
 
-var updateExplainGolden = flag.Bool("update", false, "rewrite cmd/testdata/explain from what explain prints")
+var updateGolden = flag.Bool("update", false, "rewrite the goldens under cmd/testdata (explain, the command inventory) from what the code prints")
 
 // goldenDir is where the goldens are, found before any command a test runs can change the directory.
 var goldenDir = func() string {
@@ -380,7 +380,7 @@ func assertGolden(t *testing.T, name, got string) {
 
 	path := filepath.Join(goldenDir, name)
 
-	if *updateExplainGolden {
+	if *updateGolden {
 		require.NoError(t, os.WriteFile(path, []byte(got), 0o600))
 	}
 

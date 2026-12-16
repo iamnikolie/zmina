@@ -1,0 +1,236 @@
+package cli
+
+import (
+	"fmt"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// module is the module path the layers are checked inside.
+const module = "github.com/iamnikolie/zmina"
+
+// The layers of docs/cli-layers.md, top to bottom.
+const (
+	entry   = "entry"   // main.go and cmd: the root and the composition of the areas
+	area    = "area"    // internal/cli/<area>: one area of commands
+	run     = "run"     // internal/cli: one run's App and the area registry
+	domain  = "domain"  // internal/<subject>: the logic, and the *ops siblings that do its work with effects
+	base    = "base"    // small shared tools
+	texts   = "texts"   // the embedded skill and role texts
+	fixture = "fixture" // test helpers, for test files only
+	tool    = "tool"    // tools/ and contrib/: programs of their own
+)
+
+// basePackages are the internal packages of the base layer, fixtures the test helpers; every other one is domain.
+var (
+	basePackages = map[string]bool{"txt": true, "fsx": true, "tmux": true, "events": true, "host": true, "cron": true}
+	fixtures     = map[string]bool{"testgit": true, "testtmux": true}
+)
+
+// layerOf is the layer of a package, by its path inside the module ("" is the module's root, main.go).
+func layerOf(pkg string) string {
+	switch {
+	case pkg == "" || pkg == "cmd":
+		return entry
+	case pkg == "internal/cli":
+		return run
+	case pkg == "internal/cli/clitest":
+		return fixture
+	case strings.HasPrefix(pkg, "internal/cli/"):
+		return area
+	case pkg == "internal/docs":
+		return texts
+	case strings.HasPrefix(pkg, "tools/") || strings.HasPrefix(pkg, "contrib/"):
+		return tool
+	}
+
+	name, _, _ := strings.Cut(strings.TrimPrefix(pkg, "internal/"), "/")
+
+	switch {
+	case fixtures[name]:
+		return fixture
+	case basePackages[name]:
+		return base
+	}
+
+	return domain
+}
+
+// areaOf is the area a package of the area layer belongs to: internal/cli/<area>, its nested packages included.
+func areaOf(pkg string) string {
+	name, _, _ := strings.Cut(strings.TrimPrefix(pkg, "internal/cli/"), "/")
+
+	return name
+}
+
+// allowed is what a layer may import, besides its own layer where that is allowed.
+var allowed = map[string][]string{
+	entry:   {entry, area, run, texts},
+	area:    {area, run, domain, base, texts},
+	run:     {domain, base, texts},
+	domain:  {domain, base, texts},
+	base:    {base},
+	texts:   {},
+	fixture: {domain, base, fixture},
+	tool:    {domain, base, texts},
+}
+
+// legacyFrom are the packages whose imports are not checked yet: cmd keeps every import it has until its areas move
+// out (docs/cli-layers.md, the steps). The list only shrinks.
+var legacyFrom = map[string]bool{"cmd": true}
+
+// edgeError says why the import of to from a file of from breaks the layers, or "" when it does not.
+func edgeError(from, to string, test bool) string {
+	lf, lt := layerOf(from), layerOf(to)
+
+	if lt == fixture {
+		if test || lf == fixture {
+			return ""
+		}
+
+		return "production code imports a test fixture"
+	}
+
+	if test && lf == entry {
+		return "" // the whole-tree integration tests live in cmd
+	}
+
+	if test && lt != entry && lt != area && (lt != run || lf == area) {
+		return "" // a test may check its code against the layers below the commands (fsx's tests read every store)
+	}
+
+	if lf == area && lt == area && areaOf(from) != areaOf(to) {
+		return "an area imports another area: what both need goes down a layer"
+	}
+
+	for _, ok := range allowed[lf] {
+		if ok == lt {
+			return ""
+		}
+	}
+
+	return fmt.Sprintf("%s imports %s", lf, lt)
+}
+
+// The rule itself, on edges made up for it.
+func TestEdgeRules(t *testing.T) {
+	for _, c := range []struct {
+		from, to string
+		test     bool
+		ok       bool
+	}{
+		{"cmd", "internal/cli/task", false, true},
+		{"internal/cli/task", "internal/cli", false, true},
+		{"internal/cli/task", "internal/cli/task/store", false, true},
+		{"internal/cli/task", "internal/cli/ui", false, false},
+		{"internal/cli/task", "internal/workops", false, true},
+		{"internal/cli/task", "cmd", false, false},
+		{"internal/cli", "internal/cli/task", false, false},
+		{"internal/cli", "cmd", false, false},
+		{"internal/cli", "internal/shift", false, true},
+		{"internal/workops", "internal/cli", false, false},
+		{"internal/board", "internal/workops", false, true},
+		{"internal/fsx", "internal/shift", false, false},
+		{"internal/fsx", "internal/shift", true, true},
+		{"internal/shift", "internal/cli", true, false},
+		{"internal/shift", "internal/cli/task", false, false},
+		{"internal/shift", "internal/txt", false, true},
+		{"internal/txt", "internal/shift", false, false},
+		{"internal/shift", "internal/testgit", false, false},
+		{"internal/shift", "internal/testgit", true, true},
+		{"internal/cli/task", "internal/cli/clitest", false, false},
+		{"internal/cli/task", "internal/cli/clitest", true, true},
+		{"internal/cli/clitest", "cmd", false, false},
+		{"internal/cli/clitest", "cmd", true, false},
+		{"", "cmd", false, true},
+		{"cmd", "internal/cli/ui", true, true},
+		{"internal/docs", "internal/txt", false, false},
+		{"tools/testshard", "cmd", false, false},
+	} {
+		got := edgeError(c.from, c.to, c.test)
+		assert.Equal(t, c.ok, got == "", "%s -> %s (test %v): %q", c.from, c.to, c.test, got)
+	}
+}
+
+// Every import inside the module keeps the layers, in every Go file (tests, slow and platform files included).
+func TestLayers(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	require.NoError(t, err)
+
+	var bad []string
+
+	fset := token.NewFileSet()
+
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		if d.IsDir() {
+			if name := d.Name(); path != root && (strings.HasPrefix(name, ".") || name == "testdata" ||
+				name == "node_modules" || name == "web") {
+				return filepath.SkipDir
+			}
+
+			return nil
+		}
+
+		if !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+
+		rel, _ := filepath.Rel(root, filepath.Dir(path))
+		from := filepath.ToSlash(rel)
+
+		if from == "." {
+			from = ""
+		}
+
+		if legacyFrom[from] {
+			return nil
+		}
+
+		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+
+		test := strings.HasSuffix(path, "_test.go")
+
+		for _, imp := range f.Imports {
+			p, _ := strconv.Unquote(imp.Path.Value)
+			if p != module && !strings.HasPrefix(p, module+"/") {
+				continue
+			}
+
+			to := strings.TrimPrefix(strings.TrimPrefix(p, module), "/")
+			if why := edgeError(from, to, test); why != "" {
+				name, _ := filepath.Rel(root, path)
+				bad = append(bad, fmt.Sprintf("%s imports %s: %s", name, to, why))
+			}
+		}
+
+		return nil
+	})
+	require.NoError(t, err)
+
+	sort.Strings(bad)
+	assert.Empty(t, bad, "imports that break the layers (docs/cli-layers.md):\n%s", strings.Join(bad, "\n"))
+}
+
+// The walk above found the module: a moved test must not pass by checking nothing.
+func TestLayersSeeTheModule(t *testing.T) {
+	gomod, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
+	require.NoError(t, err)
+	assert.Contains(t, string(gomod), "module "+module+"\n")
+}

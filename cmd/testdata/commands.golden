@@ -1,0 +1,1022 @@
+zmina
+  persistent --config string="" hidden
+  persistent --crew string=""
+zmina _agy group=setup hidden runs
+  flag --approval string=""
+  flag --bin string="agy"
+  flag --boot-file string=""
+  flag --kit-config string=""
+  flag --mode string=""
+  flag --model string=""
+  flag --resume string=""
+  flag --role string=""
+  flag --sandbox string=""
+  flag --session string=""
+  flag --state-dir string=""
+zmina _agyhook group=setup hidden runs
+  flag --event string=""
+  flag --kit string=""
+  flag --timeout int="600"
+zmina _codex group=setup hidden runs
+  flag --approval string=""
+  flag --bin string="codex"
+  flag --boot string=""
+  flag --boot-file string=""
+  flag --effort string=""
+  flag --kit-config string=""
+  flag --model string=""
+  flag --profile string=""
+  flag --resume string=""
+  flag --role string=""
+  flag --sandbox string=""
+  flag --service-tier string=""
+  flag --session string=""
+  flag --state-dir string=""
+  flag --transport string="stdio"
+zmina _context-check group=setup hidden runs
+  flag --role string=""
+zmina _courier group=setup hidden runs
+  flag --max-life duration="6h0m0s" hidden
+  flag --poll duration="250ms" hidden
+zmina _limits-tap group=setup hidden runs
+zmina _loop group=setup hidden runs
+zmina _pass group=setup hidden runs
+  flag --budget float64="0"
+  flag --model string=""
+  flag --role string=""
+  flag --session string=""
+  flag --state-dir string=""
+zmina _permission-request group=setup hidden runs
+  flag --role string=""
+zmina _read-guard group=setup hidden runs
+  flag --role string=""
+zmina _rules group=setup hidden runs
+zmina _seat-screen group=setup hidden runs
+zmina _stop-failure group=setup hidden runs
+  flag --role string=""
+zmina _turn-end group=setup hidden runs
+  flag --role string=""
+  flag --session string=""
+  flag --wait bool="false" bare="true"
+zmina _twin-feed group=setup hidden runs
+  flag --push bool="false" bare="true"
+  flag --role string=""
+zmina _worktree-sweep group=setup hidden runs
+zmina acceptance group=owner runs
+zmina acceptance measure runs
+  flag --file string=""
+zmina acceptance packet runs
+zmina acceptance plan runs
+  flag --file string=""
+  flag --origin string=""
+  flag --replace bool="false" bare="true"
+zmina acceptance report runs
+  flag --due bool="false" bare="true"
+zmina acceptance review runs
+  flag --file string=""
+zmina acceptance run runs
+  flag --origin string=""
+zmina acceptance scope runs
+zmina acceptance show runs
+zmina acceptance verify runs
+  flag --artifact string=""
+zmina ack group=plumbing runs
+  flag --all bool="false" bare="true"
+  flag --role string=""
+zmina attach group=owner runs
+  flag --crew-key string=""
+  flag --dispatcher bool="false" bare="true" hidden
+  flag --json bool="false" bare="true"
+  flag --node string=""
+  flag --raw bool="false" bare="true"
+zmina autonomy group=owner runs
+  flag --json bool="false" bare="true"
+zmina benchmark group=owner runs
+zmina benchmark history runs
+  flag --since string="30d"
+zmina benchmark run runs
+  flag --repeat int="1"
+  flag --timeout duration="1m0s"
+zmina choose group=setup hidden runs
+  flag --by string=""
+  flag --dialog string=""
+zmina connect group=setup hidden runs
+zmina context group=setup hidden runs
+zmina coord accept runs
+  flag --json bool="false" bare="true"
+  flag --proof string=""
+  flag --revision string=""
+  flag --terms string=""
+  flag --with string=""
+zmina coord agreements runs
+  flag --include stringArray="[]"
+  flag --json bool="false" bare="true"
+  flag --org string=""
+zmina coord conflicts runs
+  flag --include stringArray="[]"
+  flag --json bool="false" bare="true"
+  flag --limit int="120"
+zmina coord coverage runs
+  flag --include stringArray="[]"
+  flag --json bool="false" bare="true"
+  flag --org string=""
+zmina coord group=dispatcher runs
+zmina coord impact runs
+  flag --include stringArray="[]"
+  flag --json bool="false" bare="true"
+  flag --node string=""
+  flag --org string=""
+  flag --role string=""
+zmina coord offer runs
+  flag --by string=""
+  flag --criterion string=""
+  flag --deliver string=""
+  flag --json bool="false" bare="true"
+  flag --with string=""
+zmina coord sign runs
+  flag --json bool="false" bare="true"
+  flag --terms string=""
+  flag --with string=""
+zmina coord snapshot hidden runs
+  flag --agreements bool="false" bare="true"
+  flag --probe string=""
+zmina coord waits runs
+  flag --include stringArray="[]"
+  flag --json bool="false" bare="true"
+  flag --org string=""
+zmina crew group=setup runs
+zmina crew history runs
+  flag --diff int="0"
+  flag --json bool="false" bare="true"
+  flag --restore int="0"
+zmina crew pull runs
+  flag --diff bool="false" bare="true"
+  flag --write bool="false" bare="true"
+zmina crew push runs
+  flag --base string=""
+  flag --create bool="false" bare="true"
+zmina crew retire runs
+  flag --clear bool="false" bare="true"
+  flag --moved-to string=""
+  flag --off bool="false" bare="true"
+zmina crew source runs
+  flag --fetch bool="false" bare="true"
+  flag --json bool="false" bare="true"
+  flag --use-clone bool="false" bare="true"
+zmina criteria check runs
+  flag --author string=""
+  flag --budget float64="0.5"
+  flag --json bool="false" bare="true"
+  flag --model string=""
+  flag --task string=""
+zmina criteria checks runs
+zmina criteria drafts runs
+  flag --all bool="false" bare="true"
+  flag --kind string=""
+zmina criteria group=setup runs
+zmina criteria ls runs
+zmina criteria set runs
+  flag --file string=""
+zmina criteria show runs
+  flag --version int="0"
+zmina decisions answer runs
+  flag --option string=""
+zmina decisions changes runs
+  flag --mark bool="false" bare="true"
+zmina decisions commitments runs
+  flag --all bool="false" bare="true"
+zmina decisions conflicts runs
+zmina decisions group=owner runs
+zmina decisions groups runs
+zmina decisions interventions runs
+zmina decisions queue runs
+  flag --five bool="false" bare="true"
+zmina decisions why runs
+zmina demo group=setup runs
+  flag --json bool="false" bare="true"
+  flag --keep bool="false" bare="true"
+zmina deployed group=setup hidden runs
+zmina doc diff runs
+zmina doc group=owner runs
+zmina doc log runs
+zmina doc ls runs
+  flag --task string=""
+zmina doc pdf runs
+  flag --file string=""
+  flag --html bool="false" bare="true"
+  flag --out -o string=""
+  flag --preview bool="false" bare="true"
+  flag --preview-dir string=""
+  flag --rev string=""
+zmina doc save runs
+  flag --base string=""
+  flag --file string=""
+  flag --force bool="false" bare="true"
+  flag --note string=""
+  flag --task string=""
+zmina doc seen runs
+  flag --rev string=""
+zmina doc show runs
+  flag --raw bool="false" bare="true"
+  flag --rev string=""
+zmina doctor group=setup runs
+  flag --json bool="false" bare="true"
+zmina down group=owner runs
+  flag --all bool="false" bare="true"
+  flag --as int="0"
+  flag --clear bool="false" bare="true"
+  flag --force bool="false" bare="true"
+  flag --note string=""
+  flag --shift bool="false" bare="true"
+  flag --until string=""
+zmina execution group=dispatcher runs
+zmina execution observe runs
+  flag --file string="-"
+  flag --handoff string=""
+zmina execution reconcile runs
+  flag --evidence string=""
+  flag --token string=""
+zmina execution replay runs
+  flag --history bool="false" bare="true"
+  flag --json bool="false" bare="true"
+zmina execution resume runs
+  flag --history bool="false" bare="true"
+  flag --json bool="false" bare="true"
+zmina execution run runs
+  flag --handoff string=""
+  flag --input-revision string=""
+  flag --timeout duration="5m0s"
+zmina execution save runs
+  flag --cursor string=""
+  flag --handoff string=""
+  flag --next string=""
+  flag --revalidate bool="false" bare="true"
+  flag --unwatch stringSlice="[]"
+  flag --watch stringSlice="[]"
+zmina execution undo runs
+  flag --input-revision string=""
+  flag --receipt string=""
+  flag --timeout duration="5m0s"
+zmina explain group=setup hidden runs
+zmina flow group=owner runs
+  flag --json bool="false" bare="true"
+  flag --since string="7d"
+zmina grep group=plumbing runs
+  flag --count -c bool="false" bare="true"
+  flag --fixed -F bool="false" bare="true"
+  flag --glob -g string=""
+  flag --ignore-case -i bool="false" bare="true"
+  flag --max string=""
+  flag --per-file int="0"
+zmina inbox group=setup hidden runs
+zmina inbox ls hidden runs
+zmina inbox show hidden runs
+zmina init group=setup runs
+  flag --agents string=""
+  flag --force bool="false" bare="true"
+zmina keys group=plumbing runs
+  flag --by string=""
+  flag --choice int="0"
+  flag --dialog string=""
+zmina kit group=setup runs
+zmina kit probe runs
+  flag --json bool="false" bare="true"
+  flag --timeout duration="3m0s"
+zmina kit show runs
+  flag --json bool="false" bare="true"
+zmina later add runs
+  flag --note string=""
+  flag --until string=""
+zmina later done runs
+  flag --note string=""
+zmina later drop runs
+  flag --note string=""
+zmina later group=owner runs
+zmina later keep runs
+  flag --note string=""
+zmina later ls runs
+  flag --all bool="false" bare="true"
+  flag --full bool="false" bare="true"
+  flag --json bool="false" bare="true"
+zmina later sweep runs
+  flag --dry-run bool="false" bare="true"
+  flag --max int="12"
+  flag --older string="14d"
+zmina later swept runs
+zmina later take runs
+  flag --base string=""
+  flag --repo string=""
+  flag --resume bool="false" bare="true"
+  flag --worktree bool="false" bare="true"
+zmina launchd group=setup hidden runs
+zmina launchd install runs
+zmina launchd status runs
+zmina launchd uninstall runs
+zmina learn counts runs
+  flag --all bool="false" bare="true"
+  flag --cells bool="false" bare="true" hidden
+  flag --json bool="false" bare="true"
+  flag --weeks int="4"
+zmina learn export-lesson hidden runs
+  flag --probe string=""
+zmina learn group=owner
+zmina learn pass runs
+  flag --dry-run bool="false" bare="true"
+  flag --scheduled bool="false" bare="true" hidden
+zmina learn retro runs
+  flag --json bool="false" bare="true"
+  flag --org string=""
+  flag --probe string="" hidden
+  flag --week string=""
+  flag --weeks int="4"
+zmina learn share runs
+  flag --approve string=""
+  flag --as string=""
+  flag --json bool="false" bare="true"
+zmina lesson add runs
+  flag --applies string="unsure"
+  flag --file string=""
+  flag --from string=""
+  flag --in-file string=""
+  flag --task string=""
+  flag --why string=""
+zmina lesson drop runs
+  flag --reason string=""
+zmina lesson group=plumbing runs
+zmina lesson ls runs
+  flag --all bool="false" bare="true"
+zmina lesson prune runs
+  flag --dry-run bool="false" bare="true"
+  flag --hand bool="false" bare="true"
+  flag --scheduled bool="false" bare="true" hidden
+zmina lesson revert runs
+zmina lesson show runs
+zmina lesson triage runs
+  flag --dry-run bool="false" bare="true"
+  flag --scheduled bool="false" bare="true" hidden
+zmina limits group=owner runs
+  flag --json bool="false" bare="true"
+zmina limits release runs
+zmina lines drop runs
+  flag --all bool="false" bare="true"
+zmina lines group=dispatcher runs
+  flag --all bool="false" bare="true"
+  flag --full bool="false" bare="true"
+  flag --json bool="false" bare="true"
+  flag --role string=""
+zmina lines ls runs
+  flag --full bool="false" bare="true"
+  flag --json bool="false" bare="true"
+zmina lines receipts ls runs
+zmina lines receipts read runs
+  flag --revision string=""
+zmina lines receipts relayed runs
+  flag --revision string=""
+zmina lines receipts retry runs
+  flag --revision string=""
+zmina lines receipts runs
+zmina lines receipts show runs
+  flag --json bool="false" bare="true"
+  flag --revision string=""
+zmina lines retry runs
+  flag --unclear bool="false" bare="true"
+zmina lines show runs
+zmina lines unacked runs
+  flag --all bool="false" bare="true"
+  flag --brief bool="false" bare="true"
+  flag --capped bool="false" bare="true"
+  flag --json bool="false" bare="true"
+  flag --role string=""
+zmina lock group=setup hidden runs
+zmina log group=owner runs
+  flag --full bool="false" bare="true"
+  flag --json bool="false" bare="true"
+  flag --last -n int="50"
+  flag --role string=""
+  flag --since string=""
+  flag --task string=""
+zmina ls group=owner runs
+  flag --all bool="false" bare="true"
+  flag --json bool="false" bare="true"
+  flag --wide bool="false" bare="true"
+zmina map group=plumbing runs
+  flag --max string=""
+zmina memory group=setup
+zmina memory ls runs
+zmina memory revert runs
+zmina memory show runs
+zmina memory tidy runs
+  flag --dir string=""
+  flag --dry-run bool="false" bare="true"
+  flag --mode string=""
+  flag --scheduled bool="false" bare="true" hidden
+zmina message group=setup hidden runs
+zmina message ls hidden runs
+zmina message read hidden runs
+zmina message relayed hidden runs
+zmina message retry hidden runs
+zmina message show hidden runs
+zmina move group=setup hidden runs
+zmina node accept runs
+zmina node drop runs
+  flag --to string=""
+zmina node enroll runs
+  flag --cmd string=""
+  flag --days int="365"
+  flag --ssh string=""
+zmina node group=setup runs
+zmina node init runs
+  flag --json bool="false" bare="true"
+  flag --name string=""
+  flag --owner bool="false" bare="true"
+zmina node ls runs
+  flag --json bool="false" bare="true"
+zmina node peer add runs
+  flag --cmd string=""
+  flag --relay bool="false" bare="true"
+  flag --ssh string=""
+zmina node peer rm runs
+zmina node peer runs
+zmina node renew runs
+  flag --days int="365"
+zmina node revoke runs
+zmina node serve hidden runs
+  flag --stdio bool="false" bare="true"
+zmina node sign runs
+  flag --days int="365"
+zmina node strict runs
+zmina node sync runs
+  flag --peer string=""
+zmina note group=setup hidden runs
+zmina org asks runs
+zmina org files runs
+zmina org group=setup runs
+zmina org overview runs
+zmina org push runs
+  flag --org string=""
+zmina org set runs
+  flag --drop stringArray="[]"
+  flag --home string=""
+  flag --member stringArray="[]"
+  flag --space-max string=""
+zmina org show runs
+  flag --json bool="false" bare="true"
+zmina org space export runs
+zmina org space log runs
+  flag --json bool="false" bare="true"
+  flag --limit -n int="20"
+zmina org space mv runs
+zmina org space put runs
+zmina org space refresh runs
+zmina org space rm runs
+zmina org space runs
+zmina org space status runs
+  flag --json bool="false" bare="true"
+zmina org tasks runs
+zmina peek group=owner runs
+  flag --json bool="false" bare="true"
+  flag --lines -n int="0"
+  flag --raw bool="false" bare="true"
+  flag --why bool="false" bare="true"
+zmina pending group=setup hidden runs
+zmina plain group=setup
+zmina plain index runs
+  flag --dry-run bool="false" bare="true"
+  flag --max int="12"
+  flag --scheduled bool="false" bare="true" hidden
+zmina plain show runs
+  flag --work string=""
+zmina plan compare runs
+  flag --deadline string=""
+  flag --from string=""
+  flag --json bool="false" bare="true"
+  flag --reserve duration="30m0s"
+zmina plan group=dispatcher runs
+zmina plan skip runs
+  flag --json bool="false" bare="true"
+  flag --older string="30d"
+  flag --project string=""
+  flag --url string=""
+zmina plugin deliver hidden runs
+  flag --beat bool="false" bare="true"
+zmina plugin group=setup runs
+zmina plugin ls runs
+  flag --json bool="false" bare="true"
+zmina plugin test runs
+  flag --event string="ask"
+zmina queue drop hidden runs
+zmina queue group=setup hidden runs
+zmina queue ls hidden runs
+zmina queue retry hidden runs
+zmina read group=plumbing runs
+  flag --full bool="false" bare="true"
+  flag --max string=""
+  flag --outline bool="false" bare="true"
+  flag --via string="" hidden
+zmina recovery group=owner runs
+  flag --within string="1h"
+  persistent --json bool="false" bare="true"
+  persistent --since string="7d"
+  persistent --until string=""
+zmina recovery replay runs
+  flag --candidate string=""
+zmina remind group=owner runs
+  flag --note string=""
+  flag --role string=""
+  flag --to string=""
+zmina remind ls runs
+  flag --all bool="false" bare="true"
+  flag --full bool="false" bare="true"
+  flag --json bool="false" bare="true"
+zmina remind move runs
+zmina remind off runs
+zmina report drop runs
+  flag --source string=""
+zmina report group=setup hidden runs
+  flag --key string=""
+zmina report ls runs
+  flag --json bool="false" bare="true"
+zmina restart group=dispatcher runs
+  flag --after-turn int="0" hidden
+  flag --clear bool="false" bare="true"
+  flag --continue bool="false" bare="true"
+  flag --fresh bool="false" bare="true"
+  flag --started int64="0" hidden
+zmina retention group=setup hidden runs
+zmina retire group=setup hidden runs
+zmina rotation group=setup hidden runs
+zmina route group=dispatcher runs
+  flag --after string=""
+  flag --branch string=""
+  flag --explain bool="false" bare="true"
+  flag --json bool="false" bare="true"
+  flag --kind string=""
+  flag --of string=""
+  flag --project string=""
+  flag --repo string=""
+  flag --rereview bool="false" bare="true"
+zmina rules group=setup
+zmina rules report runs
+  flag --json bool="false" bare="true"
+  flag --kind string=""
+  flag --since string=""
+zmina rules resume runs
+zmina rules set runs
+zmina rules wait runs
+  flag --timeout duration="2h0m0s"
+zmina said group=dispatcher runs
+  flag --about string=""
+  flag --from string=""
+  flag --task string=""
+zmina said ls runs
+  flag --about string=""
+  flag --here bool="false" bare="true"
+  flag --json bool="false" bare="true"
+zmina seat add runs
+  flag --about string=""
+  flag --approval_policy string=""
+  flag --args string=""
+  flag --batch string=""
+  flag --boot string=""
+  flag --budget string=""
+  flag --builtin string=""
+  flag --codex_home string=""
+  flag --codex_transport string=""
+  flag --context_action string=""
+  flag --context_max string=""
+  flag --delivery string=""
+  flag --dir string=""
+  flag --drop_tools string=""
+  flag --expires string=""
+  flag --fresh_each_run string=""
+  flag --handoff string=""
+  flag --instances string=""
+  flag --keep string=""
+  flag --keep_tools string=""
+  flag --lead string=""
+  flag --mode string=""
+  flag --model string=""
+  flag --pace string=""
+  flag --profile string=""
+  flag --prompt string=""
+  flag --read_guard string=""
+  flag --reasoning_effort string=""
+  flag --release_idle_minutes string=""
+  flag --remote_control string=""
+  flag --restart_at string=""
+  flag --restart_done string=""
+  flag --restart_idle string=""
+  flag --resume string=""
+  flag --runtime string=""
+  flag --sandbox string=""
+  flag --schedule string=""
+  flag --service_tier string=""
+  flag --session string=""
+  flag --temp bool="false" bare="true"
+zmina seat folder runs
+zmina seat folder seed runs
+  flag --allow-removals bool="false" bare="true"
+  flag --dry-run bool="false" bare="true"
+zmina seat folder status runs
+  flag --json bool="false" bare="true"
+zmina seat group=dispatcher runs
+zmina seat hop runs
+  flag --abort string=""
+  flag --force bool="false" bare="true"
+  flag --resume string=""
+zmina seat merge runs
+  flag --into string=""
+zmina seat move runs
+  flag --abort string=""
+  flag --force bool="false" bare="true"
+  flag --resume string=""
+  flag --wait duration="10m0s"
+zmina seat place add runs
+  flag --up bool="false" bare="true"
+zmina seat place rm runs
+  flag --force bool="false" bare="true"
+zmina seat place runs
+zmina seat promote runs
+zmina seat remote runs
+zmina seat rm runs
+  flag --force bool="false" bare="true"
+zmina seat set runs
+zmina send group=owner runs
+  flag --by string=""
+  flag --dialog string=""
+  flag --from string=""
+  flag --if-up bool="false" bare="true"
+  flag --key string=""
+  flag --queue bool="false" bare="true"
+  flag --signal bool="false" bare="true"
+  flag --task string=""
+  flag --when-idle bool="false" bare="true"
+zmina show group=owner runs
+zmina sim group=setup hidden runs
+zmina skill group=setup runs
+  flag --page int="1"
+zmina sleep group=setup hidden runs
+  flag --clear bool="false" bare="true"
+  flag --note string=""
+  flag --until string=""
+zmina space group=setup hidden runs
+zmina start group=setup hidden runs
+zmina state group=setup hidden runs
+zmina stop group=setup hidden runs
+zmina sys context followup add runs
+  flag --due string=""
+  flag --source string=""
+  flag --task string=""
+zmina sys context followup ls runs
+  flag --all bool="false" bare="true"
+zmina sys context followup resolve runs
+zmina sys context followup runs
+zmina sys context pack runs
+  flag --json bool="false" bare="true"
+zmina sys context read runs
+  flag --revision string=""
+zmina sys context runs
+zmina sys group=setup hidden runs
+zmina sys lock runs
+zmina sys retention runs
+  flag --dry-run bool="false" bare="true"
+zmina sys rotation abort runs
+  flag --clear bool="false" bare="true"
+  flag --force bool="false" bare="true"
+zmina sys rotation ls runs
+  flag --json bool="false" bare="true"
+  flag --last -n int="10"
+zmina sys rotation retry runs
+zmina sys rotation runs
+zmina sys rotation show runs
+  flag --json bool="false" bare="true"
+zmina sys sim _job hidden runs
+zmina sys sim profile runs
+  flag --json bool="false" bare="true"
+  flag --since string="14d"
+zmina sys sim run runs
+  flag --crew-file string=""
+  flag --duration duration="0s"
+  flag --faults string="all"
+  flag --keep bool="false" bare="true"
+  flag --last int="30"
+  flag --replay-check bool="false" bare="true"
+  flag --seed uint64="0"
+  flag --seeds int="1"
+  flag --steps int="300"
+  flag --trace string=""
+zmina sys sim runs
+zmina sys sim whatif runs
+  flag --crew-file string=""
+  flag --days float64="7"
+  flag --json bool="false" bare="true"
+  flag --parallel int="<machine>"
+  flag --profile string=""
+  flag --runs int="10"
+  flag --seed uint64="1"
+  flag --since string="14d"
+  flag --vs string=""
+zmina sys state recover runs
+zmina sys state runs
+zmina sys state show runs
+zmina sys tick runs
+  flag --deliver bool="false" bare="true" hidden
+zmina task accept runs
+  flag --handoff string=""
+  flag --role string=""
+zmina task after-merge runs
+  flag --clear bool="false" bare="true"
+  flag --deploy string=""
+  flag --env-rc int="0"
+  flag --handoff string=""
+  flag --json bool="false" bare="true"
+  flag --timeout string=""
+  flag --window string=""
+zmina task checkpoint runs
+  flag --file string=""
+  flag --full bool="false" bare="true"
+  flag --handoff string=""
+  flag --json bool="false" bare="true"
+  flag --revision string=""
+zmina task deployed runs
+zmina task done runs
+  flag --findings string=""
+  flag --force bool="false" bare="true"
+  flag --handoff string=""
+  flag --no-review bool="false" bare="true"
+  flag --note string=""
+  flag --result string=""
+  flag --verdict string=""
+zmina task drop runs
+  flag --force bool="false" bare="true"
+  flag --handoff string=""
+  flag --note string=""
+zmina task for runs
+  flag --active bool="false" bare="true"
+  flag --json bool="false" bare="true"
+zmina task gc runs
+  flag --drop-gone bool="false" bare="true"
+  flag --dry-run bool="false" bare="true"
+  flag --force bool="false" bare="true"
+  flag --no-preserve bool="false" bare="true"
+zmina task group=dispatcher runs
+zmina task handoff runs
+  flag --json bool="false" bare="true"
+  flag --queue bool="false" bare="true"
+zmina task land runs
+  flag --handoff string=""
+  flag --into string=""
+zmina task ls runs
+  flag --all bool="false" bare="true"
+  flag --json bool="false" bare="true"
+  flag --role string=""
+zmina task new runs
+  flag --after string=""
+  flag --base string=""
+  flag --because string=""
+  flag --branch string=""
+  flag --budget float64="0"
+  flag --check string=""
+  flag --check-commit bool="false" bare="true"
+  flag --check-env-rc int="0"
+  flag --check-timeout string=""
+  flag --class string=""
+  flag --criteria stringArray="[]"
+  flag --json bool="false" bare="true"
+  flag --kind string=""
+  flag --loop bool="false" bare="true"
+  flag --note string=""
+  flag --of string=""
+  flag --project string=""
+  flag --ref stringArray="[]"
+  flag --repo string=""
+  flag --rereview bool="false" bare="true"
+  flag --route bool="false" bare="true"
+  flag --title string=""
+  flag --url string=""
+  flag --wait duration="0s"
+  flag --work stringArray="[]"
+  flag --worktree bool="false" bare="true"
+zmina task park runs
+  flag --handoff string=""
+  flag --note string=""
+zmina task reached runs
+  flag --into string=""
+zmina task relocate runs
+  flag --dry-run bool="false" bare="true"
+zmina task result runs
+  flag --file string=""
+  flag --full bool="false" bare="true"
+  flag --handoff string=""
+  flag --json bool="false" bare="true"
+  flag --revision string=""
+zmina task set runs
+  flag --budget string=""
+  flag --check string=""
+  flag --check-commit bool="false" bare="true"
+  flag --check-env-rc int="0"
+  flag --check-timeout string=""
+  flag --class string=""
+  flag --criteria stringArray="[]"
+  flag --force bool="false" bare="true"
+  flag --handoff string=""
+  flag --note string=""
+  flag --on string=""
+  flag --project string=""
+  flag --ref stringArray="[]"
+  flag --role string=""
+  flag --title string=""
+  flag --unref stringArray="[]"
+  flag --url string=""
+zmina task show runs
+  flag --full bool="false" bare="true"
+  flag --json bool="false" bare="true"
+zmina tell group=setup hidden runs
+  flag --file string=""
+  flag --queue bool="false" bare="true"
+  flag --report-key string=""
+  flag --status bool="false" bare="true"
+  flag --task string=""
+zmina template group=setup runs
+zmina template list runs
+  flag --json bool="false" bare="true"
+zmina template new runs
+  flag --name string=""
+zmina terminal attach hidden runs
+zmina terminal group=setup hidden runs
+zmina terminal ls hidden runs
+zmina tick group=setup hidden runs
+zmina ticker group=setup runs
+zmina ticker install runs
+zmina ticker status runs
+zmina ticker uninstall runs
+zmina todo add runs
+  flag --about string=""
+  flag --action string=""
+  flag --again string=""
+  flag --blocks string=""
+  flag --decide bool="false" bare="true"
+  flag --draft string=""
+  flag --from string=""
+  flag --kind string=""
+  flag --option stringArray="[]"
+  flag --project string=""
+  flag --reason string=""
+  flag --rec string=""
+  flag --rule string=""
+  flag --security bool="false" bare="true"
+  flag --task string=""
+  flag --title string=""
+  flag --until string=""
+  flag --work string=""
+zmina todo answer runs
+  flag --by string=""
+  flag --from string=""
+zmina todo decided runs
+  flag --branch string=""
+  flag --draft string=""
+  flag --from string=""
+  flag --instead string=""
+  flag --project string=""
+  flag --reason string=""
+  flag --repo string=""
+  flag --rule string=""
+  flag --task string=""
+  flag --title string=""
+zmina todo done runs
+  flag --by string=""
+  flag --from string=""
+zmina todo edit runs
+  flag --blocks string=""
+  flag --decide bool="false" bare="true"
+  flag --option stringArray="[]"
+  flag --project string=""
+  flag --reason string=""
+  flag --rec string=""
+  flag --text string=""
+  flag --title string=""
+zmina todo group=owner runs
+  flag --all bool="false" bare="true"
+  flag --full bool="false" bare="true"
+  flag --json bool="false" bare="true"
+  flag --to string=""
+zmina todo ignore runs
+  flag --by string=""
+  flag --from string=""
+zmina todo lift runs
+zmina todo ls runs
+  flag --all bool="false" bare="true"
+  flag --full bool="false" bare="true"
+  flag --json bool="false" bare="true"
+  flag --to string=""
+zmina todo park runs
+  flag --by string=""
+  flag --from string=""
+zmina todo yes runs
+  flag --action-sum string=""
+  flag --by string=""
+  flag --from string=""
+  flag --rec-sum string=""
+zmina ui connect runs
+  flag --qr bool="false" bare="true"
+zmina ui group=owner runs
+  flag --addr string="127.0.0.1:7517"
+  flag --allow-host stringSlice="[]"
+  flag --code-command string=""
+  flag --dev string=""
+  flag --no-open bool="false" bare="true"
+  flag --token string=""
+  flag --vite string=""
+zmina ui sessions runs
+  flag --all bool="false" bare="true"
+  flag --revoke string=""
+zmina up group=owner runs
+  flag --all bool="false" bare="true"
+  flag --as int="0"
+  flag --continue bool="false" bare="true"
+  flag --dir string=""
+  flag --fresh bool="false" bare="true"
+  flag --resume string="" bare="last"
+  flag --shift bool="false" bare="true"
+  flag --task string=""
+zmina usage group=owner runs
+  flag --all bool="false" bare="true"
+  flag --by string="role"
+  flag --cells bool="false" bare="true" hidden
+  flag --json bool="false" bare="true"
+  flag --local bool="false" bare="true"
+  flag --role string=""
+  flag --since string="24h"
+zmina version group=setup runs
+zmina watch ack runs
+  flag --all bool="false" bare="true"
+zmina watch baseline runs
+zmina watch forget runs
+zmina watch group=plumbing runs
+zmina watch ls runs
+  flag --json bool="false" bare="true"
+zmina watch resume runs
+zmina watch run runs
+  flag --dry-run bool="false" bare="true"
+zmina why group=setup hidden runs
+zmina work add runs
+  flag --remove bool="false" bare="true"
+zmina work adopt runs
+  flag --branch string=""
+  flag --repo string=""
+  flag --worktree string=""
+zmina work backfill runs
+  flag --all bool="false" bare="true"
+  flag --apply bool="false" bare="true"
+zmina work done runs
+  flag --note string=""
+  flag --yes string=""
+zmina work drop runs
+  flag --note string=""
+  flag --yes string=""
+zmina work group=setup runs
+zmina work ls runs
+  flag --all bool="false" bare="true"
+  flag --json bool="false" bare="true"
+  flag --top bool="false" bare="true"
+zmina work new runs
+  flag --as-is bool="false" bare="true"
+  flag --asked string=""
+  flag --budget float64="0"
+  flag --delivery string=""
+  flag --done-when string=""
+  flag --json bool="false" bare="true"
+  flag --lang string=""
+  flag --parent stringArray="[]"
+  flag --plan string=""
+  flag --project string=""
+  flag --review string=""
+  flag --step string=""
+  flag --title string=""
+  flag --why string=""
+zmina work out runs
+  flag --to string=""
+  flag --what string=""
+  flag --yes string=""
+zmina work ownerless runs
+  flag --adopt bool="false" bare="true"
+  flag --json bool="false" bare="true"
+zmina work part runs
+  flag --remove bool="false" bare="true"
+zmina work reopen runs
+  flag --yes string=""
+zmina work set runs
+  flag --as-is bool="false" bare="true"
+  flag --budget float64="0"
+  flag --delivery string=""
+  flag --done-when string=""
+  flag --now string=""
+  flag --project string=""
+  flag --review string=""
+  flag --title string=""
+  flag --why string=""
+zmina work show runs
+  flag --json bool="false" bare="true"
+zmina work wait runs
+  flag --until string=""
+  flag --what string=""
