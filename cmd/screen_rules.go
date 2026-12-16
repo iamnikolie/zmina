@@ -11,8 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -30,19 +28,6 @@ const screenRulesEvery = 24 * time.Hour
 
 // screenRulesEvent is the event a refused screen-rules.yaml leaves in the log.
 const screenRulesEvent = "screen-rules-refused"
-
-// isHookRun reports whether a command is one a role's hooks or its bridge run (the plumbing commands, named with a leading
-// underscore, and the SessionStart hook's `pending --brief`, which runs lines unacked --brief): what they print on the error stream reaches no one who can act on
-// it, and a hook that wrote there would be read as a failure of the hook.
-func isHookRun(c *cobra.Command) bool {
-	if strings.HasPrefix(c.Name(), "_") {
-		return true
-	}
-
-	brief, err := c.Flags().GetBool("brief")
-
-	return c.Name() == "unacked" && err == nil && brief
-}
 
 // printableLine is a text as one line of printable characters: control, format and bidirectional characters gone and white
 // space folded. A reason that came out of a file or a path is printed to a terminal, where such a character is a command.

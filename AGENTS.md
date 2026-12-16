@@ -1,9 +1,18 @@
 # zmina
 
-Go + cobra. `cmd/` is the command layer: flags, output, and the methods on `*app` (crew loading, the state lock,
-transports); `NewRoot(out, err)` builds the whole tree per run, every command with its own flags (no package-level flag
-variables). A new top-level command registers from its own file, `func init() { register(groupX, (*app).fooCommand) }`
-(`cmd/register.go`); no shared list to edit. `internal/reference/skill/skill_*.md` (one file a section) are embedded and are the spec.
+Go + cobra. The command line is moving out of `cmd/` into layers (`docs/cli-layers.md`, the plan and its rules,
+checked by `internal/cli/layers_test.go`):
+- `internal/cli` is the run: `cli.App` (its writers, which crew file, the verb, the seams tests replace), the help
+  groups, the registry an area adds its commands to, the sandbox and executor for tests (`internal/cli/clitest`).
+- `internal/cli/<area>` is one area of commands (`reading`: read, grep, map, skill). An area never imports another;
+  what two share goes down a layer. Its commands hang on `type area struct{ *cli.App }` and register from their own
+  file, `func init() { commands.Add(cli.GroupX, build((*area).fooCommand)) }`.
+- `cmd/` composes the root (`cmd/areas.go` lists the areas) and still holds the areas not moved yet: methods on
+  `*app`, which embeds `*cli.App`; a top-level command there registers with `register(groupX, (*app).fooCommand)`.
+  A copy of `app` that changes its writers takes `a.copy()`, never `*a`: the run is shared by pointer.
+`NewRoot(out, err)` builds the whole tree per run, every command with its own flags (no package-level flag
+variables). `internal/reference/skill/skill_*.md` (one file a section) and `internal/reference/roles/*.md` are
+embedded and are the spec. `cmd/testdata/commands.golden` is every command and flag: a move leaves it as it is.
 
 Everything else lives in `internal/*`, one package per subject, each saying what it is in its package comment. The map,
 always current: `go list -f '{{.ImportPath}}: {{.Doc}}' ./internal/... | sed 's#.*/internal/##'`. A new package
@@ -18,8 +27,9 @@ Where code goes:
 - Small text helpers are in `internal/txt` (Plural, Clip, Age, Short12, IfEmpty, ...): use them, do not copy them.
 - A move of code between packages (many files, names changed) lands only while no other zmina task branch is open:
   check `git worktree list` first, and say in the task that others wait for it.
-- Test helpers: `internal/testgit` for git in tests, `internal/testtmux` for tmux; `cmd/helpers_test.go` (zm,
-  testCrew, fakeClaude) and `internal/shift/fixture_test.go` for the fixtures.
+- Test helpers: `internal/testgit` for git in tests, `internal/testtmux` for tmux; `internal/cli/clitest` (the sandbox
+  TestMain every package of commands runs, and Run for one area's commands); `cmd/helpers_test.go` (zm, testCrew,
+  fakeClaude) and `internal/shift/fixture_test.go` for the fixtures.
 
 - `make verify-changed BASE=<reviewed head>` is a fix round's one run at its final commit: the touched packages when the fix is small, else `make verify`.
 - `make test` (with the slow tests), `make test-slow`, `make install`; `golangci-lint run` is clean (config in `.golangci.yml`, which reads the `slow` tag). go.mod follows the current stable Go (`go 1.27.0`, `toolchain go1.27.5`): bump both when a stable or patch release ships; CI and release builds read them from go.mod. Dependencies stay on their latest stable line (goldmark stays on v1 while its v2 calls itself early).

@@ -41,7 +41,7 @@ func TestDecideNarrowForASmallCmdFix(t *testing.T) {
 func TestDecideNarrowTestsAReferenceTextWhereItIsRead(t *testing.T) {
 	d := decide(fix(file{Path: "internal/reference/skill/skill_230_rules.md", Added: 2, Deleted: 1}))
 
-	assert.Equal(t, decision{Narrow: true, Packages: []string{"./cmd", "./internal/reference"}}, d)
+	assert.Equal(t, decision{Narrow: true, Packages: []string{"./cmd", "./internal/cli/reading", "./internal/reference"}}, d)
 }
 
 func TestDecideNarrowListsBothPackages(t *testing.T) {

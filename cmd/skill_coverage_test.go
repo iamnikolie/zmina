@@ -2,6 +2,7 @@ package cmd
 
 import (
 	_ "embed"
+	"github.com/iamnikolie/zmina/internal/reference"
 	"io"
 	"regexp"
 	"strings"
@@ -34,17 +35,17 @@ func TestSkillNamesEveryCommandAndFlag(t *testing.T) {
 		}
 	}
 
-	lines := strings.Split(skillDoc, "\n")
+	lines := strings.Split(reference.Skill, "\n")
 	used := map[string]bool{}
 
 	named := func(c *cobra.Command) bool {
 		path := c.CommandPath()
-		if strings.Contains(skillDoc, path) {
+		if strings.Contains(reference.Skill, path) {
 			return true
 		}
 
 		words := strings.Fields(path)
-		if len(words) >= 3 && strings.Contains(skillDoc, "`"+strings.Join(words[len(words)-2:], " ")) {
+		if len(words) >= 3 && strings.Contains(reference.Skill, "`"+strings.Join(words[len(words)-2:], " ")) {
 			return true
 		}
 
@@ -81,9 +82,9 @@ func TestSkillNamesEveryCommandAndFlag(t *testing.T) {
 				case f.Hidden:
 				case exempt[key]:
 					used[key] = true
-				case path == "zmina seat add" && strings.Contains(skillDoc, f.Name+":"):
+				case path == "zmina seat add" && strings.Contains(reference.Skill, f.Name+":"):
 				default:
-					assert.Contains(t, skillDoc, "--"+f.Name, "internal/reference/skill/skill_*.md does not name %s (name it, or exempt it)", key)
+					assert.Contains(t, reference.Skill, "--"+f.Name, "internal/reference/skill/skill_*.md does not name %s (name it, or exempt it)", key)
 				}
 			})
 

@@ -155,7 +155,7 @@ func TestEveryHookLineIsAHookRun(t *testing.T) {
 		}
 
 		require.NoError(t, c.ParseFlags(rest), line)
-		assert.True(t, isHookRun(c), line)
+		assert.True(t, cli.IsHookRun(c), line)
 
 		seen++
 	}
@@ -167,7 +167,7 @@ func TestEveryHookLineIsAHookRun(t *testing.T) {
 		c, rest, err := newRoot(&app{App: &cli.App{}}).Find(args)
 		require.NoError(t, err)
 		require.NoError(t, c.ParseFlags(rest))
-		assert.False(t, isHookRun(c), "%v", args)
+		assert.False(t, cli.IsHookRun(c), "%v", args)
 	}
 }
 

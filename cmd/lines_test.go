@@ -182,7 +182,7 @@ func TestPendingBriefStaysAHookRun(t *testing.T) {
 	c, _, err := root.Find([]string{"lines", "unacked"})
 	require.NoError(t, err)
 	require.NoError(t, c.ParseFlags([]string{"--role", "dev", "--brief"}))
-	assert.True(t, isHookRun(c))
+	assert.True(t, cli.IsHookRun(c))
 }
 
 // lines --full gives an unacked line whole; without it the line is clipped, as lines unacked clips it.

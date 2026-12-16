@@ -1,6 +1,6 @@
 # The command line in layers
 
-Status: plan. The move lands in steps, each one a pull request with every test green and no change in behaviour.
+Status: steps 0, 1 and the start of 2 are in (`internal/cli`, `clitest`, the `reading` area). The move lands in steps, each one a pull request with every test green and no change in behaviour.
 
 ## Why
 
@@ -94,6 +94,8 @@ fields stay with the `ui` area, outside `App`.
 - `sim` runs whole command lines through a fresh root (`sim.go` calls `newRoot`). It gets a root factory injected from
   `cmd`, keeping the simulated shift's seams, stdin and a fresh root a command.
 - The version stays stamped at `cmd.version` and is handed to `App`.
+- The run is shared by pointer: a command that copies its area's value to run another one quietly copies the run
+  too (`app.copy` in cmd), or the copy's writers become the original's.
 - The lock and its transaction (`root.go`: lock, reread, unlock on panic, partial errors, flush, save, the final save
   error) move as one piece, unchanged.
 

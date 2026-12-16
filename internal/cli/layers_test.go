@@ -81,7 +81,7 @@ var allowed = map[string][]string{
 	domain:  {domain, base, texts},
 	base:    {base},
 	texts:   {},
-	fixture: {domain, base, fixture},
+	fixture: {run, domain, base, fixture},
 	tool:    {domain, base, texts},
 }
 
@@ -152,6 +152,8 @@ func TestEdgeRules(t *testing.T) {
 		{"internal/cli/task", "internal/cli/clitest", true, true},
 		{"internal/cli/clitest", "cmd", false, false},
 		{"internal/cli/clitest", "cmd", true, false},
+		{"internal/cli/clitest", "internal/cli", false, true},
+		{"internal/cli/clitest", "internal/cli/task", false, false},
 		{"", "cmd", false, true},
 		{"cmd", "internal/cli/ui", true, true},
 		{"internal/reference", "internal/txt", false, false},

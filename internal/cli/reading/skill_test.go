@@ -1,4 +1,4 @@
-package cmd
+package reading
 
 import (
 	"github.com/iamnikolie/zmina/internal/cli"
@@ -19,7 +19,7 @@ func skill(t *testing.T, args ...string) (string, string, error) {
 
 	var out, errb bytes.Buffer
 
-	root := NewRoot(&out, &errb)
+	root := testRoot(&out, &errb)
 	root.SetArgs(append([]string{"skill"}, args...))
 	err := root.Execute()
 
@@ -326,7 +326,7 @@ func TestSkillCommandPrintsPages(t *testing.T) {
 	run := func(args []string, page int, paged bool) (string, string, error) {
 		var out, errb bytes.Buffer
 
-		err := (&app{App: &cli.App{Out: &out, Err: &errb}}).printSkill(ref, args, page, paged)
+		err := (&area{&cli.App{Out: &out, Err: &errb}}).printSkill(ref, args, page, paged)
 
 		return out.String(), errb.String(), err
 	}

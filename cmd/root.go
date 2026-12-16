@@ -124,15 +124,7 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 
 	root.SetOut(out)
 	root.SetErr(errw)
-	root.PersistentPreRun = func(cmd *cobra.Command, args []string) {
-		a.Verb = strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
-		a.Hook = isHookRun(cmd)
-	}
-	root.PersistentFlags().StringVar(&a.Config, "config", "", "crew config to use (subdirectory of ~/.zmina/)")
-	root.PersistentFlags().StringVar(&a.CrewFile, "crew", "", "crew file (default $ZMINA_CREW or ~/.zmina/crew.yaml)")
-	root.MarkFlagsMutuallyExclusive("config", "crew")
-	// --config still picks a crew; the way in by an organization's or a crew's name takes its place in the help.
-	_ = root.PersistentFlags().MarkHidden("config")
+	cli.Bind(root, a.App)
 	root.CompletionOptions.HiddenDefaultCmd = true
 
 	a.addTopCommands(root)

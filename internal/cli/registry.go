@@ -1,0 +1,100 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+)
+
+// The help groups of zmina help all, by who types a command: a top-level command names its own when it registers.
+const (
+	GroupOwner      = "owner"
+	GroupDispatcher = "dispatcher"
+	GroupPlumbing   = "plumbing"
+	GroupSetup      = "setup"
+)
+
+// Groups are the help groups in the order zmina help all lists them.
+var Groups = []struct{ ID, Title string }{
+	{GroupOwner, "For the owner: what waits, who works, what it costs:"},
+	{GroupDispatcher, "For the dispatcher: tasks, seats, lines:"},
+	{GroupPlumbing, "Plumbing (roles, hooks and the ticker run these):"},
+	{GroupSetup, "Setup:"},
+}
+
+// AddGroups adds the help groups to root, in their order: before any command that names one.
+func AddGroups(root *cobra.Command) {
+	for _, g := range Groups {
+		root.AddGroup(&cobra.Group{ID: g.ID, Title: g.Title})
+	}
+}
+
+// Command is a top-level command an area registered: how to build it over a run, and the help group it is listed in.
+// A factory, never a built command: every root is fresh.
+type Command struct {
+	Group string
+	Build func(*App) *cobra.Command
+}
+
+// Registry is an area's top-level commands, added by each command's own file in its init: no shared list to edit. The
+// area exports them (Commands) for cmd, which composes the root.
+type Registry struct {
+	commands []Command
+}
+
+// Add registers a top-level command: build is its constructor over the run, group its help group.
+func (r *Registry) Add(group string, build func(*App) *cobra.Command) {
+	r.commands = append(r.commands, Command{Group: group, Build: build})
+}
+
+// Commands are the commands registered, in the order their files' init functions ran (the order means nothing:
+// cobra lists commands by name).
+func (r *Registry) Commands() []Command { return r.commands }
+
+// AddTo builds every command over a and adds it to root in its help group. A path already on root fails: two areas
+// that register one name would otherwise leave cobra to pick one.
+func AddTo(root *cobra.Command, a *App, commands []Command) error {
+	for _, c := range commands {
+		built := c.Build(a)
+		built.GroupID = c.Group
+
+		for _, have := range root.Commands() {
+			if have.Name() == built.Name() {
+				return fmt.Errorf("zmina: two commands named %s", built.Name())
+			}
+		}
+
+		root.AddCommand(built)
+	}
+
+	return nil
+}
+
+// Bind makes root the run's: its persistent --config and --crew set a's crew file, and before each command a learns
+// which one runs (Verb) and whether a hook runs it (Hook). cmd's root and a test's root of one area are bound alike.
+func Bind(root *cobra.Command, a *App) {
+	root.PersistentPreRun = func(cmd *cobra.Command, args []string) {
+		a.Verb = strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
+		a.Hook = IsHookRun(cmd)
+	}
+	root.PersistentFlags().StringVar(&a.Config, "config", "", "crew config to use (subdirectory of ~/.zmina/)")
+	root.PersistentFlags().StringVar(&a.CrewFile, "crew", "", "crew file (default $ZMINA_CREW or ~/.zmina/crew.yaml)")
+	root.MarkFlagsMutuallyExclusive("config", "crew")
+	// --config still picks a crew; the way in by an organization's or a crew's name takes its place in the help.
+	_ = root.PersistentFlags().MarkHidden("config")
+}
+
+// IsHookRun reports whether a command is one a role's hooks or its bridge run (the plumbing commands, named with a
+// leading underscore, and the SessionStart hook's `pending --brief`, which runs lines unacked --brief): what they print
+// on the error stream reaches no one who can act on it, and a hook that wrote there would be read as a failure of the
+// hook.
+func IsHookRun(c *cobra.Command) bool {
+	if strings.HasPrefix(c.Name(), "_") {
+		return true
+	}
+
+	brief, err := c.Flags().GetBool("brief")
+
+	return c.Name() == "unacked" && err == nil && brief
+}

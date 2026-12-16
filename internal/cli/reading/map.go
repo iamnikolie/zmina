@@ -1,4 +1,4 @@
-package cmd
+package reading
 
 import (
 	"fmt"
@@ -6,14 +6,15 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/lean"
 )
 
-func init() { register(groupPlumbing, (*app).mapCommand) }
+func init() { commands.Add(cli.GroupPlumbing, build((*area).mapCommand)) }
 
 // mapCommand is zmina map: what a repository already has, folder by folder, small enough to read before the first
 // grep. Needs no crew file.
-func (a *app) mapCommand() *cobra.Command {
+func (a *area) mapCommand() *cobra.Command {
 	var max string
 
 	c := &cobra.Command{

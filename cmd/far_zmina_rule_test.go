@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamnikolie/zmina/internal/board"
+	"github.com/iamnikolie/zmina/internal/reference"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -36,10 +37,10 @@ func TestNoSSHIntoFarZmina(t *testing.T) {
 
 	assert.Contains(t, shift.RemoteRule, rule)
 	assert.Contains(t, board.SeatBrief, rule)
-	assert.Contains(t, flat(skillDoc), flat(rule))
+	assert.Contains(t, flat(reference.Skill), flat(rule))
 
-	nodes := skillDoc[strings.Index(skillDoc, "**Another crew is reached with"):]
-	before := skillDoc[:strings.Index(skillDoc, "**Another crew is reached with")]
+	nodes := reference.Skill[strings.Index(reference.Skill, "**Another crew is reached with"):]
+	before := reference.Skill[:strings.Index(reference.Skill, "**Another crew is reached with")]
 	assert.Contains(t, flat(before[strings.LastIndex(before, "**Never ssh into"):]+nodes[:200]), flat(rule),
 		"in the Nodes section, next to zmina send")
 
@@ -53,7 +54,7 @@ func TestNoSSHIntoFarZmina(t *testing.T) {
 		assert.NotRegexp(t, sshIntoZmina, fine)
 	}
 
-	texts := map[string]string{"skill.md": skillDoc, "planner.md": plannerDoc, "dev.md": devDoc, "reviewer.md": reviewerDoc, "seatBrief": board.SeatBrief}
+	texts := map[string]string{"skill.md": reference.Skill, "planner.md": reference.Roles["planner"], "dev.md": reference.Roles["dev"], "reviewer.md": reference.Roles["reviewer"], "seatBrief": board.SeatBrief}
 
 	for _, glob := range []string{"../internal/shift/*.go", "../examples/agents/*/AGENT.md"} {
 		files, err := filepath.Glob(glob)

@@ -1,4 +1,4 @@
-package cmd
+package reading
 
 import (
 	"fmt"
@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/reference"
 )
 
@@ -27,9 +28,9 @@ var roleDocs = map[string]*string{"planner": &plannerDoc, "dev": &devDoc, "revie
 // (Claude Code's default), and a role that reads a cut reference does not know what it missed.
 const skillCap = 25000
 
-func init() { register(groupSetup, (*app).skillCommand) }
+func init() { commands.Add(cli.GroupSetup, build((*area).skillCommand)) }
 
-func (a *app) skillCommand() *cobra.Command {
+func (a *area) skillCommand() *cobra.Command {
 	var page int
 
 	cmd := &cobra.Command{
@@ -54,7 +55,7 @@ built-in role's text that ships with zmina, whole.`,
 
 // printSkill is zmina skill: the front with no topic, the whole reference or a built-in role's text for those words alone,
 // else each topic named, page `page` of it (the first unless asked, paged is true when it was asked).
-func (a *app) printSkill(doc skillRef, args []string, page int, paged bool) error {
+func (a *area) printSkill(doc skillRef, args []string, page int, paged bool) error {
 	if page < 1 {
 		return fmt.Errorf("--page counts from 1: zmina skill <topic> --page 2")
 	}

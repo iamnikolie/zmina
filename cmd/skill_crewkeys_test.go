@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/reference"
 )
 
 // TestSkillNamesEveryCrewKey: the crew file is written by hand from internal/reference/skill/skill_*.md, so every key zmina reads from it is
@@ -59,7 +60,7 @@ func TestSkillNamesEveryCrewKey(t *testing.T) {
 	var missing []string
 
 	for key, where := range keys {
-		if !regexp.MustCompile("(^|[^a-z_])" + regexp.QuoteMeta(key) + ":|`" + regexp.QuoteMeta(key) + "[` ]").MatchString(skillDoc) {
+		if !regexp.MustCompile("(^|[^a-z_])" + regexp.QuoteMeta(key) + ":|`" + regexp.QuoteMeta(key) + "[` ]").MatchString(reference.Skill) {
 			missing = append(missing, key+" ("+strings.Join(where, ", ")+")")
 		}
 	}
