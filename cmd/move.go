@@ -218,7 +218,7 @@ func (a *app) runMove(ctx context.Context, role, target string, wait time.Durati
 		return a.abortStray(ctx, cr, role, abort)
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return err
 	}
@@ -807,7 +807,7 @@ func (a *app) moveBeat() {
 		return
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil || !me.HoldsOwnerKey() {
 		return
 	}

@@ -119,7 +119,7 @@ func (a *app) lessonAddCommand() *cobra.Command {
 
 func readInput(file string) ([]byte, error) {
 	if file == "-" {
-		return readAllStdin()
+		return cli.ReadAllStdin()
 	}
 
 	raw, err := os.ReadFile(file)
@@ -128,23 +128,6 @@ func readInput(file string) ([]byte, error) {
 	}
 
 	return raw, nil
-}
-
-func readAllStdin() ([]byte, error) {
-	var b strings.Builder
-
-	buf := make([]byte, 32<<10)
-
-	for {
-		n, err := os.Stdin.Read(buf)
-		b.Write(buf[:n])
-
-		if err != nil {
-			break
-		}
-	}
-
-	return []byte(b.String()), nil
 }
 
 func (a *app) lessonLsCommand() *cobra.Command {

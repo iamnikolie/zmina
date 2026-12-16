@@ -197,7 +197,7 @@ func (a *app) learnTask(c *crew.Crew, st *learn.State, cd learn.Candidate, now t
 	err := a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
 		s.By = "zmina"
 
-		pick, err := a.pickRole(s, cli.RouteAsk{Project: "zmina"}, true, "", []string{text})
+		pick, err := a.PickRole(s, cli.RouteAsk{Project: "zmina"}, true, "", []string{text})
 		if err != nil {
 			_, nerr := s.Note("zmina", "learn: the owner picked "+cd.ID+" on "+open.Ask+" and no route gives project zmina a seat ("+
 				err.Error()+"): make it a task — "+text, false)
@@ -205,7 +205,7 @@ func (a *app) learnTask(c *crew.Crew, st *learn.State, cd learn.Candidate, now t
 			return nerr
 		}
 
-		t, _, err := a.openTask(s, pick, ledger.NewTask{Title: "zmina learn: " + cd.Title, Project: "zmina",
+		t, _, err := a.OpenTask(s, pick, ledger.NewTask{Title: "zmina learn: " + cd.Title, Project: "zmina",
 			Repo: c.Learn.Repo, Worktree: c.Learn.Repo != "", Base: "main",
 			Criteria: []string{"the change named in the candidate, or a smaller one that moves the same number",
 				"internal/reference/skill/skill_*.md updated if a command or the crew file changes"}})

@@ -1,6 +1,12 @@
 package cli
 
 import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/ed25519"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -12,6 +18,10 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/message"
+	"github.com/iamnikolie/zmina/internal/org"
+	"github.com/iamnikolie/zmina/internal/orgops"
+	"github.com/iamnikolie/zmina/internal/space"
+	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
 
@@ -134,3 +144,383 @@ var FarIDRe = regexp.MustCompile(`^([^/\s]+)/(\S+)$`)
 
 // PeerActTimeout is how long an answer to a peer's item may take: one session there, through its relays if any.
 const PeerActTimeout = 30 * time.Second
+
+// FarPlace is how to ask the zmina of p's node about p's crew: its address and the words that pick the crew there, over
+// the owner's command line to that node, the one zmina ls <node>/<crew> takes. me is nil when this machine is no node.
+// ctx can end the lookup sooner than zmina's own deadline.
+func FarPlace(ctx context.Context, me *mesh.Node, p orgops.Place) (mesh.Addr, []string, error) {
+	if me == nil {
+		return mesh.Addr{}, nil, fmt.Errorf("%s: this machine is no node of the mesh, so no other node is asked", p.Node)
+	}
+
+	addr, err := PeerAddr(me, p.Node)
+	if err != nil {
+		return mesh.Addr{}, nil, err
+	}
+
+	sel, err := FarCrewCtx(ctx, addr, mesh.Address{Node: p.Node, Crew: p.Crew})
+
+	return addr, sel, err
+}
+
+// FarAskCtx is farAsk whose lookups and asks end with ctx too: a reader in a hurry (a question checked against the owner's
+// word) gives a far node less time than zmina's own deadline.
+func FarAskCtx(ctx context.Context, me *mesh.Node, p orgops.Place) (ask func(v any, words ...string) error, err error) {
+	addr, sel, err := FarPlace(ctx, me, p)
+	if err != nil {
+		return nil, err
+	}
+
+	return func(v any, words ...string) error {
+		if err := FarJSON(ctx, addr, append(slices.Clone(sel), words...), v); err != nil {
+			return fmt.Errorf("%s: %w", p.Node, err)
+		}
+
+		return nil
+	}, nil
+}
+
+// FarJSON runs the far zmina with words and reads its output as JSON into v; an error is the far side's last word on
+// stderr when it said one. parent can end it sooner than zmina's own deadline.
+func FarJSON(parent context.Context, addr mesh.Addr, words []string, v any) error {
+	ctx, cancel := context.WithTimeout(parent, RemoteLookup)
+	defer cancel()
+
+	c, err := mesh.OwnerCommand(ctx, addr, false, words...)
+	if err != nil {
+		return err
+	}
+
+	var errb bytes.Buffer
+	c.Stderr = &errb
+
+	out, err := c.Output()
+	if err != nil {
+		if lines := strings.Split(strings.TrimSpace(DropOldNameNotices(errb.String())), "\n"); lines[len(lines)-1] != "" {
+			last := lines[len(lines)-1]
+			if strings.Contains(last, "unknown flag") || strings.Contains(last, "unknown command") {
+				last += " (a zmina there older than this one?)"
+			}
+
+			return fmt.Errorf("zmina %s: %s", strings.Join(words, " "), last)
+		}
+
+		return fmt.Errorf("zmina %s: %w", strings.Join(words, " "), err)
+	}
+
+	if err := json.Unmarshal(out, v); err != nil {
+		return fmt.Errorf("zmina %s: its output does not read: %w", strings.Join(words, " "), err)
+	}
+
+	return nil
+}
+
+// SpaceLog is the space's log, oldest first, this node's copy's when a member crew is read here, else the first far
+// place's that answers; notes name the places asked that did not.
+func (o OrgAt) SpaceLog() ([]space.Revision, []string, error) {
+	if slices.ContainsFunc(o.Places, func(p orgops.Place) bool { return p.File != "" }) {
+		revs, err := space.Open(OrgStore().Dir, o.Name).Log()
+
+		return revs, nil, err
+	}
+
+	var notes []string
+
+	for i, label := range o.Labels() {
+		var revs []space.Revision
+
+		err := o.Places[i].Err
+		if err == nil {
+			var ask func(any, ...string) error
+			if ask, err = FarAsk(o.Me, o.Places[i]); err == nil {
+				// The old word, which a far zmina from before org space knows too.
+				err = ask(&revs, "space", "log", "--limit", "0", "--json")
+			}
+		}
+
+		if err == nil {
+			slices.Reverse(revs)
+
+			return revs, notes, nil
+		}
+
+		notes = append(notes, label+" not read: "+txt.Clip(PrintableLine(err.Error()), 200))
+	}
+
+	return nil, nil, errors.New(cmp.Or(strings.Join(notes, "; "), "no member crew to read it from"))
+}
+
+// OrgAt is organization name as this node reads it: its declaration (nil for a lone crew, an organization of one), its
+// member crews' places, where each is read, and this node (nil when this machine is no node).
+type OrgAt struct {
+	Name   string
+	Decl   *org.Declaration
+	Places []orgops.Place
+	Me     *mesh.Node
+}
+
+func OpenOrg(name string) (OrgAt, error) {
+	n := NameIndex{}
+	paths := n.Read()
+
+	members, ok := n.OrgMembers()[name]
+	if !ok {
+		return OrgAt{}, fmt.Errorf("no organization or crew %s on this node (zmina org show)", name)
+	}
+
+	o := OrgAt{Name: name}
+	if i := slices.IndexFunc(n.Orgs, func(d org.Declaration) bool { return d.Name == name }); i >= 0 {
+		o.Decl = &n.Orgs[i]
+	}
+
+	o.Me, _ = mesh.Open(MeshDir())
+
+	here := "here"
+	if o.Me != nil {
+		here = o.Me.Name
+	}
+
+	o.Places = orgops.Places(o.Decl, members, paths, here)
+
+	return o, nil
+}
+
+// Labels name each place in a line under a table: the crew's short, and the node when the crew has several places.
+func (o OrgAt) Labels() []string {
+	rows := map[string]int{}
+
+	for _, p := range o.Places {
+		rows[p.Crew]++
+	}
+
+	out := make([]string, len(o.Places))
+
+	for i, p := range o.Places {
+		out[i] = ShortOf(o.Name, p.Crew)
+		if rows[p.Crew] > 1 {
+			out[i] += " on " + p.Node
+		}
+	}
+
+	return out
+}
+
+// FarAsk is how to ask p's node about p's crew: ask runs words in that crew there and reads its answer as JSON into v,
+// data, printed and never run; its error names the node.
+func FarAsk(me *mesh.Node, p orgops.Place) (ask func(v any, words ...string) error, err error) {
+	return FarAskCtx(context.Background(), me, p)
+}
+
+// RemoteLookup is how long the check of a far crew may take.
+const RemoteLookup = 30 * time.Second
+
+// PeerAddr is the address this node reaches a peer at, or why there is none.
+func PeerAddr(me *mesh.Node, name string) (mesh.Addr, error) {
+	peers, err := me.Peers()
+	if err != nil {
+		return mesh.Addr{}, err
+	}
+
+	i := slices.IndexFunc(peers, func(p mesh.Peer) bool { return p.Name == name })
+	if i < 0 {
+		names := []string{me.Name}
+		for _, p := range peers {
+			names = append(names, p.Name)
+		}
+
+		return mesh.Addr{}, fmt.Errorf("no node %q (nodes: %s; zmina node ls)", name, strings.Join(names, ", "))
+	}
+
+	p := peers[i]
+	for _, ad := range p.Addrs {
+		if f := strings.Fields(ad.Cmd); slices.ContainsFunc(f, PicksCrew) {
+			return mesh.Addr{}, fmt.Errorf("node %q: its address picks a crew itself (--crew or --config in %q), so no "+
+				"crew of it can be named; give it a command line that ends in zmina (zmina node peer add %s --cmd …)",
+				name, ad.Cmd, name)
+		}
+	}
+
+	if len(p.Addrs) == 0 {
+		how := "it calls in"
+		if len(p.Through) > 0 {
+			how = "reached through " + strings.Join(p.Through, ", ")
+		}
+
+		return mesh.Addr{}, fmt.Errorf("node %q has no address of its own here (%s): run this on a node that reaches it, "+
+			"or zmina attach <role> --node %s --crew-key <crew>", name, how, name)
+	}
+
+	return p.Addrs[0], nil
+}
+
+// PicksCrew is a word of a command line that selects a crew file.
+func PicksCrew(w string) bool {
+	return w == "--crew" || w == "--config" || strings.HasPrefix(w, "--crew=") || strings.HasPrefix(w, "--config=")
+}
+
+// FarPath is a crew file path the far node reports that may go to its command line as it is.
+var FarPath = regexp.MustCompile(`^/[A-Za-z0-9._/-]+$`)
+
+// FarCrewCtx is farCrew within parent as well as zmina's own deadline for a lookup.
+func FarCrewCtx(parent context.Context, addr mesh.Addr, ad mesh.Address) ([]string, error) {
+	ctx, cancel := context.WithTimeout(parent, RemoteLookup)
+	defer cancel()
+
+	c, err := mesh.OwnerCommand(ctx, addr, false, "node", "ls", "--json")
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", ad.Node, err)
+	}
+
+	var errb bytes.Buffer
+	c.Stderr = &errb
+
+	out, err := c.Output()
+	if err != nil {
+		if msg := strings.TrimSpace(errb.String()); msg != "" {
+			return nil, fmt.Errorf("%s: %s", ad.Node, msg)
+		}
+
+		return nil, fmt.Errorf("%s: %w", ad.Node, err)
+	}
+
+	var v struct {
+		Crews     []string          `json:"crews"`
+		CrewFiles map[string]string `json:"crew_files"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return nil, fmt.Errorf("%s: its zmina node ls --json does not read: %w", ad.Node, err)
+	}
+
+	if v.Crews != nil && !slices.Contains(v.Crews, ad.Crew) {
+		return nil, fmt.Errorf("no crew %q on node %s (crews: %s)", ad.Crew, ad.Node, strings.Join(v.Crews, ", "))
+	}
+
+	if path, ok := v.CrewFiles[ad.Crew]; ok {
+		if !FarPath.MatchString(path) {
+			return nil, fmt.Errorf("%s: crew %s lives at %q, a path zmina does not send to a command line", ad.Node, ad.Crew, path)
+		}
+
+		return []string{"--crew", path}, nil
+	}
+
+	if ad.Crew == "default" {
+		return nil, fmt.Errorf("%s: its zmina is older than this one and cannot be told its default crew apart from its "+
+			"$ZMINA_CREW: update zmina on %s, or name a crew of it (crews: %s)", ad.Node, ad.Node, strings.Join(v.Crews, ", "))
+	}
+
+	return []string{"--config", ad.Crew}, nil
+}
+
+// RunPeer runs the peer's zmina with args and stdin, and returns what it printed.
+func RunPeer(ctx context.Context, addr mesh.Addr, stdin []byte, args ...string) ([]byte, error) {
+	c := mesh.Command(ctx, addr, args...)
+
+	var out, errb bytes.Buffer
+
+	c.Stdout, c.Stderr = &out, &errb
+	if stdin != nil {
+		c.Stdin = bytes.NewReader(stdin)
+	}
+
+	if err := c.Run(); err != nil {
+		if msg := strings.TrimSpace(errb.String()); msg != "" {
+			return nil, fmt.Errorf("%s: %s", addr, msg)
+		}
+
+		return nil, fmt.Errorf("%s: %w", addr, err)
+	}
+
+	return out.Bytes(), nil
+}
+
+// OrgLineHold is mesh.Node.OrgHold: a line this node wrote from one of its crews to another crew's role waits in the
+// outbox, whether it goes to a peer or to a crew on this node, unless the rule reads it on: its own organization and rev
+// can be read on here (orgops.LineWait, toward its destination node), and its writing crew is registered here, its file
+// loads and still names that organization (orgWriterHere). Receipts go: they report, they open nothing. A line carried
+// for another node is its writer's to hold, and is read again where it lands.
+func OrgLineHold(me *mesh.Node, e mesh.Envelope) string {
+	from, ferr := mesh.ParseAddress(e.From)
+	to, terr := mesh.ParseAddress(e.To)
+
+	switch {
+	case ferr != nil || terr != nil:
+		return "its addresses do not read: " + errors.Join(ferr, terr).Error()
+	case from.Node != me.Name:
+		return ""
+	}
+
+	b, err := mesh.DecodeCrewBody(e.Body)
+	if err != nil {
+		return "its body does not read here: " + err.Error()
+	}
+
+	if b.Kind != mesh.KindCrewLine {
+		return ""
+	}
+
+	var p mesh.CrewLine
+	if err := json.Unmarshal(b.Payload, &p); err != nil {
+		return "its payload does not read here: " + err.Error()
+	}
+
+	if _, wait := orgops.LineWait(me, p.Org, p.Rev, to.Node); wait != "" {
+		return wait
+	}
+
+	// Its writer made every file it names whole before it went; one that is not is not handed over on a guess.
+	if _, why := orgops.SpaceRefs(p.Text, p.Org); why != "" {
+		return why
+	}
+
+	return OrgWriterHere(from.Crew, p.Org)
+}
+
+// OrgWriterHere is the writing crew's side of the rule on the node it wrote on: crew key is registered here, its file
+// loads, and it still says org: name, the organization the line was written under. Else why the line waits.
+func OrgWriterHere(key, name string) string {
+	reg, err := LocalCrew(key)
+	if err != nil {
+		return fmt.Sprintf("its writing crew %s is not registered on this node, so where it stands in organization %s is not "+
+			"known: %v", key, name, err)
+	}
+
+	c, err := crew.Load(reg.Path)
+	if err != nil {
+		return fmt.Sprintf("crew %s's file does not load here, so where it stands in organization %s is not known: %v", key, name, err)
+	}
+
+	if c.Org != name {
+		return fmt.Sprintf("crew %s's file says %s now, and the line was written under organization %s: it is not handed "+
+			"over on that", key, OrgSays(c.Org), name)
+	}
+
+	return ""
+}
+
+// OrgSays is a crew file's org: key as a reason quotes it.
+func OrgSays(name string) string {
+	if name == "" {
+		return "no org:"
+	}
+
+	return "org: " + name
+}
+
+// HeldOrgRevs are the organizations this node holds a declaration of that reads and that owner signed, with their revs: what it tells
+// its peers under org_v1. A declaration that does not count is not told.
+func HeldOrgRevs(owner ed25519.PublicKey) []mesh.OrgRev {
+	return orgops.HeldRevs(OrgStore(), owner)
+}
+
+// PeerUsageTimeout is how long --all waits for one peer's answer.
+const PeerUsageTimeout = 90 * time.Second
+
+func FirstLine(err error) error {
+	if err == nil {
+		return errors.New("no answer")
+	}
+
+	line, _, _ := strings.Cut(err.Error(), "\n")
+
+	return errors.New(line)
+}

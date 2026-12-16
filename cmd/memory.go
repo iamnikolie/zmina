@@ -168,7 +168,7 @@ func (a *app) memoryBeat(now time.Time) {
 		return
 	}
 
-	if len(memoryDue(c, st, now)) == 0 || learnPlanHeld(a, now) {
+	if len(memoryDue(c, st, now)) == 0 || a.ClaudePlanHeld(now) {
 		return
 	}
 
@@ -306,7 +306,7 @@ func (a *app) memoryTidy(ctx context.Context, out io.Writer, only, mode string, 
 	for _, d := range dirs {
 		run, err := a.memoryOne(ctx, out, c, d, mode, dry)
 		if err != nil {
-			failed = append(failed, fmt.Sprintf("%s: %v", tildeHome(d), err))
+			failed = append(failed, fmt.Sprintf("%s: %v", cli.TildeHome(d), err))
 		}
 
 		switch {
@@ -384,7 +384,7 @@ func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir, m
 
 	if err != nil {
 		run.Error = err.Error()
-		a.logCrew(c, "memory-failed", fmt.Sprintf("$%.2f %s: %v", cost, tildeHome(dir), err))
+		a.logCrew(c, "memory-failed", fmt.Sprintf("$%.2f %s: %v", cost, cli.TildeHome(dir), err))
 		_ = writeMemoryJSON(filepath.Join(archive, "run.json"), run)
 
 		return run, err
@@ -395,7 +395,7 @@ func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir, m
 
 	if err != nil {
 		run.Error = err.Error()
-		a.logCrew(c, "memory-failed", fmt.Sprintf("$%.2f %s: %v; zmina memory revert %s", cost, tildeHome(dir), err, run.ID))
+		a.logCrew(c, "memory-failed", fmt.Sprintf("$%.2f %s: %v; zmina memory revert %s", cost, cli.TildeHome(dir), err, run.ID))
 		_ = writeMemoryJSON(filepath.Join(archive, "run.json"), run)
 
 		return run, err
@@ -404,16 +404,16 @@ func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir, m
 	title := fmt.Sprintf("memory tidied: %d → %d files, index %s → %s tokens", res.FilesBefore, res.FilesAfter,
 		shift.Tokens(res.IndexBefore), shift.Tokens(res.IndexAfter))
 	run.Ask = a.memoryAsk(c, title, fmt.Sprintf("%s (%s). %s zmina memory show %s lists what went and why; "+
-		"zmina memory revert %s puts it all back. Nothing to answer.", tildeHome(dir), shortModel(model),
+		"zmina memory revert %s puts it all back. Nothing to answer.", cli.TildeHome(dir), shortModel(model),
 		oneLineText(run.Summary), run.ID, run.ID))
 
-	a.logCrew(c, "memory-tidied", fmt.Sprintf("$%.2f %s: %s (%s)", cost, tildeHome(dir), title, run.ID))
+	a.logCrew(c, "memory-tidied", fmt.Sprintf("$%.2f %s: %s (%s)", cost, cli.TildeHome(dir), title, run.ID))
 
 	if err := writeMemoryJSON(filepath.Join(archive, "run.json"), run); err != nil {
 		return run, err
 	}
 
-	fmt.Fprintf(out, "%s: %s (%s)\n", tildeHome(dir), title, run.ID)
+	fmt.Fprintf(out, "%s: %s (%s)\n", cli.TildeHome(dir), title, run.ID)
 
 	return run, nil
 }
@@ -440,7 +440,7 @@ func (a *app) memoryAsk(c *crew.Crew, title, text string) string {
 
 func printMemoryPlan(out io.Writer, before memory.Snapshot, p memory.Plan, cost float64, mode string) {
 	fmt.Fprintf(out, "%s (dry run, %s, $%.2f): index %s → about %s tokens, %d files, %d written, %d dropped\n",
-		tildeHome(before.Dir), mode, cost, shift.Tokens(memory.Tokens(before.Index)), shift.Tokens(memory.Tokens(p.Index)),
+		cli.TildeHome(before.Dir), mode, cost, shift.Tokens(memory.Tokens(before.Index)), shift.Tokens(memory.Tokens(p.Index)),
 		len(before.Files), len(p.Write), len(p.Drop))
 	fmt.Fprintln(out, strings.TrimSpace(p.Summary))
 
@@ -505,7 +505,7 @@ func (a *app) memoryLsCommand() *cobra.Command {
 			for _, d := range memoryDirs(c) {
 				s, err := memory.Read(d)
 				if err != nil {
-					fmt.Fprintf(out, "  %s: %v\n", tildeHome(d), err)
+					fmt.Fprintf(out, "  %s: %v\n", cli.TildeHome(d), err)
 
 					continue
 				}
@@ -519,7 +519,7 @@ func (a *app) memoryLsCommand() *cobra.Command {
 					last += ", failed " + t.Local().Format("2006-01-02 15:04") + ", tried again a day after"
 				}
 
-				fmt.Fprintf(out, "  %s: index %s tokens, %d files, %s\n", tildeHome(d), shift.Tokens(memory.Tokens(s.Index)),
+				fmt.Fprintf(out, "  %s: index %s tokens, %d files, %s\n", cli.TildeHome(d), shift.Tokens(memory.Tokens(s.Index)),
 					len(s.Files), last)
 			}
 
@@ -543,7 +543,7 @@ func memoryRunLine(r memoryRun) string {
 		what += ", reverted"
 	}
 
-	return fmt.Sprintf("%s  %s  $%.2f  %s", r.ID, tildeHome(r.Dir), r.Cost, what)
+	return fmt.Sprintf("%s  %s  $%.2f  %s", r.ID, cli.TildeHome(r.Dir), r.Cost, what)
 }
 
 func (a *app) memoryRun(c *crew.Crew, id string) (memoryRun, error) {
@@ -593,7 +593,7 @@ func (a *app) memoryShowCommand() *cobra.Command {
 				fmt.Fprintf(out, "dropped %s: %s\n", d.File, oneLineText(d.Why))
 			}
 
-			fmt.Fprintf(out, "archive: %s\n", tildeHome(filepath.Join(memoryRunsDir(c), r.ID, memory.Before)))
+			fmt.Fprintf(out, "archive: %s\n", cli.TildeHome(filepath.Join(memoryRunsDir(c), r.ID, memory.Before)))
 
 			return nil
 		},
@@ -631,8 +631,8 @@ func (a *app) memoryRevertCommand() *cobra.Command {
 				return err
 			}
 
-			a.logCrew(c, "memory-reverted", fmt.Sprintf("%s: %s", tildeHome(r.Dir), r.ID))
-			fmt.Fprintf(cmd.OutOrStdout(), "%s: back as it was before %s\n", tildeHome(r.Dir), r.ID)
+			a.logCrew(c, "memory-reverted", fmt.Sprintf("%s: %s", cli.TildeHome(r.Dir), r.ID))
+			fmt.Fprintf(cmd.OutOrStdout(), "%s: back as it was before %s\n", cli.TildeHome(r.Dir), r.ID)
 
 			return nil
 		},

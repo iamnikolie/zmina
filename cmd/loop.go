@@ -612,12 +612,12 @@ func (lc *loopCrew) File(t task.Task, title, asked string) (string, error) {
 		s.By = "zmina"
 		role, text := throughLead(s, route.Base(t.Role), asked)
 
-		pick, err := lc.a.pickRole(s, cli.RouteAsk{}, false, "the merge loop: "+title, []string{role, text})
+		pick, err := lc.a.PickRole(s, cli.RouteAsk{}, false, "the merge loop: "+title, []string{role, text})
 		if err != nil {
 			return err
 		}
 
-		made, pane, err := lc.a.openTask(s, pick, ledger.NewTask{
+		made, pane, err := lc.a.OpenTask(s, pick, ledger.NewTask{
 			Asked: text, Title: title, Project: t.Project, Repo: t.Repo, Worktree: t.Worktree != "", Base: loop.Main,
 			Note: "filed by the merge loop", Works: t.Works, Class: task.Urgent,
 		})

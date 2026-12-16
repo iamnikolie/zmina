@@ -35,12 +35,12 @@ func (a *app) orgListCommands() []*cobra.Command {
 }
 
 func (a *app) orgTasks(name string) error {
-	o, err := openOrg(name)
+	o, err := cli.OpenOrg(name)
 	if err != nil {
 		return err
 	}
 
-	got := orgops.AtPlaces(o.places, func(p orgops.Place) (g placeRows) {
+	got := orgops.AtPlaces(o.Places, func(p orgops.Place) (g placeRows) {
 		var tasks []task.Task
 
 		switch {
@@ -57,7 +57,7 @@ func (a *app) orgTasks(name string) error {
 			})
 		default:
 			var ask func(any, ...string) error
-			if ask, g.err = farAsk(o.me, p); g.err == nil {
+			if ask, g.err = cli.FarAsk(o.Me, p); g.err == nil {
 				g.err = ask(&tasks, "task", "ls", "--json")
 			}
 		}
@@ -76,7 +76,7 @@ func (a *app) orgTasks(name string) error {
 
 // orgAsks lists the asks the overview counts.
 func (a *app) orgAsks(name string) error {
-	o, err := openOrg(name)
+	o, err := cli.OpenOrg(name)
 	if err != nil {
 		return err
 	}
@@ -109,13 +109,13 @@ type placeRows struct {
 
 // orgRows prints under head the rows got holds for each of o's places, the crew's short and the node first; a place not
 // read, or not read whole, is a line under the table.
-func (a *app) orgRows(o orgAt, head, none string, got []placeRows) error {
+func (a *app) orgRows(o cli.OrgAt, head, none string, got []placeRows) error {
 	var rows [][]string
 
 	var notes []string
 
-	for i, label := range o.labels() {
-		p, g := o.places[i], got[i]
+	for i, label := range o.Labels() {
+		p, g := o.Places[i], got[i]
 
 		switch {
 		case g.err != nil:
@@ -125,7 +125,7 @@ func (a *app) orgRows(o orgAt, head, none string, got []placeRows) error {
 		}
 
 		for _, r := range g.rows {
-			rows = append(rows, append([]string{cli.ShortOf(o.name, p.Crew), p.Node}, r...))
+			rows = append(rows, append([]string{cli.ShortOf(o.Name, p.Crew), p.Node}, r...))
 		}
 	}
 
@@ -167,14 +167,14 @@ func (a *app) printOrgRows(head, none string, rows [][]string, notes []string) e
 // last. Every node of a member crew keeps a full copy and reads its own; a node with none asks the first member crew on
 // another node that answers for the log there.
 func (a *app) orgFiles(name string) error {
-	o, err := openOrg(name)
+	o, err := cli.OpenOrg(name)
 	if err != nil {
 		return err
-	} else if o.decl == nil {
+	} else if o.Decl == nil {
 		return fmt.Errorf("crew %s is in no organization: it has no shared space", name)
 	}
 
-	revs, notes, err := o.spaceLog()
+	revs, notes, err := o.SpaceLog()
 	if err != nil {
 		return a.printOrgRows("", "shared files not read: "+txt.Clip(cli.PrintableLine(err.Error()), 300), nil, nil)
 	}

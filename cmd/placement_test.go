@@ -240,7 +240,7 @@ func TestCrewHealthTellsSumAndHeldOnlyForASpreadCrew(t *testing.T) {
 	}
 
 	byCrew := map[string]mesh.CrewHealth{}
-	for _, h := range crewHealth() {
+	for _, h := range cli.CrewHealth() {
 		byCrew[h.Crew] = h
 	}
 

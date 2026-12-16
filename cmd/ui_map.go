@@ -22,7 +22,7 @@ func uiOrgs() []board.MapOrg {
 	out := []board.MapOrg{}
 	seen := map[string]int{}
 
-	if me, err := openNode(); err == nil {
+	if me, err := cli.OpenNode(); err == nil {
 		store := cli.OrgStore()
 		names, _ := store.Names()
 

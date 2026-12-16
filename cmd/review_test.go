@@ -984,7 +984,7 @@ func TestTheAuthorNeverReviewsItsOwnWork(t *testing.T) {
 	// The busy reviewer gives way to a free seat of its plan that is not dev, the seat that did the work.
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
-		d, err := a.decideRoute(s, cli.RouteAsk{Kind: "review", Of: id})
+		d, err := a.DecideRoute(s, cli.RouteAsk{Kind: "review", Of: id})
 		require.NoError(t, err)
 		assert.Equal(t, "dev2", d.To, d.Why)
 		assert.Equal(t, 5, d.Rule)

@@ -42,7 +42,7 @@ func (a *app) actionSetup(target string) (pushSetup, error) {
 		return pushSetup{}, err
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return pushSetup{}, err
 	}

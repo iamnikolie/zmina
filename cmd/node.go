@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -101,7 +100,7 @@ func (a *app) nodeInit() *cobra.Command {
 				return json.NewEncoder(a.Out).Encode(r)
 			}
 
-			if _, err := openNode(); err == nil {
+			if _, err := cli.OpenNode(); err == nil {
 				fmt.Fprintf(a.Out, "node %s · certified\n", name)
 
 				return nil
@@ -141,7 +140,7 @@ func (a *app) nodeSign() *cobra.Command {
 				return fmt.Errorf("request: %w", err)
 			}
 
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}
@@ -218,7 +217,7 @@ func (a *app) nodeEnroll() *cobra.Command {
 				return err
 			}
 
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}
@@ -234,7 +233,7 @@ func (a *app) nodeEnroll() *cobra.Command {
 			ctx, cancel := context.WithTimeout(cmd.Context(), time.Minute)
 			defer cancel()
 
-			out, err := runPeer(ctx, addr, nil, "node", "init", "--name", name, "--json")
+			out, err := cli.RunPeer(ctx, addr, nil, "node", "init", "--name", name, "--json")
 			if err != nil {
 				return err
 			}
@@ -250,7 +249,7 @@ func (a *app) nodeEnroll() *cobra.Command {
 			}
 
 			raw, _ := json.Marshal(g)
-			if _, err := runPeer(ctx, addr, raw, "node", "accept"); err != nil {
+			if _, err := cli.RunPeer(ctx, addr, raw, "node", "accept"); err != nil {
 				return err
 			}
 
@@ -294,28 +293,6 @@ func (a *app) firstSession(ctx context.Context, me *mesh.Node, name string) {
 	}
 
 	fmt.Fprintln(a.Out, sessionLine(ss[0]))
-}
-
-// runPeer runs the peer's zmina with args and stdin, and returns what it printed.
-func runPeer(ctx context.Context, addr mesh.Addr, stdin []byte, args ...string) ([]byte, error) {
-	c := mesh.Command(ctx, addr, args...)
-
-	var out, errb bytes.Buffer
-
-	c.Stdout, c.Stderr = &out, &errb
-	if stdin != nil {
-		c.Stdin = bytes.NewReader(stdin)
-	}
-
-	if err := c.Run(); err != nil {
-		if msg := strings.TrimSpace(errb.String()); msg != "" {
-			return nil, fmt.Errorf("%s: %s", addr, msg)
-		}
-
-		return nil, fmt.Errorf("%s: %w", addr, err)
-	}
-
-	return out.Bytes(), nil
 }
 
 // addPeer adds a peer, or another address of one, by the owner's hand; relay, when not nil, sets whether it may
@@ -376,7 +353,7 @@ func (a *app) nodePeer() *cobra.Command {
 				}
 			}
 
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}
@@ -413,7 +390,7 @@ func (a *app) nodePeer() *cobra.Command {
 		Short: "Forget a peer (another node may tell of it again; its certificate still counts)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}
@@ -479,12 +456,12 @@ func (a *app) nodeLs() *cobra.Command {
 		Short: "This node, its crews, the peers it knows and how the last try went, what waits to leave",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}
 
-			v := nodeView{Name: me.Name, Owner: me.IsOwner(), Crews: cli.CrewKeys(), CrewFiles: crewFiles(), Dispatchers: crewDispatchers(), Health: crewHealth(),
+			v := nodeView{Name: me.Name, Owner: me.IsOwner(), Crews: cli.CrewKeys(), CrewFiles: crewFiles(), Dispatchers: crewDispatchers(), Health: cli.CrewHealth(),
 				StrictRequests: me.StrictRequests}
 			if v.Peers, err = me.Peers(); err != nil {
 				return err
@@ -706,7 +683,7 @@ func (a *app) nodeSync() *cobra.Command {
 		Short: "One round now: meet every peer that has an address, hand what is for it, take what it has (the ticker does this every minute)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}
@@ -791,7 +768,7 @@ func (a *app) nodeServe() *cobra.Command {
 				return errors.New("only --stdio: a peer runs this over ssh")
 			}
 
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}
@@ -868,7 +845,7 @@ func (a *app) tellCommand() *cobra.Command {
 // name. Any other address is a crew's, as before: a node not in the address book is refused as one.
 func (a *app) tellNamesRole(arg string) bool {
 	// Not a node: no node's name to tell a crew's address from, so only the three-part address is a role, as before.
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return strings.Count(arg, "/") >= 2
 	}
@@ -916,7 +893,7 @@ func (a *app) tellAsSend(cmd *cobra.Command, args []string, onPurpose bool) erro
 // tellLine sends one line to the dispatcher of the crew to names, on this node or another: zmina send <node>/<crew> and its
 // old name zmina tell. what names the command for a refusal.
 func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPurpose bool, what string) error {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return err
 	}
@@ -1088,7 +1065,7 @@ func (a *app) nodeDrop() *cobra.Command {
 				return errors.New("name the envelopes (their ids are in zmina node ls) or --to <node>, not both")
 			}
 
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}
@@ -1245,7 +1222,7 @@ func (a *app) noteRemote(c usage.Crew, from mesh.Address, id, tellID, body strin
 	text, long := remoteText(body, id)
 
 	// Not a node: nobody to send a receipt to.
-	me, _ := openNode()
+	me, _ := cli.OpenNode()
 
 	err := a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
 		if long {
@@ -1366,7 +1343,7 @@ const (
 // meshTick is the ticker's part: a sync round at most every syncEvery, by whichever crew's ticker gets there first.
 // It prints what moved and a peer's failure when it is new.
 func (a *app) meshTick() {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if errors.Is(err, mesh.ErrNoNode) {
 		return
 	}

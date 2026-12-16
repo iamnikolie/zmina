@@ -56,7 +56,7 @@ func (a *app) orgSetCommand() *cobra.Command {
 				return fmt.Errorf("organization name %q: use letters, digits, '.', '_' and '-'", name)
 			}
 
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}
@@ -305,7 +305,7 @@ func (a *app) orgShowCommand() *cobra.Command {
 		Short: "The organizations this node holds a declaration of (rev, home, crews and their nodes), and how each crew of this node stands in them",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}

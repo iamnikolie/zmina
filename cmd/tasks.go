@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os/signal"
-	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -20,7 +19,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/reached"
 	"github.com/iamnikolie/zmina/internal/review"
-	"github.com/iamnikolie/zmina/internal/route"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/tmux"
@@ -351,7 +349,7 @@ func (a *app) taskNewPick(s *shift.Shift, args []string, o *taskNewOpts) (cli.Ro
 		o.ask.Repo = o.n.Repo
 	}
 
-	return a.pickRole(s, o.ask, o.routed, o.because, args)
+	return a.PickRole(s, o.ask, o.routed, o.because, args)
 }
 
 // taskNewPaced settles the task's pace for the role picked. It says stop when the loop work is not made, the reason said.
@@ -385,7 +383,7 @@ func (a *app) taskNewOpen(s *shift.Shift, pick cli.RolePick, o *taskNewOpts) (t 
 		return task.Task{}, tmux.Pane{}, false, err
 	}
 
-	t, pane, err = a.openTask(s, pick, o.n)
+	t, pane, err = a.OpenTask(s, pick, o.n)
 	if err != nil {
 		return task.Task{}, tmux.Pane{}, false, err
 	}
@@ -474,55 +472,6 @@ func (a *app) taskNewHandOut(s *shift.Shift, pick cli.RolePick, o *taskNewOpts, 
 	return nil
 }
 
-// openTask records a task for the role picked, as task new does: the role must exist and tmux must answer about it, the
-// task is made and, when the crew has routes, the route event is logged. n names the rest of the task; its role, asked
-// text, author and route are the pick's. The task exists on the ledger even when the error says something went wrong after
-// it was made (a worktree that could not be made: its id is in the error and the task, dropped, is on the ledger).
-func (a *app) openTask(s *shift.Shift, pick cli.RolePick, n ledger.NewTask) (task.Task, tmux.Pane, error) {
-	if _, err := s.Role(pick.Role); err != nil {
-		return task.Task{}, tmux.Pane{}, err
-	}
-
-	// A task for a role the crew file places on another node is that node's ledger's: asked of it there (taskAcross), never here.
-	if line := s.PlacedAway(pick.Role); line != "" {
-		return task.Task{}, tmux.Pane{}, errors.New(line)
-	}
-
-	// Nor to one that is being moved: what is given to a role that is going down would be left behind.
-	if line := s.MovingLine(pick.Role); line != "" {
-		return task.Task{}, tmux.Pane{}, errors.New(line)
-	}
-
-	pane, err := s.Tmux.Probe(pick.Role)
-	if err != nil {
-		return task.Task{}, pane, err
-	}
-
-	n.Role, n.Asked, n.By, n.Route = pick.Role, pick.Asked, s.By, pick.Record()
-
-	t, err := a.Ledger(s).New(n)
-	if t.ID != "" {
-		pick.Log(s, t)
-		a.tellFull(s, pick, t)
-	}
-
-	return t, pane, err
-}
-
-// tellFull tells the dispatcher that a task for a role with instances: queues at its least loaded instance because every
-// one of them is busy; the dispatcher that made the task reads it in the command's answer.
-func (a *app) tellFull(s *shift.Shift, pick cli.RolePick, t task.Task) {
-	// A worker's task is filed by its lead or the owner, who read it in the command's answer.
-	if !pick.Full || s.By == s.Crew.Dispatcher || s.Crew.LeadOf(t.Role) != "" {
-		return
-	}
-
-	text := fmt.Sprintf("%s queues at %s: every instance of %s is busy (instances: %s)", t.ID, t.Role, route.Base(t.Role), instancesOf(s, t.Role))
-	if _, err := s.Note("zmina", text, false); err != nil {
-		fmt.Fprintln(a.Err, "zmina: warning:", err)
-	}
-}
-
 // queuesBehind reports whether a task recorded for an instance of a role with instances: waits behind another: the instance
 // holds another active task, or closed one and goes down. Its packet is then not handed (an instance takes one task to a
 // session): the instance starts on it in a fresh session once it is down (reconcile: assign, else the dispatcher is told of it
@@ -569,15 +518,6 @@ func (a *app) queuesBehind(s *shift.Shift, t task.Task) bool {
 		t.ID, behind, t.Role, behind, t.Role)
 
 	return true
-}
-
-// instancesOf is the instances: key of a seat's role, as a word.
-func instancesOf(s *shift.Shift, name string) string {
-	if r, err := s.Role(name); err == nil {
-		return strconv.Itoa(r.Instances)
-	}
-
-	return "?"
 }
 
 // startsSeats reports whether whoever runs this command may have a seat started by what it gives it: the owner's hand, the cockpit
@@ -1636,7 +1576,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 			return err
 		}
 
-		a.tellFull(s, cli.RolePick{Full: full}, t)
+		a.TellFull(s, cli.RolePick{Full: full}, t)
 
 		a.afterDrop(s, was, t)
 

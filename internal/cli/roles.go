@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
@@ -95,4 +96,17 @@ func KeepColumn(v shift.View) string {
 // TempMark is how a temporary role is marked: temp, and until when.
 func TempMark(v shift.View) string {
 	return "temp, until " + v.Expires.Local().Format("01-02 15:04")
+}
+
+// ClaudePlanHeld says whether the Claude plan is held for the crew now: no learning or plain pass then.
+func (a *App) ClaudePlanHeld(now time.Time) bool {
+	held := false
+
+	_ = a.ReadState(func(s *shift.Shift) error {
+		held = s.PlanHeldFor(limits.PlanClaude, now)
+
+		return nil
+	})
+
+	return held
 }

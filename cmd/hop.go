@@ -150,7 +150,7 @@ func (a *app) hopAsk(role, node, by string) error {
 		return errors.New(why)
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return err
 	}
@@ -255,7 +255,7 @@ func (a *app) hopBeat() {
 // beside the ticker: the move's lock keeps the two from stepping into one hop together, and a twin's cursor only goes forward.
 func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 	// A node this one reaches by itself is reached so by the ticker: its call-in carries nothing.
-	if me, err := openNode(); err != nil || me.Reaches(a.Transport(), peer) {
+	if me, err := cli.OpenNode(); err != nil || me.Reaches(a.Transport(), peer) {
 		return nil
 	}
 
@@ -326,7 +326,7 @@ func (a *app) callsFor(peer string) func(context.Context, mesh.Transport) {
 				continue
 			}
 
-			if me, err := openNode(); err == nil {
+			if me, err := cli.OpenNode(); err == nil {
 				_ = c.twinPushTo(ctx, me, cr, tw.role, peer)
 			}
 		}
@@ -578,7 +578,7 @@ func (a *app) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 		return "", err
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return "", err
 	}
@@ -1012,7 +1012,7 @@ func (a *app) hopAbortCommand(ctx context.Context, role, id, by string, force bo
 	why := "called off by " + by
 
 	if j.Hop.TakeSent && !force {
-		me, err := openNode()
+		me, err := cli.OpenNode()
 		if err != nil {
 			return err
 		}

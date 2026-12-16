@@ -238,7 +238,7 @@ func (a *app) saidOrg(ctx context.Context) (out []word.Said, problems []string) 
 		err      error
 	}
 
-	read := orgops.AtPlaces(o.places, func(p orgops.Place) (g got) {
+	read := orgops.AtPlaces(o.Places, func(p orgops.Place) (g got) {
 		switch {
 		case p.Err != nil:
 			g.err = p.Err
@@ -251,7 +251,7 @@ func (a *app) saidOrg(ctx context.Context) (out []word.Said, problems []string) 
 				Problems []string    `json:"problems"`
 			}
 
-			ask, err := farAskCtx(ctx, o.me, p)
+			ask, err := cli.FarAskCtx(ctx, o.Me, p)
 			if err == nil {
 				err = ask(&list, "said", "ls", "--here", "--json")
 			}
@@ -266,7 +266,7 @@ func (a *app) saidOrg(ctx context.Context) (out []word.Said, problems []string) 
 		return g
 	})
 
-	labels := o.labels()
+	labels := o.Labels()
 
 	for i, g := range read {
 		out = append(out, g.said...)
@@ -285,7 +285,7 @@ func (a *app) saidOrg(ctx context.Context) (out []word.Said, problems []string) 
 // ownOrg is the organization the crew of this command is a member of, as zmina <org> reads it, with this crew's own file
 // among its places whatever the declaration binds it to; a crew of no organization, or one not under ~/.zmina, is an
 // organization of one on this node.
-func (a *app) ownOrg() orgAt {
+func (a *app) ownOrg() cli.OrgAt {
 	path := a.CrewPath()
 
 	n := cli.NameIndex{}
@@ -304,17 +304,17 @@ func (a *app) ownOrg() orgAt {
 		name = o
 	}
 
-	o, err := openOrg(name)
+	o, err := cli.OpenOrg(name)
 	if key == "" || err != nil {
-		o = orgAt{name: cmp.Or(key, "here")}
-		o.me, _ = mesh.Open(cli.MeshDir())
-		o.places = nil
+		o = cli.OrgAt{Name: cmp.Or(key, "here")}
+		o.Me, _ = mesh.Open(cli.MeshDir())
+		o.Places = nil
 	}
 
-	if !slices.ContainsFunc(o.places, func(p orgops.Place) bool { return p.File != "" && cli.SamePath(p.File, path) }) {
+	if !slices.ContainsFunc(o.Places, func(p orgops.Place) bool { return p.File != "" && cli.SamePath(p.File, path) }) {
 		here := "here"
-		if o.me != nil {
-			here = o.me.Name
+		if o.Me != nil {
+			here = o.Me.Name
 		}
 
 		c := key
@@ -322,7 +322,7 @@ func (a *app) ownOrg() orgAt {
 			c = cr.Name
 		}
 
-		o.places = append([]orgops.Place{{Crew: cmp.Or(c, "here"), Node: here, File: path}}, o.places...)
+		o.Places = append([]orgops.Place{{Crew: cmp.Or(c, "here"), Node: here, File: path}}, o.Places...)
 	}
 
 	return o

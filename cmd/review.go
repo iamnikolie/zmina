@@ -147,7 +147,7 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 
 	// The routes are asked for a review, not for the work's repo or project: a project's owner or another crew's repo would
 	// answer before the review rule.
-	pick, err := a.pickRole(s, cli.RouteAsk{Kind: route.ReviewKind, Of: root.ID, Rereview: round > 1}, true, "", []string{"review of " + root.ID})
+	pick, err := a.PickRole(s, cli.RouteAsk{Kind: route.ReviewKind, Of: root.ID, Rereview: round > 1}, true, "", []string{"review of " + root.ID})
 
 	var tell *cli.RouteTellError
 
@@ -189,7 +189,7 @@ func (a *app) startReview(s *shift.Shift, root task.Task, byID map[string]task.T
 	// One round-1 review in every auto_review plant reads a copy of the work with a defect planted in it (review_plant.go).
 	planted := a.plantPrepare(s, root, round)
 
-	t, pane, err := a.openTask(s, pick, ledger.NewTask{
+	t, pane, err := a.OpenTask(s, pick, ledger.NewTask{
 		Title:    review.Title(root),
 		Note:     fmt.Sprintf("review of %s, round %d of %d", root.ID, round, rounds),
 		Repo:     root.Repo,
@@ -398,7 +398,7 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *r
 		return nil, err
 	}
 
-	a.tellFull(s, cli.RolePick{Full: full}, back)
+	a.TellFull(s, cli.RolePick{Full: full}, back)
 
 	// The reject is dealt with: a verdict said again, by the reviewer, is not news.
 	s.MarkNoted(review.ToldKey(rev))

@@ -654,7 +654,7 @@ func dismissChat(s *shift.Shift, role, id string, snapshot chat.Snapshot) error 
 
 func (a *app) chatCall(ctx context.Context, node, op string, req mesh.TerminalRequest) (chat.Snapshot, error) {
 	if node != "" {
-		n, err := openNode()
+		n, err := cli.OpenNode()
 		if err != nil {
 			return chat.Snapshot{}, err
 		}

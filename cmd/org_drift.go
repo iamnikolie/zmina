@@ -44,7 +44,7 @@ func nodeLsOrgs(here string, owner ed25519.PublicKey, peers []mesh.Peer) []strin
 // checkOrgDrift is doctor's look at the organizations of this crew: the one its file names and each one this node holds a
 // declaration of that lists it, and whether the nodes that should hold that declaration hold this node's rev.
 func checkOrgDrift(c *crew.Crew, key string, add func(name, level, format string, args ...any)) {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return
 	}

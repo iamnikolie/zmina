@@ -33,7 +33,7 @@ func (a *app) nodeStrict() *cobra.Command {
 		Args:      cobra.MaximumNArgs(1),
 		ValidArgs: []string{"on", "off"},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}

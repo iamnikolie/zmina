@@ -145,7 +145,7 @@ func (a *app) nodeRenew() *cobra.Command {
 				return err
 			}
 
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}
@@ -231,7 +231,7 @@ func renewPeer(ctx context.Context, me *mesh.Node, name string, life time.Durati
 }
 
 func renewAt(ctx context.Context, me *mesh.Node, addr mesh.Addr, peer mesh.Peer, life time.Duration) (mesh.Cert, error) {
-	out, err := runPeer(ctx, addr, nil, "node", "init", "--name", peer.Name, "--json")
+	out, err := cli.RunPeer(ctx, addr, nil, "node", "init", "--name", peer.Name, "--json")
 	if err != nil {
 		return mesh.Cert{}, err
 	}
@@ -251,7 +251,7 @@ func renewAt(ctx context.Context, me *mesh.Node, addr mesh.Addr, peer mesh.Peer,
 	}
 
 	raw, _ := json.Marshal(g)
-	if _, err := runPeer(ctx, addr, raw, "node", "accept"); err != nil {
+	if _, err := cli.RunPeer(ctx, addr, raw, "node", "accept"); err != nil {
 		return mesh.Cert{}, err
 	}
 
@@ -276,7 +276,7 @@ func (a *app) nodeRevoke() *cobra.Command {
 		Short: "On the owner's node: revoke the key of a node's certificate; every node that meets the list refuses it",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}

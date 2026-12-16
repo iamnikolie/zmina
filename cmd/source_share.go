@@ -146,7 +146,7 @@ func (a *app) shareRepos(path string, src crew.Source, now time.Time) []string {
 // thisNodeName is how a commit names this machine: its node name in the mesh, else "this machine". Never the host's own name,
 // which may carry its owner's name into a repository others read.
 func thisNodeName() string {
-	if me, err := openNode(); err == nil && me.Name != "" {
+	if me, err := cli.OpenNode(); err == nil && me.Name != "" {
 		return me.Name
 	}
 
@@ -174,7 +174,7 @@ func (a *app) peerHoldsOther(path string, src crew.Source, now time.Time) bool {
 		return false
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return false
 	}

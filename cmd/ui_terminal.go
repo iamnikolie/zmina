@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -31,7 +32,7 @@ func (a *app) uiTerminals(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/terminal/nodes", func(w http.ResponseWriter, r *http.Request) {
 		nodes := []terminalNode{{Name: "", Local: true}}
-		if n, err := openNode(); err == nil {
+		if n, err := cli.OpenNode(); err == nil {
 			nodes[0].Name = n.Name
 			if peers, err := n.Peers(); err == nil {
 				for _, p := range peers {

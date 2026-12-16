@@ -70,9 +70,6 @@ type peerCells struct {
 	Asks []usage.Ask `json:"asks,omitempty"`
 }
 
-// peerUsageTimeout is how long --all waits for one peer's answer.
-const peerUsageTimeout = 90 * time.Second
-
 func init() { register(groupOwner, (*app).usageCommand) }
 
 func (a *app) usageCommand() *cobra.Command {
@@ -110,7 +107,7 @@ func (a *app) usageCommand() *cobra.Command {
 			}
 
 			node := ""
-			if me, err := openNode(); err == nil {
+			if me, err := cli.OpenNode(); err == nil {
 				node = me.Name
 			}
 
@@ -221,7 +218,7 @@ func crewsOf(cells []cost.Cell) map[string]bool {
 // peersUsage asks every peer with an address for its crews' cells, all at once; a peer that does not answer is
 // missing, with why.
 func peersUsage(ctx context.Context, since string, fills bool) peerCells {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return peerCells{}
 	}
@@ -292,7 +289,7 @@ func peersUsage(ctx context.Context, since string, fills bool) peerCells {
 }
 
 func peerUsage(ctx context.Context, p mesh.Peer, since string, fills bool) (peerCells, error) {
-	ctx, cancel := context.WithTimeout(ctx, peerUsageTimeout)
+	ctx, cancel := context.WithTimeout(ctx, cli.PeerUsageTimeout)
 	defer cancel()
 
 	var errs []error
@@ -303,7 +300,7 @@ func peerUsage(ctx context.Context, p mesh.Peer, since string, fills bool) (peer
 			args = append(args, "--by", toolView)
 		}
 
-		raw, err := runPeer(ctx, addr, nil, args...)
+		raw, err := cli.RunPeer(ctx, addr, nil, args...)
 		if err != nil {
 			errs = append(errs, err)
 
@@ -366,17 +363,7 @@ func peerUsage(ctx context.Context, p mesh.Peer, since string, fills bool) (peer
 		return pc, nil
 	}
 
-	return peerCells{}, firstLine(errors.Join(errs...))
-}
-
-func firstLine(err error) error {
-	if err == nil {
-		return errors.New("no answer")
-	}
-
-	line, _, _ := strings.Cut(err.Error(), "\n")
-
-	return errors.New(line)
+	return peerCells{}, cli.FirstLine(errors.Join(errs...))
 }
 
 // usageHead names the key column of a view.

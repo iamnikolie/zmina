@@ -1029,7 +1029,7 @@ func (a *app) workStep(s *shift.Shift, w work.Work, role, text string) (task.Tas
 		return task.Task{}, err
 	}
 
-	t, pane, err := a.openTask(s, cli.RolePick{Role: role, Asked: text}, ledger.NewTask{By: s.By, Project: w.Project,
+	t, pane, err := a.OpenTask(s, cli.RolePick{Role: role, Asked: text}, ledger.NewTask{By: s.By, Project: w.Project,
 		Works: []string{w.ID}})
 	if err != nil {
 		return t, err

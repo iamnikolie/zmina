@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/mesh"
 )
 
@@ -12,7 +13,7 @@ import (
 // holds and, on the owner's node, the peers' certificates that need renewing. A machine that is not a node says
 // nothing.
 func (a *app) checkNode(add func(name, level, format string, args ...any)) {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 
 	switch {
 	case errors.Is(err, mesh.ErrNoNode):

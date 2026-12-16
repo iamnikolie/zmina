@@ -247,7 +247,7 @@ func (a *app) twinBeat() {
 
 	// A node with no address that calls in takes what waits for it on its call-in (callsFor): no push is started for it.
 	var book []mesh.Peer
-	if me, err := openNode(); err == nil {
+	if me, err := cli.OpenNode(); err == nil {
 		book, _ = me.Peers()
 	}
 
@@ -285,7 +285,7 @@ func (a *app) twinPush(ctx context.Context, cr *crew.Crew, role string) error {
 		return nil
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return err
 	}

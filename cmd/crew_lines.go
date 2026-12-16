@@ -89,7 +89,7 @@ func (a *app) acrossFromHere(s *shift.Shift, node, head, what string) (*cli.Acro
 			head, what, s.Crew.Path)
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return nil, err
 	}
@@ -564,7 +564,7 @@ func (a *app) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) er
 	return a.ForCrew(c.Path).WithState(func(s *shift.Shift) error {
 		// A refusal of a batch for home's dispatcher is the pass's: what it held is acted on here, never dropped.
 		if from.Crew == key {
-			if me, err := openNode(); err == nil {
+			if me, err := cli.OpenNode(); err == nil {
 				if mine, err := takeDispatchRefusal(s, me.Name, r); mine {
 					return err
 				}
@@ -678,7 +678,7 @@ func (a *app) reconcileCrewLines(s *shift.Shift) error {
 
 		if !done {
 			if me == nil {
-				if me, err = openNode(); err != nil {
+				if me, err = cli.OpenNode(); err != nil {
 					return err
 				}
 			}
@@ -916,7 +916,7 @@ func (a *app) showCrewLine(t message.CrewLineOut) error {
 		}
 	}
 
-	if me, err := openNode(); err == nil && queued(me, t.Envelope) {
+	if me, err := cli.OpenNode(); err == nil && queued(me, t.Envelope) {
 		problem, _ := me.PendingError(t.Envelope)
 		if problem == "" {
 			problem = "not handed over yet: it goes with the next sync"

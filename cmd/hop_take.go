@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/kit"
 	"github.com/iamnikolie/zmina/internal/mesh"
@@ -39,7 +40,7 @@ func (a *app) localRoleHopCtx(ctx context.Context, call mesh.HopCall) ([]byte, e
 		return nil, move.NoCrewForMove(call.Crew, err)
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return nil, err
 	}

@@ -135,7 +135,7 @@ func (a *app) checkMovedTo(movedTo string) error {
 		return err
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return nil //nolint:nilerr // a crew may be retired on a machine that is no node yet
 	}

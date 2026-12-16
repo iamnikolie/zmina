@@ -23,7 +23,7 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 				return err
 			}
 		}
-		places, err := a.coordPlaces(include, org, true)
+		places, err := a.CoordPlaces(include, org, true)
 		if err != nil {
 			return err
 		}
@@ -73,7 +73,7 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 				fmt.Fprintf(a.Out, "%s · %s · %s · %s\n", row.Status, row.Place, row.Name, strings.Join(row.Evidence, ", "))
 			}
 		case "impact":
-			r, err := scope.Impact(a.coordHere(), role, node, now)
+			r, err := scope.Impact(a.CoordHere(), role, node, now)
 			if err != nil {
 				return err
 			}
@@ -151,7 +151,7 @@ func (a *app) coordWrite(kind string) *cobra.Command {
 		if err := a.OwnerHand("coord " + kind); err != nil {
 			return err
 		}
-		action.Kind, action.Key, action.Local = kind, args[0], a.coordHere()
+		action.Kind, action.Key, action.Local = kind, args[0], a.CoordHere()
 		if kind == "offer" {
 			action.Source = args[1]
 			d, err := time.Parse(time.RFC3339, by)
@@ -160,7 +160,7 @@ func (a *app) coordWrite(kind string) *cobra.Command {
 			}
 			action.By = d
 		}
-		places, err := a.coordPlaces([]string{other}, "", false)
+		places, err := a.CoordPlaces([]string{other}, "", false)
 		if err != nil {
 			return err
 		}
@@ -213,7 +213,7 @@ func (a *app) recordAgreement(scope coord.Scope, action coord.Action) (coord.Ent
 		return coord.Entry{}, false, err
 	}
 	defer l.Release()
-	if action.Local != a.coordHere() {
+	if action.Local != a.CoordHere() {
 		return coord.Entry{}, false, fmt.Errorf("crew address changed, retry")
 	}
 	local, err := coordRead(c, l.State, action.Local, "local", true)

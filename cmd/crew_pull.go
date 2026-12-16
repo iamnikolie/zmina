@@ -44,7 +44,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return err
 			}
 
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}

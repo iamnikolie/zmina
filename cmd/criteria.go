@@ -66,7 +66,7 @@ func (a *app) criteriaSetCommand() *cobra.Command {
 				)
 
 				if file == "-" {
-					text, err = readAllStdin()
+					text, err = cli.ReadAllStdin()
 				} else {
 					text, err = os.ReadFile(file)
 				}

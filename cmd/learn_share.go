@@ -57,7 +57,7 @@ func (a *app) learnExportCommand() *cobra.Command {
 			if !mesh.ValidName(probe) {
 				return errors.New("need --probe")
 			}
-			export, err := verifiedLesson(cmd.Context(), a.CrewPath(), a.coordHere(), args[0], probe)
+			export, err := verifiedLesson(cmd.Context(), a.CrewPath(), a.CoordHere(), args[0], probe)
 			if err != nil {
 				return err
 			}
@@ -78,7 +78,7 @@ type shareResult struct {
 }
 
 func (a *app) readShare(ctx context.Context, place, id, probe string) (lesson.Export, error) {
-	places, err := a.coordPlaces([]string{place}, "", false)
+	places, err := a.CoordPlaces([]string{place}, "", false)
 	if err != nil {
 		return lesson.Export{}, err
 	}
@@ -87,7 +87,7 @@ func (a *app) readShare(ctx context.Context, place, id, probe string) (lesson.Ex
 		return lesson.Export{}, p.Err
 	}
 	name := p.Node + "/" + p.Crew
-	if name == a.coordHere() {
+	if name == a.CoordHere() {
 		return lesson.Export{}, errors.New("select a different source crew")
 	}
 	if p.File != "" {
@@ -97,7 +97,7 @@ func (a *app) readShare(ctx context.Context, place, id, probe string) (lesson.Ex
 	if err != nil {
 		return lesson.Export{}, err
 	}
-	ask, err := farAskCtx(ctx, me, p)
+	ask, err := cli.FarAskCtx(ctx, me, p)
 	if err != nil {
 		return lesson.Export{}, err
 	}
@@ -135,7 +135,7 @@ func (a *app) receiveShare(x lesson.Export, place, id, probe, role, approve stri
 		return shareResult{}, err
 	}
 	x.Probe = ""
-	to := a.coordHere()
+	to := a.CoordHere()
 	r := shareResult{Source: x, To: to, Role: role, Receipt: x.Receipt(to, role)}
 	if approve == "" {
 		return r, nil
@@ -159,7 +159,7 @@ func (a *app) learnShareCommand() *cobra.Command {
 			if role == "" {
 				return errors.New("name the destination role with --as")
 			}
-			node, _, _ := strings.Cut(a.coordHere(), "/")
+			node, _, _ := strings.Cut(a.CoordHere(), "/")
 			place, err := coord.Place(args[0], node)
 			if err != nil {
 				return err

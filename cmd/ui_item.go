@@ -84,7 +84,7 @@ func (a *app) uiItems(mux *http.ServeMux) {
 			defer cancel()
 
 			var me *mesh.Node
-			if me, err = openNode(); err == nil {
+			if me, err = cli.OpenNode(); err == nil {
 				data, err = me.ItemRead(ctx, mesh.Exec{}, node, q.Get("crew"), q.Get("ids"))
 			}
 		} else {
@@ -113,7 +113,7 @@ func (a *app) uiItems(mux *http.ServeMux) {
 
 // isSelf is true when node names this node: Chat names a local crew with the node's own name too.
 func (a *app) isSelf(node string) bool {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 
 	return err == nil && me.Name == node
 }
@@ -126,7 +126,7 @@ func ownCrewKey(key string) string {
 		return key
 	}
 
-	if me, err := openNode(); err == nil && me.Name == node {
+	if me, err := cli.OpenNode(); err == nil && me.Name == node {
 		return crew
 	}
 

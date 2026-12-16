@@ -138,7 +138,7 @@ func (a *app) moveCheck(call mesh.MoveCall) (move.Facts, error) {
 		return move.Facts{}, errors.New("check: at most 64 repositories")
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return move.Facts{}, err
 	}

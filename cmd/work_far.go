@@ -49,7 +49,7 @@ func (a *app) workTarget(args []string) (ref work.Ref, far bool, err error) {
 	}
 
 	if ref.Node != "" {
-		me, err := openNode()
+		me, err := cli.OpenNode()
 		if err != nil {
 			return work.Ref{}, false, fmt.Errorf("%s: this machine is no node (zmina node init): %w", ref, err)
 		}
@@ -74,7 +74,7 @@ func (a *app) workTarget(args []string) (ref work.Ref, far bool, err error) {
 func (a *app) farWorkWrite(ref work.Ref, action, note, yes string) error {
 	what := fmt.Sprintf("zmina work %s %s", action, ref)
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return fmt.Errorf("%s: this machine is no node (zmina node init): %w", ref, err)
 	}
@@ -110,7 +110,7 @@ func (a *app) farWorkWrite(ref work.Ref, action, note, yes string) error {
 		return err
 	}
 
-	if _, err := peerAddr(me, ref.Node); err != nil {
+	if _, err := cli.PeerAddr(me, ref.Node); err != nil {
 		return err
 	}
 

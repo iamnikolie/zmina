@@ -250,7 +250,7 @@ func (a *app) takeUpRequests(s *shift.Shift, store *remotereq.Store, pending []r
 		return nil, nil
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return nil, err
 	}

@@ -81,7 +81,7 @@ func peerCrew(key string) (node, crew string, ok bool) {
 		return "", "", false
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil || node == me.Name {
 		return "", "", false
 	}
@@ -92,7 +92,7 @@ func peerCrew(key string) (node, crew string, ok bool) {
 // peerAct sends the owner's answer to the node the item lives on, signed with the owner's key: that node does it as
 // its own page would, and says what it did.
 func (a *app) peerAct(ctx context.Context, node, op string, req mesh.TerminalRequest) (string, error) {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return "", err
 	}

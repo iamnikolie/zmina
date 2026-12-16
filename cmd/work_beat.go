@@ -235,7 +235,7 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 		"with zmina work out %s --what \"the reminder\" --to \"<whom>\" --yes <A-n>. Close this step with your handoff.", what, w.Title,
 		w.ID, cli.AlarmTime(s, wt.Since), w.ID, w.ID)
 
-	t, pane, err := a.openTask(s, cli.RolePick{Role: role, Asked: asked}, ledger.NewTask{
+	t, pane, err := a.OpenTask(s, cli.RolePick{Role: role, Asked: asked}, ledger.NewTask{
 		Title: "Reminder: " + what, Project: w.Project, Works: []string{w.ID}})
 	if err != nil {
 		s.Log("", "work-failed", w.ID, "reminder step not made: "+err.Error())

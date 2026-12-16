@@ -237,7 +237,7 @@ func (a *app) connectCommand() *cobra.Command {
 
 // connectFar runs zmina connect on node; false when node is this one.
 func (a *app) connectFar(cmd *cobra.Command, node string, showQR bool) (bool, error) {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return false, fmt.Errorf("%s: this machine is no node (zmina node init): %w", node, err)
 	}
@@ -246,7 +246,7 @@ func (a *app) connectFar(cmd *cobra.Command, node string, showQR bool) (bool, er
 		return false, nil
 	}
 
-	addr, err := peerAddr(me, node)
+	addr, err := cli.PeerAddr(me, node)
 	if err != nil {
 		return false, err
 	}
@@ -266,7 +266,7 @@ func (a *app) connectFar(cmd *cobra.Command, node string, showQR bool) (bool, er
 
 	c.Stdout, c.Stderr = a.Out, &errb
 	err = c.Run()
-	fmt.Fprint(a.Err, dropOldNameNotices(errb.String()))
+	fmt.Fprint(a.Err, cli.DropOldNameNotices(errb.String()))
 
 	if err != nil {
 		var ee *exec.ExitError

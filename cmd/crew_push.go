@@ -46,7 +46,7 @@ func (a *app) crewPushCommand() *cobra.Command {
 					"zmina crew pull %s --diff still compares the two", src.Where(), args[0], args[0])
 			}
 
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}
@@ -229,7 +229,7 @@ func (a *app) pushConflict(c *mesh.CrewConflict, local []byte, key, basis string
 // under the zmina home when the owner said create and nothing of that name is there, and puts the file in place (crew.Put:
 // it must load here, and replace the file the owner based the push on, else it is a conflict and nothing is written).
 func (a *app) localCrewPut(key string, payload []byte, base string, create bool, by string) (mesh.CrewPutResult, error) {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return mesh.CrewPutResult{}, err
 	}

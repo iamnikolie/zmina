@@ -81,7 +81,7 @@ func (a *app) docSaveCommand() *cobra.Command {
 
 			var err error
 			if file == "-" {
-				raw, err = readAllStdin()
+				raw, err = cli.ReadAllStdin()
 			} else {
 				raw, err = os.ReadFile(file)
 			}

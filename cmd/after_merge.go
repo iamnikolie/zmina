@@ -787,7 +787,7 @@ func (a *app) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerge
 
 	role, asked = throughLead(s, role, asked)
 
-	pick, err := a.pickRole(s, cli.RouteAsk{}, false, "check after merge of "+t.ID, []string{role, asked})
+	pick, err := a.PickRole(s, cli.RouteAsk{}, false, "check after merge of "+t.ID, []string{role, asked})
 	if err != nil {
 		return task.Task{}, err
 	}
@@ -797,7 +797,7 @@ func (a *app) afterMergeFollowUp(s *shift.Shift, t task.Task, am task.AfterMerge
 		title += ": " + t.Title
 	}
 
-	made, pane, err := a.openTask(s, pick, ledger.NewTask{
+	made, pane, err := a.OpenTask(s, pick, ledger.NewTask{
 		Asked: asked, Title: title, Project: t.Project, URL: t.URL, Refs: t.Refs, Repo: t.Repo, Worktree: t.Worktree != "", Base: t.Base,
 		Note: "check after merge of " + t.ID + " failed", AfterMergeOf: t.ID, Works: t.Works,
 	})

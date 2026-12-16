@@ -121,7 +121,7 @@ func (a *app) reconcileTells(s *shift.Shift) error {
 	var errs []error
 
 	if len(all) > 0 {
-		me, err := openNode()
+		me, err := cli.OpenNode()
 		if err != nil {
 			return err
 		}
@@ -245,7 +245,7 @@ func (a *app) reconcileTell(s *shift.Shift, store message.TellStore, me *mesh.No
 // applyTellReceipt records a receipt that came to crew c from from (verified): a receipt for a line this crew
 // holds no record of is taken and dropped, one that does not match the line is refused.
 func (a *app) applyTellReceipt(c usage.Crew, from mesh.Address, r message.TellReceipt) error {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return err
 	}
@@ -356,7 +356,7 @@ func (a *app) showTell(t message.TellOut) error {
 
 // tellBook is this node's name and address book, empty when it is not a node.
 func (a *app) tellBook() (string, []mesh.Peer) {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return "", nil
 	}

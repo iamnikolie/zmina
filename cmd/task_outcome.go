@@ -203,7 +203,7 @@ func (a *app) reportOutcomes(s *shift.Shift, store *remotereq.Store) []string {
 		}
 
 		if me == nil {
-			if me, err = openNode(); err != nil {
+			if me, err = cli.OpenNode(); err != nil {
 				return append(lines, "task outcomes: "+err.Error())
 			}
 		}

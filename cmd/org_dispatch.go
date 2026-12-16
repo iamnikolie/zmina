@@ -38,7 +38,7 @@ func dispatchStandOf(c *crew.Crew, key string, now time.Time) pass.Stand {
 		return pass.Stand{}
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if errors.Is(err, mesh.ErrNoNode) {
 		return pass.Stand{}
 	} else if err != nil {
@@ -144,7 +144,7 @@ func (p passOrg) Send(ctx context.Context, key string, d mesh.Dispatch) error {
 		return err
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return err
 	}
@@ -166,7 +166,7 @@ func (p passOrg) Send(ctx context.Context, key string, d mesh.Dispatch) error {
 }
 
 func (p passOrg) Waits(key string) bool {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		// Not told: what was sent is taken to wait, and is not given up on.
 		return true
@@ -177,7 +177,7 @@ func (p passOrg) Waits(key string) bool {
 
 // Reclaim takes the body out of the outbox under the sync lock, so no round of this node hands it over meanwhile.
 func (p passOrg) Reclaim(key string) (bool, error) {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return false, err
 	}
@@ -206,7 +206,7 @@ func (p passOrg) Refusals(keys []string) []pass.Refusal {
 		return nil
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return nil
 	}

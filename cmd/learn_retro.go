@@ -40,7 +40,7 @@ func (a *app) learnRetroCommand() *cobra.Command {
 				if org != "" || !mesh.ValidName(probe) {
 					return errors.New("invalid request for one retrospective")
 				}
-				summary, err := retroLocal(a.CrewPath(), a.coordHere(), probe, w, now)
+				summary, err := retroLocal(a.CrewPath(), a.CoordHere(), probe, w, now)
 				if err != nil {
 					return err
 				}
@@ -128,13 +128,13 @@ func retroLocal(path, place, probe string, w retro.Window, now time.Time) (retro
 
 func (a *app) retroReport(ctx context.Context, org string, w retro.Window, now time.Time, peers bool) (retro.Report, error) {
 	if org == "" {
-		c, err := retroLocal(a.CrewPath(), a.coordHere(), "", w, now)
+		c, err := retroLocal(a.CrewPath(), a.CoordHere(), "", w, now)
 		if err != nil {
 			return retro.Report{}, err
 		}
 		return retro.Collect(org, w, now, []retro.Crew{c}, nil), nil
 	}
-	o, err := openOrg(org)
+	o, err := cli.OpenOrg(org)
 	if err != nil {
 		return retro.Report{}, err
 	}
@@ -143,7 +143,7 @@ func (a *app) retroReport(ctx context.Context, org string, w retro.Window, now t
 		reason string
 	}
 	probe := rand.Text()
-	reads := orgops.AtPlaces(o.places, func(p orgops.Place) result {
+	reads := orgops.AtPlaces(o.Places, func(p orgops.Place) result {
 		place := p.Node + "/" + p.Crew
 		if p.Err != nil {
 			return result{reason: "ambiguous or missing crew file"}
@@ -158,10 +158,10 @@ func (a *app) retroReport(ctx context.Context, org string, w retro.Window, now t
 		if !peers {
 			return result{reason: "remote member excluded from local archive"}
 		}
-		if o.me == nil {
+		if o.Me == nil {
 			return result{reason: "mesh unavailable"}
 		}
-		ask, err := farAskCtx(ctx, o.me, p)
+		ask, err := cli.FarAskCtx(ctx, o.Me, p)
 		if err != nil {
 			return result{reason: "peer unavailable"}
 		}
@@ -177,7 +177,7 @@ func (a *app) retroReport(ctx context.Context, org string, w retro.Window, now t
 	var crews []retro.Crew
 	var missing []string
 	for i, r := range reads {
-		p := o.places[i]
+		p := o.Places[i]
 		if r.reason != "" {
 			missing = append(missing, p.Node+"/"+p.Crew+": "+r.reason)
 			if !peers && (p.File != "" || p.Err != nil) {

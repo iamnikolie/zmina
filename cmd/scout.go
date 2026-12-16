@@ -42,7 +42,7 @@ func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task
 		args = []string{role, through}
 	}
 
-	pick, err := a.pickRole(s, cli.RouteAsk{Repo: wt.Repo, Project: wt.Project, Kind: wt.Kind}, byRoute, "", args)
+	pick, err := a.PickRole(s, cli.RouteAsk{Repo: wt.Repo, Project: wt.Project, Kind: wt.Kind}, byRoute, "", args)
 	if err != nil {
 		return task.Task{}, err
 	}
@@ -62,7 +62,7 @@ func (a *app) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Task
 	// made waiting (task.Paced), not handed; the ticker hands it once its class goes again.
 	n.Paced = a.pacedFor(s, pick.Role, task.Task{Class: n.Class, Scout: n.Scout}.ClassOf())
 
-	t, pane, err := a.openTask(s, pick, n)
+	t, pane, err := a.OpenTask(s, pick, n)
 	if err != nil || t.WaitsForPace() {
 		return t, err
 	}

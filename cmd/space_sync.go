@@ -25,7 +25,7 @@ type spaceHome struct{}
 var _ mesh.SpaceHome = spaceHome{}
 
 func (spaceHome) at(name string) (space.Home, org.Declaration, string, error) {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return space.Home{}, org.Declaration{}, "", err
 	}

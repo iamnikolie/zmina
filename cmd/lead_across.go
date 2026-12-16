@@ -441,7 +441,7 @@ func sameReply(ask asks.Ask, p mesh.AskReply) bool {
 // takenReceipt queues the read receipt of a close or a reply taken here, back to its writer: its envelope id is fixed by the
 // envelope and the stage, so a copy taken again queues the same one.
 func takenReceipt(key string, from mesh.Address, id string, b mesh.CrewBody) error {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return err
 	}

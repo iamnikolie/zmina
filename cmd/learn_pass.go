@@ -19,7 +19,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/events"
 	"github.com/iamnikolie/zmina/internal/learn"
 	"github.com/iamnikolie/zmina/internal/lesson"
-	"github.com/iamnikolie/zmina/internal/limits"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/usage"
 )
@@ -510,17 +509,4 @@ func (a *app) learnCost(tasks map[string]map[string]bool, since time.Time) []lea
 	slices.SortFunc(out, func(x, y learn.SigCost) int { return strings.Compare(x.Signal, y.Signal) })
 
 	return out
-}
-
-// learnPlanHeld says whether the Claude plan is held for the crew now: no pass then.
-func learnPlanHeld(a *app, now time.Time) bool {
-	held := false
-
-	_ = a.ReadState(func(s *shift.Shift) error {
-		held = s.PlanHeldFor(limits.PlanClaude, now)
-
-		return nil
-	})
-
-	return held
 }

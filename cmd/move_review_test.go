@@ -956,7 +956,7 @@ func TestADriveStepStoppedOnTimeLeftOverIsNotCounted(t *testing.T) {
 				return w.hook(phase)
 			}
 
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			require.NoError(t, err)
 
 			d, ok, err := move.OpenDrive(w.layout("alpha"), "dev")

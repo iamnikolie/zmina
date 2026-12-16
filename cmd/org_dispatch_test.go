@@ -242,7 +242,7 @@ func TestRefusedAndStuckBatchesComeBackToTheMember(t *testing.T) {
 
 	// A body alpha refuses: it is not from the dispatcher.
 	w.as("beta", func(string) {
-		me, err := openNode()
+		me, err := cli.OpenNode()
 		require.NoError(t, err)
 
 		_, err = me.QueueDispatch("acme", "dev", mesh.Address{Node: "alpha", Crew: "acme"}, "k9",

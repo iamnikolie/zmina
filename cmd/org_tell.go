@@ -130,7 +130,7 @@ func (a *app) sendCrew(arg string) (mesh.Address, bool, error) {
 		return mesh.Address{}, false, nil
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return mesh.Address{}, false, nil
 	}

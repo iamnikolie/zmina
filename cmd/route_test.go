@@ -412,7 +412,7 @@ func TestSeatFromViewReadsHowASeatStands(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			c.view.Role, c.view.Context = "dev", 40_000
-			s := seatFromView(c.view, 100_000, now)
+			s := cli.SeatFromView(c.view, 100_000, now)
 
 			assert.Equal(t, c.state, string(s.State))
 			assert.Equal(t, c.note, s.Note)
@@ -421,7 +421,7 @@ func TestSeatFromViewReadsHowASeatStands(t *testing.T) {
 		})
 	}
 
-	s := seatFromView(shift.View{Role: "codex-dev", Runtime: "codex", State: shift.PresenceUp, Status: "idle"}, 0, now)
+	s := cli.SeatFromView(shift.View{Role: "codex-dev", Runtime: "codex", State: shift.PresenceUp, Status: "idle"}, 0, now)
 	assert.Equal(t, "codex", s.Runtime)
 	_, known := s.ContextShare()
 	assert.False(t, known, "no context read, no share")

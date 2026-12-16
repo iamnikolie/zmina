@@ -275,7 +275,7 @@ func (a *app) refuseFarClose(s *shift.Shift, t task.Task, f task.FarClose, why s
 
 // farRefusal queues the rejected receipt of close f, with reason, back to its filer's node.
 func farRefusal(f task.FarClose, reason string) error {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return err
 	}

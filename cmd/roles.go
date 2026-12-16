@@ -60,7 +60,7 @@ func (a *app) initCommand() *cobra.Command {
 			}
 
 			if agents == "" {
-				agents = tildeHome(filepath.Join(filepath.Dir(path), "agents"))
+				agents = cli.TildeHome(filepath.Join(filepath.Dir(path), "agents"))
 			}
 
 			if err := fsx.WriteFile(path, []byte(crew.Starter(agents)), 0o600); err != nil {
@@ -1791,15 +1791,6 @@ func shiftLine(s *shift.Shift) string {
 	}
 
 	return line
-}
-
-// tildeHome writes a path under the home directory with ~.
-func tildeHome(p string) string {
-	if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(p, home+"/") {
-		return "~" + strings.TrimPrefix(p, home)
-	}
-
-	return p
 }
 
 // upSettle is how long up waits before it says a resumed role is up: long enough for claude to refuse a conversation.

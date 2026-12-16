@@ -303,7 +303,7 @@ var sweepStarter = func(a *app, s *shift.Shift, sp sweepSpec) (task.Task, tmux.P
 func (a *app) startSweep(s *shift.Shift, sp sweepSpec) (task.Task, tmux.Pane, error) {
 	byDispatcher := sweepByDispatcher(s, sp.Role)
 
-	pick, err := a.pickRole(s, cli.RouteAsk{}, false, sweepBecause, []string{sp.Role, "sweep of the parked list"})
+	pick, err := a.PickRole(s, cli.RouteAsk{}, false, sweepBecause, []string{sp.Role, "sweep of the parked list"})
 	if err != nil {
 		return task.Task{}, tmux.Pane{}, err
 	}
@@ -315,7 +315,7 @@ func (a *app) startSweep(s *shift.Shift, sp sweepSpec) (task.Task, tmux.Pane, er
 
 	now := s.Now()
 
-	t, pane, err := a.openTask(s, pick, ledger.NewTask{
+	t, pane, err := a.OpenTask(s, pick, ledger.NewTask{
 		Title: fmt.Sprintf("Sweep of %d parked %s", len(ids), txt.Plural(len(ids), "item", "items")),
 		Note:  "sweep of " + sweepRange(ids) + ", older than " + spanText(sp.Older),
 		Sweep: ids,

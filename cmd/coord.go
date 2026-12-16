@@ -5,8 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 	"time"
 
@@ -19,7 +17,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/orgops"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
-	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 func init() { register(groupDispatcher, (*app).coordCommand) }
@@ -41,12 +38,10 @@ func (a *app) coordCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) coordHere() string { return txt.IfEmpty(cli.NodeHere(), "here") + "/" + a.CrewKey() }
-
 // Canonicalize an explicit name for this ledger to the same T-ID the
 // existing local waiter and the cycle guard recognize. Leave people alone.
 func (a *app) coordWait(on string) string {
-	here := a.coordHere()
+	here := a.CoordHere()
 	ref, ok := coord.Ref(here, on)
 	if ok && strings.HasPrefix(ref, here+"/") && task.ValidID(strings.TrimPrefix(ref, here+"/")) {
 		return strings.TrimPrefix(ref, here+"/")
@@ -100,7 +95,7 @@ func (a *app) coordSnapshot() *cobra.Command {
 		if !mesh.ValidName(probe) {
 			return errors.New("need --probe")
 		}
-		snap, err := coordLocal(a.CrewPath(), a.coordHere(), probe, terms)
+		snap, err := coordLocal(a.CrewPath(), a.CoordHere(), probe, terms)
 		if err != nil {
 			return err
 		}
@@ -109,50 +104,6 @@ func (a *app) coordSnapshot() *cobra.Command {
 	c.Flags().StringVar(&probe, "probe", "", "request identifier")
 	c.Flags().BoolVar(&terms, "agreements", false, "include agreement entries")
 	return c
-}
-
-// coordPlaces follows only places the caller explicitly includes. Ledger
-// text never supplies a command, address, selection or file to read.
-func (a *app) coordPlaces(include []string, org string, local bool) ([]orgops.Place, error) {
-	here := a.coordHere()
-	node, key, _ := strings.Cut(here, "/")
-	places := map[string]orgops.Place{}
-	if local {
-		places[here] = orgops.Place{Node: node, Crew: key, File: a.CrewPath()}
-	}
-	if org != "" {
-		o, err := openOrg(org)
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range o.places {
-			name := p.Node + "/" + p.Crew
-			if name != here {
-				places[name] = p
-			}
-		}
-	}
-	for _, raw := range include {
-		name, err := coord.Place(raw, node)
-		if err != nil {
-			return nil, err
-		}
-		if _, exists := places[name]; exists {
-			continue
-		}
-		n, k, _ := strings.Cut(name, "/")
-		p := orgops.Place{Node: n, Crew: k}
-		if n == node {
-			crewFile, err := cli.LocalCrew(k)
-			p.File, p.Err = crewFile.Path, err
-		}
-		places[name] = p
-	}
-	var out []orgops.Place
-	for _, name := range slices.Sorted(maps.Keys(places)) {
-		out = append(out, places[name])
-	}
-	return out, nil
 }
 
 func coordScope(ctx context.Context, places []orgops.Place, terms bool) coord.Scope {
@@ -173,7 +124,7 @@ func coordScope(ctx context.Context, places []orgops.Place, terms bool) coord.Sc
 		if nodeErr != nil {
 			return result{err: nodeErr}
 		}
-		ask, err := farAskCtx(ctx, me, p)
+		ask, err := cli.FarAskCtx(ctx, me, p)
 		if err != nil {
 			return result{err: err}
 		}

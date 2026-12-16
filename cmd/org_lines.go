@@ -50,7 +50,7 @@ func (a *app) ownRoleTarget(s *shift.Shift, arg string) (string, bool) {
 	}
 
 	here := t.Node == s.Crew.Here
-	if me, err := openNode(); err == nil && t.Node == me.Name {
+	if me, err := cli.OpenNode(); err == nil && t.Node == me.Name {
 		here = true
 	}
 
@@ -86,7 +86,7 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 			"($ZMINA_ROLE), and %q is none", arg, from)
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return nil, fmt.Errorf("send to %s: a line to another crew's role is signed by this node: %w", arg, err)
 	}
@@ -251,79 +251,6 @@ func orgReceiver(me *mesh.Node, d org.Declaration, key string, cr *crew.Crew, t 
 // than a rev this node knows of (the line's own, one a peer told) opens nothing and refuses nothing: the line waits
 // where it is, with why (zmina lines receipts show). Only current evidence that says no refuses it.
 
-// orgLineHold is mesh.Node.OrgHold: a line this node wrote from one of its crews to another crew's role waits in the
-// outbox, whether it goes to a peer or to a crew on this node, unless the rule reads it on: its own organization and rev
-// can be read on here (orgops.LineWait, toward its destination node), and its writing crew is registered here, its file
-// loads and still names that organization (orgWriterHere). Receipts go: they report, they open nothing. A line carried
-// for another node is its writer's to hold, and is read again where it lands.
-func orgLineHold(me *mesh.Node, e mesh.Envelope) string {
-	from, ferr := mesh.ParseAddress(e.From)
-	to, terr := mesh.ParseAddress(e.To)
-
-	switch {
-	case ferr != nil || terr != nil:
-		return "its addresses do not read: " + errors.Join(ferr, terr).Error()
-	case from.Node != me.Name:
-		return ""
-	}
-
-	b, err := mesh.DecodeCrewBody(e.Body)
-	if err != nil {
-		return "its body does not read here: " + err.Error()
-	}
-
-	if b.Kind != mesh.KindCrewLine {
-		return ""
-	}
-
-	var p mesh.CrewLine
-	if err := json.Unmarshal(b.Payload, &p); err != nil {
-		return "its payload does not read here: " + err.Error()
-	}
-
-	if _, wait := orgops.LineWait(me, p.Org, p.Rev, to.Node); wait != "" {
-		return wait
-	}
-
-	// Its writer made every file it names whole before it went; one that is not is not handed over on a guess.
-	if _, why := orgops.SpaceRefs(p.Text, p.Org); why != "" {
-		return why
-	}
-
-	return orgWriterHere(from.Crew, p.Org)
-}
-
-// orgWriterHere is the writing crew's side of the rule on the node it wrote on: crew key is registered here, its file
-// loads, and it still says org: name, the organization the line was written under. Else why the line waits.
-func orgWriterHere(key, name string) string {
-	reg, err := cli.LocalCrew(key)
-	if err != nil {
-		return fmt.Sprintf("its writing crew %s is not registered on this node, so where it stands in organization %s is not "+
-			"known: %v", key, name, err)
-	}
-
-	c, err := crew.Load(reg.Path)
-	if err != nil {
-		return fmt.Sprintf("crew %s's file does not load here, so where it stands in organization %s is not known: %v", key, name, err)
-	}
-
-	if c.Org != name {
-		return fmt.Sprintf("crew %s's file says %s now, and the line was written under organization %s: it is not handed "+
-			"over on that", key, orgSays(c.Org), name)
-	}
-
-	return ""
-}
-
-// orgSays is a crew file's org: key as a reason quotes it.
-func orgSays(name string) string {
-	if name == "" {
-		return "no org:"
-	}
-
-	return "org: " + name
-}
-
 // orgLineCheck is the receiving crew's (key, its shift s) decision on a line crew from's fromRole wrote under rev of
 // organization name: this crew's own file names that organization (else refused); the evidence here can be read on
 // (orgops.LineWait; else it waits); the organization admits both crews on this node (org.Admit: this crew's file read
@@ -333,7 +260,7 @@ func orgSays(name string) string {
 // It returns the declaration that admitted the line and this node's name; or why not, and whether the line waits (hold)
 // rather than being refused.
 func orgLineCheck(s *shift.Shift, key string, from mesh.Address, fromRole, name string, rev int64) (org.Declaration, string, string, bool) {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return org.Declaration{}, "", "this machine is no node, so it holds no organization: " + err.Error(), true
 	}

@@ -117,7 +117,7 @@ func (a *app) learnBeat(now time.Time) {
 	unlock()
 
 	// The week's pass is a model call in a process of its own: none while the Claude plan is held.
-	if st.Counted == yesterday && learn.PassDue(c, st, now) && !learnPlanHeld(a, now) {
+	if st.Counted == yesterday && learn.PassDue(c, st, now) && !a.ClaudePlanHeld(now) {
 		learn.SpawnPass(c)
 	}
 }
@@ -231,7 +231,7 @@ func (a *app) learnRows(first, last string) ([]learn.Row, []string) {
 // peersLearn asks every peer with an address for its crews' rows, all at once; a peer that does not answer is
 // missing, with why.
 func peersLearn(ctx context.Context, weeks int) learn.Cells {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return learn.Cells{}
 	}
@@ -282,13 +282,13 @@ func peersLearn(ctx context.Context, weeks int) learn.Cells {
 }
 
 func peerLearn(ctx context.Context, p mesh.Peer, weeks int) (learn.Cells, error) {
-	ctx, cancel := context.WithTimeout(ctx, peerUsageTimeout)
+	ctx, cancel := context.WithTimeout(ctx, cli.PeerUsageTimeout)
 	defer cancel()
 
 	var errs []error
 
 	for _, addr := range p.Addrs {
-		raw, err := runPeer(ctx, addr, nil, "learn", "counts", "--cells", "--weeks", strconv.Itoa(weeks))
+		raw, err := cli.RunPeer(ctx, addr, nil, "learn", "counts", "--cells", "--weeks", strconv.Itoa(weeks))
 		if err != nil {
 			errs = append(errs, err)
 
@@ -308,7 +308,7 @@ func peerLearn(ctx context.Context, p mesh.Peer, weeks int) (learn.Cells, error)
 		return lc, nil
 	}
 
-	return learn.Cells{}, firstLine(errors.Join(errs...))
+	return learn.Cells{}, cli.FirstLine(errors.Join(errs...))
 }
 
 func init() { register(groupOwner, (*app).learnCommand) }

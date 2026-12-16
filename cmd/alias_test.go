@@ -279,7 +279,7 @@ func TestAliasNoticeKeepsOneFilePerName(t *testing.T) {
 // What a far zmina says on its error stream reaches the owner without its old-name notice: this zmina asked with the old
 // word on purpose, and the notice is never taken for the far side's reason.
 func TestDropOldNameNotices(t *testing.T) {
-	assert.Equal(t, "Error: no crew here\n", dropOldNameNotices("Error: no crew here\nzmina space is now zmina org space\n"))
-	assert.Equal(t, "", dropOldNameNotices("zmina connect is now zmina ui connect\n"))
-	assert.Equal(t, "zmina ui is not running\n", dropOldNameNotices("zmina ui is not running\n"))
+	assert.Equal(t, "Error: no crew here\n", cli.DropOldNameNotices("Error: no crew here\nzmina space is now zmina org space\n"))
+	assert.Equal(t, "", cli.DropOldNameNotices("zmina connect is now zmina ui connect\n"))
+	assert.Equal(t, "zmina ui is not running\n", cli.DropOldNameNotices("zmina ui is not running\n"))
 }

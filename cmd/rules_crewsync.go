@@ -67,7 +67,7 @@ func (a *app) targetNow(ctx context.Context, act asks.Action, raw []byte) string
 		return ""
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return ""
 	}

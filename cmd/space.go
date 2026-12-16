@@ -60,7 +60,7 @@ func (a *app) spaceAt() (spaceHere, error) {
 		return spaceHere{}, fmt.Errorf("crew %s's file says no org:, so it is in no organization and has no shared space", h.key)
 	}
 
-	if h.me, err = openNode(); err != nil {
+	if h.me, err = cli.OpenNode(); err != nil {
 		return spaceHere{}, err
 	}
 

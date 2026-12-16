@@ -25,7 +25,7 @@ func (a *app) coordConflicts() *cobra.Command {
 				return err
 			}
 		}
-		places, err := a.coordPlaces(include, "", true)
+		places, err := a.CoordPlaces(include, "", true)
 		if err != nil {
 			return err
 		}

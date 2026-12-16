@@ -95,7 +95,7 @@ func (a *app) remindCommand() *cobra.Command {
 				// A line to another crew at the time is a tell: the dispatcher's (or the owner's) to set.
 				if to != "" {
 					addr, _ := mesh.ParseAddress(to)
-					me, _ := openNode()
+					me, _ := cli.OpenNode()
 
 					if me != nil {
 						if err := knownNode(me, addr, "zmina remind --to"); err != nil {
@@ -484,7 +484,7 @@ func (a *app) tellAlarm(to, line string) (string, error) {
 		return "", err
 	}
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return "", err
 	}

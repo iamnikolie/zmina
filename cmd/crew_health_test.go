@@ -386,7 +386,7 @@ func TestHealthLeavesTemporaryRolesOut(t *testing.T) {
 		return nil
 	}))
 
-	h, ok := healthOf(usage.Crew{Key: "default", Path: file})
+	h, ok := cli.HealthOf(usage.Crew{Key: "default", Path: file})
 	require.True(t, ok)
 	assert.Equal(t, []string{"dev"}, h.Held)
 	assert.Equal(t, crew.SumOf([]byte(body)), h.Sum)

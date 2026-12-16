@@ -57,7 +57,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 	if to.Crew == "" {
 		return fmt.Errorf("typed reports require an explicit node/crew destination")
 	}
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return err
 	}
@@ -233,7 +233,7 @@ func (a *app) deliverReport(c usage.Crew, from mesh.Address, envelopeID, body st
 	if w.Kind == "tell_receipt" {
 		return true, a.applyTellReceipt(c, from, *w.TellReceipt)
 	}
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return true, err
 	}
@@ -326,7 +326,7 @@ func (a *app) reconcileReports(s *shift.Shift) error {
 	if len(all) == 0 {
 		return nil
 	}
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return err
 	}
@@ -526,7 +526,7 @@ func (a *app) receiptsCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if me, err := openNode(); err == nil {
+			if me, err := cli.OpenNode(); err == nil {
 				for _, v := range m.Revisions {
 					if err := refreshReportTransport(me, v); err != nil {
 						return err
@@ -604,7 +604,7 @@ func (a *app) receiptsCommand() *cobra.Command {
 				if v == nil {
 					return fmt.Errorf("unknown report revision")
 				}
-				me, err := openNode()
+				me, err := cli.OpenNode()
 				if err != nil {
 					return err
 				}
@@ -687,7 +687,7 @@ func (a *app) messageAliases() *cobra.Command {
 // taken as one from a peer is; one that cannot be taken yet stays in the outbox with why (PendingError), and is tried
 // again by the next pump, without stopping the rest.
 func (a *app) pumpLocalReports() error {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return err
 	}

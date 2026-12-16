@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/move"
@@ -290,7 +291,7 @@ func (a *app) checkPlacement(c *crew.Crew, st *shift.State, add func(name, level
 		return
 	}
 
-	local, ok := healthOf(usage.Crew{Key: a.CrewKey(), Path: c.Path})
+	local, ok := cli.HealthOf(usage.Crew{Key: a.CrewKey(), Path: c.Path})
 	if !ok {
 		// A state that does not read keeps no health, not the file's sum.
 		local = mesh.CrewHealth{Crew: a.CrewKey(), TickAge: -1, Sum: c.Sum()}
@@ -298,7 +299,7 @@ func (a *app) checkPlacement(c *crew.Crew, st *shift.State, add func(name, level
 
 	var peers []mesh.Peer
 
-	if me, err := openNode(); err == nil {
+	if me, err := cli.OpenNode(); err == nil {
 		peers, _ = me.Peers()
 	}
 

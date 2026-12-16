@@ -76,7 +76,7 @@ func (a *app) terminalHistory(ctx context.Context, node, key, role string, lines
 	if node == "" {
 		return a.localTerminalHistory(key, role, lines)
 	}
-	n, err := openNode()
+	n, err := cli.OpenNode()
 	if err != nil {
 		return "", err
 	}
@@ -136,7 +136,7 @@ func (a *app) terminalList(ctx context.Context, node string) ([]mesh.TerminalTar
 	if node == "" {
 		return a.localTerminals()
 	}
-	n, err := openNode()
+	n, err := cli.OpenNode()
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +149,7 @@ func (a *app) openTerminal(ctx context.Context, node, crew, role string, cols, r
 	if node == "" {
 		return a.localTerminal(ctx, crew, role, cols, rows)
 	}
-	n, err := openNode()
+	n, err := cli.OpenNode()
 	if err != nil {
 		return nil, err
 	}

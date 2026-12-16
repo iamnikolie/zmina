@@ -280,7 +280,7 @@ func (a *app) waitAcross(parent context.Context, path string, x *acrossLine, spa
 			return false, nil
 		}
 
-		if me, err := openNode(); err != nil {
+		if me, err := cli.OpenNode(); err != nil {
 			failed(err)
 		} else if err := quiet.waitRound(ctx, me, x.node); err != nil {
 			failed(err)

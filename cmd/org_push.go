@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"os"
@@ -33,7 +32,7 @@ func (a *app) orgPushCommand() *cobra.Command {
 				return err
 			}
 
-			me, err := openNode()
+			me, err := cli.OpenNode()
 			if err != nil {
 				return err
 			}
@@ -185,7 +184,7 @@ func (a *app) orgPushTo(ctx context.Context, me *mesh.Node, store org.Store, boo
 // localOrgPut keeps a declaration the owner pushed to this node (org/put), after the mesh checked the request is the owner's, bound
 // to this node and sent by the node that signed it (orgops.KeepOrg), and leaves an event in the log of each crew of this node it concerns.
 func (a *app) localOrgPut(name string, payload []byte, by string) (mesh.OrgPutResult, error) {
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	if err != nil {
 		return mesh.OrgPutResult{}, err
 	}
@@ -218,10 +217,4 @@ func logOrgChanged(d org.Declaration, was int64, by string) {
 
 		_ = cli.EventLog(cr).Add(events.Event{Event: "org-changed", By: by, Detail: detail})
 	}
-}
-
-// heldOrgRevs are the organizations this node holds a declaration of that reads and that owner signed, with their revs: what it tells
-// its peers under org_v1. A declaration that does not count is not told.
-func heldOrgRevs(owner ed25519.PublicKey) []mesh.OrgRev {
-	return orgops.HeldRevs(cli.OrgStore(), owner)
 }

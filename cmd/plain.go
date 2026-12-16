@@ -623,7 +623,7 @@ func (a *app) plainBeat(now time.Time) {
 		return
 	}
 
-	if learnPlanHeld(a, now) {
+	if a.ClaudePlanHeld(now) {
 		return
 	}
 

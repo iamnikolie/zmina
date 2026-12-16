@@ -112,7 +112,7 @@ func (a *app) WithState(fn func(s *shift.Shift) error) error { return a.wired().
 func (a *app) composeShift(s *shift.Shift) {
 	c := s.Crew
 
-	if n, err := openNode(); err == nil {
+	if n, err := cli.OpenNode(); err == nil {
 		s.Node = n.Name
 	}
 

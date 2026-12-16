@@ -247,7 +247,7 @@ func TestOrgLineRevokedBeforeDelivery(t *testing.T) {
 func forgeOrg(t *testing.T, fromFile, from, kind, fromRole, toRole string, payload any) string {
 	t.Helper()
 
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	require.NoError(t, err)
 
 	now := time.Now()
@@ -293,7 +293,7 @@ func TestOrgLineReceiverChecks(t *testing.T) {
 	assert.Contains(t, out, "dispatcher is crew office's dispatcher")
 
 	// A task is office's own ledger's: a typed task request from web's role is refused at office.
-	me, err := openNode()
+	me, err := cli.OpenNode()
 	require.NoError(t, err)
 
 	rid, err := mesh.NewRequestID(me.Name, time.Now())
