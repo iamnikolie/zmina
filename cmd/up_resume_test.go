@@ -19,7 +19,7 @@ import (
 func TestUpResumeThatEndsAtOnce(t *testing.T) {
 	settleSlowly(t)
 	file := testCrew(t, "  dev: {}\n")
-	hasTranscript = realHasTranscript
+	HasTranscript = realHasTranscript
 	dir := filepath.Dir(file)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\necho 'No conversation found with session ID: abc-1'\nexit 1\n"), 0o700))
 
@@ -45,7 +45,7 @@ func settleSlowly(t *testing.T) {
 }
 
 // realHasTranscript is the check as zmina runs it, kept before any test swaps it.
-var realHasTranscript = hasTranscript
+var realHasTranscript = HasTranscript
 
 // A namespace with no projects yet holds no conversation: one recorded elsewhere is not there.
 func TestHasTranscriptOfAFreshNamespace(t *testing.T) {
@@ -64,7 +64,7 @@ func TestPlainUpThatResumesAndEndsAtOnce(t *testing.T) {
 	dir := filepath.Dir(file)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\necho 'No conversation found with session ID: abc-1'\nexit 1\n"), 0o700))
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		s.State.Role("dev").LastSession, s.State.Role("dev").LastRuntime = "abc-1", "claude"
 		return nil
 	}))

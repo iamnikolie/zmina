@@ -82,7 +82,7 @@ func TestPriorityOthersReadsTheCrewsOfThisMachine(t *testing.T) {
 	require.NoError(t, err)
 
 	created := now.Add(-20 * time.Minute).Truncate(time.Second)
-	_, err = taskStore(acme).Add(task.Task{Role: "alex", Asked: "x"}, created)
+	_, err = TaskStore(acme).Add(task.Task{Role: "alex", Asked: "x"}, created)
 	require.NoError(t, err)
 
 	broken, err := crew.Load(paths["broken"])

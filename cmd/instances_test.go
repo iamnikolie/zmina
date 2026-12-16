@@ -132,7 +132,7 @@ func TestAReopenedTaskWaitsForTheInstanceIdleInAnotherConversation(t *testing.T)
 		seams := a.ShiftSeams
 		a.ShiftSeams = func(s *shift.Shift) { seams(s); s.Tmux = idleTmux{} }
 
-		require.NoError(t, a.withState(func(s *shift.Shift) error {
+		require.NoError(t, a.WithState(func(s *shift.Shift) error {
 			r, err := s.Role("dev")
 			require.NoError(t, err)
 
@@ -153,7 +153,7 @@ func TestAReopenedTaskWaitsForTheInstanceIdleInAnotherConversation(t *testing.T)
 		before := stateOf(t, file).Role("dev").Started
 
 		if how == "review" {
-			require.NoError(t, a.withState(func(s *shift.Shift) error {
+			require.NoError(t, a.WithState(func(s *shift.Shift) error {
 				root, err := s.Tasks.Get("T-1")
 				require.NoError(t, err)
 
@@ -173,7 +173,7 @@ func TestAReopenedTaskWaitsForTheInstanceIdleInAnotherConversation(t *testing.T)
 		assert.Nil(t, got.Delivery, how+": never handed to the conversation dev runs")
 		assert.True(t, after.Started.Equal(before), how)
 
-		require.NoError(t, a.withState(func(s *shift.Shift) error {
+		require.NoError(t, a.WithState(func(s *shift.Shift) error {
 			assert.Equal(t, map[string]string{"dev": "T-1"}, s.Spent(), how+": dev goes down at its prompt to resume T-1 in its own")
 
 			return nil

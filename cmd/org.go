@@ -50,7 +50,7 @@ func (a *app) orgSetCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// The declaration is what opens one crew's roles to another's: the owner's word, signed with his key. A role of a session
 			// on the owner's node has the key's file within reach, and the command in its environment; it is the owner's hand only.
-			if err := a.ownerHand("zmina org set"); err != nil {
+			if err := a.OwnerHand("zmina org set"); err != nil {
 				return err
 			}
 

@@ -161,8 +161,8 @@ func (a *app) diagnose() []check {
 		if hasClaude {
 			// Not newShift: it would say a refused screen-rules.yaml on stderr and in the log, which doctor says on its own line.
 			s := &shift.Shift{Crew: c, State: st, Reg: &registry.Registry{Namespace: c.Namespace},
-				Tmux: &lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)},
-				Peer: peer.Inbox{}, ProcArgs: procArgs, Now: time.Now}
+				Tmux: &LazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)},
+				Peer: peer.Inbox{}, ProcArgs: ProcArgs, Now: time.Now}
 			doctor.CheckRunningModels(s, add)
 			doctor.CheckTagHolds(s.TagHolds(time.Now()), add)
 		}
@@ -197,7 +197,7 @@ func (a *app) diagnose() []check {
 
 	doctor.CheckLockHolds(c, time.Now(), add)
 
-	if _, problems, err := taskStore(c).Scan(); err != nil {
+	if _, problems, err := TaskStore(c).Scan(); err != nil {
 		add("tasks", "fail", "%v", err)
 	} else if len(problems) > 0 {
 		for _, p := range problems {
@@ -209,7 +209,7 @@ func (a *app) diagnose() []check {
 
 	checkSelfJudged(c, add)
 
-	if bad, err := askStore(c).Unreadable(); err != nil {
+	if bad, err := AskStore(c).Unreadable(); err != nil {
 		add("asks", "fail", "%v", err)
 	} else if len(bad) > 0 {
 		for _, file := range slices.Sorted(maps.Keys(bad)) {
@@ -219,7 +219,7 @@ func (a *app) diagnose() []check {
 		add("asks", "ok", "readable")
 	}
 
-	if _, problems, err := laterStore(c).Scan(); err != nil {
+	if _, problems, err := LaterStore(c).Scan(); err != nil {
 		add("later", "fail", "%v", err)
 	} else {
 		for _, p := range problems {
@@ -227,7 +227,7 @@ func (a *app) diagnose() []check {
 		}
 	}
 
-	if _, problems, err := alarmStore(c).Scan(); err != nil {
+	if _, problems, err := AlarmStore(c).Scan(); err != nil {
 		add("alarms", "fail", "%v", err)
 	} else {
 		for _, p := range problems {
@@ -261,7 +261,7 @@ func (a *app) diagnose() []check {
 	checkVersions(c, st, add)
 	a.checkNode(add)
 	a.checkPlacement(c, st, add)
-	checkOrgDrift(c, a.crewKey(), add)
+	checkOrgDrift(c, a.CrewKey(), add)
 
 	return out
 }

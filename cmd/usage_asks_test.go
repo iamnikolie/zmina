@@ -74,7 +74,7 @@ func TestUsageSaysNoAsksWhenNone(t *testing.T) {
 func mustScan(t *testing.T, file string) []asks.Ask {
 	t.Helper()
 
-	all, _, err := askStore(mustCrew(t, file)).Scan()
+	all, _, err := AskStore(mustCrew(t, file)).Scan()
 	require.NoError(t, err)
 
 	return all

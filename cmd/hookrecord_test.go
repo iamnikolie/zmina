@@ -206,7 +206,7 @@ func TestChooseStaysOnTheScreenWhenAHookRecordedTheQuestion(t *testing.T) {
 
 			var id string
 
-			require.NoError(t, a.readState(func(s *shift.Shift) error {
+			require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 				v := viewOf(s, "dispatcher")
 				require.NotNil(t, v)
 				require.NotNil(t, v.Dialog, "the recorded question is the view's dialog either way")
@@ -217,7 +217,7 @@ func TestChooseStaysOnTheScreenWhenAHookRecordedTheQuestion(t *testing.T) {
 				return nil
 			}))
 
-			require.NoError(t, a.withState(func(s *shift.Shift) error {
+			require.NoError(t, a.WithState(func(s *shift.Shift) error {
 				err := chooseDialog(s, "dispatcher", "2:"+id)
 				if tc.keys == nil {
 					require.ErrorContains(t, err, "no question on its screen now")

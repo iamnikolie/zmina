@@ -38,7 +38,7 @@ func (a *app) crewSourceCommand() *cobra.Command {
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 {
-				if err := a.ownerHand("zmina crew source <path>"); err != nil {
+				if err := a.OwnerHand("zmina crew source <path>"); err != nil {
 					return err
 				}
 
@@ -49,7 +49,7 @@ func (a *app) crewSourceCommand() *cobra.Command {
 				return errors.New("--use-clone goes with a path: zmina crew source <path in a clone> --use-clone")
 			}
 
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}
@@ -304,7 +304,7 @@ func mustReadlink(p string) string {
 // it (sourceBeat moves a clean one level, or tells the owner). The fetch changes no file of the work tree: only sourceBeat's
 // fast-forward of a clean clone does, and only a hand in it otherwise.
 func (a *app) sourceFetchBeat(now time.Time) {
-	if sourceOf == nil {
+	if SourceOf == nil {
 		return
 	}
 
@@ -333,11 +333,11 @@ func (a *app) sourceFetchBeat(now time.Time) {
 // checkSource is doctor's line for the crew file against git: a fail when the crew would start nothing, a warning for a clone
 // behind or ahead of its remote and for folders of settings not committed.
 func checkSource(c *crew.Crew, add func(name, level, format string, args ...any)) {
-	if sourceOf == nil {
+	if SourceOf == nil {
 		return
 	}
 
-	src := sourceOf(c)
+	src := SourceOf(c)
 	if err := src.StartErr(); err != nil {
 		add("source", "fail", "%s", err)
 	} else {

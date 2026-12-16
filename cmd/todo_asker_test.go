@@ -273,10 +273,10 @@ func TestOwnersAnswerToADownAskerIsTheDispatchersToSend(t *testing.T) {
 			c, err := crew.Load(file)
 			require.NoError(t, err)
 
-			tk, err := taskStore(c).Get("T-1")
+			tk, err := TaskStore(c).Get("T-1")
 			require.NoError(t, err)
 			tk.State = state
-			require.NoError(t, taskStore(c).Put(tk))
+			require.NoError(t, TaskStore(c).Put(tk))
 
 			// A down seat with work starts for a line once reconcile says so (the dispatcher's send, below); the answer, with the key
 			// off or the task parked, does not.
@@ -308,7 +308,7 @@ func TestOwnersAnswerToADownAskerIsTheDispatchersToSend(t *testing.T) {
 				assert.False(t, isUp(t, file, "dev"), when)
 				assert.Empty(t, inboxOf(t, file, "dev"), "nothing queued for the down asker "+when)
 
-				tk, err := taskStore(c).Get("T-1")
+				tk, err := TaskStore(c).Get("T-1")
 				require.NoError(t, err)
 				assert.Equal(t, state, tk.State, "the task stays as it was "+when)
 
@@ -375,10 +375,10 @@ func TestOwnersAnswerStartsADownAskerOnItsTask(t *testing.T) {
 			c, err := crew.Load(file)
 			require.NoError(t, err)
 
-			tk, err := taskStore(c).Get("T-1")
+			tk, err := TaskStore(c).Get("T-1")
 			require.NoError(t, err)
 			tk.State = tc.state
-			require.NoError(t, taskStore(c).Put(tk))
+			require.NoError(t, TaskStore(c).Put(tk))
 
 			body, err := os.ReadFile(file)
 			require.NoError(t, err)
@@ -427,7 +427,7 @@ func fillSignals(t *testing.T, file string) {
 	t.Helper()
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		for i := range shift.SignalsMax {
 			s.State.Signals = append(s.State.Signals, fmt.Sprintf("dev: note %d", i))
 		}

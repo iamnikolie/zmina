@@ -33,7 +33,7 @@ func attachFixture(t *testing.T, name, transport string) (*app, string, string) 
 	require.NoError(t, os.MkdirAll(dir, 0700))
 	dir, err = filepath.EvalSymlinks(dir)
 	require.NoError(t, err)
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		r, err := s.Role(name)
 		if err != nil {
 			return err
@@ -97,7 +97,7 @@ func TestAttachRawAndClaudeKeepTmuxConsole(t *testing.T) {
 
 func TestSharedAttachRequiresLiveCurrentRegistryNotSavedThread(t *testing.T) {
 	a, _, _ := attachFixture(t, "dev", "shared")
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		p, err := s.Tmux.Probe("dev")
 		if err != nil {
 			return err

@@ -27,7 +27,7 @@ func flowCrew(t *testing.T) string {
 	mid := dayStart(time.Now(), c.Location())
 	at := func(m int) time.Time { return mid.Add(time.Duration(m) * time.Minute) }
 
-	log := eventLog(c)
+	log := EventLog(c)
 
 	for _, e := range []events.Event{
 		{TS: at(0), Event: "task", Task: "T-1", Detail: "new: first"},

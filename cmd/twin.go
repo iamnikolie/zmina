@@ -329,7 +329,7 @@ func (a *app) twinPushTo(ctx context.Context, me *mesh.Node, cr *crew.Crew, role
 			return err
 		}
 
-		if _, err := me.SendTwin(ctx, a.transport(), node, mesh.TwinSend{Crew: a.crewKey(), Role: role, Entries: raw}); err != nil {
+		if _, err := me.SendTwin(ctx, a.transport(), node, mesh.TwinSend{Crew: a.CrewKey(), Role: role, Entries: raw}); err != nil {
 			return err
 		}
 

@@ -61,7 +61,7 @@ func (w *linesWorld) deliverWith(n *nowRoles, role string) {
 
 		b := n.app(&out, &errb)
 		b.CrewFile = file
-		require.NoError(w.t, b.withState(func(s *shift.Shift) error {
+		require.NoError(w.t, b.WithState(func(s *shift.Shift) error {
 			s.DeliverTo(role)
 
 			return nil

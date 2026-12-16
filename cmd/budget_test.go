@@ -68,7 +68,7 @@ func TestBudgetTick(t *testing.T) {
 	}, notes())
 
 	shiftSaved := func(fn func(s *shift.Shift)) {
-		require.NoError(t, a.withState(func(s *shift.Shift) error { fn(s); return nil }))
+		require.NoError(t, a.WithState(func(s *shift.Shift) error { fn(s); return nil }))
 	}
 	shiftSaved(func(s *shift.Shift) { s.State.Notes = nil })
 

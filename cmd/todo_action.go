@@ -36,7 +36,7 @@ type pushSetup struct {
 // actionSetup checks what crew push checks before it sends anything, for a push to target: the owner's node, a node of this
 // crew's nodes: that is not this one and has said crew_sync, a file within the cap that loads for every node, and the crew's key.
 func (a *app) actionSetup(target string) (pushSetup, error) {
-	cr, err := a.loadCrew()
+	cr, err := a.LoadCrew()
 	if err != nil {
 		return pushSetup{}, err
 	}
@@ -154,7 +154,7 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 	act := asks.Action{Kind: asks.ActionCrewPush, Node: target, Crew: set.key, Source: crew.SumOf(set.raw), Target: conflict.Have,
 		TargetFile: conflict.Current, Diff: diff, Whole: whole}
 
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		ask.By = s.By
 		if ask.Role == "" {
 			ask.Role = ask.By
@@ -174,7 +174,7 @@ func (a *app) todoAddAction(ctx context.Context, kind string, args []string, ask
 			ruleSaid = rulework.RuleCrewSyncAsk(s.Crew, &ask)
 		}
 
-		store := askStore(s.Crew)
+		store := AskStore(s.Crew)
 
 		ask.Entered = s.Entered
 
@@ -226,7 +226,7 @@ type actionRun struct {
 func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 	var run *actionRun
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		via, err := a.pluginVoice(s, voice)
 		if err != nil {
 			return err
@@ -234,12 +234,12 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 
 		// A role, a Codex session a seat owns or not, is never the owner's yes.
 		if s.By != "hand" {
-			return fmt.Errorf("a yes to a crew push is the owner's, through a plugin; a role (%s) does not give it%s", s.By, codexThreadWords(s.By))
+			return fmt.Errorf("a yes to a crew push is the owner's, through a plugin; a role (%s) does not give it%s", s.By, CodexThreadWords(s.By))
 		}
 
 		// Nor is a Codex session another crew of the node could own: the crew this yes reads is the caller's pick (--crew), and the
 		// push it runs is signed with the node's owner key.
-		if err := a.ownerHandIn(s, "a yes to a crew push"); err != nil {
+		if err := a.OwnerHandIn(s, "a yes to a crew push"); err != nil {
 			return err
 		}
 
@@ -253,7 +253,7 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 				crew.PluginActionCrewPush)
 		}
 
-		store := askStore(s.Crew)
+		store := AskStore(s.Crew)
 
 		ask, err := store.Get(id)
 		if err != nil {
@@ -331,8 +331,8 @@ func (a *app) actionYes(ctx context.Context, id, voice, sum string) error {
 		fmt.Fprint(a.Out, diff)
 	}
 
-	err = a.withState(func(s *shift.Shift) error {
-		store := askStore(s.Crew)
+	err = a.WithState(func(s *shift.Shift) error {
+		store := AskStore(s.Crew)
 
 		ask, err := store.Get(run.id)
 		if err != nil {

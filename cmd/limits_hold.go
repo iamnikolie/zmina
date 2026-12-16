@@ -18,7 +18,7 @@ import (
 // empty: the beat still ends a hold that is on the book (the share was turned off, or its reset time passed). Nil: the beat judges none, because the crew
 // file does not load; the holds already on the book still hold until their reset time.
 func (a *app) limitsSnapshot(now time.Time) *limits.Report {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil {
 		return nil
 	}

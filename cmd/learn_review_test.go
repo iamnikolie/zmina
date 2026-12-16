@@ -76,23 +76,23 @@ func TestReview564PickRestartDoesNotDuplicate(t *testing.T) {
 	c, err := crew.Load(path)
 	require.NoError(t, err)
 	now := time.Now()
-	q, err := askStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
+	q, err := AskStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
 	require.NoError(t, err)
-	_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
+	_, err = AskStore(c).Close(q.ID, asks.Answered, "C-1", now)
 	require.NoError(t, err)
 	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
 	require.NoError(t, learn.SaveState(c, st))
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	a.learnAnswered(c, &st, now)
 	require.Nil(t, st.Open, "first try creates task")
-	first, err := taskStore(c).Highest()
+	first, err := TaskStore(c).Highest()
 	require.NoError(t, err)
 	require.Equal(t, 1, first)
 	// A process dies or its learn state save fails after task creation, before Open.After/Open completion is saved.
 	restarted := learn.LoadState(c)
 	require.NotNil(t, restarted.Open)
 	a.learnAnswered(c, &restarted, now.Add(time.Minute))
-	highest, err := taskStore(c).Highest()
+	highest, err := TaskStore(c).Highest()
 	require.NoError(t, err)
 	assert.Equal(t, first, highest, "the same answered owner pick must not create another task after restart")
 }
@@ -118,7 +118,7 @@ func TestReview564UnknownVersionsAreNotVerifiedCoverage(t *testing.T) {
 	}
 	_, err = learn.StoreOf(c).Add(rows, learn.AddDays(last, 1))
 	require.NoError(t, err)
-	tk, err := taskStore(c).Add(task.Task{Role: "dispatcher", State: task.Done, Repo: repo, Branch: "zmina/t-1", Base: "main", Fork: fork}, now)
+	tk, err := TaskStore(c).Add(task.Task{Role: "dispatcher", State: task.Done, Repo: repo, Branch: "zmina/t-1", Base: "main", Fork: fork}, now)
 	require.NoError(t, err)
 	st := learn.State{Picks: []learn.Pick{{ID: "2026-11-01 C-1", Signal: "stuck", Base: 4, Task: tk.ID, Crews: []string{"default"}}}}
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
@@ -136,7 +136,7 @@ func TestReview564NewPassDoesNotAbandonOpenChoice(t *testing.T) {
 	}})
 	c, err := crew.Load(path)
 	require.NoError(t, err)
-	q, err := askStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick the earlier candidate", Rec: "nothing"}, now.Add(-3*24*time.Hour))
+	q, err := AskStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick the earlier candidate", Rec: "nothing"}, now.Add(-3*24*time.Hour))
 	require.NoError(t, err)
 	st := learn.State{Passed: learn.Monday(now.AddDate(0, 0, -7), c.Location()), Open: &learn.Open{Ask: q.ID, Day: learn.AddDays(learn.Yesterday(now, c.Location()), -3),
 		Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Earlier fix"}}, Base: map[string]float64{"stuck": 4}, Crews: []string{"default"}}}
@@ -150,12 +150,12 @@ func TestReview564NewPassDoesNotAbandonOpenChoice(t *testing.T) {
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	_ = a.learnPass(context.Background(), false, true)
 	st = learn.LoadState(c)
-	old, err := askStore(c).Get(q.ID)
+	old, err := AskStore(c).Get(q.ID)
 	require.NoError(t, err)
 	tracked := st.Open != nil && st.Open.Ask == q.ID
 	assert.True(t, tracked || !old.Open(), "a still-open question must remain tracked or be explicitly superseded")
 	if old.Open() {
-		_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
+		_, err = AskStore(c).Close(q.ID, asks.Answered, "C-1", now)
 		require.NoError(t, err)
 		a.learnAnswered(c, &st, now)
 		assert.Len(t, st.Picks, 1, "the owner's answer to the earlier still-open question must not be silently ignored")
@@ -168,16 +168,16 @@ func TestReview564OwnTaskCanReachObservation(t *testing.T) {
 	c, err := crew.Load(path)
 	require.NoError(t, err)
 	now := time.Now()
-	q, err := askStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
+	q, err := AskStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
 	require.NoError(t, err)
-	_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
+	_, err = AskStore(c).Close(q.ID, asks.Answered, "C-1", now)
 	require.NoError(t, err)
 	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: learn.AddDays(learn.Yesterday(now, c.Location()), -30),
 		Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}, Base: map[string]float64{"stuck": 4}, Crews: []string{"default"}}}
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	a.learnAnswered(c, &st, now.AddDate(0, 0, -25))
 	require.Len(t, st.Picks, 1)
-	tk, err := taskStore(c).Get(st.Picks[0].Task)
+	tk, err := TaskStore(c).Get(st.Picks[0].Task)
 	require.NoError(t, err)
 	t.Logf("generated task: id=%s repo=%q branch=%q worktree=%q", tk.ID, tk.Repo, tk.Branch, tk.Worktree)
 	branch := tk.Branch
@@ -195,7 +195,7 @@ func TestReview564OwnTaskCanReachObservation(t *testing.T) {
 	git("merge", "-q", "--ff-only", branch)
 	tk.State = task.Done
 	tk.Updated = now.AddDate(0, 0, -25)
-	require.NoError(t, taskStore(c).Put(tk))
+	require.NoError(t, TaskStore(c).Put(tk))
 	last := learn.Yesterday(now, c.Location())
 	ship := learn.AddDays(last, -20)
 	var rows []learn.Row
@@ -267,16 +267,16 @@ func TestReview575WorktreeFailureIsRetried(t *testing.T) {
 	c, err := crew.Load(path)
 	require.NoError(t, err)
 	now := time.Now()
-	q, err := askStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
+	q, err := AskStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
 	require.NoError(t, err)
-	_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
+	_, err = AskStore(c).Close(q.ID, asks.Answered, "C-1", now)
 	require.NoError(t, err)
 	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
 	require.NoError(t, learn.SaveState(c, st))
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: path}}
 	a.learnAnswered(c, &st, now)
 	require.NotNil(t, st.Open, "failed worktree keeps question for retry")
-	tk, err := taskStore(c).Get("T-1")
+	tk, err := TaskStore(c).Get("T-1")
 	require.NoError(t, err)
 	require.Equal(t, task.Dropped, tk.State)
 	t.Logf("first task %s %s: %s", tk.ID, tk.State, tk.Note)
@@ -286,7 +286,7 @@ func TestReview575WorktreeFailureIsRetried(t *testing.T) {
 	require.NotNil(t, restarted.Open.After)
 	a.learnAnswered(c, &restarted, now.Add(time.Minute))
 	if assert.Len(t, restarted.Picks, 1) {
-		picked, err := taskStore(c).Get(restarted.Picks[0].Task)
+		picked, err := TaskStore(c).Get(restarted.Picks[0].Task)
 		require.NoError(t, err)
 		t.Logf("recovered pick task %s %s worktree %s", picked.ID, picked.State, picked.Worktree)
 		assert.NotEqual(t, task.Dropped, picked.State, "retry must recover a usable task rather than certify failed worktree creation")
@@ -305,9 +305,9 @@ func TestLearnDroppedTaskIsRetriedADayLater(t *testing.T) {
 	require.NoError(t, err)
 
 	now := time.Now()
-	q, err := askStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
+	q, err := AskStore(c).Add(asks.Ask{Kind: asks.Decision, Text: "Pick", Rec: "nothing"}, now)
 	require.NoError(t, err)
-	_, err = askStore(c).Close(q.ID, asks.Answered, "C-1", now)
+	_, err = AskStore(c).Close(q.ID, asks.Answered, "C-1", now)
 	require.NoError(t, err)
 
 	st := learn.State{Open: &learn.Open{Ask: q.ID, Day: "2026-11-30", Candidates: []learn.Candidate{{ID: "C-1", Signal: "stuck", Title: "Fix"}}}}
@@ -318,7 +318,7 @@ func TestLearnDroppedTaskIsRetriedADayLater(t *testing.T) {
 		a.learnAnswered(c, &st, now)
 	}
 
-	highest, err := taskStore(c).Highest()
+	highest, err := TaskStore(c).Highest()
 	require.NoError(t, err)
 	assert.Equal(t, 2, highest, "the second dropped try waits a day")
 	require.NotNil(t, st.Open)
@@ -326,7 +326,7 @@ func TestLearnDroppedTaskIsRetriedADayLater(t *testing.T) {
 
 	a.learnAnswered(c, &st, now.Add(learn.TaskRetry+time.Minute))
 
-	highest, err = taskStore(c).Highest()
+	highest, err = TaskStore(c).Highest()
 	require.NoError(t, err)
 	assert.Equal(t, 3, highest)
 	assert.NotNil(t, st.Open, "still dropped: the pick is not consumed")

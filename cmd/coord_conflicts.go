@@ -20,7 +20,7 @@ func (a *app) coordConflicts() *cobra.Command {
 			return fmt.Errorf("--limit must be positive")
 		}
 		if len(include) > 0 {
-			if err := a.ownerHand("coord conflicts"); err != nil {
+			if err := a.OwnerHand("coord conflicts"); err != nil {
 				return err
 			}
 		}
@@ -38,7 +38,7 @@ func (a *app) coordConflicts() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ts, bad, err := taskStore(cr).Scan()
+			ts, bad, err := TaskStore(cr).Scan()
 			if err != nil {
 				return err
 			}

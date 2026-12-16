@@ -54,7 +54,7 @@ func (a *app) taskLandCommand() *cobra.Command {
 				return err
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				t, err := s.Tasks.Get(args[0])
 				if err != nil {
 					return err

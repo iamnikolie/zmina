@@ -18,7 +18,7 @@ import (
 func askIn(t *testing.T, file, id string) asks.Ask {
 	t.Helper()
 
-	a, err := askStore(mustCrew(t, file)).Get(id)
+	a, err := AskStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 
 	return a

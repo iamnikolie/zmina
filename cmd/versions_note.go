@@ -84,7 +84,7 @@ func (a *app) versionBeat(now time.Time) {
 		c     *crew.Crew
 	)
 
-	if err := a.readState(func(s *shift.Shift) error {
+	if err := a.ReadState(func(s *shift.Shift) error {
 		skews, dir = codeSkews(s.Crew, s.State), s.Crew.StateDir()
 		c = s.Crew
 
@@ -134,7 +134,7 @@ func (a *app) versionBeat(now time.Time) {
 		notes = append(notes, "version: "+sk.text)
 	}
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		for _, n := range notes {
 			s.Log("", "version-skew", "", n)
 		}

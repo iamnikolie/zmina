@@ -58,7 +58,7 @@ func (a *app) learnCrews() []learn.Crew {
 // counts every crew of the node up to yesterday into the history, from the day after the last one it holds (or as far
 // back as a log goes, the first time). No model, no network.
 func (a *app) learnBeat(now time.Time) {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil || !c.Learn.On {
 		return
 	}
@@ -393,7 +393,7 @@ func (a *app) learnClock() *time.Location {
 		return c.Location()
 	}
 
-	if c, err := a.loadCrew(); err == nil {
+	if c, err := a.LoadCrew(); err == nil {
 		return c.Location()
 	}
 

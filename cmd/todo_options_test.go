@@ -22,7 +22,7 @@ func TestTodoAddOptionsAndRecommend(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "A-1\n", out)
 
-	ask, err := askStore(mustCrew(t, file)).Get("A-1")
+	ask, err := AskStore(mustCrew(t, file)).Get("A-1")
 	require.NoError(t, err)
 	assert.Equal(t, "acme", ask.Rec, "--recommend is --rec")
 	assert.Equal(t, []string{"acme", "acme-lab"}, ask.Options, "trimmed, none empty")
@@ -32,7 +32,7 @@ func TestTodoAddOptionsAndRecommend(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "add", "Ship it?", "--option", "yes", "--option", "no")
 	require.NoError(t, err)
 
-	ask, _ = askStore(mustCrew(t, file)).Get("A-2")
+	ask, _ = AskStore(mustCrew(t, file)).Get("A-2")
 	assert.Equal(t, "decision", string(ask.Kind))
 	assert.Empty(t, ask.Rec)
 
@@ -42,9 +42,9 @@ func TestTodoAddOptionsAndRecommend(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "add", "Pick one", "--option", "a", "--kind", "check")
 	require.NoError(t, err)
 
-	ask, _ = askStore(mustCrew(t, file)).Get("A-3")
+	ask, _ = AskStore(mustCrew(t, file)).Get("A-3")
 	assert.Equal(t, "check", string(ask.Kind))
-	ask, _ = askStore(mustCrew(t, file)).Get("A-4")
+	ask, _ = AskStore(mustCrew(t, file)).Get("A-4")
 	assert.Equal(t, "check", string(ask.Kind))
 
 	// ls --full says them; the short line does not.
@@ -73,7 +73,7 @@ func TestTodoAddOptionsAndRecommend(t *testing.T) {
 	// An answer by option is an answer in the owner's words: the option's text.
 	_, _, err = zm(t, file, "todo", "answer", "A-1", "acme-lab")
 	require.NoError(t, err)
-	ask, _ = askStore(mustCrew(t, file)).Get("A-1")
+	ask, _ = AskStore(mustCrew(t, file)).Get("A-1")
 	assert.Equal(t, "acme-lab", ask.Answer)
 
 	// No more than a phone can show.
@@ -96,12 +96,12 @@ func TestTodoEditOptions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "A-1 · options\n", out)
 
-	ask, _ := askStore(mustCrew(t, file)).Get("A-1")
+	ask, _ := AskStore(mustCrew(t, file)).Get("A-1")
 	assert.Equal(t, []string{"x", "y"}, ask.Options)
 
 	_, _, err = zm(t, file, "todo", "edit", "A-1", "--recommend", "-")
 	require.NoError(t, err)
-	ask, _ = askStore(mustCrew(t, file)).Get("A-1")
+	ask, _ = AskStore(mustCrew(t, file)).Get("A-1")
 	assert.Empty(t, ask.Rec)
 	assert.Equal(t, "decision", string(ask.Kind), "it still offers answers")
 
@@ -109,7 +109,7 @@ func TestTodoEditOptions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "A-1 · options cleared\n", out)
 
-	ask, _ = askStore(mustCrew(t, file)).Get("A-1")
+	ask, _ = AskStore(mustCrew(t, file)).Get("A-1")
 	assert.Empty(t, ask.Options)
 	assert.Equal(t, "check", string(ask.Kind), "neither a recommendation nor options: a check")
 

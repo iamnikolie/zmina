@@ -57,12 +57,12 @@ func (a *app) rulesReportCommand() *cobra.Command {
 				from = now.Add(-d)
 			}
 
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}
 
-			items, _, err := askStore(c).Scan()
+			items, _, err := AskStore(c).Scan()
 			if err != nil {
 				return err
 			}

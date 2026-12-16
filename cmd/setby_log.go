@@ -147,7 +147,7 @@ func withSetByFromLog(c *crew.Crew, tasks []task.Task) map[string]bool {
 		return nil
 	}
 
-	all, err := eventLog(c).Read(events.Filter{Since: since.Add(-time.Second)})
+	all, err := EventLog(c).Read(events.Filter{Since: since.Add(-time.Second)})
 	if err != nil {
 		return nil
 	}

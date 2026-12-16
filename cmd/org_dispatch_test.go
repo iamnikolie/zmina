@@ -93,7 +93,7 @@ func TestDispatchGoesHomeOverTheMesh(t *testing.T) {
 
 	w.as("alpha", func(file string) {
 		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-		require.NoError(t, b.readState(func(s *shift.Shift) error {
+		require.NoError(t, b.ReadState(func(s *shift.Shift) error {
 			for _, v := range s.State.Signals {
 				if strings.Contains(v, "zmina@beta: T-2 result ready") {
 					assert.Contains(t, s.State.Info, v, "an FYI stays one at home")
@@ -320,7 +320,7 @@ func TestACrewFileMidRewriteKeepsAnOwnDispatcherOwn(t *testing.T) {
 		"  dev: {}\n"), 0o600))
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	require.NoError(t, err)
 
 	last := dispatchStandOf(c, "acme", time.Now())

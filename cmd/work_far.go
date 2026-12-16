@@ -85,7 +85,7 @@ func (a *app) farWorkWrite(ref work.Ref, action, note, yes string) error {
 
 	req := mesh.TerminalRequest{Crew: ref.Crew, ID: ref.ID, Action: action, Text: strings.TrimSpace(note)}
 
-	if err := a.readState(func(s *shift.Shift) error {
+	if err := a.ReadState(func(s *shift.Shift) error {
 		var err error
 
 		req.Session, err = a.farWorkCaller(s, what, ref, yes != "")
@@ -93,12 +93,12 @@ func (a *app) farWorkWrite(ref work.Ref, action, note, yes string) error {
 			return err
 		}
 
-		ask, err := askStore(s.Crew).Get(strings.TrimSpace(yes))
+		ask, err := AskStore(s.Crew).Get(strings.TrimSpace(yes))
 		if err != nil {
 			return err
 		}
 
-		if err := workops.FarYes(ref, ask, taskStore(s.Crew), eventLog(s.Crew)); err != nil {
+		if err := workops.FarYes(ref, ask, TaskStore(s.Crew), EventLog(s.Crew)); err != nil {
 			return err
 		}
 
@@ -140,7 +140,7 @@ func (a *app) farWorkWrite(ref work.Ref, action, note, yes string) error {
 		line += fmt.Sprintf(", on the owner's yes (%s)", req.Yes)
 	}
 
-	if err := a.withState(func(s *shift.Shift) error {
+	if err := a.WithState(func(s *shift.Shift) error {
 		s.Log("", "work-far", ref.String(), line)
 
 		return nil
@@ -169,25 +169,25 @@ func (a *app) farWorkCaller(s *shift.Shift, what string, ref work.Ref, yes bool)
 				what, ref)
 		case home != "":
 			return "", fmt.Errorf("this session is crew %s's, not the owner's console: run it from the cockpit seat or a plain terminal, "+
-				"or with --yes A-n", crewKeyAt(crew.ExpandHome(home)))
+				"or with --yes A-n", CrewKeyAt(crew.ExpandHome(home)))
 		}
 
-		if err := a.ownerHandIn(s, what); err != nil {
-			return "", codexThreadHint(s, err)
+		if err := a.OwnerHandIn(s, what); err != nil {
+			return "", CodexThreadHint(s, err)
 		}
 	}
 
 	// The yes is read from this session's own ledger: a session of one crew working another's files reads an ask that is not its own.
-	if e := a.entered(); yes && e != "" {
+	if e := a.Entered(); yes && e != "" {
 		return "", fmt.Errorf("--yes is an ask of this session's own crew, and this session (%s) works crew %s: run it without --crew or "+
-			"--config", e, a.crewKey())
+			"--config", e, a.CrewKey())
 	}
 
 	switch {
 	case role != "":
-		return fmt.Sprintf("role %s of crew %s", role, a.crewKey()), nil
+		return fmt.Sprintf("role %s of crew %s", role, a.CrewKey()), nil
 	case home != "":
-		return "session of crew " + a.crewKey(), nil
+		return "session of crew " + a.CrewKey(), nil
 	case s.By == shift.ActorCodexThread:
 		return "session " + shift.ActorCodexThread, nil
 	case os.Getenv("ZMINA_SEAT") != "":

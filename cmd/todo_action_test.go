@@ -88,7 +88,7 @@ func (w *pushWorld) ask() (string, asks.Action) {
 func (w *pushWorld) action(id string) asks.Action {
 	w.t.Helper()
 
-	a, err := askStore(mustCrew(w.t, w.file)).Get(id)
+	a, err := AskStore(mustCrew(w.t, w.file)).Get(id)
 	require.NoError(w.t, err)
 	require.NotNil(w.t, a.Action)
 
@@ -98,7 +98,7 @@ func (w *pushWorld) action(id string) asks.Action {
 func (w *pushWorld) askOf(id string) asks.Ask {
 	w.t.Helper()
 
-	a, err := askStore(mustCrew(w.t, w.file)).Get(id)
+	a, err := AskStore(mustCrew(w.t, w.file)).Get(id)
 	require.NoError(w.t, err)
 
 	return a
@@ -116,7 +116,7 @@ func (w *pushWorld) yes(plugin, sum, id string) (string, string, error) {
 func (w *pushWorld) crewPushEvents() []string {
 	w.t.Helper()
 
-	evs, err := eventLog(mustCrew(w.t, w.file)).Read(events.Filter{})
+	evs, err := EventLog(mustCrew(w.t, w.file)).Read(events.Filter{})
 	require.NoError(w.t, err)
 
 	var out []string
@@ -354,7 +354,7 @@ func TestActionYesToAnAskARoleRewroteIsRefused(t *testing.T) {
 	before := w.betaSum()
 
 	rewrite := func(f func(*asks.Action)) string {
-		store := askStore(mustCrew(t, w.file))
+		store := AskStore(mustCrew(t, w.file))
 		a, err := store.Get(id)
 		require.NoError(t, err)
 
@@ -376,7 +376,7 @@ func TestActionYesToAnAskARoleRewroteIsRefused(t *testing.T) {
 	w2 := newActionWorld(t)
 	id2, act2 := w2.ask()
 
-	store := askStore(mustCrew(t, w2.file))
+	store := AskStore(mustCrew(t, w2.file))
 	a, err := store.Get(id2)
 	require.NoError(t, err)
 
@@ -497,7 +497,7 @@ func TestActionDiffTooDifferentOrUnfaithfulTakesTheTerminal(t *testing.T) {
 			assert.True(t, w.askOf(id).Open())
 
 			// A role that marks it whole: the files say otherwise, and nothing is pushed.
-			store := askStore(cr)
+			store := AskStore(cr)
 			a, err := store.Get(id)
 			require.NoError(t, err)
 			a.Action.Whole = true
@@ -542,7 +542,7 @@ func TestActionAnsweredEventCarriesTheResultOnlyOnceThereIsOne(t *testing.T) {
 	assert.False(t, readGaps(cr, time.Now()).Items[id], "a result: told as ended")
 
 	// While the push runs, the ask is closed with no result yet: no plugin is told it ended.
-	store := askStore(cr)
+	store := AskStore(cr)
 	a, err := store.Get(id)
 	require.NoError(t, err)
 	a.Action.Result, a.Updated = actionPushing, time.Now()

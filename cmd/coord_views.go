@@ -19,7 +19,7 @@ func (a *app) coordView(view, desc string) *cobra.Command {
 	c := &cobra.Command{Use: view, Short: desc, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 		terms := view == "agreements"
 		if terms || len(include) > 0 || org != "" {
-			if err := a.ownerHand("coord " + view); err != nil {
+			if err := a.OwnerHand("coord " + view); err != nil {
 				return err
 			}
 		}
@@ -148,7 +148,7 @@ func (a *app) coordWrite(kind string) *cobra.Command {
 		desc = "Record acceptance of the signed delivery revision on its consumer crew"
 	}
 	c := &cobra.Command{Use: use, Short: desc, Args: cobra.ExactArgs(n), RunE: func(cmd *cobra.Command, args []string) error {
-		if err := a.ownerHand("coord " + kind); err != nil {
+		if err := a.OwnerHand("coord " + kind); err != nil {
 			return err
 		}
 		action.Kind, action.Key, action.Local = kind, args[0], a.coordHere()

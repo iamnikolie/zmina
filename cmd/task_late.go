@@ -45,7 +45,7 @@ func (a *app) closer(s *shift.Shift, handoff string, st task.State) *ledger.Call
 // submitted (its own /clear, a /resume in its pane): the delivery is moved to it, one `rebound` event and nobody told, and the
 // task it returns is the one to write on from.
 func (a *app) hold(s *shift.Shift, t task.Task, handoff string, work bool) (task.Task, ledger.Standing, error) {
-	st := a.ledger(s).Current(t, *a.caller(s, handoff, work))
+	st := a.Ledger(s).Current(t, *a.caller(s, handoff, work))
 	if !st.Rebind {
 		return t, st, nil
 	}

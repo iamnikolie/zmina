@@ -12,9 +12,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-// procList lists the machine's processes: pid, parent and command line (ps -A, POSIX on macOS and Linux; not to a
+// ProcList lists the machine's processes: pid, parent and command line (ps -A, POSIX on macOS and Linux; not to a
 // terminal, ps does not cut the command line).
-func procList() ([]shift.Proc, error) {
+func ProcList() ([]shift.Proc, error) {
 	out, err := runTool(psTimeout, false, "ps", "-A", "-o", "pid=,ppid=,args=")
 	if err != nil {
 		return nil, err
@@ -46,10 +46,10 @@ func parseProcs(out string) []shift.Proc {
 	return procs
 }
 
-// procCwds reads the working directories of these processes: /proc on Linux, else one lsof call for all of them. A
+// ProcCwds reads the working directories of these processes: /proc on Linux, else one lsof call for all of them. A
 // process that ended, or one of another user (whose directory this user may not read; a seat runs as this user), is left
 // out.
-func procCwds(pids []int) (map[int]string, error) {
+func ProcCwds(pids []int) (map[int]string, error) {
 	out := make(map[int]string, len(pids))
 
 	if runtime.GOOS == "linux" {

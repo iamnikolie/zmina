@@ -47,7 +47,7 @@ func (a *app) lessonPruneCommand() *cobra.Command {
 func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error {
 	var run lesson.PruneRun
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		r, err := lesson.PruneStart(s, dry, hand, scheduled)
 		run = r
 
@@ -75,7 +75,7 @@ func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error 
 			fmt.Fprintf(a.Err, "zmina: warning: the dry run's %v\n", err)
 		}
 
-		return errors.Join(perr, a.withState(func(s *shift.Shift) error { return lesson.PruneFinish(s, run, res, perr, true) }))
+		return errors.Join(perr, a.WithState(func(s *shift.Shift) error { return lesson.PruneFinish(s, run, res, perr, true) }))
 	}
 
 	if perr == nil && len(res.Pruned) > 0 {
@@ -98,7 +98,7 @@ func (a *app) lessonPrune(ctx context.Context, dry, hand, scheduled bool) error 
 		}
 	}
 
-	err = a.withState(func(s *shift.Shift) error { return lesson.PruneFinish(s, run, res, perr, false) })
+	err = a.WithState(func(s *shift.Shift) error { return lesson.PruneFinish(s, run, res, perr, false) })
 	if perr != nil {
 		return perr
 	}
@@ -142,7 +142,7 @@ func (a *app) pruneBeat(now time.Time) {
 		due bool
 	)
 
-	_ = a.readState(func(s *shift.Shift) error {
+	_ = a.ReadState(func(s *shift.Shift) error {
 		c = s.Crew
 		pst, _ = lesson.LoadPruneState(lessonDir(c))
 		lst, _ := lesson.LoadState(lessonDir(c))
@@ -173,7 +173,7 @@ func (a *app) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 	open := pst.Open
 
 	ownerDone := false
-	if ask, err := askStore(c).Get(open.Todo); err == nil && !ask.Open() {
+	if ask, err := AskStore(c).Get(open.Todo); err == nil && !ask.Open() {
 		ownerDone = true
 	}
 
@@ -199,7 +199,7 @@ func (a *app) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 		}
 	}
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		cur, err := lesson.LoadPruneState(lessonDir(c))
 		if err != nil || cur.Open == nil || cur.Open.Branch != open.Branch {
 			return err
@@ -218,14 +218,14 @@ func (a *app) pruneFollow(c *crew.Crew, pst lesson.PruneState, now time.Time) {
 			what = "merged"
 		}
 
-		if ask, err := askStore(s.Crew).Get(cur.Open.Todo); err == nil && ask.Open() {
-			if _, err := askStore(s.Crew).Close(ask.ID, asks.Done, "the prune MR was "+what, s.Now()); err != nil {
+		if ask, err := AskStore(s.Crew).Get(cur.Open.Todo); err == nil && ask.Open() {
+			if _, err := AskStore(s.Crew).Close(ask.ID, asks.Done, "the prune MR was "+what, s.Now()); err != nil {
 				problems.Add("todo "+ask.ID, err)
 			}
 		}
 
 		if catchupCmd != "" {
-			if _, err := askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: "Pull the pruned rules",
+			if _, err := AskStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: "Pull the pruned rules",
 				Text: "The prune MR is merged, but the checkout the roles read is ahead, dirty or on another branch, so " +
 					"zmina left it alone. Bring it up with: " + catchupCmd, Role: "ticker", By: "ticker"}, s.Now()); err != nil {
 				problems.Add("the todo to pull the pruned rules", err)

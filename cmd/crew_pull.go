@@ -38,11 +38,11 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// --write replaces this node's crew file with another's: the owner's hand, never a role's, asked over every crew of the node
 			// (ownerHand), as crew push is.
-			if err := a.ownerHand("zmina crew pull"); err != nil {
+			if err := a.OwnerHand("zmina crew pull"); err != nil {
 				return err
 			}
 
-			cr, err := a.loadCrew()
+			cr, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}
@@ -168,7 +168,7 @@ records it as the file that node holds, so the next zmina crew push to it is bas
 				return fmt.Errorf("%s's file is not taken here: %w", target, err)
 			}
 
-			crew.LogVersions(eventLog(cr), put.Saved.Versions)
+			crew.LogVersions(EventLog(cr), put.Saved.Versions)
 
 			for _, w := range put.Warnings {
 				fmt.Fprintf(a.Err, "zmina: warning: %s\n", w)

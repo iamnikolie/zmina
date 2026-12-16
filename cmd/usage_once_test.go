@@ -123,7 +123,7 @@ func TestUsageOutsideSessionThroughALinkedDirectory(t *testing.T) {
 	require.NoError(t, err)
 
 	wt := filepath.Join(t.TempDir(), "wt")
-	_, err = taskStore(c).Add(task.Task{Role: "alpha", Asked: "x", Worktree: wt}, time.Now())
+	_, err = TaskStore(c).Add(task.Task{Role: "alpha", Asked: "x", Worktree: wt}, time.Now())
 	require.NoError(t, err)
 
 	usageWrite(t, filepath.Join(projects, "-0-real", "s9.jsonl"), usageSession("", "m1", "m2"))

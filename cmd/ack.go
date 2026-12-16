@@ -31,7 +31,7 @@ func (a *app) ackCommand() *cobra.Command {
 				return errors.New("name the ids to ack (S-12 S-13), or --all")
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				// The caller is who the shift knows runs it: a shared Codex seat's tools carry their thread and no $ZMINA_ROLE.
 				caller, who := s.By, role
 				if who == "" {
@@ -113,7 +113,7 @@ func (a *app) unackedCommand() *cobra.Command {
 		Short: "Lines delivered and not acked yet: the calling role's (--role, --all for every role)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				role = linesRole(s, role, every)
 
 				if brief {

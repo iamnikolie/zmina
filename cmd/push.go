@@ -36,7 +36,7 @@ func (a *app) pushTick(now time.Time) {
 	// A crew that pushes nothing, and has no record of pushing, takes no lock for it. A crew file that does not load
 	// sends nothing: the beat goes on.
 	idle := true
-	if a.readState(func(s *shift.Shift) error {
+	if a.ReadState(func(s *shift.Shift) error {
 		idle = !s.Crew.NotifiesOn(crew.NotifyBlocking) && !s.Crew.NotifiesOn(crew.NotifyAsk) &&
 			s.State.Pushed == nil && s.State.PushFrom.IsZero()
 
@@ -46,7 +46,7 @@ func (a *app) pushTick(now time.Time) {
 	}
 
 	// Claimed under the lock, so a beat that overlaps this one sends nothing twice.
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		c = s.Crew
 		if !c.NotifiesOn(crew.NotifyBlocking) && !c.NotifiesOn(crew.NotifyAsk) {
 			s.State.Pushed, s.State.PushFrom = nil, time.Time{}
@@ -79,7 +79,7 @@ func (a *app) pushTick(now time.Time) {
 	text := pushText(due)
 	sendErr := notify(c, event, strings.Join(ids, " "), text)
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		if sendErr != nil {
 			// Not sent: each item is due again as it was, after pushRetry, so a broken command is not run every beat.
 			for _, it := range due {

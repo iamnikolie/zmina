@@ -57,7 +57,7 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 && !clear {
-				return a.readState(func(s *shift.Shift) error {
+				return a.ReadState(func(s *shift.Shift) error {
 					t, err := s.Tasks.Get(args[0])
 					if err != nil {
 						return err
@@ -99,7 +99,7 @@ func (a *app) taskAfterMergeCommand() *cobra.Command {
 				}
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				t, err := s.Tasks.Get(args[0])
 				if err != nil {
 					return err
@@ -263,11 +263,11 @@ func (a *app) deployedCommand() *cobra.Command {
 				view    reached.View
 			)
 
-			if err := a.readState(func(s *shift.Shift) error {
-				tasks, bad, err := taskStore(s.Crew).ScanFiles()
+			if err := a.ReadState(func(s *shift.Shift) error {
+				tasks, bad, err := TaskStore(s.Crew).ScanFiles()
 				unread = rulework.UnreadableLedger(bad, nil)
 
-				items, _, _ := askStore(s.Crew).Scan()
+				items, _, _ := AskStore(s.Crew).Scan()
 				view = reached.NewView(tasks, items)
 
 				for _, t := range tasks {
@@ -284,7 +284,7 @@ func (a *app) deployedCommand() *cobra.Command {
 			looked := time.Now()
 			merged := afterMergeMergedNow(cmd.Context(), view, waiting)
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				path := s.Crew.Layout().Deploys()
 				m := readDeploys(path)
 				now := s.Now()
@@ -414,7 +414,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 		unlock  func()
 	)
 
-	if a.readState(func(s *shift.Shift) error {
+	if a.ReadState(func(s *shift.Shift) error {
 		if !s.State.Stopped.IsZero() || s.Crew.IsRetired() {
 			return nil
 		}
@@ -431,7 +431,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 
 		c = s.Crew
 
-		tasks, bad, err := taskStore(c).ScanFiles()
+		tasks, bad, err := TaskStore(c).ScanFiles()
 		if err != nil {
 			return err
 		}
@@ -445,7 +445,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 		}
 
 		// The accept items say which batch was taken in; a list that does not read finds no landing by a batch this pass.
-		items, _, _ := askStore(c).Scan()
+		items, _, _ := AskStore(c).Scan()
 		view = reached.NewView(tasks, items)
 		look = reached.Candidates(tasks, now)
 
@@ -481,7 +481,7 @@ func (a *app) afterMergeBeat(now time.Time) {
 	}
 
 	if len(found) > 0 || len(landings) > 0 {
-		_ = a.withState(func(s *shift.Shift) error {
+		_ = a.WithState(func(s *shift.Shift) error {
 			s.By = "ticker"
 
 			for _, l := range landings {

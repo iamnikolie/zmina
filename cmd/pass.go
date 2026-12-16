@@ -55,21 +55,21 @@ func (a *app) passCommand() *cobra.Command {
 			o.Zmina = passZmina
 			// The crew file is read for each batch: an order or a note added to it holds from the next batch on.
 			o.Rules = func() pass.Rules {
-				c, err := a.loadCrew()
+				c, err := a.LoadCrew()
 				if err != nil {
 					return pass.Rules{}
 				}
 
 				return pass.RulesOf(c)
 			}
-			if c, err := a.loadCrew(); err == nil {
+			if c, err := a.LoadCrew(); err == nil {
 				// A crew of an organization: home's dispatcher acts for it, or this one stands in (internal/pass, org.go).
 				if c.Org != "" {
-					last := dispatchStandOf(c, a.crewKey(), time.Now())
+					last := dispatchStandOf(c, a.CrewKey(), time.Now())
 					o.Org = passOrg{a: a, dir: o.Dir, last: &last}
 				}
 
-				log := eventLog(c)
+				log := EventLog(c)
 				o.Log = func(event, detail string) {
 					_ = log.Add(events.Event{Role: o.Role, Event: event, By: o.Role, Detail: detail})
 				}

@@ -72,11 +72,11 @@ func (a *app) planCommand() *cobra.Command {
 		if len(args) == 1 && strings.TrimSpace(args[0]) == "" {
 			return errors.New("empty request")
 		}
-		crew, err := a.loadCrew()
+		crew, err := a.LoadCrew()
 		if err != nil {
 			return err
 		}
-		tasks, bad, err := taskStore(crew).ScanFiles()
+		tasks, bad, err := TaskStore(crew).ScanFiles()
 		if err != nil {
 			return err
 		}
@@ -84,7 +84,7 @@ func (a *app) planCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		items, lp, err := laterStore(crew).Scan()
+		items, lp, err := LaterStore(crew).Scan()
 		if err != nil {
 			return err
 		}

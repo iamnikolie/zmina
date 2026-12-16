@@ -6,7 +6,7 @@ import "github.com/iamnikolie/zmina/internal/shift"
 func (a *app) roleOwners() map[int]string {
 	out := map[int]string{}
 
-	_ = a.readState(func(s *shift.Shift) error {
+	_ = a.ReadState(func(s *shift.Shift) error {
 		for _, v := range s.Views() {
 			if v.State == shift.PresenceUp && v.PID > 0 {
 				out[v.PID] = v.Role

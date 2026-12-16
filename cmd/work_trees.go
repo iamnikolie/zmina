@@ -35,7 +35,7 @@ func (a *app) workTrees(now time.Time, only string) []string {
 		unlock func()
 	)
 
-	if a.readState(func(s *shift.Shift) error {
+	if a.ReadState(func(s *shift.Shift) error {
 		// The crew's switch for collecting worktrees (worktree_gc) covers a work's close as it covers the daily sweep.
 		if !s.Crew.WorktreeGCOn() {
 			return nil
@@ -62,12 +62,12 @@ func (a *app) workTrees(now time.Time, only string) []string {
 
 		c = s.Crew
 
-		if tasks, _, err = taskStore(c).ScanFiles(); err != nil {
+		if tasks, _, err = TaskStore(c).ScanFiles(); err != nil {
 			return err
 		}
 
 		// The accept items say which batch was taken in; a list that does not read finds no landing by a batch this pass.
-		items, _, _ = askStore(c).Scan()
+		items, _, _ = AskStore(c).Scan()
 
 		return nil
 	}) != nil || c == nil {
@@ -80,7 +80,7 @@ func (a *app) workTrees(now time.Time, only string) []string {
 
 	defer unlock()
 
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	if err != nil {
 		return []string{"work branches: " + err.Error()}
 	}
@@ -91,7 +91,7 @@ func (a *app) workTrees(now time.Time, only string) []string {
 	defer cancel()
 
 	v := reached.NewView(tasks, items)
-	b := &work.Book{Node: nodeHere(), Crew: a.crewKey(), Works: due, Tasks: tasks}
+	b := &work.Book{Node: nodeHere(), Crew: a.CrewKey(), Works: due, Tasks: tasks}
 
 	var lines []string
 
@@ -119,7 +119,7 @@ func (a *app) workTrees(now time.Time, only string) []string {
 func (a *app) keepTrees(w work.Work, trees []work.Tree, found []reached.Found, now time.Time) string {
 	line := ""
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		s.By = "zmina"
 
 		for _, f := range found {
@@ -227,7 +227,7 @@ func (a *app) treeHeld(s *shift.Shift, t task.Task) string {
 		return "its check after merge has not seen the merge yet"
 	}
 
-	pending, err := a.ledger(s).ReviewPending(t)
+	pending, err := a.Ledger(s).ReviewPending(t)
 
 	switch {
 	case err != nil:
@@ -247,7 +247,7 @@ var errTreeMoved = errors.New("its step or branch changed while it was judged; l
 func (a *app) removeTree(s *shift.Shift, w work.Work, vd *workops.TreeVerdict) {
 	t := vd.T
 
-	err := a.holdState(s)(func() error {
+	err := a.HoldState(s)(func() error {
 		cur, err := s.Tasks.Get(t.ID)
 		if err != nil {
 			return err

@@ -53,7 +53,7 @@ func TestWorkFollowsItsSteps(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	tk, err := taskStore(c).Get("T-1")
+	tk, err := TaskStore(c).Get("T-1")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"W-1"}, tk.Works)
 
@@ -171,14 +171,14 @@ func TestWorkAddTakesExistingTasks(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	tk, err := taskStore(c).Get("T-1")
+	tk, err := TaskStore(c).Get("T-1")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"W-1"}, tk.Works)
 
 	_, _, err = zm(t, crewFile, "work", "add", "W-1", "T-1", "--remove")
 	require.NoError(t, err)
 
-	tk, err = taskStore(c).Get("T-1")
+	tk, err = TaskStore(c).Get("T-1")
 	require.NoError(t, err)
 	assert.Empty(t, tk.Works)
 	assert.Equal(t, task.Open, tk.State)
@@ -207,11 +207,11 @@ func TestWorkStepFiledByARoleOnAWork(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	t2, err := taskStore(c).Get("T-2")
+	t2, err := TaskStore(c).Get("T-2")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"W-1"}, t2.Works)
 
-	t3, err := taskStore(c).Get("T-3")
+	t3, err := TaskStore(c).Get("T-3")
 	require.NoError(t, err)
 	assert.Empty(t, t3.Works)
 }
@@ -260,10 +260,10 @@ func TestWorkBackfill(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	rev, err := taskStore(c).Get("T-2")
+	rev, err := TaskStore(c).Get("T-2")
 	require.NoError(t, err)
 	rev.Review, rev.Asked = &task.Review{Of: "T-1", Round: 1}, "review T-1"
-	require.NoError(t, taskStore(c).Put(rev))
+	require.NoError(t, TaskStore(c).Put(rev))
 
 	_, _, err = zm(t, crewFile, "task", "new", "dev", "--work", "-", "a separate thing, after T-1")
 	require.NoError(t, err)
@@ -278,12 +278,12 @@ func TestWorkBackfill(t *testing.T) {
 	require.NoError(t, err)
 
 	for id, want := range map[string]string{"T-1": "W-1", "T-2": "W-1", "T-3": "W-2"} {
-		tk, err := taskStore(c).Get(id)
+		tk, err := TaskStore(c).Get(id)
 		require.NoError(t, err)
 		assert.Equal(t, []string{want}, tk.Works, id)
 	}
 
-	all, _, err := askStore(c).Scan()
+	all, _, err := AskStore(c).Scan()
 	require.NoError(t, err)
 	require.Len(t, all, 1)
 	assert.Contains(t, all[0].Text, "T-3 with T-1")
@@ -305,7 +305,7 @@ func TestWorkNewWithItsFirstStep(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	tk, err := taskStore(c).Get("T-1")
+	tk, err := TaskStore(c).Get("T-1")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"W-1"}, tk.Works)
 	assert.Contains(t, tk.Asked, "zmina work new --parent W-1")

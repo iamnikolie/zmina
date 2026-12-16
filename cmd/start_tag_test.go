@@ -23,7 +23,7 @@ func TestPendingBriefTellsTheTagAtEveryStart(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 
 	a := &app{App: &cli.App{Out: os.Stderr, Err: os.Stderr, CrewFile: file}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
 		rs.Up, rs.Inbound, rs.Tag = true, true, "abcdefghijkl"
 
@@ -32,7 +32,7 @@ func TestPendingBriefTellsTheTagAtEveryStart(t *testing.T) {
 
 	var record string
 
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		record = s.Crew.Layout().HookTag("dev")
 
 		return nil

@@ -32,7 +32,7 @@ func (a *app) farCloseBeat() {
 	quiet := a.copy()
 	quiet.Err = io.Discard
 
-	if quiet.readState(func(s *shift.Shift) error {
+	if quiet.ReadState(func(s *shift.Shift) error {
 		if !s.State.Stopped.IsZero() || s.Crew.IsRetired() {
 			return nil
 		}
@@ -62,7 +62,7 @@ func (a *app) farCloseBeat() {
 
 	if len(pending) == 0 {
 		// Taken away under the lock a close is kept under, and only when none waits then either.
-		_ = a.withState(func(s *shift.Shift) error {
+		_ = a.WithState(func(s *shift.Shift) error {
 			if again, err := farPending(s.Crew); err == nil && len(again) == 0 {
 				_ = os.Remove(s.Crew.Layout().FarClose())
 			}
@@ -85,7 +85,7 @@ func (a *app) farCloseBeat() {
 
 // farPending are the tasks of crew c with a close as done that waits on its check.
 func farPending(c *crew.Crew) ([]task.Task, error) {
-	all, err := taskStore(c).All()
+	all, err := TaskStore(c).All()
 	if err != nil {
 		return nil, err
 	}
@@ -116,8 +116,8 @@ func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 		superseded error
 	)
 
-	err := quiet.readState(func(s *shift.Shift) error {
-		l, crewPath = a.ledger(s), s.Crew.Path
+	err := quiet.ReadState(func(s *shift.Shift) error {
+		l, crewPath = a.Ledger(s), s.Crew.Path
 
 		// Superseded by a newer change of the task: refused with no check run.
 		if t, err := s.Tasks.Get(id); err == nil {
@@ -165,7 +165,7 @@ func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 
 	envFault := errors.As(err, &fault)
 
-	saved := a.withState(func(s *shift.Shift) error {
+	saved := a.WithState(func(s *shift.Shift) error {
 		a.farCloseRecord(s, id, f, checked, err)
 
 		// A check that could not run is the environment's, as for task done here: kept on the task as check_env and the
@@ -186,7 +186,7 @@ func (a *app) farCloseRun(id string, f task.FarClose) os.Signal {
 
 	// Told only once the state that holds the note is saved: a save that failed lost it, and the next run of the check tells.
 	if envFault && tell.Queued && saved == nil {
-		_ = a.withState(func(s *shift.Shift) error { return s.MarkCheckEnvTold(id, fault.Result) })
+		_ = a.WithState(func(s *shift.Shift) error { return s.MarkCheckEnvTold(id, fault.Result) })
 	}
 
 	return nil
@@ -222,7 +222,7 @@ func (a *app) farCloseRecord(s *shift.Shift, id string, f task.FarClose, checked
 		s.By = f.By
 
 		far := f
-		closed, err := a.ledger(s).Set(id, ledger.Change{State: task.Done, Note: f.Note, By: f.By, Checked: checked, Far: &far})
+		closed, err := a.Ledger(s).Set(id, ledger.Change{State: task.Done, Note: f.Note, By: f.By, Checked: checked, Far: &far})
 		s.By = prev
 
 		if err == nil {

@@ -32,8 +32,8 @@ func (a *app) taskForCommand() *cobra.Command {
 				return err
 			}
 
-			return a.readState(func(s *shift.Shift) error {
-				tasks, problems, err := taskStore(s.Crew).Scan()
+			return a.ReadState(func(s *shift.Shift) error {
+				tasks, problems, err := TaskStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}

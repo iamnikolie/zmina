@@ -106,7 +106,7 @@ func (a *app) watchResumeCommand() *cobra.Command {
 		Short: "Run a paused scout again: the tasks it made that were closed with nothing so far no longer count",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				line, err := s.ResumeScout(args[0])
 				if err != nil {
 					return err

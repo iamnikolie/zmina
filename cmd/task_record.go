@@ -25,7 +25,7 @@ func (a *app) taskRecordCommand(kind string) *cobra.Command {
 		if file != "" {
 			return a.saveRecordFile(args[0], kind, file, handoff, cmd)
 		}
-		return a.readState(func(s *shift.Shift) error {
+		return a.ReadState(func(s *shift.Shift) error {
 			t, err := s.Tasks.Get(args[0])
 			if err != nil {
 				return err
@@ -143,7 +143,7 @@ func (a *app) saveRecordFile(id, kind, file, handoff string, cmd *cobra.Command)
 	// What zmina checks of the text asks git and the file system: it is asked before the lock, of the task as it stands now, so
 	// that no other crew command waits on git; under the lock it is taken while the task names the same place, criteria and shape.
 	pre := a.premark(id, kind, values)
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		t, err := s.Tasks.Get(id)
 		if err != nil {
 			return err

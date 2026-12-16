@@ -89,7 +89,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 		}
 		body = string(raw)
 	}
-	from := mesh.Address{Node: me.Name, Crew: a.crewKey()}
+	from := mesh.Address{Node: me.Name, Crew: a.CrewKey()}
 	origin, err := localCrew(from.Crew)
 	if err != nil {
 		return fmt.Errorf("typed report origin must be a registered local crew: %w", err)
@@ -100,7 +100,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 		_ = me.Sync(cmd.Context(), mesh.Exec{}, []mesh.Discovery{mesh.Book{Node: me}}, a.deliverFrom(), to.Node, peerTimeout, 0, time.Now)
 	}
 	var id, publication string
-	err = a.forCrew(origin.Path).withState(func(s *shift.Shift) error {
+	err = a.forCrew(origin.Path).WithState(func(s *shift.Shift) error {
 		store := messages(s)
 		r := message.Report{Version: 2, Key: key, From: from.String(), To: to.String(), Body: body, Status: status, At: s.Now().UTC(), Sequence: 1}
 		if taskID != "" {
@@ -184,7 +184,7 @@ func (a *app) tellReport(cmd *cobra.Command, args []string, key, taskID, file st
 			}
 			problems = append(problems, session.Problems...)
 		}
-		if err := a.forCrew(origin.Path).withState(func(s *shift.Shift) error {
+		if err := a.forCrew(origin.Path).WithState(func(s *shift.Shift) error {
 			store := messages(s)
 			m, err := store.Load(id)
 			if err != nil {
@@ -236,7 +236,7 @@ func (a *app) deliverReport(c uiCrew, from mesh.Address, envelopeID, body string
 		return true, err
 	}
 	to := mesh.Address{Node: me.Name, Crew: c.Key}.String()
-	err = a.forCrew(c.Path).withState(func(s *shift.Shift) error {
+	err = a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
 		store := messages(s)
 		if w.Kind == "receipt" {
 			if err := store.ApplyReceipt(from.String(), to, *w.Receipt, s.Now()); err != nil {
@@ -275,7 +275,7 @@ func (a *app) deliverReport(c uiCrew, from mesh.Address, envelopeID, body string
 	_ = envelopeID
 	_ = sent
 	if err == nil {
-		err = a.forCrew(c.Path).withState(a.reconcileMessages)
+		err = a.forCrew(c.Path).WithState(a.reconcileMessages)
 	}
 	return true, err
 }
@@ -496,7 +496,7 @@ func (a *app) receiptsCommand() *cobra.Command {
 	var revision string
 	var asJSON bool
 	show := &cobra.Command{Use: "show <id>", Short: "Show one sent line or report with every stage of its receipts", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		return a.readState(func(s *shift.Shift) error {
+		return a.ReadState(func(s *shift.Shift) error {
 			if t, err := loadCrewLineOut(s, args[0]); err == nil {
 				if asJSON {
 					return a.printJSON(t)
@@ -564,7 +564,7 @@ func (a *app) receiptsCommand() *cobra.Command {
 	show.Flags().StringVar(&revision, "revision", "", "specific report revision (default: latest)")
 	show.Flags().BoolVar(&asJSON, "json", false, "all revisions, counters, observations and transport intents")
 	ls := &cobra.Command{Use: "ls", Short: "List the lines this crew sent to other crews and the reports it got, with their stage", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
-		return a.readState(func(s *shift.Shift) error {
+		return a.ReadState(func(s *shift.Shift) error {
 			all, bad, err := messages(s).Scan()
 			if err != nil {
 				return err
@@ -588,7 +588,7 @@ func (a *app) receiptsCommand() *cobra.Command {
 		action := action
 		var rev string
 		sub := &cobra.Command{Use: action + " <id>", Short: messageActionShort[action], Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-			err := a.withState(func(s *shift.Shift) error {
+			err := a.WithState(func(s *shift.Shift) error {
 				store := messages(s)
 				m, err := store.Load(args[0])
 				if err != nil {
@@ -606,7 +606,7 @@ func (a *app) receiptsCommand() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				local := mesh.Address{Node: me.Name, Crew: a.crewKey()}.String()
+				local := mesh.Address{Node: me.Name, Crew: a.CrewKey()}.String()
 				if action == "retry" {
 					if v.Report.From != local {
 						return fmt.Errorf("retry belongs to report origin")
@@ -623,7 +623,7 @@ func (a *app) receiptsCommand() *cobra.Command {
 					if err := validateReportPeer(p, len(body), mesh.ReportWireVersion(body)); err != nil {
 						return err
 					}
-					env, err := me.NewEnvelope(a.crewKey(), to, body, s.Now())
+					env, err := me.NewEnvelope(a.CrewKey(), to, body, s.Now())
 					if err != nil {
 						return err
 					}
@@ -658,7 +658,7 @@ func (a *app) receiptsCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err = a.withState(a.reconcileMessages); err != nil {
+			if err = a.WithState(a.reconcileMessages); err != nil {
 				return err
 			}
 			return a.pumpLocalReports()

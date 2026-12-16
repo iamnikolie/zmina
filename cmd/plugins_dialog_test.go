@@ -434,12 +434,12 @@ func TestChooseRecordsWhoChose(t *testing.T) {
 
 	var id string
 
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		id = viewOf(s, "dev").Dialog.ID
 
 		return nil
 	}))
-	require.NoError(t, a.withState(func(s *shift.Shift) error { return chooseDialog(s, "dev", "3:"+id) }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { return chooseDialog(s, "dev", "3:"+id) }))
 
 	o = plugin.ReadOwner(owner)
 	assert.WithinDuration(t, time.Now(), o.Active, time.Minute)
@@ -845,7 +845,7 @@ func TestAnArmingThatFailsIsSaidOnce(t *testing.T) {
 
 	assert.Empty(t, told(t, log))
 
-	evs, err := eventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var said []string

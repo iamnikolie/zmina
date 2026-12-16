@@ -32,7 +32,7 @@ func TestChatSendIsDurableIdempotentAndRoleScoped(t *testing.T) {
 	require.ErrorContains(t, err, "different text")
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
-	require.NoError(t, c.readState(func(s *shift.Shift) error {
+	require.NoError(t, c.ReadState(func(s *shift.Shift) error {
 		require.Len(t, s.State.Role("dev").Inbox, 1)
 		require.Len(t, s.State.Role("dev").ChatReceipts, 1)
 		return nil
@@ -57,7 +57,7 @@ func TestChatQueuesTheWholeMessageForAClaudeRole(t *testing.T) {
 	require.Equal(t, text, snapshot.Pending[0].Text)
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
-	require.NoError(t, c.readState(func(s *shift.Shift) error {
+	require.NoError(t, c.ReadState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
 		require.Equal(t, "[zmina chat abcdefab-1234-1234-1234-123456789abc] Please inspect:\n\n```go\nfmt.Println(\"hello\")\n```", rs.Inbox[0])
 		require.Equal(t, rs.Inbox[0], rs.ChatReceipts[0].Line, "its receipt names the very line: the queue types it")
@@ -81,7 +81,7 @@ func TestChatPreservesMultilineMessageInInboxForCodex(t *testing.T) {
 	require.NoError(t, err)
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
-	require.NoError(t, c.readState(func(s *shift.Shift) error {
+	require.NoError(t, c.ReadState(func(s *shift.Shift) error {
 		line := s.State.Role("dev").Inbox[0]
 		require.NotContains(t, line, "\n")
 		require.Contains(t, line, "the owner's own words")
@@ -128,7 +128,7 @@ func TestChatRetryIdentitySurvivesMoreThan128AcceptedMessages(t *testing.T) {
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
 	oldest := "abcdefab-1234-1234-1234-123456789abc"
-	require.NoError(t, c.withState(func(s *shift.Shift) error {
+	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		for i := 0; i < 140; i++ {
 			id := fmt.Sprintf("%032x", i)
 			if i == 0 {
@@ -144,7 +144,7 @@ func TestChatRetryIdentitySurvivesMoreThan128AcceptedMessages(t *testing.T) {
 	require.NoError(t, err)
 	_, err = a.localChatSend("default", "dev", oldest, "hello")
 	require.NoError(t, err)
-	require.NoError(t, c.readState(func(s *shift.Shift) error {
+	require.NoError(t, c.ReadState(func(s *shift.Shift) error {
 		require.Len(t, s.State.Role("dev").Inbox, 1)
 		require.Len(t, s.State.Role("dev").ChatReceipts, 141)
 		return nil
@@ -159,7 +159,7 @@ func TestChatAcceptanceRequiresMatchingUserTranscript(t *testing.T) {
 	require.NoError(t, err)
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
-	require.NoError(t, c.withState(func(s *shift.Shift) error {
+	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
 		rs.Inbox = nil
 		rs.LastSession = "session"
@@ -192,7 +192,7 @@ func TestChatAcceptsAMessagePostedToTheInboxSocket(t *testing.T) {
 	require.NoError(t, err)
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
-	require.NoError(t, c.withState(func(s *shift.Shift) error {
+	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
 		rs.Inbox = nil
 		rs.LastSession, rs.LastRuntime = "session", "claude"
@@ -227,7 +227,7 @@ func TestChatSnapshotSeparatesSessionInputFromBrowserOwner(t *testing.T) {
 	app := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	crew, err := app.crewApp("default")
 	require.NoError(t, err)
-	require.NoError(t, crew.withState(func(s *shift.Shift) error {
+	require.NoError(t, crew.WithState(func(s *shift.Shift) error {
 		s.State.Role("dev").LastSession = "session"
 		s.State.Role("dev").LastRuntime = "claude"
 		return nil
@@ -256,7 +256,7 @@ func TestChatSnapshotMasksSessionTags(t *testing.T) {
 	app := &app{App: &cli.App{Out: io.Discard, Err: io.Discard}}
 	crew, err := app.crewApp("default")
 	require.NoError(t, err)
-	require.NoError(t, crew.withState(func(s *shift.Shift) error {
+	require.NoError(t, crew.WithState(func(s *shift.Shift) error {
 		s.State.Role("dev").LastSession = "session"
 		s.State.Role("dev").LastRuntime = "claude"
 		return nil
@@ -289,7 +289,7 @@ func TestChatDismissesOnlyAnUnconfirmedMessage(t *testing.T) {
 
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
-	require.NoError(t, c.withState(func(s *shift.Shift) error {
+	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
 		rs.Inbox = rs.Inbox[1:] // the first went, into a conversation since replaced
 		rs.ChatReceipts[0].Session = "earlier"
@@ -313,7 +313,7 @@ func TestChatDismissesOnlyAnUnconfirmedMessage(t *testing.T) {
 	require.Equal(t, "web:"+live, after.Pending[0].ID)
 
 	// The receipt stays: the same ID sent again is recognised, not taken as new.
-	require.NoError(t, c.readState(func(s *shift.Shift) error {
+	require.NoError(t, c.ReadState(func(s *shift.Shift) error {
 		require.Len(t, s.State.Role("dev").ChatReceipts, 2)
 		return nil
 	}))

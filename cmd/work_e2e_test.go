@@ -125,7 +125,7 @@ func TestWorksEndToEnd(t *testing.T) {
 func readTaskIn(t *testing.T, c *crew.Crew, id string) task.Task {
 	t.Helper()
 
-	tk, err := taskStore(c).Get(id)
+	tk, err := TaskStore(c).Get(id)
 	require.NoError(t, err)
 
 	return tk

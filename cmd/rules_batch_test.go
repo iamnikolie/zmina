@@ -77,7 +77,7 @@ func (f *batchFixture) land(id, role, path string) {
 
 	prev := f.git(f.next, "rev-parse", "HEAD")
 	head := f.commit(path)
-	_, err := taskStore(mustCrew(f.t, f.file)).Add(task.Task{ID: id, Role: role, Asked: "slice " + id, Repo: "api", State: task.Done,
+	_, err := TaskStore(mustCrew(f.t, f.file)).Add(task.Task{ID: id, Role: role, Asked: "slice " + id, Repo: "api", State: task.Done,
 		Closed: &task.Closure{By: role, At: time.Now(), State: task.Done},
 		Landed: &task.Landed{Into: "next", Commit: head, Prev: prev}}, time.Now())
 	require.NoError(f.t, err)
@@ -88,7 +88,7 @@ func (f *batchFixture) review(id, reviewer, verdict string) {
 	f.t.Helper()
 
 	head := f.git(f.next, "rev-parse", "HEAD")
-	_, err := taskStore(mustCrew(f.t, f.file)).Add(task.Task{ID: id, Role: reviewer, Asked: "review next", Repo: "api",
+	_, err := TaskStore(mustCrew(f.t, f.file)).Add(task.Task{ID: id, Role: reviewer, Asked: "review next", Repo: "api",
 		State: task.Done, Closed: &task.Closure{By: reviewer, At: time.Now(), State: task.Done},
 		Review: &task.Review{Branch: "next", Head: head, Round: 1, Verdict: verdict}}, time.Now())
 	require.NoError(f.t, err)
@@ -179,7 +179,7 @@ func TestRuleAcceptBatchOnNeverTaken(t *testing.T) {
 	assert.Equal(t, asks.RuleShadow, item.Rule.Mode)
 
 	item.Rule.Mode = asks.RuleOn
-	require.NoError(t, askStore(c).Put(item))
+	require.NoError(t, AskStore(c).Put(item))
 
 	rulesPassFake(t, f.file)
 
@@ -199,7 +199,7 @@ func TestRuleAcceptBatchOnNeverTaken(t *testing.T) {
 	assert.NotContains(t, events, "loop-merged")
 	assert.Contains(t, events, "a batch goes into local main by its lander's merge, never by the rule")
 
-	items, _, err := askStore(c).Scan()
+	items, _, err := AskStore(c).Scan()
 	require.NoError(t, err)
 
 	r := rulework.RuleReport(items, rule.KindAccept, crew.RuleOn, time.Time{}, time.Now(), time.Time{})
@@ -272,10 +272,10 @@ func TestRuleAcceptBatchUnreadableLedger(t *testing.T) {
 		got    string
 	}{
 		{"member", func(f *batchFixture) {
-			require.NoError(t, os.WriteFile(filepath.Join(taskStore(mustCrew(t, f.file)).Dir, "T-2.json"), []byte("{"), 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(TaskStore(mustCrew(t, f.file)).Dir, "T-2.json"), []byte("{"), 0o600))
 		}, "not read: task T-2.json"},
 		{"ask", func(f *batchFixture) {
-			dir := askStore(mustCrew(t, f.file)).Dir
+			dir := AskStore(mustCrew(t, f.file)).Dir
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "A-90.json"), []byte("{"), 0o600))
 		}, "not read: ask A-90"},
 	}
@@ -322,7 +322,7 @@ func TestRuleAcceptBatchHoldsAnUnrecordedLanding(t *testing.T) {
 			f := newBatchFixture(t)
 			f.git(f.next, "checkout", "-q", "--detach")
 			first := f.commit("first.go")
-			store := taskStore(mustCrew(t, f.file))
+			store := TaskStore(mustCrew(t, f.file))
 
 			for _, tk := range []task.Task{{ID: "T-1", Role: "designer"}, {ID: "T-2", Role: "dev"}} {
 				tk.Repo, tk.Asked, tk.State = f.repo, "slice "+tk.ID, task.Done
@@ -397,7 +397,7 @@ func TestRuleAcceptBatchHoldsAnUnreadLandingCommit(t *testing.T) {
 			f := newBatchFixture(t)
 			f.git(f.next, "checkout", "-q", "--detach")
 			first := f.commit("first.go")
-			store := taskStore(mustCrew(t, f.file))
+			store := TaskStore(mustCrew(t, f.file))
 
 			for _, tk := range []task.Task{{ID: "T-1", Role: "designer"}, {ID: "T-2", Role: "dev"}} {
 				tk.Repo, tk.Asked, tk.State = f.repo, "slice "+tk.ID, task.Done

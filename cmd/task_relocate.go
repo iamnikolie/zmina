@@ -26,13 +26,13 @@ func (a *app) taskRelocateCommand() *cobra.Command {
 
 			// The records are written under the state lock, like every writer of the tasks; git is not: a repair that
 			// is slow must not hold the ticker.
-			locked := a.withState
+			locked := a.WithState
 			if dryRun {
-				locked = a.readState
+				locked = a.ReadState
 			}
 
 			err := locked(func(s *shift.Shift) error {
-				r, err := a.ledger(s).Relocate(args[0], args[1], dryRun)
+				r, err := a.Ledger(s).Relocate(args[0], args[1], dryRun)
 				rel = r
 
 				if err != nil {
@@ -57,7 +57,7 @@ func (a *app) taskRelocateCommand() *cobra.Command {
 				return nil
 			}
 
-			s, err := a.newShift()
+			s, err := a.NewShift()
 			if err != nil {
 				return err
 			}
@@ -65,7 +65,7 @@ func (a *app) taskRelocateCommand() *cobra.Command {
 			ctx, cancel := context.WithTimeout(context.Background(), relocateRepairTimeout)
 			defer cancel()
 
-			said, err := a.ledger(s).Trees.Repair(ctx, rel.New)
+			said, err := a.Ledger(s).Trees.Repair(ctx, rel.New)
 			if err != nil {
 				return fmt.Errorf("the records are rewritten, but git worktree repair in %s failed: %w", rel.New, err)
 			}

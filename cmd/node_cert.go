@@ -349,7 +349,7 @@ func (a *app) certBeat(me *mesh.Node, now time.Time) {
 	if len(conds) == 0 {
 		var raised bool
 
-		if err := a.readState(func(s *shift.Shift) error {
+		if err := a.ReadState(func(s *shift.Shift) error {
 			for k := range s.State.RecordNotified {
 				raised = raised || strings.HasPrefix(k, "housekeeping/"+certKey)
 			}
@@ -362,7 +362,7 @@ func (a *app) certBeat(me *mesh.Node, now time.Time) {
 
 	var told []string
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		still := map[string]bool{}
 
 		for _, c := range conds {

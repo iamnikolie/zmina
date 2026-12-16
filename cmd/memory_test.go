@@ -116,7 +116,7 @@ func TestMemoryTidyAppliesRecordsAndReverts(t *testing.T) {
 	require.Len(t, runs, 1)
 	assert.InDelta(t, 0.5, runs[0].Cost, 0.001)
 
-	ask, err := askStore(c).Get(runs[0].Ask)
+	ask, err := AskStore(c).Get(runs[0].Ask)
 	require.NoError(t, err)
 	assert.Equal(t, asks.Look, ask.Class)
 	assert.Contains(t, ask.Text, "zmina memory revert "+runs[0].ID)

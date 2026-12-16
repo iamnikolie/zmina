@@ -20,7 +20,7 @@ func (a *app) localChatUpload(key, role string, file chat.Upload) (chat.Attachme
 		return chat.Attachment{}, err
 	}
 	var meta chat.Attachment
-	err = c.withState(func(s *shift.Shift) error {
+	err = c.WithState(func(s *shift.Shift) error {
 		if _, err := s.Role(role); err != nil {
 			return err
 		}
@@ -37,7 +37,7 @@ func (a *app) localChatFile(key, role, id string) (chat.Upload, error) {
 		return chat.Upload{}, err
 	}
 	var file chat.Upload
-	err = c.readState(func(s *shift.Shift) error {
+	err = c.ReadState(func(s *shift.Shift) error {
 		if _, err := s.Role(role); err != nil {
 			return err
 		}

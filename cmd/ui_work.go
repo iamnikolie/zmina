@@ -23,13 +23,13 @@ import (
 func (a *app) workPage(key, id string, far []board.WorkItem) (board.WorkPage, error) {
 	p := board.WorkPage{Crew: key, Needs: []todolist.Item{}, Parts: []board.WorkPart{}, Steps: []board.WorkStep{}, Branches: []workops.WorkBranch{}, Met: []int{}, Links: []string{}}
 
-	err := a.readState(func(s *shift.Shift) error {
+	err := a.ReadState(func(s *shift.Shift) error {
 		works, _, err := workStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}
 
-		tasks, _, _ := taskStore(s.Crew).Scan()
+		tasks, _, _ := TaskStore(s.Crew).Scan()
 		b := workops.Book(s.Crew, nodeHere(), key, works, tasks)
 
 		w, ok := b.Get(id)
@@ -44,7 +44,7 @@ func (a *app) workPage(key, id string, far []board.WorkItem) (board.WorkPage, er
 		if e, ok := p.PS.Fresh(plain.Work, w.ID, plainWorkPrint(lang, w)); ok && e.OK() {
 			p.Plain, checklist = &e, e.CheckRevision()
 		}
-		p.Costs = board.TreeCosts(s, b, w.ID, a.crewKey)
+		p.Costs = board.TreeCosts(s, b, w.ID, a.CrewKey)
 
 		own := b.Steps(w.ID)
 		for _, current := range own {

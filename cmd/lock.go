@@ -16,7 +16,7 @@ func (a *app) lockCommand() *cobra.Command {
 		Short: "Who holds the state lock now and what it is doing (never waits for the lock)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}

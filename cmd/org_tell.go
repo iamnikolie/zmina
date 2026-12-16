@@ -33,7 +33,7 @@ func (a *app) orgTells(me *mesh.Node, cr *crew.Crew, who string, to mesh.Address
 
 	d, loadErr := orgStore().Load(cr.Org, me.Owner)
 
-	from := org.Side{Crew: a.crewKey(), Node: me.Name, Says: cr.Org, Read: true}
+	from := org.Side{Crew: a.CrewKey(), Node: me.Name, Says: cr.Org, Read: true}
 	dest := org.Side{Crew: to.Crew, Node: to.Node}
 
 	if to.Node == me.Name {
@@ -80,7 +80,7 @@ func (a *app) taskForAnotherCrew(arg, asked string) error {
 		return fmt.Errorf("task new %s: a role is <role>, <crew>/<role> or <node>/<crew>/<role>", arg)
 	}
 
-	if crewKey == a.crewKey() {
+	if crewKey == a.CrewKey() {
 		return nil
 	}
 

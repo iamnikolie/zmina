@@ -25,13 +25,13 @@ func (a *app) workBackfillCommand() *cobra.Command {
 		Short: "Put the tasks of no work into works: a task with its reviews is one; prints the plan, --apply files it",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			run := a.readState
+			run := a.ReadState
 			if apply {
-				run = a.withState
+				run = a.WithState
 			}
 
 			return run(func(s *shift.Shift) error {
-				all, _, err := taskStore(s.Crew).Scan()
+				all, _, err := TaskStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}
@@ -74,7 +74,7 @@ func (a *app) workBackfillCommand() *cobra.Command {
 
 					for _, t := range g.Tasks {
 						t.Works = append(t.Works, w.ID)
-						if err := taskStore(s.Crew).Put(t); err != nil {
+						if err := TaskStore(s.Crew).Put(t); err != nil {
 							return err
 						}
 					}

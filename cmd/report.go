@@ -14,14 +14,14 @@ func (a *app) reportCommand() *cobra.Command {
 	var key string
 	// An old name: zmina send dispatcher --key records the report. Its ls and drop have no new name yet.
 	c := &cobra.Command{Use: "report <text...> --key <stable-key>", Short: "Old name of zmina send dispatcher --key; ls and drop the keyed reports", Hidden: true, Args: cobra.MinimumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		err := a.withState(func(s *shift.Shift) error { return a.reportLine(s, key, strings.Join(args, " ")) })
+		err := a.WithState(func(s *shift.Shift) error { return a.reportLine(s, key, strings.Join(args, " ")) })
 		a.oldNameNotice(cmd, "send dispatcher --key")
 		return err
 	}}
 	c.Flags().StringVar(&key, "key", "", "logical report identity, scoped to the reporting source")
 	var asJSON bool
 	ls := &cobra.Command{Use: "ls", Short: "The latest keyed reports and repeat counts", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
-		return a.readState(func(s *shift.Shift) error {
+		return a.ReadState(func(s *shift.Shift) error {
 			if asJSON {
 				return a.printJSON(s.State.Reports)
 			}
@@ -40,7 +40,7 @@ func (a *app) reportCommand() *cobra.Command {
 	ls.Flags().BoolVar(&asJSON, "json", false, "JSON records including counts")
 	var source string
 	drop := &cobra.Command{Use: "drop <key>", Short: "Remove one old keyed report, allowing a future report to notify again", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		return a.withState(func(s *shift.Shift) error {
+		return a.WithState(func(s *shift.Shift) error {
 			from := source
 			if from == "" {
 				from = s.By

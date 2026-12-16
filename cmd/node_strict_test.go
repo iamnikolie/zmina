@@ -81,7 +81,7 @@ func TestNodeEventReachesEveryCrew(t *testing.T) {
 		c, err := crew.Load(file)
 		require.NoError(t, err)
 
-		evs, err := eventLog(c).Read(events.Filter{})
+		evs, err := EventLog(c).Read(events.Filter{})
 		require.NoError(t, err)
 		require.Len(t, evs, 1, file)
 		assert.Equal(t, "terminal-unbound", evs[0].Event)

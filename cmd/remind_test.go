@@ -46,7 +46,7 @@ func due(t *testing.T, crewFile, id string) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	_, err = alarmStore(c).Move(id, time.Now().Add(-time.Minute), "", time.Now())
+	_, err = AlarmStore(c).Move(id, time.Now().Add(-time.Minute), "", time.Now())
 	require.NoError(t, err)
 }
 
@@ -288,11 +288,11 @@ func TestReminderWhoseNotifyFailedIsNotRungAndIsTriedAgain(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	al, err := alarmStore(c).Get("R-1")
+	al, err := AlarmStore(c).Get("R-1")
 	require.NoError(t, err)
 
 	al.Tried = time.Now().Add(-time.Hour)
-	require.NoError(t, alarmStore(c).Put(al))
+	require.NoError(t, AlarmStore(c).Put(al))
 	require.NoError(t, os.WriteFile(script, []byte(working), 0o700))
 
 	out, _, err = zm(t, crewFile, "tick")
@@ -326,17 +326,17 @@ func TestRemindLsShowsAnAlarmThatCouldNotBeDelivered(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	failed, err := alarmStore(c).Get("R-1")
+	failed, err := AlarmStore(c).Get("R-1")
 	require.NoError(t, err)
 
 	failed.State, failed.Tries, failed.TryErr = alarm.Failed, 6, "notify: exit status 1: boom"
-	require.NoError(t, alarmStore(c).Put(failed))
+	require.NoError(t, AlarmStore(c).Put(failed))
 
-	trying, err := alarmStore(c).Get("R-2")
+	trying, err := AlarmStore(c).Get("R-2")
 	require.NoError(t, err)
 
 	trying.Owed, trying.Tries, trying.TryErr = "renew the domain", 2, "tell box/ops: outbox is full"
-	require.NoError(t, alarmStore(c).Put(trying))
+	require.NoError(t, AlarmStore(c).Put(trying))
 
 	out, _, err := zm(t, crewFile, "remind", "ls")
 	require.NoError(t, err)

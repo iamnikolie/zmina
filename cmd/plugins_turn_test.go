@@ -188,7 +188,7 @@ func deliverable(t *testing.T, file string, seams func(s *shift.Shift)) {
 	t.Helper()
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
 		rs.Up, rs.Started = true, time.Now().Add(-time.Hour)
 
@@ -335,10 +335,10 @@ func TestAnAnswerThatCannotBeGivenAtOnceIsRefusedAndLeavesTheCardOpen(t *testing
 	}{
 		{"a line waits ahead of it", func(t *testing.T, _ *dialogScreenTmux, file string, seams func(s *shift.Shift)) {
 			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
-			require.NoError(t, a.withState(func(s *shift.Shift) error { return s.QueueFrom("dev", "an earlier line", shift.Facts{}) }))
+			require.NoError(t, a.WithState(func(s *shift.Shift) error { return s.QueueFrom("dev", "an earlier line", shift.Facts{}) }))
 		}, func(t *testing.T, _ *dialogScreenTmux, file string, seams func(s *shift.Shift)) {
 			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard, ShiftSeams: seams}}
-			require.NoError(t, a.withState(func(s *shift.Shift) error {
+			require.NoError(t, a.WithState(func(s *shift.Shift) error {
 				s.State.Role("dev").Inbox = nil
 
 				return nil

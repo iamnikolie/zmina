@@ -221,13 +221,13 @@ func runLine(root *cobra.Command, args []string) error {
 	return root.Execute()
 }
 
-// loadCrew reads the crew file and prints its warnings.
-func (a *app) loadCrew() (*crew.Crew, error) {
+// LoadCrew reads the crew file and prints its warnings.
+func (a *app) LoadCrew() (*crew.Crew, error) {
 	c, err := crew.Load(a.CrewPath())
 	if err != nil {
 		var none *crew.NoFileError
 		if errors.As(err, &none) {
-			return nil, noCrewFile(none)
+			return nil, NoCrewFile(none)
 		}
 
 		return nil, err
@@ -235,11 +235,11 @@ func (a *app) loadCrew() (*crew.Crew, error) {
 
 	raw, readErr := os.ReadFile(c.Path)
 	for _, w := range c.Warnings {
-		if readErr == nil && strings.Contains(w, "unknown key") && !firstNoiseNotice(c.StateDir(), "crew-warnings", string(raw)+"\x00"+w) {
+		if readErr == nil && strings.Contains(w, "unknown key") && !FirstNoiseNotice(c.StateDir(), "crew-warnings", string(raw)+"\x00"+w) {
 			continue
 		}
 		// What is wrong with the temporary roles is said once a store and warning: the ticker loads the crew every beat.
-		if strings.HasPrefix(w, crew.TempWarning) && !firstNoiseNotice(c.StateDir(), "temp-warnings", tempStoreText(c)+"\x00"+w) {
+		if strings.HasPrefix(w, crew.TempWarning) && !FirstNoiseNotice(c.StateDir(), "temp-warnings", tempStoreText(c)+"\x00"+w) {
 			continue
 		}
 		fmt.Fprintln(a.Err, "zmina: warning:", w)
@@ -247,7 +247,7 @@ func (a *app) loadCrew() (*crew.Crew, error) {
 
 	// An edit made outside zmina is kept in the crew file's history on the first command that sees it.
 	if readErr == nil {
-		_ = noticeCrewFile(c.Path, raw)
+		_ = NoticeCrewFile(c.Path, raw)
 	}
 
 	return c, nil
@@ -260,26 +260,26 @@ func tempStoreText(c *crew.Crew) string {
 	return string(raw)
 }
 
-// sourceOf reads how a crew's file and folders stand in git (crew.ReadCrewSource); the package's tests set it nil, so their crew files in temp
+// SourceOf reads how a crew's file and folders stand in git (crew.ReadCrewSource); the package's tests set it nil, so their crew files in temp
 // dirs start as they always did, and the tests of the gate set it back.
-var sourceOf = crew.ReadCrewSource
+var SourceOf = crew.ReadCrewSource
 
-// takeCrew is loadCrew, except that a crew the beat loaded to read the limits by (limitsSnapshot) is used once: the crew file is parsed once a
+// TakeCrew is loadCrew, except that a crew the beat loaded to read the limits by (limitsSnapshot) is used once: the crew file is parsed once a
 // beat for that, not twice.
-func (a *app) takeCrew() (*crew.Crew, error) {
+func (a *app) TakeCrew() (*crew.Crew, error) {
 	if c := a.CrewOnce; c != nil {
 		a.CrewOnce = nil
 
 		return c, nil
 	}
 
-	return a.loadCrew()
+	return a.LoadCrew()
 }
 
-// newShift builds the shift over the crew file, with a fresh state that is not saved. tmux is found on first use,
+// NewShift builds the shift over the crew file, with a fresh state that is not saved. tmux is found on first use,
 // so commands that never touch it (tasks, log, seat) work without it.
-func (a *app) newShift() (*shift.Shift, error) {
-	c, err := a.takeCrew()
+func (a *app) NewShift() (*shift.Shift, error) {
+	c, err := a.TakeCrew()
 	if err != nil {
 		return nil, err
 	}
@@ -299,31 +299,31 @@ func (a *app) newShift() (*shift.Shift, error) {
 		Node:              node,
 		ReconcileMessages: a.reconcileMessages,
 		Crew:              c,
-		Tmux:              &lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)},
+		Tmux:              &LazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)},
 		Reg:               &registry.Registry{Namespace: c.Namespace},
 		Peer:              peer.Inbox{},
 		CodexInbox:        codex.Inbox{},
 		AntigravityInbox:  antigravity.Inbox{},
 		Self:              cli.Self(),
 		Version:           version,
-		ProcArgs:          procArgs,
-		Parent:            a.parentOf(),
-		Procs:             procList,
-		Cwds:              procCwds,
+		ProcArgs:          ProcArgs,
+		Parent:            a.ParentOf(),
+		Procs:             ProcList,
+		Cwds:              ProcCwds,
 		State:             shift.NewState(),
-		Tasks:             taskStore(c),
-		Later:             laterStore(c),
-		Alarms:            alarmStore(c),
-		Asks:              askStore(c),
+		Tasks:             TaskStore(c),
+		Later:             LaterStore(c),
+		Alarms:            AlarmStore(c),
+		Asks:              AskStore(c),
 		Inbox:             &inbox.Store{Dir: c.Layout().Inbox()},
-		Events:            eventLog(c),
+		Events:            EventLog(c),
 		Now:               time.Now,
 		Path:              os.Getenv("PATH"),
 		By:                c.Canonical(cli.By()),
-		Entered:           a.entered(),
+		Entered:           a.Entered(),
 		Warn:              func(err error) { fmt.Fprintln(a.Err, "zmina: warning:", err) },
-		OtherCrews:        func() []string { return otherCrews(a.crewKey(), mesh.Address{}) },
-		HasTranscript:     hasTranscript,
+		OtherCrews:        func() []string { return otherCrews(a.CrewKey(), mesh.Address{}) },
+		HasTranscript:     HasTranscript,
 	}
 	s.ScoutTask = a.scoutTask
 
@@ -331,13 +331,13 @@ func (a *app) newShift() (*shift.Shift, error) {
 	s.Duties = machineDuties{crew: c, now: s.Now, log: s.LogEvent}
 
 	// A crew starts only from a crew file committed in git as it is; the shift reads the source once, when it first needs it.
-	if sourceOf != nil {
-		s.SourceOf = func() crew.Source { return sourceOf(c) }
+	if SourceOf != nil {
+		s.SourceOf = func() crew.Source { return SourceOf(c) }
 	}
 
 	// A crew over nodes asks the address book which other nodes lately told its roles up (the backstop against one role on two).
 	if c.Spread() {
-		s.PeerHeld = func() map[string][]string { return peersHeld(a.crewKey(), time.Now()) }
+		s.PeerHeld = func() map[string][]string { return peersHeld(a.CrewKey(), time.Now()) }
 	}
 
 	// A line another crew's role wrote goes only while the two crews still stand in one organization.
@@ -350,10 +350,10 @@ func (a *app) newShift() (*shift.Shift, error) {
 	return s, nil
 }
 
-// readState runs fn on the shift with the saved state, read without the lock (so a look never waits for a down)
+// ReadState runs fn on the shift with the saved state, read without the lock (so a look never waits for a down)
 // and not written back.
-func (a *app) readState(fn func(s *shift.Shift) error) error {
-	s, err := a.newShift()
+func (a *app) ReadState(fn func(s *shift.Shift) error) error {
+	s, err := a.NewShift()
 	if err != nil {
 		return err
 	}
@@ -371,15 +371,15 @@ func (a *app) readState(fn func(s *shift.Shift) error) error {
 
 	s.State = st
 	s.State.FoldWas(s.Crew.Was())
-	a.actAs(s)
+	a.ActAs(s)
 
-	return codexThreadHint(s, fn(s))
+	return CodexThreadHint(s, fn(s))
 }
 
-// withState runs fn on the shift under the state lock and saves the state after. A save that fails fails the
+// WithState runs fn on the shift under the state lock and saves the state after. A save that fails fails the
 // command, whatever fn returned: what fn did is not recorded.
-func (a *app) withState(fn func(s *shift.Shift) error) error {
-	s, err := a.newShift()
+func (a *app) WithState(fn func(s *shift.Shift) error) error {
+	s, err := a.NewShift()
 	if err != nil {
 		return err
 	}
@@ -401,7 +401,7 @@ func (a *app) withState(fn func(s *shift.Shift) error) error {
 	s.State = l.State
 	// What the state, the queues and the rotations keep under a role's old name (was:) is the role's, saved so with this command.
 	s.FoldWas()
-	a.actAs(s)
+	a.ActAs(s)
 	s.Flush = l.Flush
 	s.Mark = l.Mark
 	s.CommittedMessageStages = map[string]map[string]time.Time{}
@@ -418,7 +418,7 @@ func (a *app) withState(fn func(s *shift.Shift) error) error {
 
 	// A command that failed leaves the state as it was (what it typed or started is already saved by the flush after
 	// it); one that failed after doing part of its work says so with shift.Partial, and that part is saved.
-	ferr := codexThreadHint(s, fn(s))
+	ferr := CodexThreadHint(s, fn(s))
 	if ferr != nil && !errors.Is(ferr, shift.ErrPartial) {
 		l.Release()
 
@@ -438,13 +438,13 @@ func (a *app) withState(fn func(s *shift.Shift) error) error {
 	return ferr
 }
 
-// holdYield is how long holdState leaves the lock free after it lets it go: longer than a waiting command's poll of the
+// HoldYield is how long holdState leaves the lock free after it lets it go: longer than a waiting command's poll of the
 // lock (100ms), so a caller that takes it again and again (a collection, once for each task) lets every one waiting in.
-var holdYield = 150 * time.Millisecond
+var HoldYield = 150 * time.Millisecond
 
-// holdState runs fn under the state lock and lets it go, saving nothing: for a command that runs without the lock (see
+// HoldState runs fn under the state lock and lets it go, saving nothing: for a command that runs without the lock (see
 // readState) and takes it only for a moment at a time, for what must not cross another command (ledger.Ledger.Hold).
-func (a *app) holdState(s *shift.Shift) func(fn func() error) error {
+func (a *app) HoldState(s *shift.Shift) func(fn func() error) error {
 	return func(fn func() error) error {
 		l, err := shift.LockAs(s.Crew.StateDir(), shift.LockOpts{Verb: a.Verb, Log: s.LogEvent})
 		if err != nil {
@@ -454,16 +454,16 @@ func (a *app) holdState(s *shift.Shift) func(fn func() error) error {
 		err = fn()
 
 		l.Release()
-		time.Sleep(holdYield)
+		time.Sleep(HoldYield)
 
 		return err
 	}
 }
 
-// ledger is the crew's task ledger over git.
-func (a *app) ledger(s *shift.Shift) *ledger.Ledger {
+// Ledger is the crew's task Ledger over git.
+func (a *app) Ledger(s *shift.Shift) *ledger.Ledger {
 	return &ledger.Ledger{
-		Store:          a.filingStore(s),
+		Store:          a.FilingStore(s),
 		CheckExecution: func(t task.Task) error { _, err := s.ExecutionReview(t); return err },
 		Trees:          ledger.Git{},
 		Dir:            s.Crew.Dir,
@@ -477,7 +477,7 @@ func (a *app) ledger(s *shift.Shift) *ledger.Ledger {
 		Dispatcher: s.Crew.Dispatcher,
 		Env:        tmux.CleanEnv(os.Environ(), s.Crew.DropEnv),
 		InCheck:    os.Getenv(donecheck.InCheckEnv) != "",
-		Later:      laterStore(s.Crew),
+		Later:      LaterStore(s.Crew),
 		AutoReview: s.Crew.AutoReviewRounds(),
 
 		AutoReviewVerify: s.Crew.AutoReviewVerify(),
@@ -486,38 +486,38 @@ func (a *app) ledger(s *shift.Shift) *ledger.Ledger {
 	}
 }
 
-func taskStore(c *crew.Crew) *task.Store {
+func TaskStore(c *crew.Crew) *task.Store {
 	store := &task.Store{Dir: c.Layout().Tasks(), Rename: c.Canonical}
 	if c.AutonomyBudget > 0 {
 		store.BeforeAdd = func(t task.Task) error {
 			if t.Origin != "" {
 				return nil
 			}
-			return reserveUnit(c, t.Created, t.By, "task/"+t.ID)
+			return ReserveUnit(c, t.Created, t.By, "task/"+t.ID)
 		}
 	}
 	return store
 }
 
-func eventLog(c *crew.Crew) *events.Log {
+func EventLog(c *crew.Crew) *events.Log {
 	return &events.Log{Path: c.Layout().Events()}
 }
 
-// actorOver is actor for a command still being set up over the crew c it has loaded (a shift is being built, so the state is not
+// ActorOver is actor for a command still being set up over the crew c it has loaded (a shift is being built, so the state is not
 // read yet): the shift actor's state read builds is built over c, so the crew file is not parsed again and its warnings are not said twice.
-func (a *app) actorOver(c *crew.Crew) string {
+func (a *app) ActorOver(c *crew.Crew) string {
 	a.CrewOnce = c
 	defer func() { a.CrewOnce = nil }()
 
-	return a.actor()
+	return a.Actor()
 }
 
-// entered names the session this command runs in when it is one of another crew, working this crew's files by hand (--crew,
+// Entered names the session this command runs in when it is one of another crew, working this crew's files by hand (--crew,
 // --config): its role and crew, "dispatcher of crew default", or "a session of crew default" with no role. A session of a
 // crew is one zmina started, which has the crew's file in $ZMINA_CREW; a tool of a seat on the shared Codex daemon has neither
 // variable, and is told by its thread (codexSeatElsewhere). A terminal with none of them (the owner's own) names nothing, nor
 // does a session working its own crew.
-func (a *app) entered() string {
+func (a *app) Entered() string {
 	home := os.Getenv("ZMINA_CREW")
 	if home == "" {
 		if os.Getenv("ZMINA_ROLE") != "" {
@@ -527,11 +527,11 @@ func (a *app) entered() string {
 		return a.codexSeatElsewhere(os.Getenv("CODEX_THREAD_ID"))
 	}
 
-	if samePath(crew.ExpandHome(home), a.CrewPath()) {
+	if SamePath(crew.ExpandHome(home), a.CrewPath()) {
 		return ""
 	}
 
-	key := crewKeyAt(crew.ExpandHome(home))
+	key := CrewKeyAt(crew.ExpandHome(home))
 	if role := os.Getenv("ZMINA_ROLE"); role != "" {
 		return role + " of crew " + key
 	}
@@ -555,18 +555,18 @@ func (a *app) codexSeatElsewhere(thread string) string {
 	}
 
 	own := a.CrewPath()
-	if len(a.sharedSeatsAt(own, thread)) > 0 {
+	if len(a.SharedSeatsAt(own, thread)) > 0 {
 		return ""
 	}
 
 	var claims []string
 
 	for _, c := range uiCrews("") {
-		if samePath(c.Path, own) {
+		if SamePath(c.Path, own) {
 			continue
 		}
 
-		for _, seat := range a.sharedSeatsAt(c.Path, thread) {
+		for _, seat := range a.SharedSeatsAt(c.Path, thread) {
 			claims = append(claims, seat+" of crew "+c.Key)
 		}
 	}
@@ -581,11 +581,11 @@ func (a *app) codexSeatElsewhere(thread string) string {
 	}
 }
 
-// sharedSeatsAt is every seat on the shared Codex daemon of the crew whose file is at path that runs thread as its live conversation
+// SharedSeatsAt is every seat on the shared Codex daemon of the crew whose file is at path that runs thread as its live conversation
 // (shift.SharedSeatsOfSession): none for a crew whose file or state cannot be read. It is a look and nothing else: the crew file and
 // the state are read as they are, never through loadCrew, readState or newShift (no crew-file history, no event, no notice of a
 // warning, no lock, no save), and what tells a live seat (its pane and the Codex registry) is only read.
-func (a *app) sharedSeatsAt(path, thread string) []string {
+func (a *app) SharedSeatsAt(path, thread string) []string {
 	c, err := crew.Load(path)
 	if err != nil {
 		return nil
@@ -601,7 +601,7 @@ func (a *app) sharedSeatsAt(path, thread string) []string {
 	s := &shift.Shift{
 		Crew:  c,
 		State: st,
-		Tmux:  &lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)},
+		Tmux:  &LazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)},
 		Reg:   &registry.Registry{Namespace: c.Namespace},
 		Now:   time.Now,
 	}
@@ -613,19 +613,19 @@ func (a *app) sharedSeatsAt(path, thread string) []string {
 	return s.SharedSeatsOfSession(thread)
 }
 
-// samePath reports whether two paths name one file, as absolute paths.
-func samePath(x, y string) bool {
+// SamePath reports whether two paths name one file, as absolute paths.
+func SamePath(x, y string) bool {
 	ax, err1 := filepath.Abs(x)
 	ay, err2 := filepath.Abs(y)
 
 	return err1 == nil && err2 == nil && filepath.Clean(ax) == filepath.Clean(ay)
 }
 
-// crewKeyAt is the key of the crew whose file is at path, as this node's crews are named (default, or its ~/.zmina/<name>/);
+// CrewKeyAt is the key of the crew whose file is at path, as this node's crews are named (default, or its ~/.zmina/<name>/);
 // for a file no crew of this node has, its directory's name.
-func crewKeyAt(path string) string {
+func CrewKeyAt(path string) string {
 	for _, c := range uiCrews("") {
-		if samePath(c.Path, path) {
+		if SamePath(c.Path, path) {
 			return c.Key
 		}
 	}
@@ -633,8 +633,8 @@ func crewKeyAt(path string) string {
 	return filepath.Base(filepath.Dir(path))
 }
 
-// lazyTmux finds tmux the first time a command needs it.
-type lazyTmux struct {
+// LazyTmux finds tmux the first time a command needs it.
+type LazyTmux struct {
 	socket string
 	drop   []string
 	// owner is the crew's tag on the panes it starts (tmux.OwnerTag).
@@ -646,7 +646,7 @@ type lazyTmux struct {
 
 // client is the tmux client, made the first time it is found. A tmux that is not found is looked for again at the
 // next call: a process that lives long (the courier) must not keep the failure of its first look.
-func (l *lazyTmux) client() (*tmux.Client, error) {
+func (l *LazyTmux) client() (*tmux.Client, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
@@ -665,7 +665,7 @@ func (l *lazyTmux) client() (*tmux.Client, error) {
 	return l.c, nil
 }
 
-func (l *lazyTmux) Probe(name string) (tmux.Pane, error) {
+func (l *LazyTmux) Probe(name string) (tmux.Pane, error) {
 	c, err := l.client()
 	if err != nil {
 		return tmux.Pane{}, err
@@ -675,7 +675,7 @@ func (l *lazyTmux) Probe(name string) (tmux.Pane, error) {
 }
 
 // Sessions lists the sessions of the crew's tmux server (shift's optional sessionLister): the ticker's look for sessions no role names.
-func (l *lazyTmux) Sessions() ([]tmux.SessionInfo, error) {
+func (l *LazyTmux) Sessions() ([]tmux.SessionInfo, error) {
 	c, err := l.client()
 	if err != nil {
 		return nil, err
@@ -684,7 +684,7 @@ func (l *lazyTmux) Sessions() ([]tmux.SessionInfo, error) {
 	return c.Sessions()
 }
 
-func (l *lazyTmux) Start(name, dir string, env, argv []string) error {
+func (l *LazyTmux) Start(name, dir string, env, argv []string) error {
 	c, err := l.client()
 	if err != nil {
 		return err
@@ -693,7 +693,7 @@ func (l *lazyTmux) Start(name, dir string, env, argv []string) error {
 	return c.Start(name, dir, env, argv)
 }
 
-func (l *lazyTmux) Kill(name string) error {
+func (l *LazyTmux) Kill(name string) error {
 	c, err := l.client()
 	if err != nil {
 		return err
@@ -702,7 +702,7 @@ func (l *lazyTmux) Kill(name string) error {
 	return c.Kill(name)
 }
 
-func (l *lazyTmux) Type(name, text string) error {
+func (l *LazyTmux) Type(name, text string) error {
 	c, err := l.client()
 	if err != nil {
 		return err
@@ -711,7 +711,7 @@ func (l *lazyTmux) Type(name, text string) error {
 	return c.Type(name, text)
 }
 
-func (l *lazyTmux) TypeLines(name, text string) error {
+func (l *LazyTmux) TypeLines(name, text string) error {
 	c, err := l.client()
 	if err != nil {
 		return err
@@ -720,7 +720,7 @@ func (l *lazyTmux) TypeLines(name, text string) error {
 	return c.TypeLines(name, text)
 }
 
-func (l *lazyTmux) Keys(name string, keys ...string) error {
+func (l *LazyTmux) Keys(name string, keys ...string) error {
 	c, err := l.client()
 	if err != nil {
 		return err
@@ -729,7 +729,7 @@ func (l *lazyTmux) Keys(name string, keys ...string) error {
 	return c.Keys(name, keys...)
 }
 
-func (l *lazyTmux) Capture(name string, lines int) (string, error) {
+func (l *LazyTmux) Capture(name string, lines int) (string, error) {
 	c, err := l.client()
 	if err != nil {
 		return "", err
@@ -738,7 +738,7 @@ func (l *lazyTmux) Capture(name string, lines int) (string, error) {
 	return c.Capture(name, lines)
 }
 
-func (l *lazyTmux) Attached(name string) (bool, error) {
+func (l *LazyTmux) Attached(name string) (bool, error) {
 	c, err := l.client()
 	if err != nil {
 		return false, err
@@ -747,7 +747,7 @@ func (l *lazyTmux) Attached(name string) (bool, error) {
 	return c.Attached(name)
 }
 
-func (l *lazyTmux) Prompt(name string) (string, bool, error) {
+func (l *LazyTmux) Prompt(name string) (string, bool, error) {
 	c, err := l.client()
 	if err != nil {
 		return "", false, err
@@ -756,7 +756,7 @@ func (l *lazyTmux) Prompt(name string) (string, bool, error) {
 	return c.Prompt(name)
 }
 
-func (l *lazyTmux) Input(name string) (string, string, bool, error) {
+func (l *LazyTmux) Input(name string) (string, string, bool, error) {
 	c, err := l.client()
 	if err != nil {
 		return "", "", false, err
@@ -765,7 +765,7 @@ func (l *lazyTmux) Input(name string) (string, string, bool, error) {
 	return c.Input(name)
 }
 
-func (l *lazyTmux) KeepScreens(name string) error {
+func (l *LazyTmux) KeepScreens(name string) error {
 	c, err := l.client()
 	if err != nil {
 		return err
@@ -775,7 +775,7 @@ func (l *lazyTmux) KeepScreens(name string) error {
 }
 
 // InputPane reads a pane's input line by its id (shift's paneInput: the beat's look gave the id).
-func (l *lazyTmux) InputPane(id string) (string, string, bool, error) {
+func (l *LazyTmux) InputPane(id string) (string, string, bool, error) {
 	c, err := l.client()
 	if err != nil {
 		return "", "", false, err
@@ -784,11 +784,11 @@ func (l *lazyTmux) InputPane(id string) (string, string, bool, error) {
 	return c.InputPane(id)
 }
 
-// takeLook is the beat's look over crew c (shift.TakeLook), taken before the state lock: the state as it reads without
+// TakeLook is the beat's look over crew c (shift.TakeLook), taken before the state lock: the state as it reads without
 // the lock, then the crew's tmux server and the registry's sessions of what it runs. nil when there is no crew or tmux
 // cannot be asked, and the beat takes one under the lock. A state that does not read gives no marks: every role is
 // then read live.
-func takeLook(c *crew.Crew) *shift.BeatLook {
+func TakeLook(c *crew.Crew) *shift.BeatLook {
 	if c == nil {
 		return nil
 	}
@@ -801,7 +801,7 @@ func takeLook(c *crew.Crew) *shift.BeatLook {
 		s.State = st
 	}
 
-	look, err := s.TakeLook(&lazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)})
+	look, err := s.TakeLook(&LazyTmux{socket: c.Socket(), drop: c.DropEnv, owner: tmux.OwnerTag(c.Path)})
 	if err != nil {
 		return nil
 	}
@@ -810,7 +810,7 @@ func takeLook(c *crew.Crew) *shift.BeatLook {
 }
 
 // Look is one look at every session of the crew's server (tmux.Client.Look).
-func (l *lazyTmux) Look() (*tmux.Look, error) {
+func (l *LazyTmux) Look() (*tmux.Look, error) {
 	c, err := l.client()
 	if err != nil {
 		return nil, err
@@ -820,15 +820,15 @@ func (l *lazyTmux) Look() (*tmux.Look, error) {
 }
 
 // self is this zmina's executable, for the hooks the roles it starts run; empty when it cannot be found.
-// procArgs is a process's command line, as ps shows it.
-func procArgs(pid int) (string, error) {
+// ProcArgs is a process's command line, as ps shows it.
+func ProcArgs(pid int) (string, error) {
 	out, err := runTool(psTimeout, false, "ps", "-o", "args=", "-p", strconv.Itoa(pid))
 
 	return strings.TrimSpace(string(out)), err
 }
 
-// procParent reads a process's parent pid.
-func procParent(pid int) (int, error) {
+// ProcParent reads a process's parent pid.
+func ProcParent(pid int) (int, error) {
 	out, err := runTool(psTimeout, false, "ps", "-o", "ppid=", "-p", strconv.Itoa(pid))
 	if err != nil {
 		return 0, err
@@ -837,18 +837,18 @@ func procParent(pid int) (int, error) {
 	return strconv.Atoi(strings.TrimSpace(string(out)))
 }
 
-// parentOf is how this run reads a process's parent: the app's fake in tests, else ps.
-func (a *app) parentOf() func(pid int) (int, error) {
+// ParentOf is how this run reads a process's parent: the app's fake in tests, else ps.
+func (a *app) ParentOf() func(pid int) (int, error) {
 	if a.Parent != nil {
 		return a.Parent
 	}
 
-	return procParent
+	return ProcParent
 }
 
-// hasTranscript reports whether a Claude conversation is under a namespace (<namespace>/projects/*/<id>.jsonl). A
+// HasTranscript reports whether a Claude conversation is under a namespace (<namespace>/projects/*/<id>.jsonl). A
 // namespace with no projects yet has none of them: a conversation recorded elsewhere is not there either.
-var hasTranscript = func(ns, id string) bool {
+var HasTranscript = func(ns, id string) bool {
 	if filepath.Base(id) != id {
 		return false
 	}

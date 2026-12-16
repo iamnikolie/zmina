@@ -178,7 +178,7 @@ func TestALightRejectOfAWorksStepAsksTheOwner(t *testing.T) {
 	closeAs(t, file, "reviewer", rev.ID, "--verdict", "reject", "--note", "the limit is off by one")
 	assert.Equal(t, task.Done, readTask(t, file, id).State, "a light reject reopens nothing")
 
-	items, _, err := askStore(mustCrew(t, file)).Scan()
+	items, _, err := AskStore(mustCrew(t, file)).Scan()
 	require.NoError(t, err)
 
 	var held []asks.Ask

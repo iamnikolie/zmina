@@ -173,7 +173,7 @@ func (a *app) seatPlaceAddCommand() *cobra.Command {
 
 // startPlacedHere starts this node's new copy of a role, with the first line of a new copy.
 func (a *app) startPlacedHere(role string) error {
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		r, err := s.Role(role)
 		if err != nil {
 			return err

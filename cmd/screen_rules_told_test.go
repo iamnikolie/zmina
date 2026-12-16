@@ -27,7 +27,7 @@ func asNewProcess() { screenRulesTold.Clear() }
 func refusedEvents(t *testing.T, crewFile string) int {
 	t.Helper()
 
-	evs, err := eventLog(mustCrew(t, crewFile)).Read(events.Filter{})
+	evs, err := EventLog(mustCrew(t, crewFile)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	n := 0
@@ -211,7 +211,7 @@ func TestRefusalLinesAreCleanedOfControls(t *testing.T) {
 
 	var line string
 
-	for _, text := range []string{reason, printableLine(o.Path)} {
+	for _, text := range []string{reason, PrintableLine(o.Path)} {
 		line += text + "\n"
 	}
 

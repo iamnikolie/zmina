@@ -70,7 +70,7 @@ func (a *app) simProfileCommand() *cobra.Command {
 // simProfile reads the crew's history between from and to: its sessions' replies as zmina usage reads them, its tasks,
 // reviews and owner asks, and the plan's last reading.
 func (a *app) simProfile(from, to time.Time) (*sim.Profile, error) {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil {
 		return nil, err
 	}
@@ -92,10 +92,10 @@ func (a *app) simProfile(from, to time.Time) (*sim.Profile, error) {
 		}
 	}
 
-	sessions, ledgers, _, _, problems := usage.Sessions([]uiCrew{{Key: a.crewKey(), Path: a.CrewPath()}}, "", readFrom, nil, nil, false)
+	sessions, ledgers, _, _, problems := usage.Sessions([]uiCrew{{Key: a.CrewKey(), Path: a.CrewPath()}}, "", readFrom, nil, nil, false)
 	p.Notes = append(p.Notes, problems...)
 
-	tasks, err := taskStore(c).All()
+	tasks, err := TaskStore(c).All()
 	if err != nil {
 		p.Notes = append(p.Notes, "tasks: "+err.Error())
 	}

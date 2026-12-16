@@ -246,7 +246,7 @@ func TestDiskBeatTellsTheDispatcherOncePerSpan(t *testing.T) {
 		return st
 	}
 	beat := func(now time.Time) []string {
-		require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Notes, s.State.NoticeMeta = nil, nil; return nil }))
+		require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Notes, s.State.NoticeMeta = nil, nil; return nil }))
 
 		printed = nil
 		a.Out = writerFunc(func(p []byte) { printed = append(printed, string(p)) })
@@ -349,7 +349,7 @@ func TestDiskBeatWithoutARecord(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, st.Notes, 1, "told, though it could not be recorded")
 
-	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Notes, s.State.NoticeMeta = nil, nil; return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Notes, s.State.NoticeMeta = nil, nil; return nil }))
 
 	a.diskBeat(now.Add(time.Minute))
 	a.diskBeat(now.Add(2 * time.Minute))
@@ -384,7 +384,7 @@ func TestDiskBeatThatCannotQueueTriesAgain(t *testing.T) {
 	})
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error { return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { return nil }))
 
 	state := filepath.Join(dir, "state.json")
 	good, err := os.ReadFile(state)

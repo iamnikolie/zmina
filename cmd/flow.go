@@ -20,7 +20,7 @@ func flowDays(c *crew.Crew, now, from time.Time) ([]flow.Day, error) {
 	from = dayStart(from, loc)
 	end := dayStart(now, loc).AddDate(0, 0, 1)
 
-	evs, err := eventLog(c).Read(events.Filter{Since: from.Add(-flowLookback)})
+	evs, err := EventLog(c).Read(events.Filter{Since: from.Add(-flowLookback)})
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +87,7 @@ func (a *app) flowCommand() *cobra.Command {
 				return err
 			}
 
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}

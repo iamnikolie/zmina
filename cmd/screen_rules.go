@@ -29,12 +29,12 @@ const screenRulesEvery = 24 * time.Hour
 // screenRulesEvent is the event a refused screen-rules.yaml leaves in the log.
 const screenRulesEvent = "screen-rules-refused"
 
-// printableLine is a text as one line of printable characters: control, format and bidirectional characters gone and white
+// PrintableLine is a text as one line of printable characters: control, format and bidirectional characters gone and white
 // space folded. A reason that came out of a file or a path is printed to a terminal, where such a character is a command.
-func printableLine(s string) string { return strings.Join(strings.Fields(tmux.Printable(s)), " ") }
+func PrintableLine(s string) string { return strings.Join(strings.Fields(tmux.Printable(s)), " ") }
 
 // refusalReason is why a screen-rules.yaml was refused, as one printable line, cut.
-func refusalReason(err error) string { return txt.Clip(printableLine(err.Error()), 300) }
+func refusalReason(err error) string { return txt.Clip(PrintableLine(err.Error()), 300) }
 
 // tellRefusedScreenRules says that the crew's screen-rules.yaml was refused and the embedded rules stay in force, outside doctor:
 // once in this process on the command's error stream, as the crew file's warnings are (not for a command a hook runs), and as an
@@ -45,7 +45,7 @@ func (a *app) tellRefusedScreenRules(c *crew.Crew, o screenrules.Overrides) {
 		return
 	}
 
-	reason, path := refusalReason(o.Err), printableLine(o.Path)
+	reason, path := refusalReason(o.Err), PrintableLine(o.Path)
 
 	if _, told := screenRulesTold.LoadOrStore(path+"\x00"+reason, true); told {
 		return
@@ -60,7 +60,7 @@ func (a *app) tellRefusedScreenRules(c *crew.Crew, o screenrules.Overrides) {
 		return
 	}
 
-	_ = eventLog(c).Add(events.Event{TS: now, Event: screenRulesEvent, By: a.actorOver(c), Detail: reason})
+	_ = EventLog(c).Add(events.Event{TS: now, Event: screenRulesEvent, By: a.ActorOver(c), Detail: reason})
 }
 
 // screenRulesKey names a refusal in the marker: a hash of the file and the reason, so that the marker keeps no words of it.
@@ -128,11 +128,11 @@ func checkScreenRules(c *crew.Crew, add func(name, level, format string, args ..
 	switch {
 	case !o.Present:
 	case o.Err != nil:
-		add("screens", "warn", "%s is ignored and the built-in rules stay in force: %s", printableLine(o.Path), refusalReason(o.Err))
+		add("screens", "warn", "%s is ignored and the built-in rules stay in force: %s", PrintableLine(o.Path), refusalReason(o.Err))
 	case o.Count == 0:
-		add("screens", "ok", "overrides in effect: 0 rules (%s lists none)", printableLine(o.Path))
+		add("screens", "ok", "overrides in effect: 0 rules (%s lists none)", PrintableLine(o.Path))
 	default:
-		add("screens", "ok", "overrides in effect: %d %s from %s: %s", o.Count, txt.Plural(o.Count, "rule", "rules"), printableLine(o.Path),
+		add("screens", "ok", "overrides in effect: %d %s from %s: %s", o.Count, txt.Plural(o.Count, "rule", "rules"), PrintableLine(o.Path),
 			overrideWords(o))
 	}
 }

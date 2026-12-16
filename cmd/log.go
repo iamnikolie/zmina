@@ -29,7 +29,7 @@ func (a *app) logCommand() *cobra.Command {
 		Short: "What happened on the shift, an event a line (--since 12h, --role, --task, --full)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				a.warnStanding(s)
 
 				f := events.Filter{Role: role, Last: last}
@@ -46,7 +46,7 @@ func (a *app) logCommand() *cobra.Command {
 					f.Since = s.Now().Add(-d)
 				}
 
-				evs, err := eventLog(s.Crew).Read(f)
+				evs, err := EventLog(s.Crew).Read(f)
 				if err != nil {
 					return err
 				}
@@ -129,12 +129,12 @@ func ledgerTitles(s *shift.Shift, evs []events.Event) map[string]string {
 		return out
 	}
 
-	tasks, _, _ := taskStore(s.Crew).Scan()
+	tasks, _, _ := TaskStore(s.Crew).Scan()
 	for _, t := range tasks {
 		out[t.ID] = t.Headline()
 	}
 
-	items, _, _ := laterStore(s.Crew).Scan()
+	items, _, _ := LaterStore(s.Crew).Scan()
 	for _, it := range items {
 		out[it.ID] = it.Text
 	}

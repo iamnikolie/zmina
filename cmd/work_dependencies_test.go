@@ -43,7 +43,7 @@ func TestWorkStallSkipsParkedOnly(t *testing.T) {
 	require.NoError(t, err)
 	c, err := crew.Load(file)
 	require.NoError(t, err)
-	store := taskStore(c)
+	store := TaskStore(c)
 	step, err := store.Get("T-1")
 	require.NoError(t, err)
 	step.State, step.Later = task.Parked, "L-1"
@@ -51,7 +51,7 @@ func TestWorkStallSkipsParkedOnly(t *testing.T) {
 	later := time.Now().Add(workStuckAfter + time.Hour)
 	workBeatRun(t, file, later)
 	workBeatRun(t, file, later.Add(2*workStuckAfter))
-	all, _, err := askStore(c).Scan()
+	all, _, err := AskStore(c).Scan()
 	require.NoError(t, err)
 	require.Empty(t, all)
 }

@@ -28,7 +28,7 @@ func (a *app) orgPushCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// A declaration is what opens one crew's roles to another's on the node that holds it: the owner's word, sent by his hand.
 			// A role of a session on the owner's node has the key's file within reach, and the command in its environment.
-			if err := a.ownerHand("zmina org push"); err != nil {
+			if err := a.OwnerHand("zmina org push"); err != nil {
 				return err
 			}
 
@@ -215,7 +215,7 @@ func logOrgChanged(d org.Declaration, was int64, by string) {
 			continue
 		}
 
-		_ = eventLog(cr).Add(events.Event{Event: "org-changed", By: by, Detail: detail})
+		_ = EventLog(cr).Add(events.Event{Event: "org-changed", By: by, Detail: detail})
 	}
 }
 

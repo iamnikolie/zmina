@@ -44,11 +44,11 @@ func (a *app) crewPushCommand() *cobra.Command {
 			// A push changes what another node runs, signed with the owner's key: the owner's hand, never a role's (the role of a session
 			// on the owner's node has the key's file within reach, and the command in its environment). A Codex session is asked over every crew of
 			// the node, not the one --crew names, and refused while one does not read (ownerHand).
-			if err := a.ownerHand("zmina crew push"); err != nil {
+			if err := a.OwnerHand("zmina crew push"); err != nil {
 				return err
 			}
 
-			cr, err := a.loadCrew()
+			cr, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}
@@ -276,7 +276,7 @@ func (a *app) localCrewPut(key string, payload []byte, base string, create bool,
 		Home: crew.ExpandHome("~/.zmina")})
 	if err == nil {
 		if c, err := crew.Load(path); err == nil {
-			crew.LogVersions(eventLog(c), res.Saved.Versions)
+			crew.LogVersions(EventLog(c), res.Saved.Versions)
 		}
 	}
 

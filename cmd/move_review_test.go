@@ -263,7 +263,7 @@ func TestMoveRefusesATaskAskedFromAnotherNode(t *testing.T) {
 		PayloadSHA256: strings.Repeat("ab", 32)}
 
 	w.as("alpha", func() {
-		store := taskStore(mustCrew(t, w.file("alpha")))
+		store := TaskStore(mustCrew(t, w.file("alpha")))
 		tk, err := store.Get(id)
 		require.NoError(t, err)
 
@@ -349,7 +349,7 @@ func TestMoveTaskClosedDuringTheGraceLeavesTheJournal(t *testing.T) {
 
 	// The role finishes its task inside the grace.
 	w.as("alpha", func() {
-		st := taskStore(mustCrew(t, w.file("alpha")))
+		st := TaskStore(mustCrew(t, w.file("alpha")))
 
 		tk, err := st.Get("T-2")
 		require.NoError(t, err)
@@ -962,7 +962,7 @@ func TestADriveStepStoppedOnTimeLeftOverIsNotCounted(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, ok)
 
-			a.driveOnce(ctx, me, mustCrew(t, w.file("alpha")), a.crewKey(), d)
+			a.driveOnce(ctx, me, mustCrew(t, w.file("alpha")), a.CrewKey(), d)
 		})
 	}
 
@@ -1020,7 +1020,7 @@ func (w *moveWorld) checkpoint() {
 		ref, err := record.Save(c.StateDir(), record.Document{Version: 1, Kind: "checkpoint", Task: "T-2", Role: "dev", By: "dev", At: time.Now(), Shape: shape, Values: values})
 		require.NoError(w.t, err)
 
-		st := taskStore(c)
+		st := TaskStore(c)
 
 		tk, err := st.Get("T-2")
 		require.NoError(w.t, err)
@@ -1294,7 +1294,7 @@ func TestATakeDoesNotReuseAClosedTaskOfAnEarlierTry(t *testing.T) {
 	require.Len(t, orphan, 1)
 
 	w.as("beta", func() {
-		st := taskStore(mustCrew(t, w.file("beta")))
+		st := TaskStore(mustCrew(t, w.file("beta")))
 
 		tk, err := st.Get(orphan[0].ID)
 		require.NoError(t, err)

@@ -41,7 +41,7 @@ func (a *app) attachCommand() *cobra.Command {
 				}
 
 				var role, at string
-				if err := a.readState(func(s *shift.Shift) error {
+				if err := a.ReadState(func(s *shift.Shift) error {
 					var err error
 					role, at, err = s.CopyAt(args[0])
 
@@ -52,7 +52,7 @@ func (a *app) attachCommand() *cobra.Command {
 
 				args = []string{role}
 				if at != "" {
-					args = []string{at + "/" + a.crewKey(), role}
+					args = []string{at + "/" + a.CrewKey(), role}
 				}
 			}
 
@@ -61,7 +61,7 @@ func (a *app) attachCommand() *cobra.Command {
 			if !dispatcher && !asJSON && len(args) == 1 && node == "" && crewKey == "" && !strings.Contains(args[0], "@") {
 				if at := placedAwayAt(a.CrewPath(), args[0]); at != "" {
 					fmt.Fprintf(a.Err, "zmina: %s runs on %s: attaching there\n", args[0], at)
-					args = []string{at + "/" + a.crewKey(), args[0]}
+					args = []string{at + "/" + a.CrewKey(), args[0]}
 				}
 			}
 
@@ -75,7 +75,7 @@ func (a *app) attachCommand() *cobra.Command {
 				return fmt.Errorf("attach --dispatcher takes no role, %q: zmina attach [<node>/<crew>] --dispatcher", args[0])
 			case dispatcher:
 				// The crew's own dispatcher, whatever its key: zmina <org> <crew> asks it of a crew whose file is elsewhere.
-				c, err := a.loadCrew()
+				c, err := a.LoadCrew()
 				if err != nil {
 					return err
 				}
@@ -129,7 +129,7 @@ func (a *app) attachCommand() *cobra.Command {
 // attachProcess prepares the native terminal without modifying the role, its queues or its saved thread.
 func (a *app) attachProcess(name string, raw bool) (*exec.Cmd, error) {
 	var process *exec.Cmd
-	err := a.readState(func(s *shift.Shift) error {
+	err := a.ReadState(func(s *shift.Shift) error {
 		r, err := s.Role(name)
 		if err != nil {
 			return err
@@ -188,7 +188,7 @@ func (a *app) attachProcess(name string, raw bool) (*exec.Cmd, error) {
 			process.Env = attachEnvironment(os.Environ(), s.Env(r))
 			return process.Err
 		}
-		client, err := s.Tmux.(*lazyTmux).client()
+		client, err := s.Tmux.(*LazyTmux).client()
 		if err != nil {
 			return err
 		}

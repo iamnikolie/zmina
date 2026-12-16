@@ -251,12 +251,12 @@ type premarked struct {
 // premark marks a record of kind with values for task id as the task stands now, without the lock; nil when the task or its role
 // cannot be read (the save under the lock says why).
 func (a *app) premark(id, kind string, values map[string]string) *premarked {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil {
 		return nil
 	}
 
-	t, err := taskStore(c).Get(id)
+	t, err := TaskStore(c).Get(id)
 	if err != nil {
 		return nil
 	}

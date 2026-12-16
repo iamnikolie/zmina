@@ -26,7 +26,7 @@ func TestLaterLsMarksTheDayAndOldItems(t *testing.T) {
 	c, err := crew.Load(crewFile)
 	require.NoError(t, err)
 
-	_, err = laterStore(c).Add(later.Item{Text: "an old idea"}, time.Now().Add(-20*24*time.Hour))
+	_, err = LaterStore(c).Add(later.Item{Text: "an old idea"}, time.Now().Add(-20*24*time.Hour))
 	require.NoError(t, err)
 
 	out, _, err = zm(t, crewFile, "later", "ls")

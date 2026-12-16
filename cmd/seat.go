@@ -123,7 +123,7 @@ func tempKeys(set map[string]string, adding bool) error {
 // tempAddCheck refuses a temporary role where it may not be made: by anyone but the owner's hand, on a machine that is no node of a
 // crew over nodes or a node that is not its home, and under a name the crew has already.
 func (a *app) tempAddCheck(s *shift.Shift, name string) error {
-	if err := a.ownerHandIn(s, "zmina seat add --temp"); err != nil {
+	if err := a.OwnerHandIn(s, "zmina seat add --temp"); err != nil {
 		return err
 	}
 
@@ -345,7 +345,7 @@ func (a *app) editSeat(role, detail string, fn func(s *shift.Shift, e *crew.Edit
 func (a *app) editSeatIn(role, detail string, temp bool, fn func(s *shift.Shift, e *crew.Edit) (string, error)) error {
 	committed := false
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		open := crew.Open
 		if temp || s.Crew.Roles[role].Temp() {
 			open = crew.OpenTemp
@@ -395,7 +395,7 @@ func (a *app) editSeatIn(role, detail string, temp bool, fn func(s *shift.Shift,
 
 // savedSeat tells what a saved edit of the crew file did: its versions and event, and where the change has still to go.
 func (a *app) savedSeat(s *shift.Shift, e *crew.Edit, role, did, detail string) {
-	crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
+	crew.LogVersions(EventLog(s.Crew), e.Saved.Versions)
 	a.warnCrewHistory(e.Saved)
 
 	s.Log(role, "seat", "", strings.TrimSpace(did+" "+detail))
@@ -425,7 +425,7 @@ func (a *app) tempSetCheck(s *shift.Shift, set map[string]string) error {
 	_, budget := set["budget"]
 
 	if exp || budget {
-		return a.ownerHandIn(s, "a temporary role's expires and budget")
+		return a.OwnerHandIn(s, "a temporary role's expires and budget")
 	}
 
 	return nil
@@ -442,8 +442,8 @@ func (a *app) seatPromoteCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 
-			err := a.withState(func(s *shift.Shift) error {
-				if err := a.ownerHandIn(s, "zmina seat promote"); err != nil {
+			err := a.WithState(func(s *shift.Shift) error {
+				if err := a.OwnerHandIn(s, "zmina seat promote"); err != nil {
 					return err
 				}
 

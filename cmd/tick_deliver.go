@@ -17,7 +17,7 @@ import (
 // A caller that repeats the pass must back off when it exits non-zero: a state that could not be saved after a line
 // went is read again, as it was, by the next pass, which gives the same line again, and so on at every pass.
 func (a *app) deliverPass() error {
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	if err != nil {
 		return err
 	}

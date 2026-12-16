@@ -61,7 +61,7 @@ func (a *app) parkMinors(s *shift.Shift, root, rev task.Task) []string {
 		base = filepath.Base(crew.ResolvePath(s.Crew.Dir, root.Repo))
 	}
 
-	it, added, err := laterStore(s.Crew).Append(later.Item{Text: minorsTitle + base, Key: minorsKey(s.Crew, root), By: "zmina"}, lines, s.Now())
+	it, added, err := LaterStore(s.Crew).Append(later.Item{Text: minorsTitle + base, Key: minorsKey(s.Crew, root), By: "zmina"}, lines, s.Now())
 	if err != nil {
 		s.Log(rev.Role, "review-minors", rev.ID, fmt.Sprintf("%d minor %s not parked: %s", len(minors), txt.Plural(len(minors), "finding", "findings"), err))
 

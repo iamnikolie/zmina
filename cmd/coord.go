@@ -40,7 +40,7 @@ func (a *app) coordCommand() *cobra.Command {
 	return c
 }
 
-func (a *app) coordHere() string { return txt.IfEmpty(nodeHere(), "here") + "/" + a.crewKey() }
+func (a *app) coordHere() string { return txt.IfEmpty(nodeHere(), "here") + "/" + a.CrewKey() }
 
 // Canonicalize an explicit name for this ledger to the same T-ID the
 // existing local waiter and the cycle guard recognize. Leave people alone.
@@ -54,7 +54,7 @@ func (a *app) coordWait(on string) string {
 }
 
 func coordRead(c *crew.Crew, st *shift.State, place, probe string, terms bool) (coord.Snapshot, error) {
-	tasks, bad, err := taskStore(c).Scan()
+	tasks, bad, err := TaskStore(c).Scan()
 	if err != nil {
 		return coord.Snapshot{}, err
 	}
@@ -93,7 +93,7 @@ func (a *app) coordSnapshot() *cobra.Command {
 	var probe string
 	var terms bool
 	c := &cobra.Command{Use: "snapshot", Hidden: true, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
-		if err := a.ownerHand("coord snapshot"); err != nil {
+		if err := a.OwnerHand("coord snapshot"); err != nil {
 			return err
 		}
 		if !mesh.ValidName(probe) {

@@ -28,7 +28,7 @@ func TestSeatRemoteConcurrentOnQueuesOne(t *testing.T) {
 		require.NoError(t, err)
 	}
 	a := &app{App: &cli.App{CrewFile: file}}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		assert.Len(t, s.State.Role("dev").Inbox, 1, "concurrent commands must coalesce into one activation")
 		return nil
 	}))
@@ -38,7 +38,7 @@ func TestSeatRemoteConcurrentOnQueuesOne(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, c.Roles["dev"].RemoteControl)
 	assert.False(t, *c.Roles["dev"].RemoteControl)
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		assert.Empty(t, s.State.Role("dev").Inbox, "off must remove pending activation before it opens the live session")
 		return nil
 	}))

@@ -38,7 +38,7 @@ var lastEventKinds = map[string]bool{"up": true, "down": true, "ended": true, "r
 
 // explain says why a role's status is what it is: zmina peek <role> --why (explain and why are its old names).
 func (a *app) explain(role string, asJSON bool) error {
-	return a.readState(func(s *shift.Shift) error {
+	return a.ReadState(func(s *shift.Shift) error {
 		v, why, ok := s.Look(role)
 		if !ok {
 			return fmt.Errorf("no role %q in the crew", role)
@@ -82,7 +82,7 @@ func quotedView(v shift.View) shift.View {
 
 // lastEvent is the newest event of the log about a role that says how it came to be down.
 func lastEvent(s *shift.Shift, role string) *explainEvent {
-	evs, err := eventLog(s.Crew).Read(events.Filter{Role: role, Since: s.Now().Add(-30 * 24 * time.Hour)})
+	evs, err := EventLog(s.Crew).Read(events.Filter{Role: role, Since: s.Now().Add(-30 * 24 * time.Hour)})
 	if err != nil {
 		return nil
 	}

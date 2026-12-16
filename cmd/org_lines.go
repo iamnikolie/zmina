@@ -40,7 +40,7 @@ func isOrgTarget(arg string) bool { return strings.Contains(arg, "/") }
 // elsewhere is refused, not sent to the other node. ok is false for any other address.
 func (a *app) ownRoleTarget(s *shift.Shift, arg string) (string, bool) {
 	t, err := orgops.ParseTarget(arg)
-	if err != nil || t.Crew != a.crewKey() {
+	if err != nil || t.Crew != a.CrewKey() {
 		return "", false
 	}
 
@@ -91,7 +91,7 @@ func (a *app) lineOrg(s *shift.Shift, arg, text, taskID string) (*acrossLine, er
 	}
 
 	// Its answer and receipts come back to the crew of this name here: that has to be this crew file.
-	key := a.crewKey()
+	key := a.CrewKey()
 	if reg, err := localCrew(key); err != nil || !sameFile(reg.Path, s.Crew.Path) {
 		return nil, fmt.Errorf("send to %s: a line to another crew's role goes from a crew registered on this node, and %s is not one "+
 			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml", arg, s.Crew.Path)

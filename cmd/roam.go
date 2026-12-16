@@ -24,7 +24,7 @@ func (a *app) roamBeat() {
 	}
 
 	book, _ := me.Peers()
-	told := heardRoam(c, a.crewKey(), book)
+	told := heardRoam(c, a.CrewKey(), book)
 
 	if len(told) == 0 {
 		return
@@ -32,7 +32,7 @@ func (a *app) roamBeat() {
 
 	var lines []string
 
-	err = a.withState(func(s *shift.Shift) error {
+	err = a.WithState(func(s *shift.Shift) error {
 		for _, t := range told {
 			took, err := s.AdoptHolder(t.Role, t.from, crew.Holder{Node: t.Holder, Epoch: t.Epoch, Hop: t.Hop})
 			if err != nil {

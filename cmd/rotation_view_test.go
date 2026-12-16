@@ -114,7 +114,7 @@ func TestUsageSplitsRestartsByOutcome(t *testing.T) {
 	require.NoError(t, err)
 
 	now := time.Now()
-	log := eventLog(c)
+	log := EventLog(c)
 
 	for _, e := range []events.Event{
 		{TS: now.Add(-3 * time.Hour), Role: "dev", Event: "restarted", Task: "T-1", Detail: "context 262k over restart_at 250k; note T-1 aa"},

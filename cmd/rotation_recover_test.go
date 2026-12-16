@@ -64,10 +64,10 @@ func TestRotationAbortRefuses(t *testing.T) {
 	require.ErrorContains(t, err, "no rotation of it to abort")
 
 	path := rotationRecord(t, file, "dev", rotLost)
-	keep := hasTranscript
-	hasTranscript = func(string, string) bool { return false }
+	keep := HasTranscript
+	HasTranscript = func(string, string) bool { return false }
 
-	t.Cleanup(func() { hasTranscript = keep })
+	t.Cleanup(func() { HasTranscript = keep })
 
 	_, _, err = zm(t, file, "rotation", "abort", "dev")
 	require.ErrorContains(t, err, "its old conversation sid-new is gone")
@@ -77,7 +77,7 @@ func TestRotationAbortRefuses(t *testing.T) {
 	require.NoError(t, perr)
 	assert.NotContains(t, out, "--resume", "nothing was put down")
 
-	hasTranscript = func(string, string) bool { return true }
+	HasTranscript = func(string, string) bool { return true }
 	rotationRecord(t, file, "dev", rotRebuilt)
 
 	_, _, err = zm(t, file, "rotation", "abort", "dev")
@@ -141,7 +141,7 @@ func TestUpAndRestartFreshHandTheHeldTaskAndRetryHandsNothingTwice(t *testing.T)
 
 	// On its conversation: a record that closed resumed, and nothing handed.
 	a := &app{App: &cli.App{CrewFile: file}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("dev").LastSession = "previous-session"; return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Role("dev").LastSession = "previous-session"; return nil }))
 
 	_, _, err = zm(t, file, "restart", "dev", "--continue")
 	require.NoError(t, err)

@@ -23,7 +23,7 @@ func routeEvents(t *testing.T, file string) []events.Event {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	all, err := eventLog(c).Read(events.Filter{})
+	all, err := EventLog(c).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var out []events.Event
@@ -198,7 +198,7 @@ func taskStoreOf(t *testing.T, file string) *task.Store {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	return taskStore(c)
+	return TaskStore(c)
 }
 
 func TestTaskNewRouteThatCannotPickMakesNoTask(t *testing.T) {

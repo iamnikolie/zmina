@@ -169,7 +169,7 @@ func TestAnswerStoppedBeforeItsFirstKeyMayBeSentAgain(t *testing.T) {
 		Options: []chat.QuestionOption{{Label: "Wait for Tuesday (Recommended)"}, {Label: "Buy credits"}}}}}}
 	raw := `{"id":"toolu_1","items":[{"choices":[1],"other":""}]}`
 	screen := &dialogScreen{screen: "Another question?\n❯ 1. Yes\n  2. No"}
-	require.NoError(t, c.withState(func(s *shift.Shift) error {
+	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		s.Tmux = screen
 		require.ErrorContains(t, answerQuestion(s, "dev", raw, snapshot), "not the one answered")
 		require.Empty(t, screen.keys)

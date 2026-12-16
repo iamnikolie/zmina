@@ -17,7 +17,7 @@ func init() { register(groupOwner, (*app).autonomyCommand) }
 func (a *app) autonomyCommand() *cobra.Command {
 	var asJSON bool
 	c := &cobra.Command{Use: "autonomy", Short: "Show today's shared allowance for autonomous tasks and external operations", Args: cobra.NoArgs, RunE: func(_ *cobra.Command, _ []string) error {
-		return a.readState(func(s *shift.Shift) error {
+		return a.ReadState(func(s *shift.Shift) error {
 			c := s.Crew
 			day, err := autonomy.Read(c.StateDir(), s.Now().In(c.Location()))
 			if err != nil {
@@ -45,17 +45,17 @@ func (a *app) autonomyCommand() *cobra.Command {
 	return c
 }
 
-func reserveUnit(c *crew.Crew, now time.Time, by, unit string) error {
+func ReserveUnit(c *crew.Crew, now time.Time, by, unit string) error {
 	return autonomy.Reserve(c.StateDir(), c.AutonomyBudget, autonomy.Charge{At: now.In(c.Location()), By: cmp.Or(by, "system"), Unit: unit})
 }
 
 // The low-level store charges schedules and inbound remote work too. A
 // verified owner may assign a local task by hand past the automatic cap.
-func (a *app) filingStore(s *shift.Shift) *task.Store {
-	store := taskStore(s.Crew)
+func (a *app) FilingStore(s *shift.Shift) *task.Store {
+	store := TaskStore(s.Crew)
 	if check := store.BeforeAdd; check != nil {
 		store.BeforeAdd = func(t task.Task) error {
-			if s.By == "hand" && t.By == "hand" && a.ownerHandIn(s, "manual assignment") == nil {
+			if s.By == "hand" && t.By == "hand" && a.OwnerHandIn(s, "manual assignment") == nil {
 				return nil
 			}
 			return check(t)

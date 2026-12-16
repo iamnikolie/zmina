@@ -70,7 +70,7 @@ func TestWorkGoesOnWhenItsParkedItemIsDropped(t *testing.T) {
 		"dropped. W-1 has no step at work now"))
 
 	a := &app{App: &cli.App{CrewFile: file}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		s.NotifyClosed()
 
 		return nil

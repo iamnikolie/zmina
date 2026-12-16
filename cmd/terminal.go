@@ -44,7 +44,7 @@ func (a *app) localTerminalHistory(key, role string, lines int) (string, error) 
 		return "", err
 	}
 	var text string
-	err = c.readState(func(s *shift.Shift) error {
+	err = c.ReadState(func(s *shift.Shift) error {
 		r, err := s.Role(role)
 		if err != nil {
 			return err
@@ -61,7 +61,7 @@ func (a *app) localTerminalHistory(key, role string, lines int) (string, error) 
 				}
 			}
 		}
-		t, err := s.Tmux.(*lazyTmux).client()
+		t, err := s.Tmux.(*LazyTmux).client()
 		if err != nil {
 			return err
 		}
@@ -88,7 +88,7 @@ func (a *app) terminalHistory(ctx context.Context, node, key, role string, lines
 func (a *app) localTerminals() ([]mesh.TerminalTarget, error) {
 	out := []mesh.TerminalTarget{}
 	for _, c := range uiCrews(a.extraCrew()) {
-		err := a.forCrew(c.Path).readState(func(s *shift.Shift) error {
+		err := a.forCrew(c.Path).ReadState(func(s *shift.Shift) error {
 			for _, v := range s.Views() {
 				out = append(out, mesh.TerminalTarget{Crew: c.Key, Role: v.Role, State: string(v.State), Runtime: v.Runtime})
 			}
@@ -109,11 +109,11 @@ func (a *app) localTerminal(ctx context.Context, key, role string, cols, rows ui
 		return nil, err
 	}
 	var argv []string
-	err = c.readState(func(s *shift.Shift) error {
+	err = c.ReadState(func(s *shift.Shift) error {
 		if _, err := s.Role(role); err != nil {
 			return err
 		}
-		t, err := s.Tmux.(*lazyTmux).client()
+		t, err := s.Tmux.(*LazyTmux).client()
 		if err != nil {
 			return err
 		}

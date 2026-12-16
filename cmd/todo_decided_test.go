@@ -53,7 +53,7 @@ func TestTodoDecidedNeedsItsReason(t *testing.T) {
 	assert.Equal(t, "A-1\n", out)
 
 	c := mustCrew(t, file)
-	a, err := askStore(c).Get("A-1")
+	a, err := AskStore(c).Get("A-1")
 	require.NoError(t, err)
 	assert.Equal(t, asks.Decided, a.Kind)
 	assert.Equal(t, "keep the old flag name", a.Text)
@@ -78,7 +78,7 @@ func TestTodoDecidedNeedsItsReason(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "decided", "use sqlite", "--reason", "one file")
 	require.NoError(t, err)
 
-	a, err = askStore(c).Get("A-2")
+	a, err = AskStore(c).Get("A-2")
 	require.NoError(t, err)
 	assert.Equal(t, "dev", a.Role)
 	assert.Equal(t, "dev", a.By)
@@ -97,7 +97,7 @@ func TestTodoDecidedIsNeitherAddedNorEdited(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "edit", "A-1", "--rec", "yes", "--blocks", "dev")
 	require.ErrorContains(t, err, "not edited")
 
-	a, err := askStore(mustCrew(t, file)).Get("A-1")
+	a, err := AskStore(mustCrew(t, file)).Get("A-1")
 	require.NoError(t, err)
 	assert.Equal(t, asks.Decided, a.Kind, "an edit never turns it into a decision")
 	assert.Empty(t, a.Blocks)
@@ -108,7 +108,7 @@ func TestTodoDecidedIsNeitherAddedNorEdited(t *testing.T) {
 func TestTodoListsDecidedLast(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := AskStore(c)
 	now := time.Now()
 
 	add := func(a asks.Ask, age time.Duration) string {
@@ -210,7 +210,7 @@ func TestTodoDecidedFineIsQuiet(t *testing.T) {
 		require.NoError(t, err, tc.action)
 		assert.Equal(t, id+" · "+tc.action+" · reviewed, nothing queued\n", out)
 
-		a, err := askStore(mustCrew(t, file)).Get(id)
+		a, err := AskStore(mustCrew(t, file)).Get(id)
 		require.NoError(t, err)
 		assert.Equal(t, tc.state, a.State)
 		assert.Equal(t, "owner", a.ClosedBy)
@@ -247,7 +247,7 @@ func TestTodoDecidedParkIsQuiet(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "use sqlite · from A-1", "the item is on the parked list all the same")
 
-	a, err := askStore(mustCrew(t, file)).Get("A-1")
+	a, err := AskStore(mustCrew(t, file)).Get("A-1")
 	require.NoError(t, err)
 	assert.Equal(t, asks.Parked, a.State)
 }
@@ -270,7 +270,7 @@ func TestTodoDecidedClosedByARoleIsNotSilent(t *testing.T) {
 	assert.Contains(t, dispatcherNotes(t, file),
 		"dev: A-1 · done — decided: first call (the owner's answer in chat, recorded by dev)")
 
-	a, err := askStore(mustCrew(t, file)).Get("A-1")
+	a, err := AskStore(mustCrew(t, file)).Get("A-1")
 	require.NoError(t, err)
 	assert.Equal(t, asks.Done, a.State)
 	assert.Equal(t, "role dev", a.ClosedBy, "it is a role's close, not the owner's")
@@ -315,7 +315,7 @@ func TestTodoDecidedFineThroughAPluginIsQuiet(t *testing.T) {
 	assert.Equal(t, "A-1 · done · reviewed, nothing queued\n", out)
 	assert.Empty(t, dispatcherNotes(t, file))
 
-	a, err := askStore(mustCrew(t, file)).Get("A-1")
+	a, err := AskStore(mustCrew(t, file)).Get("A-1")
 	require.NoError(t, err)
 	assert.Equal(t, "plugin pager", a.ClosedBy)
 }
@@ -324,7 +324,7 @@ func TestTodoDecidedFineThroughAPluginIsQuiet(t *testing.T) {
 // reads it as closed, not as waiting for review.
 func TestTodoDecidedExpiresPastAWeek(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
-	store := askStore(mustCrew(t, file))
+	store := AskStore(mustCrew(t, file))
 	now := time.Now()
 
 	stale, err := store.Add(asks.Ask{Kind: asks.Decided, Text: "stale call", Reason: "why", Role: "dev"}, now.Add(-8*24*time.Hour))
@@ -385,7 +385,7 @@ func TestTodoDecidedAnswerQueuesTheRedo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "A-1 · answer · queued for the dispatcher\n", out)
 
-	a, err := askStore(mustCrew(t, file)).Get("A-1")
+	a, err := AskStore(mustCrew(t, file)).Get("A-1")
 	require.NoError(t, err)
 	assert.Equal(t, asks.Answered, a.State)
 	assert.Equal(t, "rename it after all", a.Answer)
@@ -424,7 +424,7 @@ func TestTodoDecidedAboutAWaitingTaskLeavesTheTask(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "answer", "A-2", "use us-east")
 	require.NoError(t, err)
 
-	tk, err := taskStore(c).Get("T-1")
+	tk, err := TaskStore(c).Get("T-1")
 	require.NoError(t, err)
 	assert.True(t, tk.Answered.IsZero(), "reviewing a decision is no answer to the task's question")
 
@@ -597,7 +597,7 @@ func TestUIDecidedHoldsNothingAndIsNotCounted(t *testing.T) {
 // beat with none to close takes no lock and logs nothing.
 func TestDecidedBeatExpiresPastAWeek(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
-	store := askStore(mustCrew(t, file))
+	store := AskStore(mustCrew(t, file))
 	now := time.Now()
 
 	stale, err := store.Add(asks.Ask{Kind: asks.Decided, Text: "stale call", Reason: "why", Role: "dev"}, now.Add(-8*24*time.Hour))
@@ -629,12 +629,12 @@ func TestDecidedBeatExpiresPastAWeek(t *testing.T) {
 func TestTodoBeatClosesACheckWithItsParkedTwin(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := AskStore(c)
 	now := time.Now()
 
-	one, err := laterStore(c).Add(later.Item{Text: "the holding page"}, now)
+	one, err := LaterStore(c).Add(later.Item{Text: "the holding page"}, now)
 	require.NoError(t, err)
-	two, err := laterStore(c).Add(later.Item{Text: "the site brief"}, now)
+	two, err := LaterStore(c).Add(later.Item{Text: "the site brief"}, now)
 	require.NoError(t, err)
 
 	single, err := store.Add(asks.Ask{Kind: asks.Check, Title: "acme.example is still on the holding page (" + one.ID + ")", By: "alarm"}, now)
@@ -685,7 +685,7 @@ func TestPluginsAreNotToldOfAQuietNotice(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
 
-	_, err := askStore(c).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work", Title: "Done: the board",
+	_, err := AskStore(c).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Role: "zmina", By: "zmina work", Title: "Done: the board",
 		Text: "Done check: it shows", Quiet: true}, time.Now())
 	require.NoError(t, err)
 

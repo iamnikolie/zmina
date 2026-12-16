@@ -187,7 +187,7 @@ func TestChatSnapshotCallsAnUnclearLineUnconfirmedNotFailed(t *testing.T) {
 
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
-	require.NoError(t, c.withState(func(s *shift.Shift) error {
+	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
 		rs.LastSession, rs.LastRuntime = "session", "claude"
 		rs.ChatReceipts[0].Session, rs.ChatReceipts[1].Session = "session", "session"
@@ -210,7 +210,7 @@ func TestChatSnapshotCallsAnUnclearLineUnconfirmedNotFailed(t *testing.T) {
 	require.NoError(t, err, "the owner can set a line aside that may have reached the role")
 
 	// Looked at and set aside: it no longer counts as a line that needs attention; the one that only failed stays.
-	require.NoError(t, c.readState(func(s *shift.Shift) error {
+	require.NoError(t, c.ReadState(func(s *shift.Shift) error {
 		failed := s.State.Role("dev").Failed
 		require.Len(t, failed, 1)
 		require.Equal(t, "tmux refused", failed[0].Error)

@@ -27,7 +27,7 @@ func (a *app) localItems(key, list string) ([]byte, error) {
 
 	out := map[string]board.ItemCard{}
 
-	err = c.readState(func(s *shift.Shift) error {
+	err = c.ReadState(func(s *shift.Shift) error {
 		var x *board.ItemIndex
 
 		for _, id := range ids {

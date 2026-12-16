@@ -82,7 +82,7 @@ func (a *app) acrossOf(s *shift.Shift, role, node, what string) (*acrossFrom, er
 	if fr, err := s.Role(s.By); err != nil || !s.Crew.PlacedHere(fr) {
 		return nil, fmt.Errorf("%s is placed on %s: %s goes from a role of this crew placed here, as itself ($ZMINA_ROLE), "+
 			"and %q is none; the owner reaches it with zmina attach %s %s", role, node, what, s.By,
-			mesh.Address{Node: node, Crew: a.crewKey()}, role)
+			mesh.Address{Node: node, Crew: a.CrewKey()}, role)
 	}
 
 	return a.acrossFromHere(s, node, role+" is placed on "+node, what)
@@ -102,7 +102,7 @@ func (a *app) acrossFromHere(s *shift.Shift, node, head, what string) (*acrossFr
 
 	// The receipts and the answer come back to the crew the address names: that has to be this crew file, registered here
 	// under that name, never a name taken from the file's own name or another crew's.
-	key := a.crewKey()
+	key := a.CrewKey()
 	if reg, err := localCrew(key); err != nil || !sameFile(reg.Path, s.Crew.Path) {
 		return nil, fmt.Errorf("%s: %s goes from a crew registered on this node, and %s is not one "+
 			"(its answer and receipts come back to the crew of that name here); register it as ~/.zmina/<name>/crew.yaml",
@@ -299,7 +299,7 @@ func (a *app) crewLineWhere(rec message.CrewLineOut) string {
 
 // sameFile reports whether two paths name one file: the same path, or the same file through a link.
 func sameFile(x, y string) bool {
-	if samePath(x, y) {
+	if SamePath(x, y) {
 		return true
 	}
 
@@ -372,7 +372,7 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 
 	queuedNow := false
 
-	err = a.forCrew(c.Path).withState(func(s *shift.Shift) error {
+	err = a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
 		text, facts := crewLineText(b.FromRole, from.Node, p), shift.Facts{From: b.FromRole + "@" + from.Node}
 
 		// The node the line was taken on: this crew's own, or, for a line from another crew, this node itself, whose crew may
@@ -472,7 +472,7 @@ func (a *app) takeCrewLine(key string, from mesh.Address, id string, b mesh.Crew
 
 	// The queued stage is committed now: its receipt goes at once, so the writer's pull in this session takes it.
 	if queuedNow {
-		_ = a.forCrew(c.Path).withState(a.reconcileMessages)
+		_ = a.forCrew(c.Path).WithState(a.reconcileMessages)
 	}
 
 	return nil
@@ -586,7 +586,7 @@ func (a *app) takeCrewReceipt(key string, from mesh.Address, b mesh.CrewBody) er
 		return refusedf("receipt: %v", err)
 	}
 
-	return a.forCrew(c.Path).withState(func(s *shift.Shift) error {
+	return a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
 		// A refusal of a batch for home's dispatcher is the pass's: what it held is acted on here, never dropped.
 		if from.Crew == key {
 			if me, err := openNode(); err == nil {

@@ -46,13 +46,13 @@ func (a *app) loopBeat(now time.Time) {
 		due bool
 	)
 
-	if a.readState(func(s *shift.Shift) error {
+	if a.ReadState(func(s *shift.Shift) error {
 		c = s.Crew
 		if !loopRunsHere(c) || !s.State.Stopped.IsZero() || c.IsRetired() {
 			return nil
 		}
 
-		tasks, _, err := taskStore(c).ScanFiles()
+		tasks, _, err := TaskStore(c).ScanFiles()
 		if err != nil {
 			return err
 		}
@@ -423,7 +423,7 @@ type loopCrew struct {
 // Tasks is every task of the ledger, or an error naming the files that do not read: a review that did not load may be the
 // one that rejects, so the loop takes nothing from a ledger it cannot read whole.
 func (lc *loopCrew) Tasks() ([]task.Task, error) {
-	return wholeLedger(taskStore(lc.c).ScanFiles())
+	return wholeLedger(TaskStore(lc.c).ScanFiles())
 }
 
 // errLedgerPartial is a ledger with task files that do not read; the pass takes nothing and says so.
@@ -442,12 +442,12 @@ func wholeLedger(tasks []task.Task, bad map[string]string, err error) ([]task.Ta
 	return tasks, err
 }
 
-func (lc *loopCrew) Get(id string) (task.Task, error) { return taskStore(lc.c).Get(id) }
+func (lc *loopCrew) Get(id string) (task.Task, error) { return TaskStore(lc.c).Get(id) }
 
 // Put records what the loop did on the task as it is now: its loop record, and where its merge put the work when the task has no
 // record of that yet. The rest of the task is not the loop's, and stays as whoever changed it meanwhile left it.
 func (lc *loopCrew) Put(t task.Task) error {
-	return lc.a.withState(func(s *shift.Shift) error {
+	return lc.a.WithState(func(s *shift.Shift) error {
 		cur, err := s.Tasks.Get(t.ID)
 		if err != nil {
 			return err
@@ -457,7 +457,7 @@ func (lc *loopCrew) Put(t task.Task) error {
 		if err := s.Tasks.Put(cur); err != nil {
 			return err
 		}
-		return workops.GateFailed(s, nodeHere(), lc.a.crewKey(), cur)
+		return workops.GateFailed(s, nodeHere(), lc.a.CrewKey(), cur)
 	})
 }
 
@@ -472,8 +472,8 @@ func loopTake(cur *task.Task, t task.Task) {
 // Merge runs fn holding the state's lock, which every change of the ledger takes: with the tasks as they are, and whether the
 // crew as its file says now still runs this loop.
 func (lc *loopCrew) Merge(fn func([]task.Task, bool) (*task.Task, error)) error {
-	return lc.a.withState(func(s *shift.Shift) error {
-		tasks, err := wholeLedger(taskStore(s.Crew).ScanFiles())
+	return lc.a.WithState(func(s *shift.Shift) error {
+		tasks, err := wholeLedger(TaskStore(s.Crew).ScanFiles())
 		if err != nil {
 			return err
 		}
@@ -500,7 +500,7 @@ func (lc *loopCrew) Merge(fn func([]task.Task, bool) (*task.Task, error)) error 
 // task is urgent: while background work waits for its role's plan's pace, the task waits on the pace instead (task.Paced, as
 // background), and the ticker hands it once background work goes again (paceBeat).
 func (lc *loopCrew) SendBack(t task.Task, why string) error {
-	return lc.a.withState(func(s *shift.Shift) error {
+	return lc.a.WithState(func(s *shift.Shift) error {
 		s.By = "ticker"
 
 		// A journal written before a restart may already have recorded the
@@ -512,7 +512,7 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 		if cur.State != task.Done || t.Loop == nil || !cur.Loop.Took(t.Loop.Head) || cur.Loop.Merge != "" {
 			return nil
 		}
-		if err := workops.GateFailed(s, nodeHere(), lc.a.crewKey(), cur); err != nil {
+		if err := workops.GateFailed(s, nodeHere(), lc.a.CrewKey(), cur); err != nil {
 			return err
 		}
 		t = cur
@@ -522,7 +522,7 @@ func (lc *loopCrew) SendBack(t task.Task, why string) error {
 			}
 		}
 
-		back, err := lc.a.ledger(s).Set(t.ID, ledger.Change{State: task.Open, Note: why, By: "zmina"})
+		back, err := lc.a.Ledger(s).Set(t.ID, ledger.Change{State: task.Open, Note: why, By: "zmina"})
 		if err != nil {
 			return err
 		}
@@ -556,7 +556,7 @@ func loopLogLine(why string) string {
 // paceBack is SendBack while background work waits for the pace: the task is reopened waiting on the pace, as background work, with
 // why as its note, and not handed.
 func (lc *loopCrew) paceBack(s *shift.Shift, t task.Task, why string, p task.Paced) error {
-	back, err := lc.a.ledger(s).Set(t.ID, ledger.Change{State: task.Waiting, On: task.PacedOn, Note: why, By: "zmina"})
+	back, err := lc.a.Ledger(s).Set(t.ID, ledger.Change{State: task.Waiting, On: task.PacedOn, Note: why, By: "zmina"})
 	if err != nil {
 		return err
 	}
@@ -579,7 +579,7 @@ func (lc *loopCrew) paceBack(s *shift.Shift, t task.Task, why string, p task.Pac
 func (lc *loopCrew) Ask(t task.Task, title, text string) (string, error) {
 	var id string
 
-	err := lc.a.withState(func(s *shift.Shift) error {
+	err := lc.a.WithState(func(s *shift.Shift) error {
 		ask, err := s.Asks.Add(asks.Ask{Kind: asks.Check, Role: "zmina", By: "zmina loop", Task: t.ID, Project: t.Project,
 			Title: title, Text: text}, time.Now())
 		id = ask.ID
@@ -593,7 +593,7 @@ func (lc *loopCrew) Ask(t task.Task, title, text string) (string, error) {
 func (lc *loopCrew) AskOpen(id string) bool {
 	open := true
 
-	_ = lc.a.readState(func(s *shift.Shift) error {
+	_ = lc.a.ReadState(func(s *shift.Shift) error {
 		open = slices.ContainsFunc(s.Asks.Pending(), func(a asks.Ask) bool { return a.ID == id })
 
 		return nil
@@ -608,7 +608,7 @@ func (lc *loopCrew) AskOpen(id string) bool {
 func (lc *loopCrew) File(t task.Task, title, asked string) (string, error) {
 	var id string
 
-	err := lc.a.withState(func(s *shift.Shift) error {
+	err := lc.a.WithState(func(s *shift.Shift) error {
 		s.By = "zmina"
 		role, text := throughLead(s, route.Base(t.Role), asked)
 
@@ -659,7 +659,7 @@ func (lc *loopCrew) Active(title string) (string, bool) {
 
 // Tell queues a line for role about the task id; the ticker types it when the role is idle.
 func (lc *loopCrew) Tell(role, id, text string) error {
-	return lc.a.withState(func(s *shift.Shift) error {
+	return lc.a.WithState(func(s *shift.Shift) error {
 		s.By = "zmina"
 
 		return s.QueueFrom(role, text, shift.Facts{From: "zmina", Task: id})
@@ -667,7 +667,7 @@ func (lc *loopCrew) Tell(role, id, text string) error {
 }
 
 func (lc *loopCrew) Log(role, kind, id, detail string) {
-	_ = lc.a.withState(func(s *shift.Shift) error {
+	_ = lc.a.WithState(func(s *shift.Shift) error {
 		s.Log(role, kind, id, detail)
 
 		return nil

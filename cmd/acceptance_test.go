@@ -73,7 +73,7 @@ func (r *acceptRace) setDelivery(fn func(d *task.Delivery)) {
 	a := r.n.app(&out, &errb)
 	a.CrewFile = r.file
 
-	require.NoError(r.t, a.withState(func(s *shift.Shift) error {
+	require.NoError(r.t, a.WithState(func(s *shift.Shift) error {
 		tk, err := s.Tasks.Get("T-1")
 		require.NoError(r.t, err)
 		fn(tk.Delivery)
@@ -159,7 +159,7 @@ func TestAcceptWaitLetsTheStateLockGoBetweenTries(t *testing.T) {
 
 		a := r.n.app(&out, &errb)
 		a.CrewFile = r.file
-		require.NoError(t, a.withState(func(*shift.Shift) error { return nil }))
+		require.NoError(t, a.WithState(func(*shift.Shift) error { return nil }))
 
 		if sleeps == 2 {
 			r.record()

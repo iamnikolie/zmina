@@ -113,7 +113,7 @@ func (a *app) pluginLsCommand() *cobra.Command {
 		Short: "The crew's plugins: each one's program (or not found), the events it is told of, and how its last run ended",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}
@@ -206,7 +206,7 @@ func (a *app) pluginTestCommand() *cobra.Command {
 				return fmt.Errorf("zmina plugin test is the owner's; a role (%s) does not run it", role)
 			}
 
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}
@@ -303,7 +303,7 @@ func (a *app) pluginDeliverCommand() *cobra.Command {
 			// page him as it likes.
 			// The environment names a role; a shared Codex seat's tool has none, and is told over every crew of the node, not the one
 			// --crew names (ownerHand). The ticker's beat runs it as the hand.
-			if err := a.ownerHand("zmina plugin deliver"); err != nil {
+			if err := a.OwnerHand("zmina plugin deliver"); err != nil {
 				return err
 			}
 
@@ -358,7 +358,7 @@ func (a *app) chooseCommand() *cobra.Command {
 // choose answers the question on a role's screen with its numbered choice n, as the arrows and Enter would: zmina keys --choice.
 // dialog is the question's id, refused when the screen shows another; voice a plugin answering in the owner's voice.
 func (a *app) choose(role string, n int, dialog, voice string) error {
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		via, err := a.pluginVoice(s, voice)
 		if err != nil {
 			return err

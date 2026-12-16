@@ -50,7 +50,7 @@ func (a *app) learnExportCommand() *cobra.Command {
 	var probe string
 	c := &cobra.Command{Use: "export-lesson LS-n", Hidden: true, Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := a.ownerHand("learn export-lesson"); err != nil {
+			if err := a.OwnerHand("learn export-lesson"); err != nil {
 				return err
 			}
 			if !mesh.ValidName(probe) {
@@ -108,7 +108,7 @@ func (a *app) readShare(ctx context.Context, place, id, probe string) (lesson.Ex
 }
 
 func (a *app) receiveShare(x lesson.Export, place, id, probe, role, approve string) (shareResult, error) {
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	if err != nil {
 		return shareResult{}, err
 	}
@@ -119,8 +119,8 @@ func (a *app) receiveShare(x lesson.Export, place, id, probe, role, approve stri
 	defer l.Release()
 	s.State = l.State
 	s.FoldWas()
-	a.actAs(s)
-	if err := a.ownerHandIn(s, "learn share"); err != nil {
+	a.ActAs(s)
+	if err := a.OwnerHandIn(s, "learn share"); err != nil {
 		return shareResult{}, err
 	}
 	if _, err := s.Crew.Role(role); err != nil {
@@ -152,7 +152,7 @@ func (a *app) learnShareCommand() *cobra.Command {
 	var asJSON bool
 	c := &cobra.Command{Use: "share [node/]crew LS-n", Short: "Preview a verified rule from another crew and optionally file it for local triage", Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := a.ownerHand("learn share"); err != nil {
+			if err := a.OwnerHand("learn share"); err != nil {
 				return err
 			}
 			if role == "" {

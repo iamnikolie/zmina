@@ -138,8 +138,8 @@ func (a *app) criteriaDraftsCommand() *cobra.Command {
 				path, all = p, true
 			}
 
-			return a.readState(func(s *shift.Shift) error {
-				items, _, err := askStore(s.Crew).Scan()
+			return a.ReadState(func(s *shift.Shift) error {
+				items, _, err := AskStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}
@@ -236,7 +236,7 @@ func (a *app) criteriaChecksCommand() *cobra.Command {
 				return err
 			}
 
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				checks, err := rulework.CriteriaStoreOf(s.Crew).Checks(args[0])
 				if err != nil {
 					return err
@@ -270,7 +270,7 @@ func criteriaCheckRow(s *shift.Shift, ch criteria.Check) string {
 	if ch.Ask != "" {
 		of = " · " + ch.Ask
 
-		if it, err := askStore(s.Crew).Get(ch.Ask); err == nil && it.RuleHidden() {
+		if it, err := AskStore(s.Crew).Get(ch.Ask); err == nil && it.RuleHidden() {
 			outcome = "outcome kept until " + ch.Ask + " is answered"
 		}
 	}

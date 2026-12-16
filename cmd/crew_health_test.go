@@ -22,7 +22,7 @@ func beat(t *testing.T, file string) {
 	t.Helper()
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		s.State.LastTick = s.Now()
 
 		return nil
@@ -33,7 +33,7 @@ func stopped(t *testing.T, file string, at time.Time) {
 	t.Helper()
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		s.State.LastTick, s.State.Stopped = time.Now(), at
 
 		return nil
@@ -130,7 +130,7 @@ func TestTellRefusesACrewThatIsNotRunning(t *testing.T) {
 		{"stopped", func() { stopped(t, ops, time.Now().Add(-49*time.Hour)) }, "stopped 2d ago"},
 		{"silent", func() {
 			a := &app{App: &cli.App{CrewFile: ops, Out: io.Discard, Err: io.Discard}}
-			require.NoError(t, a.withState(func(s *shift.Shift) error {
+			require.NoError(t, a.WithState(func(s *shift.Shift) error {
 				s.State.Stopped, s.State.LastTick = time.Time{}, time.Now().Add(-3*time.Hour)
 
 				return nil
@@ -262,7 +262,7 @@ func TestReportWarnsOfACrewNotRunning(t *testing.T) {
 	// The book says running; the far crew has stopped since.
 	beat(t, far)
 	a := &app{App: &cli.App{CrewFile: far, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Stopped = time.Time{}; return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Stopped = time.Time{}; return nil }))
 
 	_, errOut, err = zm(t, from, "tell", "box/ops", "--report-key", "second", "ready")
 	require.NoError(t, err)
@@ -379,7 +379,7 @@ func TestHealthLeavesTemporaryRolesOut(t *testing.T) {
 	require.NoError(t, err)
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		s.State.Role("dev").Up, s.State.Role("watcher").Up = true, true
 
 		return nil

@@ -47,7 +47,7 @@ func afterMergeCrew(t *testing.T) (string, func(dir string, args ...string) stri
 func afterMergeTask(t *testing.T, file, id string) task.Task {
 	t.Helper()
 
-	tk, err := taskStore(mustCrew(t, file)).Get(id)
+	tk, err := TaskStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 
 	return tk
@@ -119,7 +119,7 @@ func TestAfterMergeCheckThatFailsMakesALinkedTask(t *testing.T) {
 
 	// It ran once: a later beat does nothing more.
 	afterMergeBeatAt(t, file, now.Add(2*time.Hour))
-	_, err = taskStore(mustCrew(t, file)).Get("T-3")
+	_, err = TaskStore(mustCrew(t, file)).Get("T-3")
 	require.Error(t, err)
 
 	out, _, err = zm(t, file, "task", "after-merge", "T-1")
@@ -172,7 +172,7 @@ func TestAfterMergeCheckWaitsForTheDeployAndPasses(t *testing.T) {
 	assert.True(t, am.Ran.Passed())
 	assert.Empty(t, am.FollowUp)
 
-	_, err = taskStore(mustCrew(t, file)).Get("T-2")
+	_, err = TaskStore(mustCrew(t, file)).Get("T-2")
 	require.Error(t, err, "a passed check makes no task")
 }
 
@@ -488,7 +488,7 @@ func TestAfterMergeIsRefusedToAStaleSession(t *testing.T) {
 
 	tk := afterMergeTask(t, file, "T-1")
 	tk.Delivery = &task.Delivery{ID: "pkt-a", Role: "dev", Gen: 2, Session: "new-session", QueuedAt: time.Now().UTC()}
-	require.NoError(t, taskStore(c).Put(tk))
+	require.NoError(t, TaskStore(c).Put(tk))
 
 	asSession(t, "dev", "old-session")
 

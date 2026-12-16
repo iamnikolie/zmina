@@ -29,7 +29,7 @@ func (a *app) todoLiftCommand() *cobra.Command {
 				args[0] = ref.id
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				out, err := a.liftAsk(s, args[0])
 				if err != nil {
 					return err
@@ -47,7 +47,7 @@ func (a *app) todoLiftCommand() *cobra.Command {
 // its id, class and words; a look's shelf counts from the lift (Looked), so it waits its whole shelf on him. The asker is told when
 // it is up.
 func (a *app) liftAsk(s *shift.Shift, id string) (string, error) {
-	store := askStore(s.Crew)
+	store := AskStore(s.Crew)
 
 	ask, err := store.Get(id)
 	if err != nil {
@@ -62,7 +62,7 @@ func (a *app) liftAsk(s *shift.Shift, id string) (string, error) {
 	case to == "":
 		return "", fmt.Errorf("%s is on the owner's list already", ask.ID)
 	case todoflow.BaseRole(s.Crew.Canonical(s.By)) != to:
-		if err := a.ownerHandIn(s, "todo lift of a question addressed to "+to); err != nil {
+		if err := a.OwnerHandIn(s, "todo lift of a question addressed to "+to); err != nil {
 			return "", errors.Join(fmt.Errorf("%s is addressed to %s: %s lifts it, or the owner", ask.ID, to, to), err)
 		}
 	}

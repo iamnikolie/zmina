@@ -55,7 +55,7 @@ func (a *app) learnPass(ctx context.Context, dry, scheduled bool) error {
 		ctx = context.Background()
 	}
 
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil {
 		return err
 	}
@@ -407,8 +407,8 @@ func (a *app) learnAsk(c *crew.Crew, cands []learn.Candidate, rev int) (string, 
 
 	var id string
 
-	err := a.withState(func(s *shift.Shift) error {
-		added, err := askStore(s.Crew).Add(ask, s.Now())
+	err := a.WithState(func(s *shift.Shift) error {
+		added, err := AskStore(s.Crew).Add(ask, s.Now())
 		if err != nil {
 			return err
 		}
@@ -445,7 +445,7 @@ func (a *app) learnExamples(in *learn.Input, first, last string) map[string]map[
 			continue
 		}
 
-		evs, _ := eventLog(c).Read(events.Filter{})
+		evs, _ := EventLog(c).Read(events.Filter{})
 
 		for i := len(evs) - 1; i >= 0; i-- {
 			e := evs[i]
@@ -515,7 +515,7 @@ func (a *app) learnCost(tasks map[string]map[string]bool, since time.Time) []lea
 func learnPlanHeld(a *app, now time.Time) bool {
 	held := false
 
-	_ = a.readState(func(s *shift.Shift) error {
+	_ = a.ReadState(func(s *shift.Shift) error {
 		held = s.PlanHeldFor(limits.PlanClaude, now)
 
 		return nil

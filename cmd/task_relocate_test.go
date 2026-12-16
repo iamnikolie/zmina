@@ -43,7 +43,7 @@ func repoOf(t *testing.T, sc *sweepCrew, id string) string {
 	c, err := crew.Load(sc.file)
 	require.NoError(t, err)
 
-	tk, err := taskStore(c).Get(id)
+	tk, err := TaskStore(c).Get(id)
 	require.NoError(t, err)
 
 	return tk.Repo
@@ -77,7 +77,7 @@ func TestGCGroupsTheTasksOfARepositoryThatMoved(t *testing.T) {
 	assert.NotContains(t, out, "cannot change to")
 	// A later daily sweep still sees the missing repository, but does not repeat its diagnostic.
 	a := &app{App: &cli.App{CrewFile: sc.file, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.WorktreeGCAt = time.Time{}; return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.WorktreeGCAt = time.Time{}; return nil }))
 	out, _, err = zm(t, sc.file, "tick")
 	require.NoError(t, err)
 	assert.NotContains(t, out, "repository moved or gone:")
@@ -178,7 +178,7 @@ func TestGCDropGoneDropsTheRecordsOfWhatIsGone(t *testing.T) {
 	c, err := crew.Load(sc.file)
 	require.NoError(t, err)
 
-	tk, err := taskStore(c).Get("T-2")
+	tk, err := TaskStore(c).Get("T-2")
 	require.NoError(t, err)
 	assert.NotEmpty(t, tk.Worktree, "a dry run drops nothing")
 
@@ -187,7 +187,7 @@ func TestGCDropGoneDropsTheRecordsOfWhatIsGone(t *testing.T) {
 	assert.Contains(t, out, "T-2: dropped the worktree record of ")
 	assert.Contains(t, out, "removed 0, dropped 1 worktree records, kept 2")
 
-	tk, err = taskStore(c).Get("T-2")
+	tk, err = TaskStore(c).Get("T-2")
 	require.NoError(t, err)
 	assert.Empty(t, tk.Worktree)
 	assert.Empty(t, tk.Branch)

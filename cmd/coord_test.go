@@ -28,7 +28,7 @@ func coordTask(t *testing.T, file string, tk task.Task) task.Task {
 	l, err := shift.Lock(c.StateDir())
 	require.NoError(t, err)
 	defer l.Release()
-	saved, err := taskStore(c).Add(tk, time.Now())
+	saved, err := TaskStore(c).Add(tk, time.Now())
 	require.NoError(t, err)
 	return saved
 }
@@ -66,7 +66,7 @@ func TestCoordWaitGuardAndCrossCrewTransition(t *testing.T) {
 func TestCoordCoverageAndStopPreview(t *testing.T) {
 	file := routeCrew(t, "")
 	c := mustCrew(t, file)
-	ts := taskStore(c)
+	ts := TaskStore(c)
 	l, err := shift.Lock(c.StateDir())
 	require.NoError(t, err)
 	now := time.Now()
@@ -188,7 +188,7 @@ func TestCoordAgreementTracksAnAssignedReview(t *testing.T) {
 		review.State = task.Done
 		review.Closed = &task.Closure{State: task.Done, At: time.Now()}
 		review.Review.Verdict = verdict
-		require.NoError(t, taskStore(c).Put(review))
+		require.NoError(t, TaskStore(c).Put(review))
 	}
 	update(task.VerdictAccept)
 	ready := current()

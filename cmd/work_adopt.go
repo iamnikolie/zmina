@@ -29,7 +29,7 @@ func (a *app) workOwnerlessCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var items []workops.LooseItem
 
-			err := a.readState(func(s *shift.Shift) error {
+			err := a.ReadState(func(s *shift.Shift) error {
 				ctx, cancel := context.WithTimeout(cmd.Context(), workops.OwnerlessTimeout)
 				defer cancel()
 
@@ -66,7 +66,7 @@ func (a *app) workOwnerlessCommand() *cobra.Command {
 				return nil
 			}
 
-			return a.withState(func(s *shift.Shift) error { return a.adoptPile(s, items) })
+			return a.WithState(func(s *shift.Shift) error { return a.adoptPile(s, items) })
 		},
 	}
 
@@ -193,7 +193,7 @@ func (a *app) workAdoptCommand() *cobra.Command {
 				return err
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				store := workStore(s.Crew)
 
 				w, err := store.Get(args[0])
@@ -269,7 +269,7 @@ func (a *app) ownerlessBeat(parent context.Context, s *shift.Shift) []string {
 	var fresh []workops.LooseItem
 
 	for _, l := range items {
-		if firstNoiseNotice(s.Crew.StateDir(), "ownerless", l.Key()) {
+		if FirstNoiseNotice(s.Crew.StateDir(), "ownerless", l.Key()) {
 			fresh = append(fresh, l)
 		}
 	}
@@ -291,7 +291,7 @@ func (a *app) ownerlessBeat(parent context.Context, s *shift.Shift) []string {
 		"--branch <name> gives one its work", len(fresh), txt.Plural(len(fresh), "branch or worktree", "branches and worktrees"),
 		strings.Join(names, ", "))
 
-	err = a.withState(func(s *shift.Shift) error {
+	err = a.WithState(func(s *shift.Shift) error {
 		_, err := s.Note("worktree sweep", text, false)
 
 		return err

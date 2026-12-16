@@ -53,9 +53,9 @@ func (a *app) criteriaSetCommand() *cobra.Command {
 				return errors.New("give the criteria with --file <path>, or --file - for stdin")
 			}
 
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				// What a checker holds work to is the owner's word: a role that wrote it would judge its own case.
-				if err := a.ownerHandIn(s, "zmina criteria set"); err != nil {
+				if err := a.OwnerHandIn(s, "zmina criteria set"); err != nil {
 					return err
 				}
 
@@ -104,7 +104,7 @@ func (a *app) criteriaLsCommand() *cobra.Command {
 		Short: "List the kinds with criteria: the latest version, its sum and age, how many versions",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				st := a.criteriaStore(s)
 
 				kinds, err := st.Kinds()
@@ -150,7 +150,7 @@ func (a *app) criteriaShowCommand() *cobra.Command {
 		Short: "Print a kind's criteria: the latest version, or --version n",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				st := a.criteriaStore(s)
 
 				var (
@@ -207,7 +207,7 @@ func (a *app) criteriaCheckCommand() *cobra.Command {
 				return err
 			}
 
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				ask, err := a.criteriaCheckAsk(s, cmd.Flags().Changed("model") || cmd.Flags().Changed("budget"), taskID, author)
 				if err != nil {
 					return err
@@ -268,7 +268,7 @@ func (a *app) criteriaCheckAsk(s *shift.Shift, tuned bool, taskID, author string
 	role := shift.RoleOf(by)
 
 	if tuned || (author != "" && author != role) {
-		if err := a.ownerHandIn(s, "naming a check's author, model or budget"); err != nil {
+		if err := a.OwnerHandIn(s, "naming a check's author, model or budget"); err != nil {
 			return criteria.Ask{}, err
 		}
 	}
@@ -280,7 +280,7 @@ func (a *app) criteriaCheckAsk(s *shift.Shift, tuned bool, taskID, author string
 	if taskID != "" {
 		var err error
 
-		t, err = taskStore(s.Crew).Get(taskID)
+		t, err = TaskStore(s.Crew).Get(taskID)
 		if err != nil {
 			return criteria.Ask{}, err
 		}

@@ -183,7 +183,7 @@ func (a *app) moveTake(ctx context.Context, call mesh.MoveCall) (move.TakeAnswer
 		// other node alone and the abort finds nothing here. After the receipt there is nothing to take away: the take is finished by
 		// the next one.
 		if !died(err) && !receipted {
-			if cerr := a.withState(func(s *shift.Shift) error { return a.cleanupTake(s, marker) }); cerr != nil {
+			if cerr := a.WithState(func(s *shift.Shift) error { return a.cleanupTake(s, marker) }); cerr != nil {
 				err = fmt.Errorf("%w (and what the take made could not be taken away: %v; zmina seat move %s %s --abort %s does)", err, cerr, role, me.Name, b.Move)
 			}
 		}
@@ -207,7 +207,7 @@ func (a *app) takeWork(ctx context.Context, b move.Bundle, by string, repos []st
 		return err
 	}
 
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		layout := s.Crew.Layout()
 
 		if err := move.RefuseCancelled(layout, b.Move); err != nil {
@@ -279,7 +279,7 @@ func (a *app) takeWork(ctx context.Context, b move.Bundle, by string, repos []st
 func takeRepos(cr *crew.Crew, b move.Bundle, node string) ([]string, error) {
 	var known []task.Task
 
-	if all, err := taskStore(cr).All(); err == nil {
+	if all, err := TaskStore(cr).All(); err == nil {
 		known = all
 	}
 
@@ -326,7 +326,7 @@ func takeMarker(b move.Bundle, repos []string) move.Taking {
 // a cancel that comes next finds it, and a cancel that came before it is found. What a take of the same move that was cut short made
 // goes first; a marker of another move's take refuses this one. The caller holds the move's lock.
 func (a *app) markTake(marker move.Taking) error {
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		layout, role := s.Crew.Layout(), marker.Role
 
 		if err := move.RefuseCancelled(layout, marker.ID); err != nil {
@@ -416,7 +416,7 @@ func (a *app) moveTaken(ctx context.Context, cr *crew.Crew, call mesh.MoveCall, 
 	defer release()
 
 	if b, err := move.ParseBundle(call.Payload); err == nil && b.Move == call.Move && b.Role == call.Role {
-		err := a.withState(func(s *shift.Shift) error {
+		err := a.WithState(func(s *shift.Shift) error {
 			sum, err := a.placeRole(s.Crew, b.Role, b.From, rec.Node, b.Base, b.After, call.By)
 			if err != nil {
 				return err
@@ -521,7 +521,7 @@ func (a *app) moveStart(layout crew.Layout, ans move.TakeAnswer) move.TakeAnswer
 		return ans
 	}
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		// The role came here on purpose: a hold from an earlier time it was put down on this node (a move away) is lifted.
 		rs := s.State.Role(ans.Role)
 		rs.Held, rs.Broken = false, false

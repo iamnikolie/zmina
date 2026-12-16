@@ -62,7 +62,7 @@ func (a *app) seatHopCommand() *cobra.Command {
 
 			// Calling a hop off without the other node's word may leave the role on two nodes: the owner's hand alone does it.
 			if force {
-				if err := a.ownerHand("zmina seat hop --abort --force"); err != nil {
+				if err := a.OwnerHand("zmina seat hop --abort --force"); err != nil {
 					return err
 				}
 			}
@@ -108,7 +108,7 @@ func (a *app) hopWho(args []string) (role, node, by string, err error) {
 		return role, node, self, nil
 	}
 
-	if err := a.ownerHand("zmina seat hop <role> <node>"); err != nil {
+	if err := a.OwnerHand("zmina seat hop <role> <node>"); err != nil {
 		return "", "", "", fmt.Errorf("%w; a role hops itself with zmina seat hop <node>", err)
 	}
 
@@ -140,7 +140,7 @@ func hopRefusal(cr *crew.Crew, role, node string) string {
 // hopAsk keeps the request of a hop and returns: the ticker begins it at the role's next idle moment. The same request again is
 // the same hop.
 func (a *app) hopAsk(role, node, by string) error {
-	cr, err := a.loadCrew()
+	cr, err := a.LoadCrew()
 	if err != nil {
 		return err
 	}
@@ -168,7 +168,7 @@ func (a *app) hopAsk(role, node, by string) error {
 		again bool
 	)
 
-	err = a.withState(func(s *shift.Shift) error {
+	err = a.WithState(func(s *shift.Shift) error {
 		cr := s.Crew
 		layout := cr.Layout()
 
@@ -447,7 +447,7 @@ func (a *app) hopBegin(ask move.HopAsk) (begun bool, why string, err error) {
 	// drop is returned after it.
 	var dropped error
 
-	err = a.withState(func(s *shift.Shift) error {
+	err = a.WithState(func(s *shift.Shift) error {
 		cr, role := s.Crew, ask.Role
 		layout := cr.Layout()
 
@@ -626,7 +626,7 @@ func (a *app) hopDrive(ctx context.Context, j move.Journal) (string, error) {
 		return "", err
 	}
 
-	raw, err := me.RoleHop(ctx, a.transport(), j.To, mesh.HopSend{Crew: a.crewKey(), Role: j.Role, Action: "take", Move: j.ID, Payload: j.Bundle})
+	raw, err := me.RoleHop(ctx, a.transport(), j.To, mesh.HopSend{Crew: a.CrewKey(), Role: j.Role, Action: "take", Move: j.ID, Payload: j.Bundle})
 	if errors.Is(err, mesh.ErrNotSent) {
 		// The take never left this node: the target holds nothing of it, and the role goes on here.
 		j.Hop.TakeSent = false
@@ -681,7 +681,7 @@ func (a *app) hopWaitLocked(ctx context.Context, me *mesh.Node, j move.Journal) 
 		return "", nil
 	}
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		again, open, err := move.Open(s.Crew.Layout(), j.Role)
 		if err != nil || !open || again.ID != j.ID {
 			return err
@@ -708,7 +708,7 @@ func (a *app) hopWaitLocked(ctx context.Context, me *mesh.Node, j move.Journal) 
 // target is asked to call the take off, and says whether it took the role (the hop ends here), took nothing (the hop is called off and
 // the role goes on here), or is still taking it (the next beat asks again). It runs under the move's lock.
 func (a *app) hopSettle(ctx context.Context, me *mesh.Node, j move.Journal, taken error) (string, error) {
-	raw, err := me.RoleHop(ctx, a.transport(), j.To, mesh.HopSend{Crew: a.crewKey(), Role: j.Role, Action: "cancel", Move: j.ID})
+	raw, err := me.RoleHop(ctx, a.transport(), j.To, mesh.HopSend{Crew: a.CrewKey(), Role: j.Role, Action: "cancel", Move: j.ID})
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", nil
@@ -772,7 +772,7 @@ func (a *app) hopCommitLocked(ctx context.Context, j move.Journal, ans move.Take
 
 	var refs []move.RefAt
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		layout := s.Crew.Layout()
 
 		again, open, err := move.Open(layout, j.Role)
@@ -854,7 +854,7 @@ func (a *app) hopAbortLocked(ctx context.Context, role, id, why string) (string,
 		line string
 	)
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		layout := s.Crew.Layout()
 
 		j, open, err := move.Open(layout, role)
@@ -978,7 +978,7 @@ func (a *app) hopAbortCommand(ctx context.Context, role, id, by string, force bo
 			return fmt.Errorf("no hop %s of %s is open on this node", id, role)
 		}
 
-		err = a.withState(func(s *shift.Shift) error {
+		err = a.WithState(func(s *shift.Shift) error {
 			// Read again under the lock: a hop begun since is called off as one, not as a request.
 			if j, open, err := move.Open(layout, role); err != nil {
 				return err

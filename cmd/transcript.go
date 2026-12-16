@@ -157,6 +157,6 @@ func (a *app) sendTranscript(ctx context.Context, me *mesh.Node, cr *crew.Crew, 
 		return mesh.TranscriptResult{}, err
 	}
 
-	return me.SendTranscript(ctx, a.transport(), node, mesh.TranscriptSend{Crew: a.crewKey(), Role: name, Session: session,
+	return me.SendTranscript(ctx, a.transport(), node, mesh.TranscriptSend{Crew: a.CrewKey(), Role: name, Session: session,
 		Transfer: transfer, Data: b.Data})
 }

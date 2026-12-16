@@ -30,7 +30,7 @@ func TestArchivedResultAndCheckpointAreStillRead(t *testing.T) {
 	require.NoError(t, err)
 
 	old := time.Now().UTC().Add(-90 * 24 * time.Hour)
-	store := taskStore(c)
+	store := TaskStore(c)
 
 	tk, err := store.Get("T-1")
 	require.NoError(t, err)
@@ -83,7 +83,7 @@ func TestArchivedResultAndCheckpointAreStillRead(t *testing.T) {
 	_, errOut, err := zm(t, file, "task", "new", "--route", "--after", "T-1", "the second piece")
 	require.NoError(t, err, errOut)
 
-	_, err = laterStore(c).Add(later.Item{Text: "go on from the checkpoint", Checkpoint: tk.Checkpoint}, time.Now())
+	_, err = LaterStore(c).Add(later.Item{Text: "go on from the checkpoint", Checkpoint: tk.Checkpoint}, time.Now())
 	require.NoError(t, err)
 	read("later", "take", "L-1", "dev")
 

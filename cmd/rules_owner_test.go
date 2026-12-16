@@ -111,7 +111,7 @@ func TestReadRuleTakesTheModeFromTheFileNow(t *testing.T) {
 func TestRuleAcceptReviewClosedByTheAuthorFails(t *testing.T) {
 	file := ruleCrew(t, "shadow", task.VerdictAccept)
 
-	store := taskStore(mustCrew(t, file))
+	store := TaskStore(mustCrew(t, file))
 	rev, err := store.Get("T-2")
 	require.NoError(t, err)
 

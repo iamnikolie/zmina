@@ -212,9 +212,9 @@ func notRunning(to mesh.Address, h mesh.CrewHealth, at time.Time) string {
 	return line
 }
 
-// noCrewFile says which crews exist here when the one asked for does not: on a node whose only crews are named, the
+// NoCrewFile says which crews exist here when the one asked for does not: on a node whose only crews are named, the
 // plain command finds no default crew.
-func noCrewFile(none *crew.NoFileError) error {
+func NoCrewFile(none *crew.NoFileError) error {
 	crews := uiCrews("")
 	if len(crews) == 0 {
 		return none

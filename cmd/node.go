@@ -896,7 +896,7 @@ func (a *app) tellNamesRole(arg string) bool {
 	case 1:
 		head, _, _ := strings.Cut(arg, "/")
 
-		return !known(head) && (head == a.crewKey() || orgops.OrgCrew(me, cr, head))
+		return !known(head) && (head == a.CrewKey() || orgops.OrgCrew(me, cr, head))
 	}
 
 	return true
@@ -939,7 +939,7 @@ func (a *app) tellLine(cmd *cobra.Command, to mesh.Address, words []string, onPu
 	}
 
 	body := strings.Join(strings.Fields(strings.Join(words, " ")), " ")
-	from := mesh.Address{Node: me.Name, Crew: a.crewKey()}
+	from := mesh.Address{Node: me.Name, Crew: a.CrewKey()}
 
 	if !a.ownCrew(me, to) {
 		a.sayContent(body, to)
@@ -1126,10 +1126,10 @@ func (a *app) nodeDrop() *cobra.Command {
 			// environment or the state names positively, never a guess where the state does not read.
 			by := "hand"
 
-			if refused := a.ownerHand("zmina node drop of any line"); refused != nil {
+			if refused := a.OwnerHand("zmina node drop of any line"); refused != nil {
 				who := os.Getenv("ZMINA_ROLE")
 				if who == "" {
-					if err := a.readState(func(s *shift.Shift) error { who = s.By; return nil }); err != nil {
+					if err := a.ReadState(func(s *shift.Shift) error { who = s.By; return nil }); err != nil {
 						cmd.SilenceUsage = true
 
 						return refused
@@ -1143,7 +1143,7 @@ func (a *app) nodeDrop() *cobra.Command {
 					return refused
 				}
 
-				own := me.Name + "/" + a.crewKey()
+				own := me.Name + "/" + a.CrewKey()
 
 				for _, e := range picked {
 					if who == "" || who != cr.Dispatcher || e.From != own {
@@ -1192,8 +1192,8 @@ func queued(me *mesh.Node, id string) bool {
 	return slices.ContainsFunc(out, func(e mesh.Envelope) bool { return e.ID == id })
 }
 
-// crewKey names the crew this command runs for, as other nodes address it: default, or its ~/.zmina/<name>/.
-func (a *app) crewKey() string {
+// CrewKey names the crew this command runs for, as other nodes address it: default, or its ~/.zmina/<name>/.
+func (a *app) CrewKey() string {
 	path := a.CrewPath()
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
@@ -1303,7 +1303,7 @@ func (a *app) noteRemote(c uiCrew, from mesh.Address, id, tellID, body string, s
 	// Not a node: nobody to send a receipt to.
 	me, _ := openNode()
 
-	err := a.forCrew(c.Path).withState(func(s *shift.Shift) error {
+	err := a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
 		if long {
 			if err := s.Inbox.Put(inbox.Entry{ID: id, From: remoteSource(from), Remote: true, Body: body}); err != nil {
 				return err
@@ -1330,7 +1330,7 @@ func (a *app) noteRemote(c uiCrew, from mesh.Address, id, tellID, body string, s
 
 	// The queued stage is committed now: queue its receipt at once, so the sender's pull in this session takes it.
 	if err == nil && me != nil {
-		_ = a.forCrew(c.Path).withState(a.reconcileMessages)
+		_ = a.forCrew(c.Path).WithState(a.reconcileMessages)
 	}
 
 	if err != nil || !long {

@@ -27,7 +27,7 @@ func (a *app) taskReachedCommand() *cobra.Command {
 				return ledger.ErrInCheck
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				t, err := s.Tasks.Get(args[0])
 				if err != nil {
 					return err
@@ -46,7 +46,7 @@ func (a *app) taskReachedCommand() *cobra.Command {
 				}
 
 				if into == "" {
-					tasks, _, err := taskStore(s.Crew).ScanFiles()
+					tasks, _, err := TaskStore(s.Crew).ScanFiles()
 					if err != nil {
 						return err
 					}

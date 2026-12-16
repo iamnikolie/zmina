@@ -37,7 +37,7 @@ func (a *app) localWorkAct(call mesh.WorkCall) (mesh.WorkActResult, error) {
 
 	var res mesh.WorkActResult
 
-	err := c.withState(func(s *shift.Shift) error {
+	err := c.WithState(func(s *shift.Shift) error {
 		s.By = "owner via " + call.From
 
 		var err error

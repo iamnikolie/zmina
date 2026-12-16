@@ -148,7 +148,7 @@ func TestAcceptanceChecksTheActualDelivery(t *testing.T) {
 	workBeatRun(t, file, time.Now())
 	workBeatRun(t, file, time.Now())
 	checks := func() []asks.Ask {
-		items, _, err := askStore(c).Scan()
+		items, _, err := AskStore(c).Scan()
 		require.NoError(t, err)
 		var checks []asks.Ask
 		for _, q := range items {

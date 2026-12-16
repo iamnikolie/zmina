@@ -47,7 +47,7 @@ func TestAnOldYesNeverTakesAnEditedRecommendation(t *testing.T) {
 	assert.Contains(t, err.Error(), "changed since it was shown")
 
 	c := mustCrew(t, file)
-	got, err := askStore(c).Get(id)
+	got, err := AskStore(c).Get(id)
 	require.NoError(t, err)
 	assert.True(t, got.Open(), "nothing was approved")
 	assert.NotContains(t, strings.Join(signalsOf(t, c), "\n"), "yes: red")
@@ -98,7 +98,7 @@ func TestAYesIsOfferedOnlyForARecommendationCarriedWhole(t *testing.T) {
 func TestTodoJSONSaysWhetherTheListIsWhole(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := AskStore(c)
 
 	_, err := store.Add(asks.Ask{Class: asks.Decide, Kind: asks.Decision, Text: "Approve the plan", Rec: "yes"}, time.Now())
 	require.NoError(t, err)
@@ -135,7 +135,7 @@ func TestTodoJSONSaysWhetherTheListIsWhole(t *testing.T) {
 
 	// A task or a parked item that does not read is the same.
 	require.NoError(t, os.Remove(filepath.Join(store.Dir, second.ID+".json")))
-	tasks := taskStore(c)
+	tasks := TaskStore(c)
 	require.NoError(t, os.MkdirAll(tasks.Dir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(tasks.Dir, "T-9.json"), []byte("{"), 0o600))
 
@@ -148,14 +148,14 @@ func TestALapsedLookIsToldOnceTheDispatchersQueueHasRoom(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := AskStore(c)
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Choose a region", Rec: "blue"},
 		time.Now().Add(-8*24*time.Hour))
 	require.NoError(t, err)
 
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		for i := range shift.SignalsMax {
 			s.State.Signals = append(s.State.Signals, fmt.Sprintf("dev: note %d", i))
 		}
@@ -175,7 +175,7 @@ func TestALapsedLookIsToldOnceTheDispatchersQueueHasRoom(t *testing.T) {
 	a.todoBeat(time.Now())
 	assert.NotContains(t, strings.Join(signalsOf(t, c), "\n"), "recommendation taken", "still no room")
 
-	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Signals = nil; return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Signals = nil; return nil }))
 	a.todoBeat(time.Now())
 
 	assert.Contains(t, strings.Join(signalsOf(t, c), "\n"), it.ID+" · lapsed after 7d, recommendation taken: blue")
@@ -197,16 +197,16 @@ func TestALapsedLooksTaskIsSettledOnceItWrites(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := AskStore(c)
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 	old := time.Now().Add(-8 * 24 * time.Hour)
 
-	tk, err := taskStore(c).Add(task.Task{Role: "dev", Asked: "deploy", State: task.Waiting}, old)
+	tk, err := TaskStore(c).Add(task.Task{Role: "dev", Asked: "deploy", State: task.Waiting}, old)
 	require.NoError(t, err)
 	it, err := store.Add(asks.Ask{Kind: asks.Decision, Text: "Deploy now?", Rec: "yes", Role: "dev", Task: tk.ID, Class: asks.Look}, old)
 	require.NoError(t, err)
 
-	dir := taskStore(c).Dir
+	dir := TaskStore(c).Dir
 	require.NoError(t, os.Chmod(dir, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
@@ -226,7 +226,7 @@ func TestALapsedLooksTaskIsSettledOnceItWrites(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, got.Lapse)
 
-	tk, err = taskStore(c).Get(tk.ID)
+	tk, err = TaskStore(c).Get(tk.ID)
 	require.NoError(t, err)
 	assert.False(t, tk.Answered.IsZero(), "the task is settled as answered")
 	assert.Equal(t, "zmina (lapsed)", tk.AnsweredBy)
@@ -256,20 +256,20 @@ func TestALapsedLooksNoteIsOwedUntilTheStateSaves(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := AskStore(c)
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Choose a region", Rec: "blue"},
 		time.Now().Add(-8*24*time.Hour))
 	require.NoError(t, err)
 
-	require.NoError(t, a.withState(func(*shift.Shift) error { return nil }))
+	require.NoError(t, a.WithState(func(*shift.Shift) error { return nil }))
 
 	dir := c.StateDir()
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
 	// The lock is held, then the state's directory refuses writes; the asks' own directory still writes.
-	err = a.withState(func(s *shift.Shift) error {
+	err = a.WithState(func(s *shift.Shift) error {
 		require.NoError(t, os.Chmod(dir, 0o500))
 		todoflow.LapseAsks(s)
 
@@ -302,7 +302,7 @@ func TestALapsedLooksNoteCommittedBeforeACrashIsToldOnce(t *testing.T) {
 			file := testCrew(t, "  dev: {}\n")
 			withTop(t, file, "ask_shelf: 7d\n")
 			c := mustCrew(t, file)
-			store := askStore(c)
+			store := AskStore(c)
 			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 			it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Choose a region", Rec: "blue"},
@@ -318,7 +318,7 @@ func TestALapsedLooksNoteCommittedBeforeACrashIsToldOnce(t *testing.T) {
 			require.NoError(t, store.Put(got))
 
 			if delivered {
-				require.NoError(t, a.withState(func(s *shift.Shift) error {
+				require.NoError(t, a.WithState(func(s *shift.Shift) error {
 					require.Len(t, s.State.Signals, 1)
 					body := shift.SignalBody(s.State.Signals[0])
 					s.State.Signals = nil
@@ -349,7 +349,7 @@ func TestALapsedLeadsQuestionNamesTheLead(t *testing.T) {
 	file := testCrew(t, "  research-lead: {}\n  researcher: {lead: research-lead}\n")
 	withTop(t, file, "ask_shelf: 7d\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := AskStore(c)
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	it, err := store.Add(asks.Ask{Class: asks.Look, Kind: asks.Decision, Text: "Which source?", Rec: "the archive",

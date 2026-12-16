@@ -31,7 +31,7 @@ func TestHookCommandsResolve(t *testing.T) {
 		[]byte(`{"statusLine":{"type":"command","command":"/opt/line/status.sh --short"}}`), 0o600))
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	require.NoError(t, err)
 
 	s.Self = "/opt/zmina/zmina"

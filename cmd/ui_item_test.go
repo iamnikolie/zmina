@@ -161,7 +161,7 @@ func TestItemsResolvePlainFamilies(t *testing.T) {
 	require.NoError(t, err)
 	t.Setenv("ZMINA_ROLE", "")
 
-	require.NoError(t, (&app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crew}}).withState(func(s *shift.Shift) error {
+	require.NoError(t, (&app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crew}}).WithState(func(s *shift.Shift) error {
 		s.State.AckSeq = 7
 		s.State.Acks = map[string]*shift.Ack{}
 		s.State.Acks["S-7"] = &shift.Ack{ID: "S-7", Role: "dev", Text: "merge the login page"}

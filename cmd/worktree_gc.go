@@ -28,7 +28,7 @@ func (a *app) worktreeBeat(now time.Time) {
 	due := false
 
 	// A crew that does not sweep takes no lock for it; a crew file that does not load sweeps nothing.
-	if a.readState(func(s *shift.Shift) error {
+	if a.ReadState(func(s *shift.Shift) error {
 		due = s.Crew.WorktreeGCOn() && s.State.WorktreeGCDue(now)
 
 		return nil
@@ -38,7 +38,7 @@ func (a *app) worktreeBeat(now time.Time) {
 
 	var c *crew.Crew
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		if s.Crew.WorktreeGCOn() && s.State.WorktreeGCDue(now) {
 			s.State.WorktreeGCAt, c = now, s.Crew
 		}
@@ -114,7 +114,7 @@ func (a *app) worktreeSweepCommand() *cobra.Command {
 // counts what it removed and what it kept and why. Each removal is an event too, as `task gc` makes it. It never drops a
 // worktree record (task gc --drop-gone is by hand).
 func (a *app) worktreeSweepPass(ctx context.Context) []string {
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	if err != nil {
 		return []string{"worktree sweep: " + err.Error()}
 	}
@@ -133,8 +133,8 @@ func (a *app) worktreeSweepPass(ctx context.Context) []string {
 	s.By = "ticker"
 
 	// The lock for one removal at a time, as task gc takes it: no task is reopened while its worktree goes.
-	l := a.ledger(s)
-	l.Hold = a.holdState(s)
+	l := a.Ledger(s)
+	l.Hold = a.HoldState(s)
 
 	got, err := l.GCContext(ctx, false, false)
 
@@ -146,7 +146,7 @@ func (a *app) worktreeSweepPass(ctx context.Context) []string {
 	var gone []string
 
 	for _, m := range missing {
-		if !firstNoiseNotice(s.Crew.StateDir(), "moved-repositories", m.Repo) {
+		if !FirstNoiseNotice(s.Crew.StateDir(), "moved-repositories", m.Repo) {
 			continue
 		}
 		lines = append(lines, "worktree sweep: "+m.Line())
@@ -162,7 +162,7 @@ func (a *app) worktreeSweepPass(ctx context.Context) []string {
 	var needHand []string
 
 	for _, c := range rest {
-		if c.Why != ledger.KeptBaseGone || !firstNoiseNotice(s.Crew.StateDir(), "base-gone", c.ID+" "+c.Kept) {
+		if c.Why != ledger.KeptBaseGone || !FirstNoiseNotice(s.Crew.StateDir(), "base-gone", c.ID+" "+c.Kept) {
 			continue
 		}
 

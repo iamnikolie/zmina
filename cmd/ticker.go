@@ -91,7 +91,7 @@ func (a *app) tickerSubs(find func() (backend, error)) []*cobra.Command {
 
 // tickerTarget is the crew (with an absolute path, for the job) and the zmina binary the ticker should run.
 func (a *app) tickerTarget() (*crew.Crew, string, error) {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil {
 		return nil, "", err
 	}

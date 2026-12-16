@@ -28,7 +28,7 @@ func TestARolesQuestionGoesWithTheAnswersToPick(t *testing.T) {
 		assert.Contains(t, err.Error(), "--option", "%q: the refusal says how to ask", args)
 	}
 
-	_, err := askStore(mustCrew(t, file)).Get("A-1")
+	_, err := AskStore(mustCrew(t, file)).Get("A-1")
 	require.Error(t, err, "nothing written")
 
 	for _, args := range [][]string{

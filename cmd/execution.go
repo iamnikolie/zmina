@@ -37,7 +37,7 @@ func (a *app) execRead(replay bool) *cobra.Command {
 	}
 	var asJSON, history bool
 	c := &cobra.Command{Use: use, Short: short, Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		crew, err := a.loadCrew()
+		crew, err := a.LoadCrew()
 		if err != nil {
 			return err
 		}
@@ -115,7 +115,7 @@ func (a *app) execRead(replay bool) *cobra.Command {
 type execWrite func(*shift.Shift, task.Task, execution.State) error
 
 func (a *app) execWrite(id, handoff string, owner bool, fn execWrite) error {
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		t, err := s.Tasks.Get(id)
 		if err != nil {
 			return err
@@ -127,7 +127,7 @@ func (a *app) execWrite(id, handoff string, owner bool, fn execWrite) error {
 			return errors.New(line)
 		}
 		if owner || s.By == "hand" {
-			if err := a.ownerHandIn(s, "this execution change"); err != nil {
+			if err := a.OwnerHandIn(s, "this execution change"); err != nil {
 				return err
 			}
 		} else {
@@ -155,7 +155,7 @@ func recordExec(s *shift.Shift, stream string, e execution.Event) (execution.Sta
 	e.At, e.By = s.Now().UTC(), s.By
 	if e.Kind == execution.Start && s.By != "hand" && s.Crew.AutonomyBudget > 0 {
 		return execution.AppendGuarded(s.Crew.StateDir(), stream, e, func() error {
-			return reserveUnit(s.Crew, e.At, s.By, "effect/"+stream+"/"+e.Key)
+			return ReserveUnit(s.Crew, e.At, s.By, "effect/"+stream+"/"+e.Key)
 		})
 	}
 	return execution.Append(s.Crew.StateDir(), stream, e)
@@ -228,7 +228,7 @@ func (a *app) execObserve() *cobra.Command {
 }
 
 func (a *app) execLock(taskID string) (string, func(), error) {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil {
 		return "", nil, err
 	}
@@ -320,7 +320,7 @@ func (a *app) execAction(undo bool) *cobra.Command {
 		if err != nil {
 			return fmt.Errorf("outcome uncertain for %s (%s), reconcile after checking the target: %w", key, op.Token, err)
 		}
-		err = a.withState(func(s *shift.Shift) error {
+		err = a.WithState(func(s *shift.Shift) error {
 			after, err := recordExec(s, id, execution.Event{Kind: execution.Finish, Key: key, Token: op.Token, Receipt: execution.Digest([]string{op.Token, output}), Data: output})
 			if err == nil {
 				op = after.Operations[key]

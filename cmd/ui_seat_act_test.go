@@ -61,7 +61,7 @@ func seatIsUp(t *testing.T, file, seat string) (up bool) {
 	t.Helper()
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		up = s.IsUp(seat)
 
 		return nil
@@ -74,7 +74,7 @@ func seatPID(t *testing.T, file, seat string) (pid int) {
 	t.Helper()
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		for _, v := range s.Views() {
 			if v.Role == seat {
 				pid = v.PID

@@ -65,7 +65,7 @@ func (a *app) shareCrewEdit() {
 // holds another file, and the starts asked of this node by the commits it took. Each is cheap when there is nothing to do: a
 // look at the clone and a small file or two.
 func (a *app) sourceShareBeat(now time.Time) []string {
-	if sourceOf == nil {
+	if SourceOf == nil {
 		return nil
 	}
 
@@ -183,7 +183,7 @@ func (a *app) peerHoldsOther(path string, src crew.Source, now time.Time) bool {
 		return false
 	}
 
-	key := a.crewKey()
+	key := a.CrewKey()
 
 	// A file of an older build (peer to sum alone) does not read as this one: it is begun again, which costs one fetch.
 	seen := map[string]peerFetch{}
@@ -288,7 +288,7 @@ func (a *app) upRequestBeat(path string, now time.Time) []string {
 func (a *app) startAsked(r crew.UpRequest) string {
 	var line string
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		cr := s.Crew
 		if !cr.Spread() || r.Node != cr.Here {
 			return nil

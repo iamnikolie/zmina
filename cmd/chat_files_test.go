@@ -36,7 +36,7 @@ func TestAttachmentOnlySendBindsFilesToRoleAndRetryPayload(t *testing.T) {
 	require.Error(t, err)
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
-	require.NoError(t, c.readState(func(s *shift.Shift) error {
+	require.NoError(t, c.ReadState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev")
 		require.Len(t, rs.Inbox, 1)
 		// His files follow his (here no) words in the very line typed at the role's prompt.

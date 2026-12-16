@@ -58,7 +58,7 @@ func (w *linesWorld) askOn(node, id string) asks.Ask {
 		c, err := crew.Load(file)
 		require.NoError(w.t, err)
 
-		a, err = askStore(c).Get(id)
+		a, err = AskStore(c).Get(id)
 		require.NoError(w.t, err)
 	})
 

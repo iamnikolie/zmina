@@ -33,9 +33,9 @@ func (a *app) budgetTick(now time.Time) {
 		local    = now
 	)
 
-	_ = a.readState(func(s *shift.Shift) error {
+	_ = a.ReadState(func(s *shift.Shift) error {
 		roles = roleBudgets(s.Crew)
-		all, _ := taskStore(s.Crew).All()
+		all, _ := TaskStore(s.Crew).All()
 
 		for _, t := range all {
 			if t.Budget > 0 && t.State.Active() {
@@ -69,10 +69,10 @@ func (a *app) budgetTick(now time.Time) {
 		}
 	}
 
-	cells, _, _, _ := usage.Read([]uiCrew{{Key: a.crewKey(), Path: crewFile}}, "", since, prices, nil, local.Location())
+	cells, _, _, _ := usage.Read([]uiCrew{{Key: a.CrewKey(), Path: crewFile}}, "", since, prices, nil, local.Location())
 	found := crossed(cells, roles, tasks, day.Format(time.DateOnly))
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		s.State.BudgetAt = now
 
 		var notes []string

@@ -58,7 +58,7 @@ func (a *app) crewHistoryCommand() *cobra.Command {
 
 			raw, err := os.ReadFile(path)
 			if errors.Is(err, os.ErrNotExist) {
-				return noCrewFile(&crew.NoFileError{Path: path})
+				return NoCrewFile(&crew.NoFileError{Path: path})
 			}
 
 			if err != nil {
@@ -66,7 +66,7 @@ func (a *app) crewHistoryCommand() *cobra.Command {
 			}
 
 			// The file as it is now is the newest version: an edit by hand since the last command is recorded first.
-			if err := noticeCrewFile(path, raw); err != nil {
+			if err := NoticeCrewFile(path, raw); err != nil {
 				fmt.Fprintln(a.Err, "zmina: warning:", err)
 			}
 
@@ -203,13 +203,13 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 
 	// A Codex seat's tool has no $ZMINA_ROLE: who runs this is told by its thread, as for every other change of the file. A crew file that
 	// does not load tells nothing of it, and the restore is the owner's hand then.
-	who := a.actor()
+	who := a.Actor()
 
 	// Membership of an organization is the owner's: a restore that adds, changes or takes away org: is his hand's alone, as every
 	// other way in (zmina org set, crew push) is. The version replaces the file read above, and only that one (Restore checks its sum).
 	// Who that is fails closed here (ownerHand): a Codex session is not taken for the owner because the crew does not read.
 	if change := crew.OrgChange(now, raw); change != "" {
-		if err := a.ownerHand("a restore that changes org:"); err != nil {
+		if err := a.OwnerHand("a restore that changes org:"); err != nil {
 			return fmt.Errorf("version %d is not restored: %s, and an organization's membership is the owner's: %w. Ask the owner to run "+
 				"zmina crew history --restore %d", n, change, err, n)
 		}
@@ -220,7 +220,7 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 	// he writes it himself (zmina rules set).
 	rulesChange := crew.RulesChange(now, raw)
 	if rulesChange != "" {
-		if err := a.ownerHand("a restore that changes rules:"); err != nil {
+		if err := a.OwnerHand("a restore that changes rules:"); err != nil {
 			return fmt.Errorf("version %d is not restored: %s, and which decisions a rule takes is the owner's: %w. Ask the owner to "+
 				"run zmina crew history --restore %d", n, rulesChange, err, n)
 		}
@@ -230,7 +230,7 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 
 	// The order of the owner's crews is his to say: a restore that changes rank: is his hand's alone, as rules: is.
 	if change := crew.RankChange(now, raw); change != "" {
-		if err := a.ownerHand("a restore that changes rank:"); err != nil {
+		if err := a.OwnerHand("a restore that changes rank:"); err != nil {
 			return fmt.Errorf("version %d is not restored: %s, and the order of the owner's crews is his: %w. Ask the owner to "+
 				"run zmina crew history --restore %d", n, change, err, n)
 		}
@@ -262,10 +262,10 @@ func (a *app) restoreCrewVersion(path string, now []byte, h *crew.History, pick 
 	return nil
 }
 
-// noticeCrewFile keeps the crew file in its history when it is not what was last recorded: an edit made outside
+// NoticeCrewFile keeps the crew file in its history when it is not what was last recorded: an edit made outside
 // zmina is told in a crew-changed event on the first command that loads the file. When nothing changed it reads two
 // small files and writes nothing, so every command and the ticker's every beat may call it.
-func noticeCrewFile(path string, raw []byte) error {
+func NoticeCrewFile(path string, raw []byte) error {
 	r, err := crew.HistoryOf(path).Notice(raw)
 	if err != nil {
 		return err

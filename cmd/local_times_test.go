@@ -22,7 +22,7 @@ func TestTaskRecordsAndEventsUseLocalDisplayTime(t *testing.T) {
 	_, _, err := zm(t, file, "task", "new", "dev", "Review")
 	require.NoError(t, err)
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		tk, err := s.Tasks.Get("1")
 		if err != nil {
 			return err
@@ -51,7 +51,7 @@ func TestTaskRecordsAndEventsUseLocalDisplayTime(t *testing.T) {
 		if err := s.Tasks.Put(tk); err != nil {
 			return err
 		}
-		return eventLog(s.Crew).Add(events.Event{TS: at, Role: "dev", Task: tk.ID, Event: "reviewed"})
+		return EventLog(s.Crew).Add(events.Event{TS: at, Role: "dev", Task: tk.ID, Event: "reviewed"})
 	}))
 	for _, args := range [][]string{{"task", "result", "1"}, {"task", "checkpoint", "1"}, {"task", "show", "1"}, {"log", "--task", "1"}} {
 		t.Run(args[0]+"/"+args[1], func(t *testing.T) {

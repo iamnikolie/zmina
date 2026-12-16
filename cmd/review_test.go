@@ -102,7 +102,7 @@ func saveHandoff(t *testing.T, file, id string, args []string) {
 		}
 	}
 
-	tk, err := taskStore(mustCrew(t, file)).Get(id)
+	tk, err := TaskStore(mustCrew(t, file)).Get(id)
 	if err != nil || len(tk.Works) == 0 || tk.Result != nil || tk.Review != nil || tk.Verify != nil || !tk.State.Active() {
 		return
 	}
@@ -116,7 +116,7 @@ func saveHandoff(t *testing.T, file, id string, args []string) {
 func readTask(t *testing.T, file, id string) task.Task {
 	t.Helper()
 
-	got, err := taskStore(mustCrew(t, file)).Get(id)
+	got, err := TaskStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 
 	return got
@@ -125,7 +125,7 @@ func readTask(t *testing.T, file, id string) task.Task {
 func taskCount(t *testing.T, file string) int {
 	t.Helper()
 
-	all, err := taskStore(mustCrew(t, file)).All()
+	all, err := TaskStore(mustCrew(t, file)).All()
 	require.NoError(t, err)
 
 	return len(all)
@@ -139,7 +139,7 @@ func dispatcherLines(t *testing.T, file string) []string {
 
 	var out []string
 
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		for _, sig := range s.State.Signals {
 			out = append(out, shift.SignalBody(sig))
 		}
@@ -159,7 +159,7 @@ func isUp(t *testing.T, file, role string) bool {
 
 	var up bool
 
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		p, err := s.Tmux.Probe(role)
 		up = p.State == tmux.Up
 
@@ -172,7 +172,7 @@ func isUp(t *testing.T, file, role string) bool {
 func eventsNamed(t *testing.T, file, name string) []events.Event {
 	t.Helper()
 
-	all, err := eventLog(mustCrew(t, file)).Read(events.Filter{})
+	all, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var out []events.Event
@@ -594,7 +594,7 @@ func TestAnAcceptIsOneQuietLineAndNoDoneNote(t *testing.T) {
 
 	// It is an info line that rides: nothing to act on.
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		assert.Len(t, s.State.Info, 1)
 
 		for _, at := range s.State.Info {
@@ -645,7 +645,7 @@ func TestReviewRejectReopenNoteNamesTheReviewedHead(t *testing.T) {
 
 			if c.noHead {
 				rev.Review.Head = ""
-				require.NoError(t, taskStore(mustCrew(t, file)).Put(rev))
+				require.NoError(t, TaskStore(mustCrew(t, file)).Put(rev))
 
 				at = ""
 			}
@@ -858,7 +858,7 @@ func TestReviewStepIsIdempotent(t *testing.T) {
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	for range 3 {
-		require.NoError(t, a.withState(func(s *shift.Shift) error {
+		require.NoError(t, a.WithState(func(s *shift.Shift) error {
 			said, err := a.reviewStep(s, id)
 			assert.Empty(t, said)
 
@@ -885,7 +885,7 @@ func TestTheBeatRecoversWhatACrashLeft(t *testing.T) {
 	id := workTask(t, file, "dev")
 	closeAs(t, file, "dev", id)
 
-	store := taskStore(mustCrew(t, file))
+	store := TaskStore(mustCrew(t, file))
 
 	// The review exists, the closing does not name it.
 	work := readTask(t, file, id)
@@ -928,7 +928,7 @@ func TestNoSeatIsStartedWhileTheShiftIsStopped(t *testing.T) {
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
 
 	id := workTask(t, file, "dev")
-	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Stopped = time.Now(); return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Stopped = time.Now(); return nil }))
 
 	out := closeAs(t, file, "dev", id)
 	assert.Contains(t, out, "review: review T-2 of T-1 for reviewer, round 1 of 2; reviewer is not started: the shift is stopped")
@@ -983,7 +983,7 @@ func TestTheAuthorNeverReviewsItsOwnWork(t *testing.T) {
 
 	// The busy reviewer gives way to a free seat of its plan that is not dev, the seat that did the work.
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		d, err := a.decideRoute(s, routeAsk{kind: "review", of: id})
 		require.NoError(t, err)
 		assert.Equal(t, "dev2", d.To, d.Why)
@@ -1106,7 +1106,7 @@ func editCrew(t *testing.T, file, from, to string) {
 func acceptDelivery(t *testing.T, file, id string) {
 	t.Helper()
 
-	store := taskStore(mustCrew(t, file))
+	store := TaskStore(mustCrew(t, file))
 	got := readTask(t, file, id)
 	got.Delivery = &task.Delivery{ID: "packet", Role: got.Role, Gen: 1, QueuedAt: time.Now().Add(-time.Hour), AcceptedAt: time.Now().Add(-50 * time.Minute)}
 	require.NoError(t, store.Put(got))
@@ -1118,7 +1118,7 @@ func TestARejectOfAnAuthorThatCannotBeStartedIsToldOnce(t *testing.T) {
 	for name, stop := range map[string]func(t *testing.T, file string) string{
 		"the shift is stopped": func(t *testing.T, file string) string {
 			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-			require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Stopped = time.Now(); return nil }))
+			require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Stopped = time.Now(); return nil }))
 
 			return "the shift is stopped"
 		},
@@ -1129,7 +1129,7 @@ func TestARejectOfAnAuthorThatCannotBeStartedIsToldOnce(t *testing.T) {
 		},
 		"it is broken": func(t *testing.T, file string) string {
 			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-			require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("dev").Broken = true; return nil }))
+			require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Role("dev").Broken = true; return nil }))
 
 			return "it is broken (zmina ls)"
 		},
@@ -1243,7 +1243,7 @@ func TestANoSeatReviewEndsAfterADay(t *testing.T) {
 	setClosedAgo := func(ago time.Duration) {
 		got := readTask(t, file, id)
 		got.Closed.At = time.Now().Add(-ago)
-		require.NoError(t, taskStore(mustCrew(t, file)).Put(got))
+		require.NoError(t, TaskStore(mustCrew(t, file)).Put(got))
 	}
 
 	setClosedAgo(23 * time.Hour)
@@ -1377,7 +1377,7 @@ func TestReviewLoopStartsASeatPutDownByHandOnlyWhileAssignIsOff(t *testing.T) {
 			putDownByHand(t, file, "reviewer")
 
 			a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-			require.NoError(t, a.readState(func(s *shift.Shift) error {
+			require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 				require.True(t, s.State.Role("reviewer").Held, "put down by hand")
 
 				return nil
@@ -1494,7 +1494,7 @@ func handoffFile(t *testing.T, file, id string) string {
 	c := mustCrew(t, file)
 	body := testHandoff
 
-	tk, err := taskStore(c).Get(id)
+	tk, err := TaskStore(c).Get(id)
 	require.NoError(t, err)
 
 	if r, err := c.Role(strings.SplitN(tk.Role, "#", 2)[0]); err == nil {

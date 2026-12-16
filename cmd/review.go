@@ -392,7 +392,7 @@ func (a *app) reviewReopen(s *shift.Shift, root, rev task.Task, rounds int, v *r
 		note += review.PlantNote(s, rev)
 	}
 
-	back, err := a.ledger(s).Set(root.ID, ledger.Change{State: task.Open, Note: note, Role: role, By: "zmina"})
+	back, err := a.Ledger(s).Set(root.ID, ledger.Change{State: task.Open, Note: note, Role: role, By: "zmina"})
 	if err != nil {
 		return nil, err
 	}
@@ -457,7 +457,7 @@ func (a *app) reviewBeat() {
 		sweep bool
 	)
 
-	if a.readState(func(s *shift.Shift) error {
+	if a.ReadState(func(s *shift.Shift) error {
 		ids = a.reviewDue(s)
 		sweep = review.PlantsWait(s)
 
@@ -466,7 +466,7 @@ func (a *app) reviewBeat() {
 		return
 	}
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		if sweep {
 			a.printTick(a.plantSweep(s))
 		}
@@ -536,7 +536,7 @@ func (a *app) refuseHandReview(s *shift.Shift, ask routeAsk) error {
 			"(by %s, or by the dispatcher without --no-review); do not make one by hand", t.ID, t.Role, t.Role)
 	}
 
-	pending, err := a.ledger(s).ReviewPending(t)
+	pending, err := a.Ledger(s).ReviewPending(t)
 	if err != nil || !pending {
 		return err
 	}

@@ -159,7 +159,7 @@ func TestFarCloseRunsTheTasksCheckOnItsNode(t *testing.T) {
 		c, err := crew.Load(file)
 		require.NoError(t, err)
 
-		store := taskStore(c)
+		store := TaskStore(c)
 		tk, err := store.Get(id)
 		require.NoError(t, err)
 
@@ -212,8 +212,8 @@ func TestFarCloseRunsTheTasksCheckOnItsNode(t *testing.T) {
 
 	w.as("beta", func(file string) {
 		a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-		require.NoError(t, a.readState(func(s *shift.Shift) error {
-			l := a.ledger(s)
+		require.NoError(t, a.ReadState(func(s *shift.Shift) error {
+			l := a.Ledger(s)
 
 			plan, err := l.PlanCheck(id, ledger.Change{State: task.Done, By: f.By})
 			require.NoError(t, err)
@@ -230,7 +230,7 @@ func TestFarCloseRunsTheTasksCheckOnItsNode(t *testing.T) {
 
 	w.as("beta", func(file string) {
 		a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-		require.NoError(t, a.withState(func(s *shift.Shift) error {
+		require.NoError(t, a.WithState(func(s *shift.Shift) error {
 			a.farCloseRecord(s, id, f, checked, nil)
 
 			return nil
@@ -295,7 +295,7 @@ func TestLeadsAnswerFromAnotherNodeReachesADownWorker(t *testing.T) {
 	full := func(lines []string) {
 		w.as("beta", func(file string) {
 			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-			require.NoError(t, a.withState(func(s *shift.Shift) error {
+			require.NoError(t, a.WithState(func(s *shift.Shift) error {
 				r := s.State.Role("researcher")
 				r.Inbox = lines
 
@@ -375,7 +375,7 @@ func TestPendingFarCloseIsSupersededByANewerChange(t *testing.T) {
 				c, err := crew.Load(file)
 				require.NoError(t, err)
 
-				store := taskStore(c)
+				store := TaskStore(c)
 				tk, err := store.Get(id)
 				require.NoError(t, err)
 
@@ -392,7 +392,7 @@ func TestPendingFarCloseIsSupersededByANewerChange(t *testing.T) {
 				c, err := crew.Load(file)
 				require.NoError(t, err)
 
-				store := taskStore(c)
+				store := TaskStore(c)
 				tk, err := store.Get(id)
 				require.NoError(t, err)
 
@@ -420,7 +420,7 @@ func TestPendingFarCloseIsSupersededByANewerChange(t *testing.T) {
 				c, err := crew.Load(file)
 				require.NoError(t, err)
 
-				store := taskStore(c)
+				store := TaskStore(c)
 				tk, err := store.Get(id)
 				require.NoError(t, err)
 
@@ -486,7 +486,7 @@ func TestSupersededFarCloseIsRefusedBeforeItIsApplied(t *testing.T) {
 		c, err := crew.Load(file)
 		require.NoError(t, err)
 
-		store := taskStore(c)
+		store := TaskStore(c)
 		tk, err := store.Get(id)
 		require.NoError(t, err)
 
@@ -506,8 +506,8 @@ func TestSupersededFarCloseIsRefusedBeforeItIsApplied(t *testing.T) {
 
 	w.as("beta", func(file string) {
 		a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-		require.NoError(t, a.readState(func(s *shift.Shift) error {
-			l := a.ledger(s)
+		require.NoError(t, a.ReadState(func(s *shift.Shift) error {
+			l := a.Ledger(s)
 
 			plan, err := l.PlanCheck(id, ledger.Change{State: task.Done, By: f.By})
 			require.NoError(t, err)
@@ -526,7 +526,7 @@ func TestSupersededFarCloseIsRefusedBeforeItIsApplied(t *testing.T) {
 
 	w.as("beta", func(file string) {
 		a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-		require.NoError(t, a.withState(func(s *shift.Shift) error {
+		require.NoError(t, a.WithState(func(s *shift.Shift) error {
 			a.farCloseRecord(s, id, f, checked, nil)
 
 			return nil
@@ -559,7 +559,7 @@ func TestFarCloseWhoseCheckCannotRunIsTheEnvironments(t *testing.T) {
 		c, err := crew.Load(file)
 		require.NoError(t, err)
 
-		store := taskStore(c)
+		store := TaskStore(c)
 		tk, err := store.Get(id)
 		require.NoError(t, err)
 
@@ -602,7 +602,7 @@ func TestFarCloseFaultIsNotMarkedToldWhenItsNoteWasNotSaved(t *testing.T) {
 		c, err := crew.Load(file)
 		require.NoError(t, err)
 
-		store := taskStore(c)
+		store := TaskStore(c)
 		tk, err := store.Get(id)
 		require.NoError(t, err)
 

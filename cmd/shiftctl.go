@@ -15,7 +15,7 @@ import (
 
 // stopShift stops the shift (zmina down --shift): the ticker starts nothing, then every role goes down, the dispatcher too.
 func (a *app) stopShift(clear bool) error {
-	if err := a.withState(func(s *shift.Shift) error { s.Stop(); return nil }); err != nil {
+	if err := a.WithState(func(s *shift.Shift) error { s.Stop(); return nil }); err != nil {
 		return err
 	}
 
@@ -41,7 +41,7 @@ func (a *app) downEveryRole(clear bool) error {
 
 // startShift lifts a stop and starts the dispatcher (zmina up --shift).
 func (a *app) startShift() error {
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		if err := s.Start(); err != nil {
 			return err
 		}
@@ -104,7 +104,7 @@ func (a *app) linesCommand() *cobra.Command {
 		Short: "Every role's queue: the dispatcher's signals and notes, each role's inbox and failed lines",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				return a.linesLs(s, linesLsOpts{asJSON: asJSON, full: full, mine: mine, every: every, role: role})
 			})
 		},
@@ -119,7 +119,7 @@ func (a *app) linesCommand() *cobra.Command {
 		Short: "Put a role's failed lines back at the head of its inbox (not the ones that may have reached it, unless --unclear)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				return a.linesRetry(s, args[0], unclear)
 			})
 		},
@@ -131,7 +131,7 @@ func (a *app) linesCommand() *cobra.Command {
 		Short: "Drop a role's failed lines (--all: its inbox too; for the dispatcher also its signals and notes)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				return a.linesDrop(s, args[0], all)
 			})
 		},
@@ -429,7 +429,7 @@ func (a *app) stateCommand() *cobra.Command {
 		Short: "Move an unreadable state.json aside (state.json.broken-<time>) so zmina starts fresh",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}
@@ -451,7 +451,7 @@ func (a *app) stateCommand() *cobra.Command {
 		Short: "Print the state as zmina reads it (JSON)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}

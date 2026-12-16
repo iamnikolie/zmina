@@ -21,7 +21,7 @@ func zminaItems(t *testing.T, file string) []asks.Ask {
 
 	var out []asks.Ask
 
-	for _, it := range askStore(mustCrew(t, file)).Pending() {
+	for _, it := range AskStore(mustCrew(t, file)).Pending() {
 		if it.By == "zmina housekeeping" {
 			out = append(out, it)
 		}
@@ -90,7 +90,7 @@ func TestLoginBeatPutsAnExpiringLoginOnTheOwnersTodo(t *testing.T) {
 	assert.Equal(t, 4, asked)
 	assert.Empty(t, zminaItems(t, file))
 
-	closed, err := askStore(mustCrew(t, file)).Get(items[0].ID)
+	closed, err := AskStore(mustCrew(t, file)).Get(items[0].ID)
 	require.NoError(t, err)
 	assert.Equal(t, asks.Done, closed.State)
 	assert.Empty(t, closed.ClosedBy, "closed by zmina itself")

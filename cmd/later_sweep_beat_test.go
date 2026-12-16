@@ -36,7 +36,7 @@ func sweepBeat(t *testing.T, file string, now time.Time) string {
 func sweepTasks(t *testing.T, file string) []task.Task {
 	t.Helper()
 
-	all, err := taskStore(mustCrew(t, file)).All()
+	all, err := TaskStore(mustCrew(t, file)).All()
 	require.NoError(t, err)
 
 	var out []task.Task
@@ -89,7 +89,7 @@ func TestAutomaticSweepMakesATaskForTheRoleWhenEnoughHasGoneStale(t *testing.T) 
 	assert.Equal(t, "ticker", got[0].By)
 	assert.Contains(t, got[0].Asked, "zmina later swept T-1")
 
-	evs, err := eventLog(mustCrew(t, file)).Read(events.Filter{Task: "T-1"})
+	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{Task: "T-1"})
 	require.NoError(t, err)
 
 	var found []events.Event
@@ -171,11 +171,11 @@ func TestAutomaticSweepKeepsToTheTickersOwnConditions(t *testing.T) {
 
 	// The shift is stopped: nothing is handed out, as a scheduled run is skipped.
 	a := &app{App: &cli.App{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, CrewFile: file}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Stopped = now; return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Stopped = now; return nil }))
 	assert.Empty(t, sweepBeat(t, file, now))
 	assert.Empty(t, sweepTasks(t, file))
 
-	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Stopped = time.Time{}; return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Stopped = time.Time{}; return nil }))
 
 	// The role is busy with a task of its own: the sweep waits, as a scheduled run does.
 	_, _, err := zm(t, file, "task", "new", "dev", "fix the login")
@@ -198,7 +198,7 @@ func TestAutomaticSweepCountsOnlyWhatQualifies(t *testing.T) {
 
 	for range 4 {
 		id := parked(t, file, "waits", 40*day, nil)
-		_, err := alarmStore(c).Add(alarm.Alarm{Kind: alarm.Later, At: now.Add(5 * day), When: "+5d", Later: id, Text: "w"}, now)
+		_, err := AlarmStore(c).Add(alarm.Alarm{Kind: alarm.Later, At: now.Add(5 * day), When: "+5d", Later: id, Text: "w"}, now)
 		require.NoError(t, err)
 	}
 
@@ -273,7 +273,7 @@ func TestAutomaticSweepBacksOffAfterAFailureAndTellsEachReasonOnceADay(t *testin
 	t.Cleanup(func() { sweepStarter = keep })
 
 	failures := func() []events.Event {
-		all, err := eventLog(c).Read(events.Filter{})
+		all, err := EventLog(c).Read(events.Filter{})
 		require.NoError(t, err)
 
 		var out []events.Event
@@ -370,7 +370,7 @@ func TestAutomaticSweepMarkerGatesTheBeat(t *testing.T) {
 func mustTaskCreated(t *testing.T, file, id string) time.Time {
 	t.Helper()
 
-	tk, err := taskStore(mustCrew(t, file)).Get(id)
+	tk, err := TaskStore(mustCrew(t, file)).Get(id)
 	require.NoError(t, err)
 
 	return tk.Created

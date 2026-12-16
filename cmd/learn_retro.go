@@ -27,7 +27,7 @@ func (a *app) learnRetroCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use: "retro", Short: "Review completed weeks, repeated defects, policy signals, automation candidates and open debt",
 		Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
-			if err := a.ownerHand("learn retro"); err != nil {
+			if err := a.OwnerHand("learn retro"); err != nil {
 				return err
 			}
 			now := time.Now().UTC()
@@ -74,7 +74,7 @@ func retroLedgers(c *crew.Crew, place string) (in retro.Input, bad int, err erro
 	}
 	defer l.Release()
 	var problems []string
-	in.Tasks, problems, err = taskStore(c).Scan()
+	in.Tasks, problems, err = TaskStore(c).Scan()
 	if err != nil {
 		return in, 0, err
 	}
@@ -84,12 +84,12 @@ func retroLedgers(c *crew.Crew, place string) (in retro.Input, bad int, err erro
 		return in, 0, err
 	}
 	bad += len(problems)
-	in.Asks, problems, err = askStore(c).Scan()
+	in.Asks, problems, err = AskStore(c).Scan()
 	if err != nil {
 		return in, 0, err
 	}
 	bad += len(problems)
-	in.Later, problems, err = laterStore(c).Scan()
+	in.Later, problems, err = LaterStore(c).Scan()
 	if err != nil {
 		return in, 0, err
 	}
@@ -109,7 +109,7 @@ func retroLocal(path, place, probe string, w retro.Window, now time.Time) (retro
 		return retro.Crew{}, err
 	}
 	var unreadable int
-	in.Events, unreadable, err = eventLog(c).Scan(events.Filter{})
+	in.Events, unreadable, err = EventLog(c).Scan(events.Filter{})
 	if err != nil {
 		return retro.Crew{}, err
 	}

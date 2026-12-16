@@ -39,12 +39,12 @@ func (a *app) workBook(s *shift.Shift) (*work.Book, error) {
 		fmt.Fprintln(a.Err, "zmina: warning:", p)
 	}
 
-	tasks, taskProblems, err := taskStore(s.Crew).Scan()
+	tasks, taskProblems, err := TaskStore(s.Crew).Scan()
 	if err != nil {
 		return nil, err
 	}
 
-	b := workops.Book(s.Crew, nodeHere(), a.crewKey(), works, tasks)
+	b := workops.Book(s.Crew, nodeHere(), a.CrewKey(), works, tasks)
 	b.Incomplete = b.Incomplete || len(problems) > 0 || len(taskProblems) > 0
 	return b, nil
 }
@@ -101,7 +101,7 @@ func (a *app) workNewCommand() *cobra.Command {
 				return errors.New("--asked goes with --step")
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				if err := a.checkParents(s, "", w.Parents); err != nil {
 					return err
 				}
@@ -168,14 +168,14 @@ func (a *app) checkDependency(s *shift.Shift, from, to string) error {
 	if err != nil {
 		return err
 	}
-	b := work.Book{Node: nodeHere(), Crew: a.crewKey(), Works: works}
+	b := work.Book{Node: nodeHere(), Crew: a.CrewKey(), Works: works}
 	return b.CheckDependency(from, to)
 }
 
 // checkParents checks the parents a work names: each reads, a local one exists and is not the work itself, and none
 // makes the work a part of itself.
 func (a *app) checkParents(s *shift.Shift, self string, parents []string) error {
-	node, key := nodeHere(), a.crewKey()
+	node, key := nodeHere(), a.CrewKey()
 
 	for _, p := range parents {
 		r, err := work.ParseRef(p)
@@ -230,7 +230,7 @@ func (a *app) workLsCommand() *cobra.Command {
 				return fmt.Errorf("unknown argument %q: work ls takes only a <node>/<crew> address", args[0])
 			}
 
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				b, err := a.workBook(s)
 				if err != nil {
 					return err
@@ -303,7 +303,7 @@ func (a *app) workShowCommand() *cobra.Command {
 				return errors.New("work show takes one id")
 			}
 
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				b, err := a.workBook(s)
 				if err != nil {
 					return err
@@ -445,15 +445,15 @@ func (a *app) workAddCommand() *cobra.Command {
 				return err
 			}
 
-			return a.withState(func(s *shift.Shift) error {
-				if ref.Local(nodeHere(), a.crewKey()) {
+			return a.WithState(func(s *shift.Shift) error {
+				if ref.Local(nodeHere(), a.CrewKey()) {
 					if _, err := workStore(s.Crew).Get(ref.ID); err != nil {
 						return err
 					}
 				}
 
 				name := ref.String()
-				store := taskStore(s.Crew)
+				store := TaskStore(s.Crew)
 
 				for _, id := range args[1:] {
 					t, err := store.Get(id)
@@ -520,7 +520,7 @@ func (a *app) workPartCommand() *cobra.Command {
 				return err
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				store := workStore(s.Crew)
 
 				w, err := store.Get(args[0])
@@ -589,7 +589,7 @@ func (a *app) workSetCommand() *cobra.Command {
 		Short: "Change what a work says: --title, --why, --done-when, --project, --budget, and the now line (--now)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				store := workStore(s.Crew)
 
 				w, err := store.Get(args[0])
@@ -723,7 +723,7 @@ func (a *app) workWaitCommand() *cobra.Command {
 				return fmt.Errorf("%q: one of owner, outside, work, date, or - to clear", on)
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				store := workStore(s.Crew)
 
 				w, err := store.Get(args[0])
@@ -766,7 +766,7 @@ func (a *app) workWaitCommand() *cobra.Command {
 					if err != nil {
 						return fmt.Errorf("--what: the work it waits on: %w", err)
 					}
-					if r.Local(nodeHere(), a.crewKey()) {
+					if r.Local(nodeHere(), a.CrewKey()) {
 						if err := a.checkDependency(s, w.ID, r.ID); err != nil {
 							return err
 						}
@@ -830,7 +830,7 @@ func (a *app) workCloseCommand(use string, st work.State) *cobra.Command {
 
 			closed := ""
 
-			err = a.withState(func(s *shift.Shift) error {
+			err = a.WithState(func(s *shift.Shift) error {
 				w, err := workStore(s.Crew).Get(ref.ID)
 				if err != nil {
 					return err
@@ -896,7 +896,7 @@ func (a *app) workReopenCommand() *cobra.Command {
 				return a.farWorkWrite(ref, mesh.WorkReopen, "", yes)
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				store := workStore(s.Crew)
 
 				w, err := store.Get(ref.ID)
@@ -935,7 +935,7 @@ func (a *app) taskWorks(s *shift.Shift, given []string) ([]string, string, error
 		return nil, "", nil
 	}
 
-	node, key := nodeHere(), a.crewKey()
+	node, key := nodeHere(), a.CrewKey()
 
 	if len(given) > 0 {
 		var out []string
@@ -971,7 +971,7 @@ func (a *app) taskWorks(s *shift.Shift, given []string) ([]string, string, error
 
 	var held []task.Task
 
-	for _, t := range taskStore(s.Crew).Active() {
+	for _, t := range TaskStore(s.Crew).Active() {
 		if t.Role == s.By && len(t.Works) > 0 {
 			held = append(held, t)
 		}
@@ -995,7 +995,7 @@ func (a *app) askWork(s *shift.Shift, ask *asks.Ask) error {
 			return err
 		}
 
-		if !r.Local(nodeHere(), a.crewKey()) {
+		if !r.Local(nodeHere(), a.CrewKey()) {
 			ask.Work = r.String()
 
 			return nil
@@ -1015,12 +1015,12 @@ func (a *app) askWork(s *shift.Shift, ask *asks.Ask) error {
 		return nil
 	}
 
-	t, err := taskStore(s.Crew).Get(ask.Task)
+	t, err := TaskStore(s.Crew).Get(ask.Task)
 	if err != nil || len(t.Works) != 1 {
 		return nil
 	}
 
-	if r, err := work.ParseRef(t.Works[0]); err == nil && r.Local(nodeHere(), a.crewKey()) {
+	if r, err := work.ParseRef(t.Works[0]); err == nil && r.Local(nodeHere(), a.CrewKey()) {
 		ask.Work = r.ID
 	}
 
@@ -1057,7 +1057,7 @@ func (a *app) workOutCommand() *cobra.Command {
 				return errors.New("--what, --to and --yes: what went out, to whom, and the ask the owner said yes to")
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				store := workStore(s.Crew)
 
 				w, err := store.Get(args[0])
@@ -1065,12 +1065,12 @@ func (a *app) workOutCommand() *cobra.Command {
 					return err
 				}
 
-				ask, err := askStore(s.Crew).Get(out.Yes)
+				ask, err := AskStore(s.Crew).Get(out.Yes)
 				if err != nil {
 					return err
 				}
 
-				if err := workops.OutwardYes(w, ask, taskStore(s.Crew)); err != nil {
+				if err := workops.OutwardYes(w, ask, TaskStore(s.Crew)); err != nil {
 					return err
 				}
 

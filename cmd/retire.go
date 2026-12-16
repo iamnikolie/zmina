@@ -69,7 +69,7 @@ func (a *app) retireCommand() *cobra.Command {
 
 // setRetired writes the mark, or takes it off with both empty, under the state lock; marking stops the shift too.
 func (a *app) setRetired(date, movedTo string) error {
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		e, err := crew.Open(s.Crew.Path)
 		if err != nil {
 			return err
@@ -100,7 +100,7 @@ func (a *app) setRetired(date, movedTo string) error {
 			return err
 		}
 
-		crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
+		crew.LogVersions(EventLog(s.Crew), e.Saved.Versions)
 		a.warnCrewHistory(e.Saved)
 
 		if date != "" {
@@ -140,7 +140,7 @@ func (a *app) checkMovedTo(movedTo string) error {
 	}
 
 	if ad.Node == me.Name {
-		if ad.Crew == a.crewKey() {
+		if ad.Crew == a.CrewKey() {
 			return errors.New("--moved-to names this very crew")
 		}
 

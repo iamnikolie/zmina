@@ -90,7 +90,7 @@ func (a *app) lessonAddCommand() *cobra.Command {
 				taskID = task.Normalize(taskID)
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				if role == "" {
 					role = s.By
 				}
@@ -160,7 +160,7 @@ func (a *app) lessonLsCommand() *cobra.Command {
 		Short: "The lessons waiting (--all: every one), the open lessons MR and the last run",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				items, err := lessonStore(s.Crew).All()
 				if err != nil {
 					return err
@@ -192,7 +192,7 @@ func (a *app) lessonShowCommand() *cobra.Command {
 		Short: "One lesson whole",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				l, err := lessonStore(s.Crew).Get(args[0])
 				if err != nil {
 					return err
@@ -222,7 +222,7 @@ func (a *app) lessonDropCommand() *cobra.Command {
 		Short: "Drop lessons still waiting (--reason)",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				for _, id := range args {
 					l, err := lessonStore(s.Crew).Get(id)
 					if err != nil {
@@ -277,7 +277,7 @@ func (a *app) lessonRevertCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// It pushes onto the branch every role reads its rules from: the owner's hand, never a role's (ownerHand).
-			if err := a.ownerHand("zmina lesson revert"); err != nil {
+			if err := a.OwnerHand("zmina lesson revert"); err != nil {
 				return err
 			}
 
@@ -287,7 +287,7 @@ func (a *app) lessonRevertCommand() *cobra.Command {
 				repo string
 			)
 
-			err := a.readState(func(s *shift.Shift) error {
+			err := a.ReadState(func(s *shift.Shift) error {
 				var err error
 
 				c = s.Crew
@@ -334,14 +334,14 @@ func (a *app) lessonRevertCommand() *cobra.Command {
 				catchup = cmdLine
 			}
 
-			err = a.withState(func(s *shift.Shift) error {
+			err = a.WithState(func(s *shift.Shift) error {
 				cur, err := lessonStore(s.Crew).Get(l.ID)
 				if err != nil {
 					return err
 				}
 
 				cur.State, cur.Reason, cur.Updated = lesson.Reverted, "reverted by "+txt.ShortSHA(sha), s.Now()
-				s.Log(a.actor(), "lesson-reverted", "", l.ID+" by "+txt.ShortSHA(sha))
+				s.Log(a.Actor(), "lesson-reverted", "", l.ID+" by "+txt.ShortSHA(sha))
 
 				return lessonStore(s.Crew).Put(cur)
 			})
@@ -369,7 +369,7 @@ func (a *app) lessonRevertCommand() *cobra.Command {
 func (a *app) lessonTriage(ctx context.Context, dry, scheduled bool) error {
 	var run lesson.Run
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		r, err := lesson.Start(s, dry, scheduled)
 		run = r
 
@@ -406,7 +406,7 @@ func (a *app) lessonTriage(ctx context.Context, dry, scheduled bool) error {
 			fmt.Fprintf(a.Err, "zmina: warning: the dry run's branch %s was not deleted: %v\n", res.Branch, err)
 		}
 
-		return a.withState(func(s *shift.Shift) error { return lesson.Finish(s, run, res, terr, true) })
+		return a.WithState(func(s *shift.Shift) error { return lesson.Finish(s, run, res, terr, true) })
 	}
 
 	// The lessons that need nothing of the owner land first; refused, they join the MR's (lesson.PushAuto).
@@ -439,7 +439,7 @@ func (a *app) lessonTriage(ctx context.Context, dry, scheduled bool) error {
 		_, _ = lesson.Git(run.Cfg.Repo, "branch", "-D", res.Branch)
 	}
 
-	err = a.withState(func(s *shift.Shift) error { return lesson.Finish(s, run, res, terr, false) })
+	err = a.WithState(func(s *shift.Shift) error { return lesson.Finish(s, run, res, terr, false) })
 	if terr != nil {
 		return terr
 	}
@@ -512,7 +512,7 @@ func (a *app) lessonsBeat(now time.Time) {
 		waiting int
 	)
 
-	_ = a.readState(func(s *shift.Shift) error {
+	_ = a.ReadState(func(s *shift.Shift) error {
 		c = s.Crew
 		st, _ = lesson.LoadState(lessonDir(c))
 		items, _ := lessonStore(c).All()
@@ -560,7 +560,7 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 	open := st.Open
 
 	ownerDone := false
-	if ask, err := askStore(c).Get(open.Todo); err == nil && !ask.Open() {
+	if ask, err := AskStore(c).Get(open.Todo); err == nil && !ask.Open() {
 		ownerDone = true
 	}
 
@@ -598,7 +598,7 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 
 	// A beat has nobody to return an error to: what could not be saved is an event of the log and a note for the
 	// dispatcher (lesson.Problems), and what stopped the record altogether a line of the beat's output.
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		cur, err := lesson.LoadState(lessonDir(c))
 		if err != nil || cur.Open == nil || cur.Open.Branch != open.Branch {
 			return err
@@ -618,12 +618,12 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 
 		if !done {
 			if waiting != cur.Open.Waiting {
-				if ask, err := askStore(s.Crew).Get(cur.Open.Todo); err == nil && ask.Open() {
+				if ask, err := AskStore(s.Crew).Get(cur.Open.Todo); err == nil && ask.Open() {
 					ask.Text = lesson.WithWaiting(ask.Text, waiting)
 					ask.Updated = s.Now()
 
 					// Said once, not at every beat: the count is remembered whether or not the todo took it.
-					if err := askStore(s.Crew).Put(ask); err != nil {
+					if err := AskStore(s.Crew).Put(ask); err != nil {
 						problems.Add("todo "+ask.ID, err)
 					}
 				}
@@ -665,14 +665,14 @@ func (a *app) lessonsFollow(c *crew.Crew, st lesson.RunState, waiting int, now t
 			what = "merged"
 		}
 
-		if ask, err := askStore(s.Crew).Get(cur.Open.Todo); err == nil && ask.Open() {
-			if _, err := askStore(s.Crew).Close(ask.ID, asks.Done, "the MR was "+what, s.Now()); err != nil {
+		if ask, err := AskStore(s.Crew).Get(cur.Open.Todo); err == nil && ask.Open() {
+			if _, err := AskStore(s.Crew).Close(ask.ID, asks.Done, "the MR was "+what, s.Now()); err != nil {
 				problems.Add("todo "+ask.ID, err)
 			}
 		}
 
 		if catchupCmd != "" {
-			_, err := askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: "Pull the merged lessons",
+			_, err := AskStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Title: "Pull the merged lessons",
 				Text: "The lessons MR is merged, but the checkout the roles read is ahead, dirty or on another branch, " +
 					"so zmina left it alone. Bring it up with: " + catchupCmd, Role: "ticker", By: "ticker"}, s.Now())
 			if err != nil {

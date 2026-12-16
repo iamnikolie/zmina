@@ -21,7 +21,7 @@ func nodeEvent(kind, detail string) {
 			continue
 		}
 
-		_ = eventLog(cr).Add(events.Event{Event: kind, By: "mesh", Detail: detail})
+		_ = EventLog(cr).Add(events.Event{Event: kind, By: "mesh", Detail: detail})
 	}
 }
 

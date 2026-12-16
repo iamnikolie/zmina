@@ -152,7 +152,7 @@ func dispatchOf(key string, c *crew.Crew, now time.Time) uiDispatch {
 	d.Limits = uiDispLimits{Nudges: dsp.NudgesMax(), Owner: dsp.OwnerMax(), Window: shortSpan(dsp.WindowSpan())}
 
 	var evs []events.Event
-	if all, err := eventLog(c).Read(events.Filter{Since: now.Add(-7 * 24 * time.Hour)}); err == nil {
+	if all, err := EventLog(c).Read(events.Filter{Since: now.Add(-7 * 24 * time.Hour)}); err == nil {
 		evs = all
 	}
 

@@ -404,7 +404,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 
 		c, err := a.crewApp(r.URL.Query().Get("crew"))
 		if err == nil {
-			err = c.readState(func(s *shift.Shift) error {
+			err = c.ReadState(func(s *shift.Shift) error {
 				var err error
 				text, err = s.Peek(r.URL.Query().Get("role"), 30)
 
@@ -433,8 +433,8 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 
 		c, err := a.crewApp(r.URL.Query().Get("crew"))
 		if err == nil {
-			err = c.readState(func(s *shift.Shift) error {
-				t, err := taskStore(s.Crew).Get(r.URL.Query().Get("id"))
+			err = c.ReadState(func(s *shift.Shift) error {
+				t, err := TaskStore(s.Crew).Get(r.URL.Query().Get("id"))
 				if err != nil {
 					return err
 				}
@@ -448,7 +448,7 @@ func (a *app) uiHandler(bound string, loopback bool, token string, allowHosts ..
 						out.Result = &d
 					}
 				}
-				out.Log, _ = eventLog(s.Crew).Read(events.Filter{Task: t.ID, Last: 50})
+				out.Log, _ = EventLog(s.Crew).Read(events.Filter{Task: t.ID, Last: 50})
 
 				if line := c.taskCost(t, s); !strings.HasSuffix(line, noTurns) {
 					out.Cost = strings.TrimPrefix(line, "cost: ")
@@ -591,7 +591,7 @@ func alarmAction(s *shift.Shift, action, id, when, text, role string) (string, e
 // takeBack is `task set <id> waiting --on -` from the page: a task waiting on a person, or set aside, waits on the
 // owner again and comes back to the todo.
 func (a *app) takeBack(s *shift.Shift, id string) (string, error) {
-	t, err := taskStore(s.Crew).Get(asks.Normalize(id))
+	t, err := TaskStore(s.Crew).Get(asks.Normalize(id))
 	if err != nil {
 		return "", err
 	}
@@ -600,7 +600,7 @@ func (a *app) takeBack(s *shift.Shift, id string) (string, error) {
 		return "", fmt.Errorf("%s is %s, not waiting", t.ID, t.State)
 	}
 
-	if t, err = a.ledger(s).Set(t.ID, ledger.Change{State: task.Waiting, On: "-"}); err != nil {
+	if t, err = a.Ledger(s).Set(t.ID, ledger.Change{State: task.Waiting, On: "-"}); err != nil {
 		return "", err
 	}
 
@@ -793,7 +793,7 @@ func (a *app) uiSnapshot() board.Snapshot {
 	for _, uc := range uiCrews(a.extraCrew()) {
 		cv := board.CrewView{Key: uc.Key, Name: uc.Key, Roles: []board.Role{}}
 
-		err := a.forCrew(uc.Path).readState(func(s *shift.Shift) error {
+		err := a.forCrew(uc.Path).ReadState(func(s *shift.Shift) error {
 			if s.Crew.Name != "" {
 				cv.Name = s.Crew.Name
 			}

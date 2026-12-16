@@ -33,7 +33,7 @@ import (
 // took nothing, "" when it took it. The caller holds the state lock.
 func (a *app) takeAccept(ctx context.Context, s *shift.Shift, env loop.Env, ask asks.Ask, f rule.AcceptFacts, g rulework.AcceptGate) (string,
 	error) {
-	tasks, badTasks, err := taskStore(s.Crew).ScanFiles()
+	tasks, badTasks, err := TaskStore(s.Crew).ScanFiles()
 	if err != nil {
 		return "", err
 	}
@@ -113,7 +113,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 		RunE: func(_ *cobra.Command, args []string) error {
 			kind, mode := args[0], crew.RuleMode(args[1])
 
-			if err := a.ownerHand("zmina rules set"); err != nil {
+			if err := a.OwnerHand("zmina rules set"); err != nil {
 				return err
 			}
 
@@ -121,7 +121,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 				return a.rulesSetPings(args[1])
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				e, err := crew.Open(s.Crew.Path)
 				if err != nil {
 					return err
@@ -144,7 +144,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 						return err
 					}
 
-					crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
+					crew.LogVersions(EventLog(s.Crew), e.Saved.Versions)
 				}
 
 				if err := e.SetRule(kind, mode); err != nil {
@@ -157,7 +157,7 @@ func (a *app) rulesSetCommand() *cobra.Command {
 					return err
 				}
 
-				crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
+				crew.LogVersions(EventLog(s.Crew), e.Saved.Versions)
 				a.warnCrewHistory(e.Saved)
 
 				if len(e.Saved.Versions) == 0 {
@@ -203,11 +203,11 @@ func (a *app) rulesResumeCommand() *cobra.Command {
 				return fmt.Errorf("%s: no such kind (%s)", kind, crew.KindsWord())
 			}
 
-			if err := a.ownerHand("zmina rules resume"); err != nil {
+			if err := a.OwnerHand("zmina rules resume"); err != nil {
 				return err
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				j := rulework.ReadRulesJournal(s.Crew)
 
 				// A journal that does not read is not written over: it may hold other kinds' demotions, seats the rule added and
@@ -259,7 +259,7 @@ func (a *app) rulesSetPings(word string) error {
 		return fmt.Errorf("rules pings: %q: a whole number of pings a day, 0 to %d", word, crew.MaxPings)
 	}
 
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		e, err := crew.Open(s.Crew.Path)
 		if err != nil {
 			return err
@@ -280,7 +280,7 @@ func (a *app) rulesSetPings(word string) error {
 				return err
 			}
 
-			crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
+			crew.LogVersions(EventLog(s.Crew), e.Saved.Versions)
 		}
 
 		if err := e.SetPings(n); err != nil {
@@ -293,7 +293,7 @@ func (a *app) rulesSetPings(word string) error {
 			return err
 		}
 
-		crew.LogVersions(eventLog(s.Crew), e.Saved.Versions)
+		crew.LogVersions(EventLog(s.Crew), e.Saved.Versions)
 		a.warnCrewHistory(e.Saved)
 
 		if len(e.Saved.Versions) == 0 {

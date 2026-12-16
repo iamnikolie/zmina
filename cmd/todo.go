@@ -27,7 +27,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/word"
 )
 
-func askStore(c *crew.Crew) *asks.Store {
+func AskStore(c *crew.Crew) *asks.Store {
 	return &asks.Store{Dir: c.Layout().Asks(), Rename: c.Canonical}
 }
 
@@ -230,7 +230,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 				}
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				if err := a.askWork(s, &ask); err != nil {
 					return err
 				}
@@ -281,7 +281,7 @@ func (a *app) todoAddCommand() *cobra.Command {
 					budgetSaid = said
 				}
 
-				added, err := askStore(s.Crew).Add(ask, s.Now())
+				added, err := AskStore(s.Crew).Add(ask, s.Now())
 				if err != nil {
 					return err
 				}
@@ -399,7 +399,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 				return errors.New("--draft goes with --rule criteria:<kind>")
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				ask.By, ask.Entered = s.By, s.Entered
 				if ask.Role == "" {
 					ask.Role = ask.By
@@ -417,7 +417,7 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 					}
 				}
 
-				added, err := askStore(s.Crew).Add(ask, s.Now())
+				added, err := AskStore(s.Crew).Add(ask, s.Now())
 				if err != nil {
 					return err
 				}
@@ -457,11 +457,11 @@ func (a *app) todoDecidedCommand() *cobra.Command {
 func (a *app) todoBeat(now time.Time) {
 	var c *crew.Crew
 
-	if a.readState(func(s *shift.Shift) error { c = s.Crew; return nil }) != nil {
+	if a.ReadState(func(s *shift.Shift) error { c = s.Crew; return nil }) != nil {
 		return
 	}
 
-	all, _, _ := askStore(c).Scan()
+	all, _, _ := AskStore(c).Scan()
 	parked := todoflow.LaterStates(c)
 
 	if !slices.ContainsFunc(all, func(it asks.Ask) bool {
@@ -471,7 +471,7 @@ func (a *app) todoBeat(now time.Time) {
 		return
 	}
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		todoflow.ExpireDecided(s)
 		todoflow.CloseTwins(s)
 		todoflow.MoveLessonQuestions(s)
@@ -494,8 +494,8 @@ func (a *app) todoEditCommand() *cobra.Command {
 		Short: "Change an open ask's words (- clears a field)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
-				store := askStore(s.Crew)
+			return a.WithState(func(s *shift.Shift) error {
+				store := AskStore(s.Crew)
 
 				ask, err := store.Get(args[0])
 				if err != nil {
@@ -638,7 +638,7 @@ func todoListFlags(c *cobra.Command, asJSON, full, all *bool, to *string) {
 // todoList prints what waits on the owner: todo ls, and todo with no command. With to, a role's list: the asks addressed to it.
 // all: the decided items a shadow rule keeps off it too.
 func (a *app) todoList(asJSON, full, all bool, to string) error {
-	return a.readState(func(s *shift.Shift) error {
+	return a.ReadState(func(s *shift.Shift) error {
 		if to != "" {
 			r, err := s.Role(to)
 			if err != nil {
@@ -656,7 +656,7 @@ func (a *app) todoList(asJSON, full, all bool, to string) error {
 
 		var parked []later.Item
 		if to == "" {
-			parked = laterStore(s.Crew).Parked()
+			parked = LaterStore(s.Crew).Parked()
 		}
 
 		if asJSON {
@@ -832,7 +832,7 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 				args[0] = ref.id
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				if err := a.answerFrom(s, &from, action); err != nil {
 					return err
 				}
@@ -879,7 +879,7 @@ func (a *app) todoAnswerCommand(action string) *cobra.Command {
 // where ownerHand passes, else refused; any other --from names the role recording, as before.
 func (a *app) answerFrom(s *shift.Shift, from *string, action string) error {
 	if s.By == "hand" {
-		if err := a.ownerHandIn(s, "todo "+action+" as the owner's own answer"); err != nil {
+		if err := a.OwnerHandIn(s, "todo "+action+" as the owner's own answer"); err != nil {
 			s.By = shift.ActorCodexThread
 			fmt.Fprintf(a.Err, "zmina: this session acts as %s, not as the owner: %v\n", shift.ActorCodexThread, err)
 		}
@@ -895,7 +895,7 @@ func (a *app) answerFrom(s *shift.Shift, from *string, action string) error {
 		return nil
 	}
 
-	if err := a.ownerHandIn(s, "todo "+action+" --from "+*from); err != nil {
+	if err := a.OwnerHandIn(s, "todo "+action+" --from "+*from); err != nil {
 		return fmt.Errorf("%w (a role records what the owner said in chat without --from, under its own name)", err)
 	}
 
@@ -927,7 +927,7 @@ func (a *app) pluginVoice(s *shift.Shift, by string) (string, error) {
 		return "", fmt.Errorf("--by %s: a role (%s) does not answer in a plugin's voice", by, role)
 	}
 
-	if err := a.ownerHandIn(s, "an answer in plugin "+by+"'s voice"); err != nil {
+	if err := a.OwnerHandIn(s, "an answer in plugin "+by+"'s voice"); err != nil {
 		return "", fmt.Errorf("--by %s: %w", by, err)
 	}
 

@@ -157,7 +157,7 @@ enabled = false
 	require.NoError(t, err)
 	text := strings.Replace(strings.Replace(string(raw), oldHome, home, 1), "approval_policy: on-request", "approval_policy: "+policy, 1)
 	require.NoError(t, os.WriteFile(a.CrewFile, []byte(text), 0600))
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		pane, err := s.Tmux.Probe("dev")
 		if err != nil {
 			return err

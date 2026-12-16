@@ -73,7 +73,7 @@ flags say, never parsed from words; the asked text only goes into the command li
 Exit 0 with an answer, 2 when no rule matched (pick by hand) or the crew file has no routes.`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				d, err := a.decideRoute(s, ask)
 				if err != nil {
 					return err
@@ -178,7 +178,7 @@ func (a *app) routeInput(s *shift.Shift, ask routeAsk) (route.Input, error) {
 			continue
 		}
 
-		t, err := taskStore(s.Crew).Get(ref.id)
+		t, err := TaskStore(s.Crew).Get(ref.id)
 		if err != nil {
 			return in, fmt.Errorf("%s: %w", ref.flag, err)
 		}

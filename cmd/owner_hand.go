@@ -13,13 +13,13 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 )
 
-// actAs makes a command a shared Codex seat's tool runs the seat's: such a tool runs in the App Server daemon's process, so
+// ActAs makes a command a shared Codex seat's tool runs the seat's: such a tool runs in the App Server daemon's process, so
 // it has no $ZMINA_ROLE and by() says hand, but it carries its thread ($CODEX_THREAD_ID), and the seat whose live
 // conversation that is acts as itself (s.By). It needs the state, so it runs after the state is set, not in newShift. The
 // environment wins: a command with $ZMINA_ROLE is that role. A thread that is no seat's live one (a child thread, the owner's
 // own Codex) stays the owner's hand in a crew with no seat on the shared daemon, and acts as codex-thread in one that has: there it
 // cannot be told from a seat whose record lags, and no seat's tool may pass for the owner's hand.
-func (a *app) actAs(s *shift.Shift) {
+func (a *app) ActAs(s *shift.Shift) {
 	if os.Getenv("ZMINA_ROLE") != "" {
 		return
 	}
@@ -42,9 +42,9 @@ func (a *app) actAs(s *shift.Shift) {
 	}
 }
 
-// codexThreadHint says, on a refusal to a command that acts as codex-thread, how the owner acts: from a plain shell, which has no
+// CodexThreadHint says, on a refusal to a command that acts as codex-thread, how the owner acts: from a plain shell, which has no
 // Codex thread in its environment. Nothing for any other actor.
-func codexThreadHint(s *shift.Shift, err error) error {
+func CodexThreadHint(s *shift.Shift, err error) error {
 	if err == nil || s.By != shift.ActorCodexThread {
 		return err
 	}
@@ -53,8 +53,8 @@ func codexThreadHint(s *shift.Shift, err error) error {
 		"what only the owner's hand or the dispatcher may do, run from a plain terminal)", err, shift.ActorCodexThread)
 }
 
-// codexThreadWords is the hint of codexThreadHint for a refusal written by hand, empty for any other actor.
-func codexThreadWords(who string) string {
+// CodexThreadWords is the hint of codexThreadHint for a refusal written by hand, empty for any other actor.
+func CodexThreadWords(who string) string {
 	if who != shift.ActorCodexThread {
 		return ""
 	}
@@ -62,11 +62,11 @@ func codexThreadWords(who string) string {
 	return " (a Codex session no seat of the crew owns acts as " + who + ", not as the owner: run it from a plain terminal)"
 }
 
-// actor is who runs this command as the shift would know, for a check made before the state is read: $ZMINA_ROLE, else the owner's
+// Actor is who runs this command as the shift would know, for a check made before the state is read: $ZMINA_ROLE, else the owner's
 // hand, and for a Codex session with neither, what actAs makes of its thread (a seat, or codex-thread). The state is only read. It names
 // who acts and guards nothing: it falls back to the hand where the state does not read and asks the crew being worked alone, so what only
 // the owner runs asks ownerHand.
-func (a *app) actor() string {
+func (a *app) Actor() string {
 	if role := os.Getenv("ZMINA_ROLE"); role != "" {
 		return role
 	}
@@ -77,20 +77,20 @@ func (a *app) actor() string {
 
 	who := cli.By()
 
-	if err := a.readState(func(s *shift.Shift) error { who = s.By; return nil }); err != nil {
+	if err := a.ReadState(func(s *shift.Shift) error { who = s.By; return nil }); err != nil {
 		return cli.By()
 	}
 
 	return who
 }
 
-// ownerHand is nil when this command runs by the owner's hand, for what only he may do; it fails closed where actor falls back. A role is
+// OwnerHand is nil when this command runs by the owner's hand, for what only he may do; it fails closed where actor falls back. A role is
 // refused; a Codex session is the owner only when the crew and its state read and actAs makes it the hand (its thread is no seat's, and the
 // crew has no seat on the shared daemon), and no other crew of this node could own it either (codexThreadOfNoCrew): the crew a command
 // reads is the caller's pick (--crew, $ZMINA_CREW, the default), while what the owner's hand guards here is the node's. A crew or state
 // that does not read tells nothing of the thread, so it is refused, and the owner acts from a plain terminal, which carries no thread.
 // what names the command for the refusal.
-func (a *app) ownerHand(what string) error {
+func (a *app) OwnerHand(what string) error {
 	if role := os.Getenv("ZMINA_ROLE"); role != "" {
 		return fmt.Errorf("%s is the owner's; a role (%s) does not run it", what, role)
 	}
@@ -101,18 +101,18 @@ func (a *app) ownerHand(what string) error {
 
 	who := ""
 
-	if err := a.readState(func(s *shift.Shift) error { who = s.By; return nil }); err != nil {
+	if err := a.ReadState(func(s *shift.Shift) error { who = s.By; return nil }); err != nil {
 		return fmt.Errorf("%s is the owner's, and this Codex session cannot be told from a seat's while the crew or its state does not read (%v): "+
 			"run it from a plain terminal", what, err)
 	}
 
-	return a.ownerHandAs(who, what)
+	return a.OwnerHandAs(who, what)
 }
 
-// ownerHandIn is ownerHand for a command that holds the shift already (under withState or readState): s.By is what actAs made of this
+// OwnerHandIn is ownerHand for a command that holds the shift already (under withState or readState): s.By is what actAs made of this
 // process over the crew being worked, so the state is not read again; every other crew of the node is asked as ownerHand asks it. A
 // command that set s.By itself (the cockpit's "ui", the ticker) does not come here: this is the check of the process's own word.
-func (a *app) ownerHandIn(s *shift.Shift, what string) error {
+func (a *app) OwnerHandIn(s *shift.Shift, what string) error {
 	if role := os.Getenv("ZMINA_ROLE"); role != "" {
 		return fmt.Errorf("%s is the owner's; a role (%s) does not run it", what, role)
 	}
@@ -121,14 +121,14 @@ func (a *app) ownerHandIn(s *shift.Shift, what string) error {
 		return nil
 	}
 
-	return a.ownerHandAs(s.By, what)
+	return a.OwnerHandAs(s.By, what)
 }
 
-// ownerHandAs is the end of ownerHand for a Codex session that actAs made who over the crew being worked: only the hand may be the owner,
+// OwnerHandAs is the end of ownerHand for a Codex session that actAs made who over the crew being worked: only the hand may be the owner,
 // and only when no crew of the node could own its thread.
-func (a *app) ownerHandAs(who, what string) error {
+func (a *app) OwnerHandAs(who, what string) error {
 	if who != "hand" {
-		return fmt.Errorf("%s is the owner's; a role (%s) does not run it%s", what, who, codexThreadWords(who))
+		return fmt.Errorf("%s is the owner's; a role (%s) does not run it%s", what, who, CodexThreadWords(who))
 	}
 
 	return a.codexThreadOfNoCrew(what, os.Getenv("CODEX_THREAD_ID"))
@@ -143,7 +143,7 @@ func (a *app) ownerHandAs(who, what string) error {
 func (a *app) codexThreadOfNoCrew(what, thread string) error {
 	for _, uc := range uiCrews(a.CrewPath()) {
 		// A crew file given by --crew outside ~/.zmina is named by its directory, as crewKeyAt names it, not by its file's name.
-		uc.Key = crewKeyAt(uc.Path)
+		uc.Key = CrewKeyAt(uc.Path)
 
 		c, err := crew.Load(uc.Path)
 		if err != nil {
@@ -160,7 +160,7 @@ func (a *app) codexThreadOfNoCrew(what, thread string) error {
 			continue
 		}
 
-		if seats := a.sharedSeatsAt(uc.Path, thread); len(seats) > 0 {
+		if seats := a.SharedSeatsAt(uc.Path, thread); len(seats) > 0 {
 			return fmt.Errorf("%s is the owner's; a role (%s of crew %s) does not run it", what, strings.Join(seats, " or "), uc.Key)
 		}
 

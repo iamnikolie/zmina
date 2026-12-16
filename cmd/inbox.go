@@ -26,7 +26,7 @@ func (a *app) linesShowCommand() *cobra.Command {
 				return a.inboxLs()
 			}
 
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				if ackID.MatchString(args[0]) {
 					p := s.State.Acks[args[0]]
 					if p == nil {
@@ -84,7 +84,7 @@ func fetchBy(s *shift.Shift) string {
 }
 
 func (a *app) inboxLs() error {
-	return a.readState(func(s *shift.Shift) error {
+	return a.ReadState(func(s *shift.Shift) error {
 		es, err := s.Inbox.List()
 		if err != nil {
 			return err

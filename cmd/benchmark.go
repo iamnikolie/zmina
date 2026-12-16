@@ -21,7 +21,7 @@ func (a *app) benchmarkCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		crew, err := a.loadCrew()
+		crew, err := a.LoadCrew()
 		if err != nil {
 			return err
 		}
@@ -30,7 +30,7 @@ func (a *app) benchmarkCommand() *cobra.Command {
 			return err
 		}
 		from := time.Now().Add(-d)
-		tasks, bad, err := taskStore(crew).ScanFiles()
+		tasks, bad, err := TaskStore(crew).ScanFiles()
 		if err != nil {
 			return err
 		}
@@ -49,7 +49,7 @@ func (a *app) benchmarkCommand() *cobra.Command {
 		if cmd.ArgsLenAtDash() != 1 {
 			return errors.New("pass the adapter command after --")
 		}
-		if err := a.ownerHand("benchmark run"); err != nil {
+		if err := a.OwnerHand("benchmark run"); err != nil {
 			return err
 		}
 		raw, err := readSmallFile(args[0], cmd)

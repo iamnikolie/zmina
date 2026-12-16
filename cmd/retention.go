@@ -43,12 +43,12 @@ func (a *app) retentionCommand() *cobra.Command {
 		Short: "Move finished work older than the retention span to archive/, as the ticker does once a day (--dry-run lists it)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}
 
-			lines, err := retention.Run(c, time.Now(), a.actor(), true, dry)
+			lines, err := retention.Run(c, time.Now(), a.Actor(), true, dry)
 			for _, l := range lines {
 				fmt.Fprintln(a.Out, l)
 			}

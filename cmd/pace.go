@@ -79,7 +79,7 @@ func classLine(t task.Task) string {
 func (a *app) paceBeat() {
 	waiting := false
 
-	if a.readState(func(s *shift.Shift) error {
+	if a.ReadState(func(s *shift.Shift) error {
 		if s.Tasks == nil || !s.State.Stopped.IsZero() {
 			return nil
 		}
@@ -91,7 +91,7 @@ func (a *app) paceBeat() {
 		return
 	}
 
-	if err := a.withState(a.unpace); err != nil {
+	if err := a.WithState(a.unpace); err != nil {
 		fmt.Fprintln(a.Err, "zmina: pace:", err)
 	}
 }
@@ -163,7 +163,7 @@ func (a *app) letGo(s *shift.Shift, t task.Task) error {
 	why := t.Paced.Why
 
 	// Opened, it keeps no wait for the pace (ledger.Set clears it).
-	open, err := a.ledger(s).Set(t.ID, ledger.Change{State: task.Open, By: "zmina"})
+	open, err := a.Ledger(s).Set(t.ID, ledger.Change{State: task.Open, By: "zmina"})
 	if err != nil {
 		return err
 	}

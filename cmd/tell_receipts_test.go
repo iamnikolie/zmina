@@ -55,7 +55,7 @@ func setStage(t *testing.T, file, id, stage string) {
 	t.Helper()
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		marker := message.TellMarker(id)
 		require.NotNil(t, s.State.MessageStages[marker], "the line is marked at intake")
 		s.State.MessageStages[marker][stage] = s.Now().UTC()
@@ -138,13 +138,13 @@ func TestTellReceiptsAcrossNodes(t *testing.T) {
 
 	b := &app{App: &cli.App{CrewFile: ops, Out: io.Discard, Err: io.Discard}}
 	for range 3 {
-		require.NoError(t, b.withState(b.reconcileMessages))
+		require.NoError(t, b.WithState(b.reconcileMessages))
 	}
 	require.Len(t, outboxBodies(t), 1, "submitted, once")
 
 	setStage(t, ops, id, "read")
 	for range 3 {
-		require.NoError(t, b.withState(b.reconcileMessages))
+		require.NoError(t, b.WithState(b.reconcileMessages))
 	}
 	bodies := outboxBodies(t)
 	require.Len(t, bodies, 2, "read, once")
@@ -203,7 +203,7 @@ func TestTellReceiptsOnlyForASenderThatTakesThem(t *testing.T) {
 
 	setStage(t, ops, "box-20261105T113347-01", "read")
 	a := &app{App: &cli.App{CrewFile: ops, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, a.withState(a.reconcileMessages))
+	require.NoError(t, a.WithState(a.reconcileMessages))
 	assert.Empty(t, outboxBodies(t))
 
 	st, err = shift.Read(filepath.Dir(ops))
@@ -234,7 +234,7 @@ func TestTellReceiptsOnlyForASenderThatTakesThem(t *testing.T) {
 	in.Intents["queued_dispatcher"] = intent
 	require.NoError(t, store.SaveIn(in))
 
-	require.NoError(t, a.withState(a.reconcileMessages))
+	require.NoError(t, a.WithState(a.reconcileMessages))
 	out, err := me.Outbox()
 	require.NoError(t, err)
 	require.Len(t, out, 1)

@@ -72,7 +72,7 @@ func (a *app) taskAcceptCommand() *cobra.Command {
 	c := &cobra.Command{Use: "accept <id> --handoff <revision>", Short: "Accept the exact handed task in its assigned live role session", Args: cobra.ExactArgs(1), Example: `  zmina task accept T-1 --handoff <revision>   # the revision on the handoff line you were handed
   # refused as changed or not confirmed: zmina task handoff T-1 --queue, then accept the new line`, RunE: func(cmd *cobra.Command, args []string) error {
 		return a.acceptWaiting(func() error {
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				if role != "" {
 					// A tool that is no seat's (a child thread, a seat whose record lags) claims the seat it names: the live session binding is the
 					// check, and codex-thread is who such a tool is in a crew with shared seats (shift.ActorCodexThread).

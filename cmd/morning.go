@@ -34,7 +34,7 @@ func (a *app) morningTick(now time.Time) {
 	)
 
 	// A crew file that does not load (left broken mid-edit) sends nothing: the beat goes on.
-	err := a.readState(func(s *shift.Shift) error {
+	err := a.ReadState(func(s *shift.Shift) error {
 		h, m, on = s.Crew.MorningAt()
 		on = on && (!s.Crew.Spread() || s.Crew.Here == s.Crew.Home)
 		done, crewFile, loc = s.State.MorningDay, s.Crew.Path, s.Crew.Location()
@@ -58,7 +58,7 @@ func (a *app) morningTick(now time.Time) {
 	// Claimed before the slow read, so a beat that overlaps this one sends nothing.
 	claimed := false
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		if s.State.MorningDay != day.Format(time.DateOnly) && (!s.Crew.Spread() || s.Crew.Here == s.Crew.Home) {
 			s.State.MorningDay, claimed = day.Format(time.DateOnly), true
 		}
@@ -75,7 +75,7 @@ func (a *app) morningTick(now time.Time) {
 		return
 	}
 
-	crews := []uiCrew{{Key: a.crewKey(), Path: crewFile}}
+	crews := []uiCrew{{Key: a.CrewKey(), Path: crewFile}}
 	cells, _, stretches, _ := usage.ReadForMorning(crews, day.AddDate(0, 0, -1), prices, nil, loc)
 	_, fills, _, _ := usage.ReadForMorning(crews, day, prices, &today, loc)
 
@@ -84,7 +84,7 @@ func (a *app) morningTick(now time.Time) {
 		return
 	}
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		s.Log("", "morning", "", line)
 		s.AddNotes([]string{line})
 

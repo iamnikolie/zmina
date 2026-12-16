@@ -89,7 +89,7 @@ func (a *app) docSaveCommand() *cobra.Command {
 				return err
 			}
 
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				if taskID != "" {
 					taskID = task.Normalize(taskID)
 				} else {

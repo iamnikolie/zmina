@@ -123,7 +123,7 @@ func (n *nowRoles) up(t *testing.T, file string, beat time.Time) {
 	a := n.app(&out, &errb)
 	a.CrewFile = file
 
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		for _, name := range []string{"dev", "dispatcher"} {
 			rs := s.State.Role(name)
 			rs.Up, rs.Inbound, rs.Tag, rs.Started = true, true, "abcdefghijkl", time.Now().Add(-time.Hour)
@@ -249,7 +249,7 @@ func TestTaskSetRoleHandoffGoesOutWithTheCommand(t *testing.T) {
 	a := n.app(&out, &errb)
 	a.CrewFile = file
 
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("qa")
 		rs.Up, rs.Inbound, rs.Tag, rs.Started = true, true, "mnopqrstuvwx", time.Now().Add(-time.Hour)
 

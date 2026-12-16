@@ -51,7 +51,7 @@ func (a *app) showCommand() *cobra.Command {
 				ids = append(ids, id)
 			}
 
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				var x *board.ItemIndex
 
 				for i, id := range ids {
@@ -269,7 +269,7 @@ func lineCard(s *shift.Shift, id string) (board.TextCard, bool) {
 			Act: "zmina lines --role " + ack.Role}, true
 	}
 
-	evs, err := eventLog(s.Crew).Read(events.Filter{})
+	evs, err := EventLog(s.Crew).Read(events.Filter{})
 	if err == nil {
 		for _, e := range slices.Backward(evs) {
 			if (e.Event == "acked" || e.Event == "ack-dropped") && strings.HasPrefix(e.Detail, id+" ") {
@@ -298,7 +298,7 @@ func alarmText(s *shift.Shift, id string) string {
 
 // alarmCard is alarmText's lines; false when the alarm does not read.
 func alarmCard(s *shift.Shift, id string) (board.TextCard, bool) {
-	al, err := alarmStore(s.Crew).Get(id)
+	al, err := AlarmStore(s.Crew).Get(id)
 	if err != nil {
 		return board.TextCard{Head: id + " · " + err.Error()}, false
 	}

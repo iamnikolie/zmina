@@ -157,7 +157,7 @@ func memoryDue(c *crew.Crew, st memoryState, now time.Time) []string {
 // memoryBeat is the ticker's part: when a memory directory of the crew is due, it starts `zmina memory tidy
 // --scheduled` in a process of its own, its output in memory/run.log. None while the Claude plan is held.
 func (a *app) memoryBeat(now time.Time) {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil || !c.Memory.On() {
 		return
 	}
@@ -260,7 +260,7 @@ func memoryLock(c *crew.Crew) (func(), bool) {
 
 // memoryTidy runs the pass: on the directories due (scheduled), on every one of the crew's or the one named (by hand).
 func (a *app) memoryTidy(ctx context.Context, out io.Writer, only, mode string, dry, scheduled bool) error {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil {
 		return err
 	}
@@ -421,8 +421,8 @@ func (a *app) memoryOne(ctx context.Context, out io.Writer, c *crew.Crew, dir, m
 func (a *app) memoryAsk(c *crew.Crew, title, text string) string {
 	var id string
 
-	_ = a.withState(func(s *shift.Shift) error {
-		added, err := askStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Title: title, Text: text,
+	_ = a.WithState(func(s *shift.Shift) error {
+		added, err := AskStore(s.Crew).Add(asks.Ask{Kind: asks.Check, Class: asks.Look, Title: title, Text: text,
 			Role: "zmina", By: "memory"}, s.Now())
 		if err != nil {
 			return err
@@ -485,7 +485,7 @@ func (a *app) memoryLsCommand() *cobra.Command {
 		Short: "The crew's memory directories with their index size, and the runs",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}
@@ -561,7 +561,7 @@ func (a *app) memoryShowCommand() *cobra.Command {
 		Short: "One run: what it did, each file it dropped and why",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}
@@ -605,7 +605,7 @@ func (a *app) memoryRevertCommand() *cobra.Command {
 		Short: "Put a memory directory back as it was before a run (what is there now is archived first)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}

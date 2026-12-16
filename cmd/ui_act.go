@@ -31,7 +31,7 @@ func (a *app) localTodoAct(key, action, id, text string) (string, error) {
 
 	var line string
 
-	err = c.withState(func(s *shift.Shift) error {
+	err = c.WithState(func(s *shift.Shift) error {
 		var err error
 		if action == "mine" {
 			line, err = c.takeBack(s, id)
@@ -61,7 +61,7 @@ func (a *app) localAlarmAct(key, action, id, when, text, role string) (string, e
 
 	var line string
 
-	err = c.withState(func(s *shift.Shift) error {
+	err = c.WithState(func(s *shift.Shift) error {
 		s.By = "ui"
 
 		var err error

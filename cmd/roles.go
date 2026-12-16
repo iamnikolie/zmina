@@ -104,7 +104,7 @@ func (a *app) lsCommand() *cobra.Command {
 				return err
 			}
 
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				views, err := pickViews(s.Views(), args)
 				if err != nil {
 					return err
@@ -180,7 +180,7 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 		fmt.Fprintln(a.Out, n)
 	}
 
-	if line := dispatchLine(s.Crew, a.crewKey(), s.Now()); line != "" {
+	if line := dispatchLine(s.Crew, a.CrewKey(), s.Now()); line != "" {
 		fmt.Fprintln(a.Out, line)
 	}
 
@@ -226,7 +226,7 @@ func (a *app) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 		fmt.Fprintln(a.Out, "down: "+strings.Join(names, ", "))
 	}
 
-	if n := len(laterStore(s.Crew).Parked()); n > 0 {
+	if n := len(LaterStore(s.Crew).Parked()); n > 0 {
 		fmt.Fprintf(a.Out, "later: %d parked (zmina later ls)\n", n)
 	}
 
@@ -400,7 +400,7 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 		fmt.Fprintln(a.Out, n)
 	}
 
-	if line := dispatchLine(s.Crew, a.crewKey(), s.Now()); line != "" {
+	if line := dispatchLine(s.Crew, a.CrewKey(), s.Now()); line != "" {
 		fmt.Fprintln(a.Out, line)
 	}
 
@@ -453,7 +453,7 @@ func (a *app) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 		return nil
 	}
 
-	if n := len(laterStore(s.Crew).Parked()); n > 0 {
+	if n := len(LaterStore(s.Crew).Parked()); n > 0 {
 		fmt.Fprintf(a.Out, "later: %d parked (zmina later ls)\n", n)
 	}
 
@@ -514,7 +514,7 @@ func (a *app) upCommand() *cobra.Command {
 
 			var started []upStart
 
-			upErr := a.withState(func(s *shift.Shift) error {
+			upErr := a.WithState(func(s *shift.Shift) error {
 				// --all starts the roles that are down and are this node's: a role the crew file places elsewhere is not.
 				names, err := pick(s, args, all, func(v shift.View) bool { return v.State == shift.PresenceDown && !v.Away })
 				if err != nil {
@@ -554,7 +554,7 @@ func (a *app) upCommand() *cobra.Command {
 				var t task.Task
 
 				if taskID != "" {
-					if t, err = taskStore(s.Crew).Get(task.Normalize(taskID)); err != nil {
+					if t, err = TaskStore(s.Crew).Get(task.Normalize(taskID)); err != nil {
 						return err
 					}
 
@@ -640,7 +640,7 @@ func (a *app) upCommand() *cobra.Command {
 
 			var dead []error
 
-			if rerr := a.readState(func(s *shift.Shift) error {
+			if rerr := a.ReadState(func(s *shift.Shift) error {
 				for _, st := range started {
 					if why := ""; st.resumed {
 						if why = deadWhy(s, st.name); why != "" {
@@ -680,7 +680,7 @@ func (a *app) upCommand() *cobra.Command {
 // the task.
 func (a *app) handTask(s *shift.Shift, name string, t task.Task) error {
 	if t.Role != name {
-		updated, err := a.ledger(s).Set(t.ID, ledger.Change{Role: name})
+		updated, err := a.Ledger(s).Set(t.ID, ledger.Change{Role: name})
 		if err != nil {
 			return err
 		}
@@ -761,7 +761,7 @@ func (a *app) downRoles(names func(s *shift.Shift) ([]string, error), o shift.Do
 		errs           []error
 	)
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		list, err := names(s)
 		if err != nil {
 			return err
@@ -795,7 +795,7 @@ func (a *app) downRoles(names func(s *shift.Shift) ([]string, error), o shift.Do
 	}
 
 	if len(waitFor) > 0 {
-		s, err := a.newShift()
+		s, err := a.NewShift()
 		if err != nil {
 			return err
 		}
@@ -804,7 +804,7 @@ func (a *app) downRoles(names func(s *shift.Shift) ([]string, error), o shift.Do
 	}
 
 	if len(begun) > 0 {
-		err = a.withState(func(s *shift.Shift) error {
+		err = a.WithState(func(s *shift.Shift) error {
 			for _, n := range begun {
 				if err := s.FinishDown(n); err != nil {
 					errs = append(errs, err)
@@ -842,7 +842,7 @@ func (a *app) restartCommand() *cobra.Command {
 				inside bool
 			)
 
-			err := a.withState(func(s *shift.Shift) error {
+			err := a.WithState(func(s *shift.Shift) error {
 				var err error
 				if asked, inside = s.Inside(name, os.Getpid(), callerSession(s, name)); inside {
 					// Checked now, so a restart that cannot go on fails here, to the role that asked.
@@ -911,7 +911,7 @@ func (a *app) restart(name string, opts shift.UpOptions, clear bool) error {
 		claim       time.Time
 	)
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		if _, err := s.Role(name); err != nil {
 			return err
 		}
@@ -936,7 +936,7 @@ func (a *app) restart(name string, opts shift.UpOptions, clear bool) error {
 	}
 
 	if wait {
-		s, err := a.newShift()
+		s, err := a.NewShift()
 		if err != nil {
 			return err
 		}
@@ -944,7 +944,7 @@ func (a *app) restart(name string, opts shift.UpOptions, clear bool) error {
 		s.WaitGone([]string{name}, shift.ExitWait)
 	}
 
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		id := ""
 
 		if begun {
@@ -1022,7 +1022,7 @@ func (a *app) ownRestart(name string, own shift.Own, fresh, continueLast, clear 
 	}
 
 	gone := errors.Is(err, shift.ErrOwnGone)
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		if gone {
 			s.Log(name, "restart-skipped", "", err.Error())
 
@@ -1055,7 +1055,7 @@ func (a *app) runOwnRestart(name string, own shift.Own, fresh, continueLast, cle
 			return err
 		}
 
-		err := a.withState(func(s *shift.Shift) error {
+		err := a.WithState(func(s *shift.Shift) error {
 			var err error
 			opts, wait, claim, err = s.ClaimOwnRestart(name, own, fresh, continueLast, clear)
 			return err
@@ -1074,7 +1074,7 @@ func (a *app) runOwnRestart(name string, own shift.Own, fresh, continueLast, cle
 	}
 
 	if wait {
-		s, err := a.newShift()
+		s, err := a.NewShift()
 		if err != nil {
 			return err
 		}
@@ -1082,7 +1082,7 @@ func (a *app) runOwnRestart(name string, own shift.Own, fresh, continueLast, cle
 		s.WaitGone([]string{name}, shift.ExitWait)
 	}
 
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		if err := s.FinishOwnRestart(name, claim, opts); err != nil {
 			return err
 		}
@@ -1096,7 +1096,7 @@ func (a *app) runOwnRestart(name string, own shift.Own, fresh, continueLast, cle
 // awaitOwnTurn waits, without the lock, until the turn that asked for the restart looks over, so the lock is taken
 // only to check and claim it; the check that counts is ClaimOwnRestart's, under the lock.
 func (a *app) awaitOwnTurn(name string, own shift.Own, deadline time.Time) error {
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	if err != nil {
 		return err
 	}
@@ -1259,7 +1259,7 @@ func (a *app) sendCommand() *cobra.Command {
 
 			var across, inOrg *acrossLine
 
-			err := a.withState(func(s *shift.Shift) error {
+			err := a.WithState(func(s *shift.Shift) error {
 				if via != "" {
 					plug, err := a.pluginVoice(s, via)
 					if err != nil {
@@ -1429,7 +1429,7 @@ func (a *app) peekCommand() *cobra.Command {
 				return errors.New("--json goes with --why")
 			}
 
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				if raw {
 					if lines <= 0 {
 						lines = 40
@@ -1666,7 +1666,7 @@ func (a *app) keysCommand() *cobra.Command {
 				return a.choose(args[0], choice, dialog, voice)
 			}
 
-			return a.withState(func(s *shift.Shift) error { return s.PressKeys(args[0], args[1:]) })
+			return a.WithState(func(s *shift.Shift) error { return s.PressKeys(args[0], args[1:]) })
 		},
 	}
 
@@ -1688,7 +1688,7 @@ var errLookStale = errors.New("the tmux look went stale while the state lock was
 // another to be taken outside the lock, tries times; then one taken now, under the lock, as a last resort that is bounded
 // and rare (the lock was waited for past LookFresh each time). What another command changed in between is told by the
 // look's marks of the roles' state, whatever its age (shift.BeatLook.Roles).
-func lookedLock(s *shift.Shift, lt *lazyTmux, look *shift.BeatLook, tries int) error {
+func lookedLock(s *shift.Shift, lt *LazyTmux, look *shift.BeatLook, tries int) error {
 	if look != nil && look.Tmux != nil && time.Since(look.Tmux.At) <= shift.LookFresh {
 		s.Looked = look
 
@@ -1735,14 +1735,14 @@ func (a *app) tickCommand() *cobra.Command {
 			// sizes from this look rather than ask under the lock (lookedLock). The lock taken again for what ran outside the
 			// beat asks itself. The crew is kept for the looks taken again: the first shift built uses up a.crewOnce.
 			lookCrew := a.CrewOnce
-			look, tries := takeLook(lookCrew), 0
+			look, tries := TakeLook(lookCrew), 0
 			locked := func(fn func(s *shift.Shift) error) error {
-				return a.withState(func(s *shift.Shift) error {
+				return a.WithState(func(s *shift.Shift) error {
 					if snap != nil {
 						s.Limits = snap
 					}
 
-					if lt, ok := s.Tmux.(*lazyTmux); ok && tries >= 0 {
+					if lt, ok := s.Tmux.(*LazyTmux); ok && tries >= 0 {
 						if err := lookedLock(s, lt, look, tries); err != nil {
 							tries++
 
@@ -1767,7 +1767,7 @@ func (a *app) tickCommand() *cobra.Command {
 						return err
 					}
 
-					look = takeLook(lookCrew)
+					look = TakeLook(lookCrew)
 				}
 			}
 

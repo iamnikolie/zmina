@@ -27,7 +27,7 @@ func (a *app) limitsCommand() *cobra.Command {
 		Short: "How full the plans are: Claude's 5h and 7d, Codex's week, agy's Gemini and third-party pools (5h and week), how old each reading is, the weekly pace, the crew's policy, and what it does as a window fills",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}
@@ -80,7 +80,7 @@ func (a *app) limitsReleaseCommand() *cobra.Command {
 				return err
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				if s.By != "hand" && s.By != s.Crew.Dispatcher {
 					return errors.New("only the owner or the dispatcher can lift a hold")
 				}

@@ -106,7 +106,7 @@ func TestPeerWithAnotherFileIsFetchedForAgainWhileItLasts(t *testing.T) {
 	require.NoError(t, err)
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-	key := a.crewKey()
+	key := a.CrewKey()
 
 	_, _, err = zm(t, file, "node", "init", "--name", "alpha", "--owner")
 	require.NoError(t, err)

@@ -22,7 +22,7 @@ func TestRestartExplicitModes(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			file := testCrew(t, "  dev:\n    resume: always\n")
 			a := &app{App: &cli.App{CrewFile: file}}
-			require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("dev").LastSession = "previous-session"; return nil }))
+			require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Role("dev").LastSession = "previous-session"; return nil }))
 			_, _, err := zm(t, file, "restart", "dev", mode)
 			require.NoError(t, err)
 			var screen string
@@ -47,7 +47,7 @@ func TestRestartCopyPreservesContinuationBeforeTeardown(t *testing.T) {
 			require.NoError(t, err)
 			require.Eventually(t, func() bool { out, _, _ := zm(t, file, "peek", "dev#2"); return strings.Contains(out, "claude ") }, 15*time.Second, 50*time.Millisecond)
 			a := &app{App: &cli.App{CrewFile: file}}
-			require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("dev#2").LastSession = "saved-copy-session"; return nil }))
+			require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Role("dev#2").LastSession = "saved-copy-session"; return nil }))
 			args := []string{"restart", "dev#2"}
 			if mode != "policy" {
 				args = append(args, mode)
@@ -71,7 +71,7 @@ func TestRestartIncompatibleCopyFailsBeforeStopping(t *testing.T) {
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { out, _, _ := zm(t, file, "peek", "dev#2"); return strings.Contains(out, "claude ") }, 15*time.Second, 50*time.Millisecond)
 	a := &app{App: &cli.App{CrewFile: file}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		rs := s.State.Role("dev#2")
 		rs.LastSession = "saved"
 		rs.LastRuntime = "codex"
@@ -114,7 +114,7 @@ func ownCrew(t *testing.T) (file string, pane func() int, session func(pid int, 
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "ns", "sessions", strconv.Itoa(pid)+".json"), raw, 0o600))
 	}
 	a := &app{App: &cli.App{CrewFile: file}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Role("dev").Booted = time.Now(); return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Role("dev").Booted = time.Now(); return nil }))
 
 	return file, pane, session
 }
@@ -239,7 +239,7 @@ func TestOwnRestartLeavesAReplacementAlone(t *testing.T) {
 	worker := askOwnRestart(t, file)
 
 	a := &app{App: &cli.App{CrewFile: file}}
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	require.NoError(t, err)
 	l, err := shift.Lock(s.Crew.StateDir())
 	require.NoError(t, err)
@@ -274,7 +274,7 @@ func TestOwnRestartWaitsForATurnThatBeganAgain(t *testing.T) {
 	worker := askOwnRestart(t, file)
 
 	a := &app{App: &cli.App{CrewFile: file}}
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	require.NoError(t, err)
 	l, err := shift.Lock(s.Crew.StateDir())
 	require.NoError(t, err)
@@ -348,7 +348,7 @@ func TestOwnRestartGivesUp(t *testing.T) {
 
 // Inside walks real parents with ps.
 func TestProcParentReadsPS(t *testing.T) {
-	got, err := procParent(os.Getpid())
+	got, err := ProcParent(os.Getpid())
 	require.NoError(t, err)
 	assert.Equal(t, os.Getppid(), got)
 }

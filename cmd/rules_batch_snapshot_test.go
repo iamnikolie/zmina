@@ -32,7 +32,7 @@ func TestBatchFilingStoresSnapshot(t *testing.T) {
 	c3 := f.git(f.next, "rev-parse", "HEAD")
 	f.review("T-4", "designer", task.VerdictAccept)
 
-	store := taskStore(mustCrew(t, f.file))
+	store := TaskStore(mustCrew(t, f.file))
 	_, err := store.Add(task.Task{ID: "T-5", Role: "dev", Asked: "slice T-5", Repo: "api", State: task.Open,
 		Landing: &task.Landed{Into: "next", Commit: c3}}, time.Now())
 	require.NoError(t, err)
@@ -87,7 +87,7 @@ func TestBatchFilingUnreadableLedgerStoresNone(t *testing.T) {
 	f.land("T-2", "designer", "b.go")
 	f.review("T-4", "designer", task.VerdictAccept)
 
-	require.NoError(t, os.WriteFile(filepath.Join(taskStore(mustCrew(t, f.file)).Dir, "T-2.json"), []byte("{"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(TaskStore(mustCrew(t, f.file)).Dir, "T-2.json"), []byte("{"), 0o600))
 
 	out, errOut, err := zm(t, f.file, "todo", "decided", "--rule", "accept", "--branch", "next", "--repo", f.repo, "--reason", "reviewed",
 		"--from", "dev")
@@ -116,7 +116,7 @@ func TestBatchItemWithoutSnapshotSaysOwner(t *testing.T) {
 	f.review("T-4", "designer", task.VerdictAccept)
 
 	id := f.decided()
-	store := askStore(mustCrew(t, f.file))
+	store := AskStore(mustCrew(t, f.file))
 	item, err := store.Get(id)
 	require.NoError(t, err)
 	require.NotNil(t, item.Rule.Snapshot)
@@ -150,7 +150,7 @@ func TestBatchItemPresenceOnlySaysOwner(t *testing.T) {
 	f.review("T-4", "designer", task.VerdictAccept)
 
 	id := f.decided()
-	store := askStore(mustCrew(t, f.file))
+	store := AskStore(mustCrew(t, f.file))
 	path := filepath.Join(store.Dir, id+".json")
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)

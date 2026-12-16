@@ -49,12 +49,12 @@ func (h spaceHere) budget() int64 {
 // spaceAt reads the crew, the node and the organization the crew's file names; a crew in no organization has no
 // space, which is an error. Whether the crew stands in it is open's to say.
 func (a *app) spaceAt() (spaceHere, error) {
-	cr, err := a.loadCrew()
+	cr, err := a.LoadCrew()
 	if err != nil {
 		return spaceHere{}, err
 	}
 
-	h := spaceHere{crew: cr, key: crewKeyAt(cr.Path)}
+	h := spaceHere{crew: cr, key: CrewKeyAt(cr.Path)}
 
 	if cr.Org == "" {
 		return spaceHere{}, fmt.Errorf("crew %s's file says no org:, so it is in no organization and has no shared space", h.key)
@@ -121,7 +121,7 @@ func (a *app) spaceNotice(h spaceHere, u space.Usage) {
 		return
 	}
 
-	err = a.withState(func(s *shift.Shift) error {
+	err = a.WithState(func(s *shift.Shift) error {
 		if _, err := s.Note("space", text, false); err != nil {
 			return err
 		}

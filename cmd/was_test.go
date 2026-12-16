@@ -27,7 +27,7 @@ func TestOldNameIsTheRole(t *testing.T) {
 	require.NoError(t, err)
 
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		s.State.Role("analyst-beta").LastSession, s.State.Role("analyst-beta").LastRuntime = "conv-old", "claude"
 
 		return nil

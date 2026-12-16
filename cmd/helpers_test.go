@@ -75,9 +75,9 @@ roles:
 
 	// The fake claude keeps no transcripts: a resume test names any session it likes. TestUpResumeThatEndsAtOnce puts
 	// the real check back.
-	keep := hasTranscript
-	hasTranscript = func(string, string) bool { return true }
-	t.Cleanup(func() { hasTranscript = keep })
+	keep := HasTranscript
+	HasTranscript = func(string, string) bool { return true }
+	t.Cleanup(func() { HasTranscript = keep })
 
 	// The free space of the machine the tests run on is no business of theirs: a crew has room unless a test says not.
 	keepFree := diskFree

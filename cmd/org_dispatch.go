@@ -103,12 +103,12 @@ type passOrg struct {
 }
 
 func (p passOrg) Stand() pass.Stand {
-	c, err := p.a.loadCrew()
+	c, err := p.a.LoadCrew()
 	if err != nil {
 		return p.unknown(pass.Unknown(err))
 	}
 
-	st := dispatchStandOf(c, p.a.crewKey(), time.Now())
+	st := dispatchStandOf(c, p.a.CrewKey(), time.Now())
 	if st.Mode == pass.ModeUnknown {
 		return p.unknown(st)
 	}
@@ -138,7 +138,7 @@ func (p passOrg) Send(ctx context.Context, key string, d mesh.Dispatch) error {
 		return fmt.Errorf("home %s takes no batch from this node now", cmp.Or(st.Home, "(none)"))
 	}
 
-	c, err := p.a.loadCrew()
+	c, err := p.a.LoadCrew()
 	if err != nil {
 		return err
 	}
@@ -148,7 +148,7 @@ func (p passOrg) Send(ctx context.Context, key string, d mesh.Dispatch) error {
 		return err
 	}
 
-	if _, err := me.QueueDispatch(p.a.crewKey(), c.Dispatcher, mesh.Address{Node: st.Home, Crew: p.a.crewKey()}, key, d,
+	if _, err := me.QueueDispatch(p.a.CrewKey(), c.Dispatcher, mesh.Address{Node: st.Home, Crew: p.a.CrewKey()}, key, d,
 		time.Now()); err != nil {
 		return err
 	}
@@ -171,7 +171,7 @@ func (p passOrg) Waits(key string) bool {
 		return true
 	}
 
-	return queued(me, mesh.DispatchEnvelopeID(me.Name, p.a.crewKey(), key))
+	return queued(me, mesh.DispatchEnvelopeID(me.Name, p.a.CrewKey(), key))
 }
 
 // Reclaim takes the body out of the outbox under the sync lock, so no round of this node hands it over meanwhile.
@@ -187,7 +187,7 @@ func (p passOrg) Reclaim(key string) (bool, error) {
 	}
 	defer release()
 
-	id := mesh.DispatchEnvelopeID(me.Name, p.a.crewKey(), key)
+	id := mesh.DispatchEnvelopeID(me.Name, p.a.CrewKey(), key)
 	if !queued(me, id) {
 		return false, nil
 	}
@@ -212,7 +212,7 @@ func (p passOrg) Refusals(keys []string) []pass.Refusal {
 
 	of := map[string]string{}
 	for _, k := range keys {
-		of[mesh.DispatchEnvelopeID(me.Name, p.a.crewKey(), k)] = k
+		of[mesh.DispatchEnvelopeID(me.Name, p.a.CrewKey(), k)] = k
 	}
 
 	out := make([]pass.Refusal, 0, len(all))
@@ -254,7 +254,7 @@ func (a *app) takeDispatch(key string, from mesh.Address, b mesh.CrewBody) error
 		return refusedf("dispatch payload: %v", err)
 	}
 
-	return a.forCrew(c.Path).withState(func(s *shift.Shift) error {
+	return a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
 		if why := crewWriterRefusal(s, from, b, "a batch for the dispatcher"); why != "" {
 			return refusedf("%s", why)
 		}
@@ -308,14 +308,14 @@ const dispatchOlderKey = "dispatch/older/"
 // dispatchBeat puts on the owner's todo, once while it lasts, a home that runs an older zmina: the crew's dispatcher here
 // acts for this node itself, as before an organization, and says so; the item closes once home takes batches again.
 func (a *app) dispatchBeat(now time.Time) {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil || c.Org == "" {
 		return
 	}
 
 	a.carryBeat(c)
 
-	st := dispatchStandOf(c, a.crewKey(), now)
+	st := dispatchStandOf(c, a.CrewKey(), now)
 	if st.Mode == pass.ModeUnknown {
 		return
 	}
@@ -325,7 +325,7 @@ func (a *app) dispatchBeat(now time.Time) {
 
 	var told string
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		if older {
 			cond := shift.Condition{Key: key, Title: "home " + st.Home + " runs an older zmina: this node dispatches for itself",
 				Text: fmt.Sprintf("The dispatchers on %s do not hand their batches to home %s: %s's zmina takes none. "+
@@ -357,15 +357,15 @@ const dispatchCarryKey = "dispatch/carry/"
 func (a *app) carryBeat(c *crew.Crew) {
 	path := filepath.Join(c.StateDir(), "pass", "carry.json")
 	bad := pass.CarryErr(filepath.Dir(path))
-	key := dispatchCarryKey + a.crewKey()
+	key := dispatchCarryKey + a.CrewKey()
 
 	var told string
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		if bad != nil {
 			cond := shift.Condition{Key: key, Title: "the dispatcher's carry.json does not read",
 				Text: fmt.Sprintf("Crew %s's dispatcher on %s cannot keep its lines for home: %v. Until it reads, each line "+
-					"waits in the shift and is said again.", a.crewKey(), c.Here, bad),
+					"waits in the shift and is said again.", a.CrewKey(), c.Here, bad),
 				Fix: "mv " + path + " " + path + ".bad"}
 			if made, _ := s.Raise(cond); made {
 				s.Log("", "pass-carry", "", bad.Error())

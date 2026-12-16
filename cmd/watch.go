@@ -36,7 +36,7 @@ func (a *app) watchLsCommand() *cobra.Command {
 		Short: "Each watch: kind, every, last run, next run, keys, held, pending acks, the last notes and drops",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				views := s.WatchViews()
 				if asJSON {
 					return a.printJSON(views)
@@ -125,7 +125,7 @@ func (a *app) watchAckCommand() *cobra.Command {
 				return fmt.Errorf("name keys or urls to ack, or --all")
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				acked, err := s.AckWatch(args[0], args[1:], all, s.By)
 				if err != nil {
 					return err
@@ -169,7 +169,7 @@ func (a *app) watchForgetCommand() *cobra.Command {
 				key = args[1]
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				n, err := s.ForgetWatch(args[0], key)
 				if err != nil {
 					return err
@@ -187,7 +187,7 @@ func (a *app) watchForgetCommand() *cobra.Command {
 func (a *app) runOne(name string, baseline bool) error {
 	var run shift.WatchRun
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		var err error
 		run, err = s.BeginWatch(name)
 
@@ -199,7 +199,7 @@ func (a *app) runOne(name string, baseline bool) error {
 
 	res := runWatches([]shift.WatchRun{run})[0]
 
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		for _, line := range s.FinishWatch(run, res, baseline) {
 			fmt.Fprintln(a.Out, line)
 		}
@@ -210,7 +210,7 @@ func (a *app) runOne(name string, baseline bool) error {
 
 // dryRun runs the source and diffs against a copy of the state: every event with its fate, nothing written.
 func (a *app) dryRun(name string) error {
-	return a.readState(func(s *shift.Shift) error {
+	return a.ReadState(func(s *shift.Shift) error {
 		run, err := s.PeekWatch(name)
 		if err != nil {
 			return err

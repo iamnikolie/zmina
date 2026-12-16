@@ -28,7 +28,7 @@ const workStuckAfter = 3 * 24 * time.Hour
 func (a *app) workBeat(now time.Time) {
 	var c *crew.Crew
 
-	if a.readState(func(s *shift.Shift) error { c = s.Crew; return nil }) != nil {
+	if a.ReadState(func(s *shift.Shift) error { c = s.Crew; return nil }) != nil {
 		return
 	}
 
@@ -38,13 +38,13 @@ func (a *app) workBeat(now time.Time) {
 	if open || measure || slices.ContainsFunc(works, func(w work.Work) bool { return workops.ReceiptDue(w) || w.Retract != nil }) {
 		var checked workops.Landings
 		if open {
-			tasks, _, err := taskStore(c).Scan()
+			tasks, _, err := TaskStore(c).Scan()
 			if err != nil {
 				return
 			}
-			checked = workops.CheckLandings(c, &work.Book{Node: nodeHere(), Crew: a.crewKey(), Works: works, Tasks: tasks}, now)
+			checked = workops.CheckLandings(c, &work.Book{Node: nodeHere(), Crew: a.CrewKey(), Works: works, Tasks: tasks}, now)
 		}
-		_ = a.withState(func(s *shift.Shift) error {
+		_ = a.WithState(func(s *shift.Shift) error {
 			a.settleParked(s)
 			a.moveWorks(s, now, checked)
 			if measure {
@@ -74,13 +74,13 @@ func (a *app) settleParked(s *shift.Shift) {
 		return
 	}
 
-	items, _, err := laterStore(s.Crew).Scan()
+	items, _, err := LaterStore(s.Crew).Scan()
 	if err != nil {
 		return
 	}
 
 	workops.SettleParked(s, b, items, func(id, note string) (task.Task, error) {
-		return a.ledger(s).Set(id, ledger.Change{State: task.Dropped, Note: note, By: "zmina", Force: true})
+		return a.Ledger(s).Set(id, ledger.Change{State: task.Dropped, Note: note, By: "zmina", Force: true})
 	})
 }
 
@@ -95,7 +95,7 @@ func (a *app) moveWorks(s *shift.Shift, now time.Time, checked workops.Landings)
 	store := workStore(s.Crew)
 
 	if slices.ContainsFunc(b.Works, func(w work.Work) bool { return w.State.Open() && w.Budget > 0 && !w.WasTold("budget") }) {
-		workops.CheckBudgets(s, b, workops.Costs(s, b, now, a.crewKey))
+		workops.CheckBudgets(s, b, workops.Costs(s, b, now, a.CrewKey))
 	}
 
 	var stuck []workops.Stuck
@@ -259,7 +259,7 @@ func (a *app) followUp(s *shift.Shift, b *work.Book, w *work.Work, now time.Time
 func (a *app) workLimitAsk(s *shift.Shift, t task.Task, kind, title, text string) {
 	for _, ref := range t.Works {
 		r, err := work.ParseRef(ref)
-		if err != nil || !r.Local(nodeHere(), a.crewKey()) {
+		if err != nil || !r.Local(nodeHere(), a.CrewKey()) {
 			continue
 		}
 

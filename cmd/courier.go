@@ -386,7 +386,7 @@ func (a *app) courier(ctx context.Context, poll, maxLife time.Duration) error {
 	}
 
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return noCrewFile(&crew.NoFileError{Path: path})
+		return NoCrewFile(&crew.NoFileError{Path: path})
 	}
 
 	dir := filepath.Dir(path)
@@ -548,7 +548,7 @@ func (a *app) newCourierLoop(path string, poll, maxLife time.Duration) *courierL
 	}
 
 	l.Reload = func() error {
-		s, err := a.newShift()
+		s, err := a.NewShift()
 		if err != nil {
 			return err
 		}

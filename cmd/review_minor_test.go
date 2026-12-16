@@ -65,7 +65,7 @@ func acceptWith(t *testing.T, file, id, remaining string) string {
 func parkedItems(t *testing.T, file string) []later.Item {
 	t.Helper()
 
-	items, problems, err := laterStore(mustCrew(t, file)).Scan()
+	items, problems, err := LaterStore(mustCrew(t, file)).Scan()
 	require.NoError(t, err)
 	require.Empty(t, problems)
 
@@ -266,7 +266,7 @@ func TestAnAcceptThatNamesMinorsInNoFLineSaysSo(t *testing.T) {
 	var again strings.Builder
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: &again, CrewFile: file}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		root, rev := readTask(t, file, "T-1"), readTask(t, file, "T-2")
 		assert.Empty(t, a.parkMinors(s, root, rev))
 

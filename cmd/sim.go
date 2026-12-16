@@ -310,7 +310,7 @@ func runSimWith(r simRun) (sim.Result, string, error) {
 		return sim.Result{}, "", err
 	}
 
-	c, err := (&app{App: &cli.App{CrewFile: file}}).loadCrew()
+	c, err := (&app{App: &cli.App{CrewFile: file}}).LoadCrew()
 	if err != nil {
 		return sim.Result{}, "", fmt.Errorf("the sim's crew: %w", err)
 	}
@@ -607,7 +607,7 @@ func (d *simDriver) Beat(mark func(phase, detail string)) (died bool, out []stri
 	// How full the plan is, as the ticker reads it: a seat's status line taps it into the crew's limits file, the beat reads that.
 	now := d.w.Now()
 	if line := d.w.Statusline(); line != nil {
-		if c, err := a.loadCrew(); err == nil {
+		if c, err := a.LoadCrew(); err == nil {
 			_, _ = limits.Tap(c.Layout().Limits(), line, now)
 		}
 	}
@@ -615,7 +615,7 @@ func (d *simDriver) Beat(mark func(phase, detail string)) (died bool, out []stri
 	snap := a.limitsSnapshot(now)
 
 	locked := func(fn func(s *shift.Shift) error) error {
-		return a.withState(func(s *shift.Shift) error {
+		return a.WithState(func(s *shift.Shift) error {
 			s.Limits = snap
 			inner := s.Mark
 			s.Mark = func(phase, detail string) {

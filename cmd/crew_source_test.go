@@ -18,10 +18,10 @@ import (
 func withSource(t *testing.T) {
 	t.Helper()
 
-	keep, commits := sourceOf, crew.SourceCommits
-	sourceOf, crew.SourceCommits = crew.ReadCrewSource, true
+	keep, commits := SourceOf, crew.SourceCommits
+	SourceOf, crew.SourceCommits = crew.ReadCrewSource, true
 
-	t.Cleanup(func() { sourceOf, crew.SourceCommits = keep, commits })
+	t.Cleanup(func() { SourceOf, crew.SourceCommits = keep, commits })
 }
 
 // officeClone is a clone with one commit and a crew/ folder, its remote a bare repository beside it.

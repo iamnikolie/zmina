@@ -91,7 +91,7 @@ func (a *app) loginBeat(now time.Time) {
 
 	var told string
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		key := loginKey + c.Namespace
 		if bad {
 			if made, _ := s.Raise(cond); made {

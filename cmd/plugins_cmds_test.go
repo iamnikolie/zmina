@@ -287,7 +287,7 @@ func TestPluginDeliverIsNotARolesToRun(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, told(t, log), 1)
 
-	evs, err := eventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var by []string
@@ -306,7 +306,7 @@ func TestPluginDeliverIsNotARolesToRun(t *testing.T) {
 	_, _, err = zm(t, file, "plugin", "deliver", "--beat")
 	require.NoError(t, err)
 
-	evs, _ = eventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, _ = EventLog(mustCrew(t, file)).Read(events.Filter{})
 	by = nil
 
 	for _, e := range evs {

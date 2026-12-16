@@ -45,7 +45,7 @@ func (a *app) recoveryReportCommand() *cobra.Command {
 			}
 		}
 		from := now.Add(-age)
-		evs, err := eventLog(c).Read(events.Filter{Since: from.Add(-30 * 24 * time.Hour)})
+		evs, err := EventLog(c).Read(events.Filter{Since: from.Add(-30 * 24 * time.Hour)})
 		if err != nil {
 			return err
 		}

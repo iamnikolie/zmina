@@ -84,7 +84,7 @@ func reconcileCrew(t *testing.T, crewFile string) {
 
 	b := &app{App: &cli.App{CrewFile: crewFile, Out: io.Discard, Err: io.Discard}}
 	for range 2 {
-		require.NoError(t, b.withState(b.reconcileMessages))
+		require.NoError(t, b.WithState(b.reconcileMessages))
 	}
 
 	require.NoError(t, b.pumpLocalReports())
@@ -211,7 +211,7 @@ func TestOrgLineRevokedBeforeDelivery(t *testing.T) {
 	require.NoError(t, err)
 
 	b := &app{App: &cli.App{CrewFile: office, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, b.withState(func(s *shift.Shift) error {
+	require.NoError(t, b.WithState(func(s *shift.Shift) error {
 		s.DeliverTo("analyst")
 
 		return nil
@@ -336,7 +336,7 @@ func deliverTo(t *testing.T, crewFile, role string) {
 	t.Helper()
 
 	b := &app{App: &cli.App{CrewFile: crewFile, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, b.withState(func(s *shift.Shift) error {
+	require.NoError(t, b.WithState(func(s *shift.Shift) error {
 		s.DeliverTo(role)
 
 		return nil
@@ -350,7 +350,7 @@ func TestOrgLineRecordOutlivesItsKeepWhileTheLineWaits(t *testing.T) {
 	rec := queueOrgLine(t, web, office)
 
 	b := &app{App: &cli.App{CrewFile: office, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, b.withState(func(s *shift.Shift) error {
+	require.NoError(t, b.WithState(func(s *shift.Shift) error {
 		later := s.Now().Add(message.CrewLineKeep + time.Hour)
 		s.Now = func() time.Time { return later }
 
@@ -402,7 +402,7 @@ func TestOrgLineRefusalSurvivesACrash(t *testing.T) {
 
 	// The refusal is recorded; the state it was read with is never saved.
 	b := &app{App: &cli.App{CrewFile: office, Out: io.Discard, Err: io.Discard}}
-	s, err := b.newShift()
+	s, err := b.NewShift()
 	require.NoError(t, err)
 	s.State, err = shift.Read(filepath.Dir(office))
 	require.NoError(t, err)
@@ -496,7 +496,7 @@ func TestOrgLineRefusalPastItsKeepSurvivesACrash(t *testing.T) {
 	require.NoError(t, err)
 
 	b := &app{App: &cli.App{CrewFile: office, Out: io.Discard, Err: io.Discard}}
-	s, err := b.newShift()
+	s, err := b.NewShift()
 	require.NoError(t, err)
 	s.State, err = shift.Read(filepath.Dir(office))
 	require.NoError(t, err)

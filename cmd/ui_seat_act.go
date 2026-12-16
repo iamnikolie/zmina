@@ -127,7 +127,7 @@ func (a *app) localSeatAct(key, role, action string, as int) (seatDone, error) {
 		dispatcher bool
 	)
 
-	if err := c.readState(func(s *shift.Shift) error {
+	if err := c.ReadState(func(s *shift.Shift) error {
 		var err error
 
 		base, n, err = seatTarget(s, role, as)
@@ -161,7 +161,7 @@ func (c *app) seatUp(base string, n int) (seatDone, error) {
 		resumed bool
 	)
 
-	err := c.withState(func(s *shift.Shift) error {
+	err := c.WithState(func(s *shift.Shift) error {
 		s.By = "ui"
 
 		if n == 0 {
@@ -199,7 +199,7 @@ func (c *app) seatUp(base string, n int) (seatDone, error) {
 
 		var why string
 
-		if err := c.readState(func(s *shift.Shift) error {
+		if err := c.ReadState(func(s *shift.Shift) error {
 			why = deadWhy(s, seat)
 
 			return nil
@@ -241,7 +241,7 @@ func (c *app) seatRestart(seat string) (seatDone, error) {
 		wasUp bool
 	)
 
-	if err := c.withState(func(s *shift.Shift) error {
+	if err := c.WithState(func(s *shift.Shift) error {
 		s.By = "ui"
 		wasUp = s.IsUp(seat)
 

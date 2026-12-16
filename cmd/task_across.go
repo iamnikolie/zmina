@@ -150,7 +150,7 @@ func (a *app) takeTaskRequest(key string, from mesh.Address, id string, b mesh.C
 		return refusedf("task request: %v", err)
 	}
 
-	return a.forCrew(c.Path).withState(func(s *shift.Shift) error {
+	return a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
 		if why := crewLineRefusal(s, from, b, "a task"); why != "" {
 			return refusedf("%s", why)
 		}
@@ -213,7 +213,7 @@ func (a *app) taskRequestBeat(now time.Time) {
 		var lines []string
 
 		// What one request could not do is said after, never returned: the state the others changed is saved.
-		if err := a.withState(func(s *shift.Shift) error {
+		if err := a.WithState(func(s *shift.Shift) error {
 			var err error
 			if lines, err = a.takeUpRequests(s, store, pending); err != nil {
 				lines = append(lines, "task requests: "+err.Error())
@@ -297,7 +297,7 @@ func (a *app) takeUpRequest(s *shift.Shift, store *remotereq.Store, me *mesh.Nod
 			}
 
 			if resume {
-				if r, made, err = store.Make(r, taskStore(s.Crew), made, now); err == nil {
+				if r, made, err = store.Make(r, TaskStore(s.Crew), made, now); err == nil {
 					s.Log(made.Role, "task", made.ID, fmt.Sprintf("new, asked by %s@%s (%s): %s", r.From.Role, r.From.Node, r.ID, made.Asked))
 				}
 
@@ -322,7 +322,7 @@ func (a *app) takeUpRequest(s *shift.Shift, store *remotereq.Store, me *mesh.Nod
 				break
 			}
 
-			if r, t, err = store.Make(r, taskStore(s.Crew), t, now); err == nil {
+			if r, t, err = store.Make(r, TaskStore(s.Crew), t, now); err == nil {
 				s.Log(t.Role, "task", t.ID, fmt.Sprintf("new, asked by %s@%s (%s): %s", r.From.Role, r.From.Node, r.ID, t.Asked))
 			}
 		case remotereq.Created:
@@ -374,7 +374,7 @@ func (a *app) requestedTask(s *shift.Shift, r remotereq.Record, p mesh.TaskReque
 	by := r.From.Role + "@" + r.From.Node
 
 	// A worker's work is filed by its lead, here or on another node of the crew.
-	if err := a.ledger(s).RefuseFiler(r.To, by); err != nil {
+	if err := a.Ledger(s).RefuseFiler(r.To, by); err != nil {
 		return task.Task{}, err.Error()
 	}
 
@@ -388,7 +388,7 @@ func (a *app) requestedTask(s *shift.Shift, r remotereq.Record, p mesh.TaskReque
 		return t, ""
 	}
 
-	l := a.ledger(s)
+	l := a.Ledger(s)
 
 	repo, err := l.CrewRepo(p.Repo)
 	if err != nil {
@@ -422,7 +422,7 @@ func (a *app) requestedTree(s *shift.Shift, r remotereq.Record, p mesh.TaskReque
 		return nil
 	}
 
-	if _, err := a.ledger(s).AddWorktree(t); err != nil {
+	if _, err := a.Ledger(s).AddWorktree(t); err != nil {
 		if again, gerr := s.Tasks.Get(r.Task); gerr == nil && again.State == task.Dropped {
 			return nil
 		}
@@ -441,7 +441,7 @@ func reservedTask(s *shift.Shift, r remotereq.Record) (t task.Task, ok bool, err
 		return t, false, nil
 	}
 
-	t, err = taskStore(s.Crew).Get(r.Task)
+	t, err = TaskStore(s.Crew).Get(r.Task)
 
 	switch {
 	case errors.Is(err, task.ErrNotFound):
@@ -467,7 +467,7 @@ func unhanded(c *crew.Crew, records []remotereq.Record, handed func(task.Task) b
 			continue
 		}
 
-		t, err := taskStore(c).Get(r.Task)
+		t, err := TaskStore(c).Get(r.Task)
 		if err != nil || !t.State.Active() || t.RemoteRequest == nil || t.RemoteRequest.ID != r.ID ||
 			t.RemoteRequest.From != r.From || handed(t) {
 			continue

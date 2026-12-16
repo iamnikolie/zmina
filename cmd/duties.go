@@ -57,7 +57,7 @@ func (m machineDuties) Release(cond string) {
 			continue
 		}
 
-		closed, err := shift.Yield(askStore(c), l.State, cond, m.now())
+		closed, err := shift.Yield(AskStore(c), l.State, cond, m.now())
 		if err == nil {
 			err = l.Save()
 		}

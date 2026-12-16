@@ -15,7 +15,7 @@ func (a *app) contextCommand() *cobra.Command {
 	c := &cobra.Command{Use: "context", Short: "Dispatcher recovery packets and explicit follow-ups"}
 	var asJSON bool
 	pack := &cobra.Command{Use: "pack [role]", Short: "Write the dispatcher's recovery packet: tasks, asks, parked work, alarms, queues, follow-ups", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		return a.withState(func(s *shift.Shift) error {
+		return a.WithState(func(s *shift.Shift) error {
 			if len(args) > 0 && args[0] != s.Crew.Dispatcher {
 				return fmt.Errorf("recovery packs are for dispatcher %s", s.Crew.Dispatcher)
 			}
@@ -38,7 +38,7 @@ func (a *app) contextCommand() *cobra.Command {
 	follow := &cobra.Command{Use: "followup", Short: "Record unresolved promises explicitly, without transcript inference"}
 	var taskID, source, due string
 	add := &cobra.Command{Use: "add <text...>", Short: "Record a promise the dispatcher has not kept yet (F-n)", Args: cobra.MinimumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		return a.withState(func(s *shift.Shift) error {
+		return a.WithState(func(s *shift.Shift) error {
 			st, err := recovery.Load(s.Crew.StateDir())
 			if err != nil {
 				return err
@@ -81,7 +81,7 @@ func (a *app) contextCommand() *cobra.Command {
 	add.Flags().StringVar(&source, "source", "", "owner message or other provenance")
 	add.Flags().StringVar(&due, "due", "", "promised delivery time (RFC3339)")
 	resolve := &cobra.Command{Use: "resolve <id>", Short: "Mark a follow-up kept", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		return a.withState(func(s *shift.Shift) error {
+		return a.WithState(func(s *shift.Shift) error {
 			st, err := recovery.Load(s.Crew.StateDir())
 			if err != nil {
 				return err
@@ -100,7 +100,7 @@ func (a *app) contextCommand() *cobra.Command {
 	}}
 	var all bool
 	ls := &cobra.Command{Use: "ls", Short: "List open follow-ups (--all: kept ones too)", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
-		return a.readState(func(s *shift.Shift) error {
+		return a.ReadState(func(s *shift.Shift) error {
 			st, err := recovery.Load(s.Crew.StateDir())
 			if err != nil {
 				return err
@@ -122,7 +122,7 @@ func (a *app) contextCommand() *cobra.Command {
 	ls.Flags().BoolVar(&all, "all", false, "include resolved follow-ups")
 	var revision string
 	read := &cobra.Command{Use: "read <task>", Short: "Mark a result revision read by the dispatcher (not relayed to the owner)", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		return a.withState(func(s *shift.Shift) error {
+		return a.WithState(func(s *shift.Shift) error {
 			t, err := s.Tasks.Get(args[0])
 			if err != nil {
 				return err

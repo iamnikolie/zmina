@@ -68,12 +68,12 @@ func (a *app) rulesWaitCommand() *cobra.Command {
 // rulePassDone reports whether the rule's pass on typed item id is done (its verdict kept, never said here). An item with no rule,
 // or of a kind the crew file sets off (no pass runs for it), is an error: nothing would come.
 func (a *app) rulePassDone(id string) (bool, error) {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil {
 		return false, err
 	}
 
-	it, err := askStore(c).Get(id)
+	it, err := AskStore(c).Get(id)
 	if err != nil {
 		return false, err
 	}

@@ -338,7 +338,7 @@ func TestTaskDoneAgainChangesNothing(t *testing.T) {
 func TestTodoSortsByWhatBlocksThenSecurityThenKind(t *testing.T) {
 	file := testCrew(t, "  dev: {}\n")
 	c := mustCrew(t, file)
-	store := askStore(c)
+	store := AskStore(c)
 	now := time.Now()
 
 	add := func(a asks.Ask, age time.Duration) string {

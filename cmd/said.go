@@ -53,7 +53,7 @@ func (a *app) saidCommand() *cobra.Command {
 				return errors.New(`said: --about "<topic>": the few words his word settles, the key a later question is matched by`)
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				if w.Role == "" {
 					w.Role = s.By
 				}
@@ -163,7 +163,7 @@ func (a *app) printSaid(all []word.Said, problems []string) error {
 
 		row := []string{s.Crew, txt.Dash(s.Node), s.Ref, txt.Age(time.Since(s.At)), txt.Dash(s.Role), txt.Dash(s.About), txt.Clip(said, 140)}
 		for j := range row {
-			row[j] = printableLine(row[j])
+			row[j] = PrintableLine(row[j])
 		}
 
 		fmt.Fprintln(w, strings.Join(row, "\t"))
@@ -174,7 +174,7 @@ func (a *app) printSaid(all []word.Said, problems []string) error {
 	}
 
 	for _, p := range problems {
-		fmt.Fprintln(a.Out, txt.Clip(printableLine(p), 300))
+		fmt.Fprintln(a.Out, txt.Clip(PrintableLine(p), 300))
 	}
 
 	return nil
@@ -196,13 +196,13 @@ func (a *app) saidHere(file string) (out []word.Said, problems []string, err err
 		}
 	}()
 
-	err = sub.readState(func(s *shift.Shift) error {
+	err = sub.ReadState(func(s *shift.Shift) error {
 		words, bad, err := saidStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}
 
-		all, badAsks, err := askStore(s.Crew).Scan()
+		all, badAsks, err := AskStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}
@@ -293,7 +293,7 @@ func (a *app) ownOrg() orgAt {
 	key := ""
 
 	for k, files := range paths {
-		if slices.ContainsFunc(files, func(f string) bool { return samePath(f, path) }) {
+		if slices.ContainsFunc(files, func(f string) bool { return SamePath(f, path) }) {
 			key = k
 		}
 	}
@@ -310,7 +310,7 @@ func (a *app) ownOrg() orgAt {
 		o.places = nil
 	}
 
-	if !slices.ContainsFunc(o.places, func(p orgops.Place) bool { return p.File != "" && samePath(p.File, path) }) {
+	if !slices.ContainsFunc(o.places, func(p orgops.Place) bool { return p.File != "" && SamePath(p.File, path) }) {
 		here := "here"
 		if o.me != nil {
 			here = o.me.Name

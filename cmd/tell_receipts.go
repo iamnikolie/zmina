@@ -262,7 +262,7 @@ func (a *app) applyTellReceipt(c uiCrew, from mesh.Address, r message.TellReceip
 
 	local := mesh.Address{Node: me.Name, Crew: c.Key}.String()
 
-	return a.forCrew(c.Path).withState(func(s *shift.Shift) error {
+	return a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
 		err := tells(s).ApplyTellReceipt(from.String(), local, r, s.Now())
 		if errors.Is(err, message.ErrUnknownTell) {
 			return nil

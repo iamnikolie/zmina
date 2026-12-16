@@ -174,7 +174,7 @@ func (a *app) moveCheck(call mesh.MoveCall) (move.Facts, error) {
 		return f, nil
 	}
 
-	err = a.readState(func(s *shift.Shift) error {
+	err = a.ReadState(func(s *shift.Shift) error {
 		var held []task.Task
 
 		for _, t := range s.Tasks.Active() {
@@ -218,7 +218,7 @@ func (a *app) moveBegin(call mesh.MoveCall) (move.PollAnswer, error) {
 
 	var out move.PollAnswer
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		cr, role := s.Crew, call.Role
 		layout := cr.Layout()
 
@@ -337,7 +337,7 @@ func (a *app) moveBegin(call mesh.MoveCall) (move.PollAnswer, error) {
 func (a *app) refuseUnfit(role string) error {
 	var unfit []string
 
-	err := a.readState(func(s *shift.Shift) error {
+	err := a.ReadState(func(s *shift.Shift) error {
 		if _, open, _ := move.Open(s.Crew.Layout(), role); open {
 			return nil
 		}
@@ -438,7 +438,7 @@ func (a *app) moveAdvanceLocked(ctx context.Context, role, id string) (move.Poll
 	)
 
 	// The state lock is held while the role is asked, parked and begun down; not while it exits, nor while git talks to the remote.
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		var (
 			open bool
 			err  error
@@ -534,12 +534,12 @@ func (a *app) moveAdvanceLocked(ctx context.Context, role, id string) (move.Poll
 
 	if done {
 		if wait {
-			if s, err := a.newShift(); err == nil {
+			if s, err := a.NewShift(); err == nil {
 				s.WaitGone([]string{role}, shift.ExitWait)
 			}
 		}
 
-		err := a.withState(func(s *shift.Shift) error {
+		err := a.WithState(func(s *shift.Shift) error {
 			if err := s.FinishDown(role); err != nil {
 				return err
 			}
@@ -590,7 +590,7 @@ func (a *app) moveHandoff(ctx context.Context, j move.Journal) (move.PollAnswer,
 		b.Hop = &move.BundleHop{Session: j.Hop.Session, Transfer: j.Hop.Transfer, Epoch: j.Hop.Epoch}
 	}
 
-	store := taskStore(cr)
+	store := TaskStore(cr)
 
 	for i := range j.Tasks {
 		jt := &j.Tasks[i]
@@ -715,7 +715,7 @@ func (a *app) moveCommit(ctx context.Context, call mesh.MoveCall) (move.PollAnsw
 		refs []move.RefAt
 	)
 
-	err = a.withState(func(s *shift.Shift) error {
+	err = a.WithState(func(s *shift.Shift) error {
 		cr, role := s.Crew, call.Role
 		layout := cr.Layout()
 
@@ -800,7 +800,7 @@ func (a *app) placeRole(cr *crew.Crew, role, from, node, base, after, by string)
 		return "", fmt.Errorf("the crew file written here is %s, not %s that the move was made for", sum[:12], after[:12])
 	}
 
-	crew.LogVersions(eventLog(cr), saved.Versions)
+	crew.LogVersions(EventLog(cr), saved.Versions)
 
 	return sum, nil
 }
@@ -827,7 +827,7 @@ func (a *app) moveAbort(ctx context.Context, call mesh.MoveCall) (move.PollAnswe
 		refs []move.RefAt
 	)
 
-	err = a.withState(func(s *shift.Shift) error {
+	err = a.WithState(func(s *shift.Shift) error {
 		role := call.Role
 		layout := s.Crew.Layout()
 
@@ -913,7 +913,7 @@ func (a *app) moveCancel(call mesh.MoveCall) (move.PollAnswer, error) {
 
 	var out move.PollAnswer
 
-	err = a.withState(func(s *shift.Shift) error {
+	err = a.WithState(func(s *shift.Shift) error {
 		layout := s.Crew.Layout()
 
 		// A take that ended while this waited for the lock.

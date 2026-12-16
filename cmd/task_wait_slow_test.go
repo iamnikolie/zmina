@@ -39,7 +39,7 @@ func TestTaskNewWaitHoldsNoLockWhileItWaits(t *testing.T) {
 		// The task is there once the command has filed it.
 		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 			if c, err := crew.Load(file); err == nil {
-				if got, err := taskStore(c).Get("T-1"); err == nil && got.ID == "T-1" {
+				if got, err := TaskStore(c).Get("T-1"); err == nil && got.ID == "T-1" {
 					break
 				}
 			}

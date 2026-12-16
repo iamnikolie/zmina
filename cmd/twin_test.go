@@ -402,7 +402,7 @@ func TestTwinStartsWithItsHooksMemoryAndRule(t *testing.T) {
 
 	w.as("alpha", func() {
 		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: w.file("alpha")}}
-		require.NoError(t, a.readState(func(s *shift.Shift) error {
+		require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 			s.Self = "/opt/zmina/zmina"
 
 			boot := s.BootText(s.Crew.Roles["analyst"])

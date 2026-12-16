@@ -190,7 +190,7 @@ func TestPushFailedSendStaysDue(t *testing.T) {
 	assert.Contains(t, out, "push: A-1: notify: exit status 1: down")
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
-	require.NoError(t, a.readState(func(s *shift.Shift) error {
+	require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 		assert.NotContains(t, s.State.Pushed, "A-1", "not sent: not marked")
 		assert.False(t, s.State.PushFailed.IsZero())
 
@@ -203,7 +203,7 @@ func TestPushFailedSendStaysDue(t *testing.T) {
 	assert.NotContains(t, out, "push:", "waits pushRetry after a failure")
 
 	// pushRetry later (the failure moved back), it goes.
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		s.State.PushFailed = s.State.PushFailed.Add(-pushRetry)
 
 		return nil

@@ -112,7 +112,7 @@ func (a *app) goCacheBeat(now time.Time) {
 	st = goCacheState{Measured: now, Bytes: left, Trimmed: now, Freed: max(size-left, 0)}
 	writeGoCacheState(dir, st)
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		s.Log("", "go-cache", "", note)
 
 		return nil

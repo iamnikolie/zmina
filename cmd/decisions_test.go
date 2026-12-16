@@ -20,7 +20,7 @@ func TestDecisionCommandsPreserveIndividualSafeguards(t *testing.T) {
 	newWork(t, file)
 	now := time.Now()
 	base := asks.Ask{Kind: asks.Decision, Text: "Pick a month", Role: "hand", About: "calendar", Class: asks.Look, Work: "W-1", Options: []string{"April", "May"}, Rec: "April", Reason: "Fits the release"}
-	store := askStore(c)
+	store := AskStore(c)
 	one, err := store.Add(base, now)
 	require.NoError(t, err)
 	two, err := store.Add(base, now)

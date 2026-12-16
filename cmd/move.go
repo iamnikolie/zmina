@@ -167,7 +167,7 @@ func (a *app) moveCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// A move puts a role down and changes where it runs on two nodes: the owner's hand, never a role's (ownerHand).
-			if err := a.ownerHand("zmina seat move"); err != nil {
+			if err := a.OwnerHand("zmina seat move"); err != nil {
 				return err
 			}
 
@@ -206,7 +206,7 @@ func (a *app) runMove(ctx context.Context, role, target string, wait time.Durati
 	// role@node names the copy on that node of a role placed on several.
 	role, from, _ := strings.Cut(role, "@")
 
-	cr, err := a.loadCrew()
+	cr, err := a.LoadCrew()
 	if err != nil {
 		return err
 	}
@@ -312,7 +312,7 @@ func (a *app) abortStray(ctx context.Context, cr *crew.Crew, role, id string) er
 		return fmt.Errorf("no move %s of %s is open on this node", id, role)
 	}
 
-	raw, err := a.localRoleMoveCtx(ctx, mesh.MoveCall{Crew: a.crewKey(), Role: role, Action: "abort", Move: id, By: "hand"})
+	raw, err := a.localRoleMoveCtx(ctx, mesh.MoveCall{Crew: a.CrewKey(), Role: role, Action: "abort", Move: id, By: "hand"})
 	if err != nil {
 		return err
 	}
@@ -811,7 +811,7 @@ func (a *app) moveBeat() {
 		return
 	}
 
-	key := a.crewKey()
+	key := a.CrewKey()
 
 	for _, d := range move.Rotate(drives, turn) {
 		if ctx.Err() != nil {

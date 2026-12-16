@@ -67,7 +67,7 @@ func newRetentionCrew(t *testing.T, key string) *retentionCrew {
 
 	now := time.Now().UTC()
 	rc := &retentionCrew{file: file, c: c, now: now, old: now.Add(-90 * 24 * time.Hour)}
-	store := taskStore(c)
+	store := TaskStore(c)
 
 	put := func(id string, state task.State, updated time.Time, mod func(*task.Task)) {
 		tk := task.Task{ID: id, Role: "dev", Asked: "work " + id, State: state, Created: updated, Updated: updated}
@@ -174,7 +174,7 @@ func (rc *retentionCrew) courierLogSize(t *testing.T) int64 {
 func (rc *retentionCrew) events(t *testing.T, name string) []events.Event {
 	t.Helper()
 
-	evs, err := eventLog(rc.c).Read(events.Filter{})
+	evs, err := EventLog(rc.c).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var out []events.Event

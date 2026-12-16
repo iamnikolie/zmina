@@ -159,7 +159,7 @@ func (a *app) waitTask(parent context.Context, path, id string, span time.Durati
 	ctx, stop := signal.NotifyContext(parent, waitSignals...)
 	defer stop()
 
-	tasks := taskStore(c)
+	tasks := TaskStore(c)
 
 	var t task.Task
 

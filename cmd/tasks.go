@@ -211,7 +211,7 @@ func (a *app) createTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) e
 func (a *app) makeTaskNew(cmd *cobra.Command, args []string, o *taskNewOpts) (*acrossLine, error) {
 	var across *acrossLine
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		o.crewPath = s.Crew.Path
 
 		if !o.routed {
@@ -403,7 +403,7 @@ func (a *app) taskNewOpen(s *shift.Shift, pick rolePick, o *taskNewOpts) (t task
 		}
 
 		t.Works = []string{w.ID}
-		if err := taskStore(s.Crew).Put(t); err != nil {
+		if err := TaskStore(s.Crew).Put(t); err != nil {
 			return task.Task{}, tmux.Pane{}, false, err
 		}
 	}
@@ -502,7 +502,7 @@ func (a *app) openTask(s *shift.Shift, pick rolePick, n ledger.NewTask) (task.Ta
 
 	n.Role, n.Asked, n.By, n.Route = pick.role, pick.asked, s.By, pick.record()
 
-	t, err := a.ledger(s).New(n)
+	t, err := a.Ledger(s).New(n)
 	if t.ID != "" {
 		pick.log(s, t)
 		a.tellFull(s, pick, t)
@@ -749,10 +749,10 @@ func (a *app) taskLsCommand() *cobra.Command {
 				return fmt.Errorf("unknown argument %q: task ls takes only a <node>/<crew> address", args[0])
 			}
 
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				a.warnStanding(s)
 
-				tasks, problems, err := taskStore(s.Crew).Scan()
+				tasks, problems, err := TaskStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}
@@ -825,7 +825,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				case far && ref.here:
 					args = []string{ref.id}
 				case far:
-					args = []string{ref.node + "/" + a.crewKey(), ref.id}
+					args = []string{ref.node + "/" + a.CrewKey(), ref.id}
 				}
 			}
 
@@ -838,10 +838,10 @@ func (a *app) taskShowCommand() *cobra.Command {
 				return fmt.Errorf("task show takes one task, or <node>/<crew> and one task; got %d arguments", len(args))
 			}
 
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				a.warnStanding(s)
 
-				t, err := taskStore(s.Crew).Get(args[0])
+				t, err := TaskStore(s.Crew).Get(args[0])
 				if err != nil {
 					return err
 				}
@@ -909,7 +909,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				}
 
 				if len(t.Refs) > 0 {
-					fmt.Fprintln(a.Out, "refs:", printableLine(strings.Join(t.Refs, " ")))
+					fmt.Fprintln(a.Out, "refs:", PrintableLine(strings.Join(t.Refs, " ")))
 				}
 
 				if t.Repo != "" {
@@ -921,7 +921,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				}
 
 				if r := t.RemoteRequest; r != nil {
-					fmt.Fprintf(a.Out, "asked from: %s (request %s)\n", printableLine(r.From.String()), printableLine(r.ID))
+					fmt.Fprintf(a.Out, "asked from: %s (request %s)\n", PrintableLine(r.From.String()), PrintableLine(r.ID))
 				}
 
 				if t.Route != nil {
@@ -1018,7 +1018,7 @@ func (a *app) taskShowCommand() *cobra.Command {
 				if !full {
 					last = 8
 				}
-				evs, _ := eventLog(s.Crew).Read(events.Filter{Task: t.ID, Last: last})
+				evs, _ := EventLog(s.Crew).Read(events.Filter{Task: t.ID, Last: last})
 				for _, e := range evs {
 					detail := e.Detail
 					if !full {
@@ -1078,7 +1078,7 @@ func ranSetter(s *shift.Shift, t task.Task, source, logged string) string {
 // and at which commit, or that it was closed past its check. The tail of the output goes with --full. A check says that
 // its command exited 0 at that commit, which is all it says.
 func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogged string) {
-	if spec, source, ok := a.ledger(s).CheckFor(t); ok && t.State.Active() {
+	if spec, source, ok := a.Ledger(s).CheckFor(t); ok && t.State.Active() {
 		fmt.Fprintf(a.Out, "check: %s · %s's, run by zmina task done; it passing says the command exited 0, not that the work is right%s\n",
 			spec, source, checkSetter(s, t, source, logged))
 
@@ -1090,7 +1090,7 @@ func (a *app) printCheck(s *shift.Shift, t task.Task, full bool, logged, ranLogg
 	}
 
 	if len(t.Sweep) > 0 && t.State.Active() {
-		items, _, _ := laterStore(s.Crew).Scan()
+		items, _, _ := LaterStore(s.Crew).Scan()
 		fmt.Fprintf(a.Out, "check: zmina later swept %s · closing it as done waits on it; %d of %d parked items have no verdict\n",
 			t.ID, len(later.Unswept(items, t.Sweep, t.ID)), len(t.Sweep))
 	}
@@ -1330,8 +1330,8 @@ func (a *app) taskParkCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var parked task.Task
 
-			err := a.withState(func(s *shift.Shift) error {
-				t, err := taskStore(s.Crew).Get(args[0])
+			err := a.WithState(func(s *shift.Shift) error {
+				t, err := TaskStore(s.Crew).Get(args[0])
 				if err != nil {
 					return err
 				}
@@ -1407,14 +1407,14 @@ func (a *app) doneCheck(id string, st task.State, o taskChange) (*ledger.Checked
 		crewPath string
 	)
 
-	err := quiet.readState(func(s *shift.Shift) error {
+	err := quiet.ReadState(func(s *shift.Shift) error {
 		if o.role != "" {
 			if _, err := s.Role(o.role); err != nil {
 				return err
 			}
 		}
 
-		l, crewPath = a.ledger(s), s.Crew.Path
+		l, crewPath = a.Ledger(s), s.Crew.Path
 
 		var err error
 
@@ -1455,7 +1455,7 @@ func (a *app) checkEnvFault(f *ledger.EnvFault) error {
 
 	msg := f.Error()
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		t, err := s.Tasks.Get(f.ID)
 		if err != nil {
 			return err
@@ -1475,7 +1475,7 @@ func (a *app) checkEnvFault(f *ledger.EnvFault) error {
 	case tell.Already:
 		msg += "\nthe dispatcher was told of this cause already"
 	case tell.Queued:
-		if err := a.withState(func(s *shift.Shift) error { return s.MarkCheckEnvTold(f.ID, f.Result) }); err != nil {
+		if err := a.WithState(func(s *shift.Shift) error { return s.MarkCheckEnvTold(f.ID, f.Result) }); err != nil {
 			msg += "\nthe dispatcher has been told (zmina could not note it on the task, so it may be told again: " + err.Error() + ")"
 		} else {
 			msg += "\nthe dispatcher has been told"
@@ -1522,7 +1522,7 @@ func (a *app) afterDrop(s *shift.Shift, was, t task.Task) {
 // alreadyDone says a task closed as done again, with nothing new, is done already: no event, no line for the
 // dispatcher, exit 0. A role and the dispatcher that both close a task do not make two closures of it.
 func (a *app) alreadyDone(id string) error {
-	return a.readState(func(s *shift.Shift) error {
+	return a.ReadState(func(s *shift.Shift) error {
 		t, err := s.Tasks.Get(id)
 		if err != nil {
 			return err
@@ -1574,7 +1574,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 		return err
 	}
 
-	err = a.withState(func(s *shift.Shift) error {
+	err = a.WithState(func(s *shift.Shift) error {
 		if o.role != "" {
 			if _, err := s.Role(o.role); err != nil {
 				return err
@@ -1613,7 +1613,7 @@ func (a *app) setTask(id string, st task.State, o taskChange) error {
 			}
 		}
 
-		t, err := a.ledger(s).Set(id, change)
+		t, err := a.Ledger(s).Set(id, change)
 		if errors.Is(err, ledger.ErrRefsAsAsked) {
 			fmt.Fprintf(a.Out, "%s · refs as asked already\n", task.Normalize(id))
 
@@ -1735,9 +1735,9 @@ func (a *app) taskGCCommand() *cobra.Command {
 			// No state lock for the whole run: removing many worktrees takes minutes, and every other zmina waits on the
 			// lock. The ledger takes it for one task at a time, while it reads the task again and removes its worktree (or
 			// drops its record), and leaves a task whose record changed since it was judged.
-			return a.readState(func(s *shift.Shift) error {
-				l := a.ledger(s)
-				l.Hold = a.holdState(s)
+			return a.ReadState(func(s *shift.Shift) error {
+				l := a.Ledger(s)
+				l.Hold = a.HoldState(s)
 
 				got, err := l.GCWith(context.Background(), ledger.GCOptions{DryRun: dryRun, Force: force, DropGone: dropGone,
 					NoPreserve: noPreserve})

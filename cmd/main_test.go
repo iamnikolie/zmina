@@ -18,7 +18,7 @@ func TestMain(m *testing.M) {
 	os.Exit(clitest.Main(m, func() {
 		// The tests' crew files lie in no git repository: the gate of the crew file's source (a crew starts only from
 		// a committed file) is off, and the tests of the source turn it on.
-		sourceOf = nil
+		SourceOf = nil
 
 		// The daily worktree sweep's pass runs in the beat that claims it: a spawn would start this test binary.
 		worktreeSweepStart = sweepInBeat

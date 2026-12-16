@@ -102,7 +102,7 @@ func (w *moveWorld) holder(node, role string) (h crew.Holder) {
 
 	w.as(node, func() {
 		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: w.file(node)}}
-		require.NoError(w.t, a.readState(func(s *shift.Shift) error {
+		require.NoError(w.t, a.ReadState(func(s *shift.Shift) error {
 			var err error
 
 			h, _, err = s.Holder(role)
@@ -119,7 +119,7 @@ func (w *moveWorld) screen(node, role string) (out string) {
 
 	w.as(node, func() {
 		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: w.file(node)}}
-		require.NoError(w.t, a.readState(func(s *shift.Shift) error {
+		require.NoError(w.t, a.ReadState(func(s *shift.Shift) error {
 			deadline := time.Now().Add(5 * time.Second)
 
 			for time.Now().Before(deadline) {
@@ -302,7 +302,7 @@ func TestRoamRuleInTheBoot(t *testing.T) {
 
 	w.as("alpha", func() {
 		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: w.file("alpha")}}
-		require.NoError(t, a.readState(func(s *shift.Shift) error {
+		require.NoError(t, a.ReadState(func(s *shift.Shift) error {
 			boot = s.BootText(s.Crew.Roles["roam"])
 			dev := s.BootText(s.Crew.Roles["dev"])
 			assert.NotContains(t, dev, "You roam", "only a roaming role")
@@ -485,7 +485,7 @@ func TestHopRefusedForALaterRecordLeavesTheTargetsRoleUp(t *testing.T) {
 
 	w.as("beta", func() {
 		a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: w.file("beta")}}
-		require.NoError(t, a.withState(func(s *shift.Shift) error {
+		require.NoError(t, a.WithState(func(s *shift.Shift) error {
 			return s.TakeHolder("roam", crew.Holder{Node: "beta", Epoch: 1, Hop: "mv-0123456789ab"})
 		}))
 	})

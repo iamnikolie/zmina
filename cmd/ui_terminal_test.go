@@ -132,7 +132,7 @@ func TestTerminalHistoryReadsScrollbackWithoutCopyMode(t *testing.T) {
 	srv, a := uiServer(t, true, "")
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
-	shift, err := c.newShift()
+	shift, err := c.NewShift()
 	require.NoError(t, err)
 	client, err := tmux.New(shift.Crew.Socket())
 	require.NoError(t, err)

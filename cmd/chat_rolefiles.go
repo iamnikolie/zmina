@@ -66,7 +66,7 @@ func roleRoots(s *shift.Shift, role string) ([]string, error) {
 	base, _, _ := shift.SplitInstance(role)
 	dirs := []string{r.Dir, os.TempDir(), "/tmp"}
 
-	tasks, _, _ := taskStore(s.Crew).Scan()
+	tasks, _, _ := TaskStore(s.Crew).Scan()
 	for _, t := range tasks {
 		if t.Worktree == "" {
 			continue
@@ -261,7 +261,7 @@ func (a *app) localChatPaths(key, role, list string) (chat.Snapshot, error) {
 
 	out := []chat.PathInfo{}
 
-	err = c.readState(func(s *shift.Shift) error {
+	err = c.ReadState(func(s *shift.Shift) error {
 		roots, err := roleRoots(s, role)
 		if err != nil {
 			return err
@@ -298,7 +298,7 @@ func (a *app) localChatRoleFile(key, role, path string) (chat.Upload, error) {
 
 	var file chat.Upload
 
-	err = c.readState(func(s *shift.Shift) error {
+	err = c.ReadState(func(s *shift.Shift) error {
 		roots, err := roleRoots(s, role)
 		if err != nil {
 			return err
@@ -338,7 +338,7 @@ func (a *app) localChatLooked(key, role, image string, thumb bool) (chat.Upload,
 
 	var file chat.Upload
 
-	err = c.readState(func(s *shift.Shift) error {
+	err = c.ReadState(func(s *shift.Shift) error {
 		session := claudeSession(s, role)
 		if session == "" {
 			return errors.New("no such image")

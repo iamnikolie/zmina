@@ -80,14 +80,14 @@ func (a *app) acceptanceView(s *shift.Shift, id string) (acceptanceView, error) 
 		return v, err
 	}
 	v.w = w
-	steps, bad, err := taskStore(s.Crew).Scan()
+	steps, bad, err := TaskStore(s.Crew).Scan()
 	if err != nil {
 		return v, err
 	}
 	if len(bad) != 0 {
 		return v, errors.New("cannot establish delivery while task records are unreadable")
 	}
-	b := work.Book{Node: nodeHere(), Crew: a.crewKey(), Tasks: steps}
+	b := work.Book{Node: nodeHere(), Crew: a.CrewKey(), Tasks: steps}
 	v.steps = b.Steps(w.ID)
 	if w.Acceptance != "" {
 		v.r, err = acceptance.Load(s.Crew.StateDir(), w.ID, w.Acceptance)
@@ -110,8 +110,8 @@ func (a *app) writeAcceptance(s *shift.Shift, v acceptanceView, verb string) err
 // An interrupted trial holds automatic delivery. Concurrent trials may
 // publish only if their own attempt is still the active work revision.
 func (a *app) beginAcceptanceTrial(id, attempt string) error {
-	return a.withState(func(s *shift.Shift) error {
-		if err := a.ownerHandIn(s, "acceptance observations"); err != nil {
+	return a.WithState(func(s *shift.Shift) error {
+		if err := a.OwnerHandIn(s, "acceptance observations"); err != nil {
 			return err
 		}
 		w, err := workStore(s.Crew).Get(id)
@@ -136,7 +136,7 @@ func (a *app) beginAcceptanceTrial(id, attempt string) error {
 // Capture outside the state lock. Only publish if the same work, opening,
 // plan and author revisions are still current under the lock.
 func (a *app) acceptanceObserve(ctx context.Context, id, file, origin string, plan, replace bool) error {
-	if err := a.ownerHand("acceptance observations"); err != nil {
+	if err := a.OwnerHand("acceptance observations"); err != nil {
 		return err
 	}
 	var p acceptance.Plan
@@ -152,7 +152,7 @@ func (a *app) acceptanceObserve(ctx context.Context, id, file, origin string, pl
 		}
 	}
 	var v acceptanceView
-	err := a.readState(func(s *shift.Shift) error {
+	err := a.ReadState(func(s *shift.Shift) error {
 		var err error
 		v, err = a.acceptanceView(s, id)
 		if err != nil {
@@ -203,8 +203,8 @@ func (a *app) acceptanceObserve(ctx context.Context, id, file, origin string, pl
 	if err != nil {
 		return err
 	}
-	err = a.withState(func(s *shift.Shift) error {
-		if err := a.ownerHandIn(s, "acceptance observations"); err != nil {
+	err = a.WithState(func(s *shift.Shift) error {
+		if err := a.OwnerHandIn(s, "acceptance observations"); err != nil {
 			return err
 		}
 		now, err := a.acceptanceView(s, id)
@@ -245,7 +245,7 @@ func (a *app) acceptanceWrite(id, file string, review bool) error {
 		}
 		// The handoffs may be archived. Load them before acquiring the
 		// state lock and bind the result to the exact reviewed proof.
-		if err := a.readState(func(s *shift.Shift) error {
+		if err := a.ReadState(func(s *shift.Shift) error {
 			view, err := a.acceptanceView(s, id)
 			if err != nil {
 				return err
@@ -268,14 +268,14 @@ func (a *app) acceptanceWrite(id, file string, review bool) error {
 			return err
 		}
 	} else {
-		if err := a.ownerHand("acceptance measurement"); err != nil {
+		if err := a.OwnerHand("acceptance measurement"); err != nil {
 			return err
 		}
 		if err := acceptance.Input(file, &reading); err != nil {
 			return err
 		}
 	}
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		view, err := a.acceptanceView(s, id)
 		if err != nil {
 			return err
@@ -288,7 +288,7 @@ func (a *app) acceptanceWrite(id, file string, review bool) error {
 				return errors.New("work already closed")
 			}
 			if view.r.Plan.Reviewer == "hand" {
-				if err := a.ownerHandIn(s, "acceptance review"); err != nil {
+				if err := a.OwnerHandIn(s, "acceptance review"); err != nil {
 					return err
 				}
 			}
@@ -328,11 +328,11 @@ func (a *app) acceptanceWrite(id, file string, review bool) error {
 
 func (a *app) acceptanceRead(id, op, artifact string) error {
 	if op != "show" {
-		if err := a.ownerHand("acceptance file access"); err != nil {
+		if err := a.OwnerHand("acceptance file access"); err != nil {
 			return err
 		}
 	}
-	return a.readState(func(s *shift.Shift) error {
+	return a.ReadState(func(s *shift.Shift) error {
 		v, err := a.acceptanceView(s, id)
 		if err != nil {
 			return err
@@ -383,7 +383,7 @@ func (a *app) acceptanceRead(id, op, artifact string) error {
 }
 
 func (a *app) acceptanceReport(due bool) error {
-	return a.readState(func(s *shift.Shift) error {
+	return a.ReadState(func(s *shift.Shift) error {
 		works, bad, err := workStore(s.Crew).Scan()
 		if err != nil {
 			return err

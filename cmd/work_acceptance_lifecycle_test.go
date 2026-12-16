@@ -68,7 +68,7 @@ func TestAcceptanceOriginalAuthorCannotJudgeAfterReassignment(t *testing.T) {
 			t.Setenv("ZMINA_ROLE", "")
 			// Simulate an approval persisted by a build without this check.
 			a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-			require.NoError(t, a.withState(func(s *shift.Shift) error {
+			require.NoError(t, a.WithState(func(s *shift.Shift) error {
 				v, err := a.acceptanceView(s, "W-1")
 				if err != nil {
 					return err
@@ -91,16 +91,16 @@ func TestAcceptanceFinalStageAndInterruptedRerun(t *testing.T) {
 	c := mustCrew(t, file)
 	a := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
 	now := time.Now()
-	tasks, err := taskStore(c).All()
+	tasks, err := TaskStore(c).All()
 	require.NoError(t, err)
 	w := getWork(t, file, "W-1")
 	w.Parents = []string{"W-2"}
-	b := workops.Book(c, nodeHere(), a.crewKey(), []work.Work{{ID: "W-2", State: work.Going}, w}, tasks)
+	b := workops.Book(c, nodeHere(), a.CrewKey(), []work.Work{{ID: "W-2", State: work.Going}, w}, tasks)
 	checks := workops.CheckLandings(c, &work.Book{Node: b.Node, Crew: b.Crew, Works: b.Works, Tasks: b.Tasks}, now)
 	// Change the staged bytes between the beat's outside probes and its commit.
 	index := filepath.Join(stage, "index")
 	require.NoError(t, os.WriteFile(index, []byte("replaced"), 0o600))
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		workops.ApplyLandings(s, b, checks)
 		require.True(t, b.Status(w.ID, now).Ready)
 		require.False(t, b.Status("W-2", now).Ready, "a parent must wait for the child commit")

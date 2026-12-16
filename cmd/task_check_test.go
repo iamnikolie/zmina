@@ -830,7 +830,7 @@ func TestTaskDoneEnvironmentFaultSaysWhenTheDispatcherCouldNotBeTold(t *testing.
 	c.task(t)
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: c.file}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		for i := range shift.SignalsMax {
 			if _, err := s.Note("mrs", "acme/site!"+strconv.Itoa(i)+" approved", false); err != nil {
 				return err
@@ -853,7 +853,7 @@ func TestTaskDoneEnvironmentFaultSaysWhenTheDispatcherCouldNotBeTold(t *testing.
 	assert.NotContains(t, task, "check_env_told", "and nobody was told")
 
 	// Room again: the next run tells it.
-	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Signals = nil; return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Signals = nil; return nil }))
 
 	_, _, err = zm(t, c.file, "task", "done", "1")
 	require.ErrorContains(t, err, "the dispatcher has been told")

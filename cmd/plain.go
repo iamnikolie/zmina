@@ -301,7 +301,7 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 		}
 	}
 
-	if items, _, err := askStore(s.Crew).Scan(); err == nil {
+	if items, _, err := AskStore(s.Crew).Scan(); err == nil {
 		for _, a := range items {
 			if a.Open() && a.ForOwner() && !a.CompletionNotice() {
 				add(plainJob{kind: plain.Ask, id: a.ID, print: plain.Print(plainVersion+lang, a.Title, a.Text, a.Rec, a.Reason, strings.Join(a.Options, "\x1f")),
@@ -325,7 +325,7 @@ func plainQueue(s *shift.Shift, lang string, now time.Time) []plainJob {
 			order: 0, at: w.Created, doneWhen: w.DoneWhen})
 	}
 
-	tasks, _, _ := taskStore(s.Crew).Scan()
+	tasks, _, _ := TaskStore(s.Crew).Scan()
 	for _, t := range tasks {
 		parents := []work.Work{}
 		seen := map[string]bool{}
@@ -505,7 +505,7 @@ func plainMake(namespace string, j plainJob) (plain.Entry, float64, error) {
 
 // plainIndex makes up to max entries the crew is missing, within the day's cap; it prints one line for each.
 func (a *app) plainIndex(out io.Writer, max int, dry bool, only ...string) error {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil {
 		return err
 	}
@@ -515,7 +515,7 @@ func (a *app) plainIndex(out io.Writer, max int, dry bool, only ...string) error
 
 	var jobs []plainJob
 
-	if err := a.readState(func(s *shift.Shift) error {
+	if err := a.ReadState(func(s *shift.Shift) error {
 		jobs = plainQueue(s, lang, time.Now())
 
 		if len(only) > 0 {
@@ -612,7 +612,7 @@ func plainLock(c *crew.Crew) (func(), bool) {
 // plainBeat is the ticker's part: every plainEvery it starts `zmina plain index --scheduled` in a process of its own,
 // its output in plain/run.log. None while the cap is 0 or the Claude plan is held.
 func (a *app) plainBeat(now time.Time) {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil || plainCap() <= 0 {
 		return
 	}
@@ -682,7 +682,7 @@ func (a *app) plainIndexCommand() *cobra.Command {
 			out := cmd.OutOrStdout()
 
 			if scheduled {
-				c, err := a.loadCrew()
+				c, err := a.LoadCrew()
 				if err != nil {
 					return err
 				}
@@ -713,7 +713,7 @@ func (a *app) plainIndexCommand() *cobra.Command {
 // different checklist, even while the next index run is pending.
 func plainShowStep(c *crew.Crew, id, parent string) (plain.Entry, bool) {
 	ps := plainStore(c)
-	t, err := taskStore(c).Get(id)
+	t, err := TaskStore(c).Get(id)
 	allowLegacy := parent == ""
 	if err == nil && !t.State.Active() {
 		for _, ref := range t.Works {
@@ -753,7 +753,7 @@ func (a *app) plainShowCommand() *cobra.Command {
 		Short: "The plain text kept for a work, a step or an ask, as JSON",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}

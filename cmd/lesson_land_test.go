@@ -72,12 +72,12 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 
 	var landed asks.Ask
 
-	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).readState(func(s *shift.Shift) error {
+	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).ReadState(func(s *shift.Shift) error {
 		l, err := lessonStore(s.Crew).Get("LS-1")
 		require.NoError(t, err)
 		assert.Equal(t, testgit.Run(t, origin, "rev-parse", "main"), l.Commit)
 
-		all, _, err := askStore(s.Crew).Scan()
+		all, _, err := AskStore(s.Crew).Scan()
 		require.NoError(t, err)
 
 		for _, a := range all {
@@ -107,12 +107,12 @@ func TestLessonsAutoMergeEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, todo, "Lesson did not hold: LS-1")
 
-	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).readState(func(s *shift.Shift) error {
+	require.NoError(t, (&app{App: &cli.App{CrewFile: file}}).ReadState(func(s *shift.Shift) error {
 		l, err := lessonStore(s.Crew).Get("LS-1")
 		require.NoError(t, err)
 		assert.True(t, l.Relapsed)
 
-		all, _, err := askStore(s.Crew).Scan()
+		all, _, err := AskStore(s.Crew).Scan()
 		require.NoError(t, err)
 
 		for _, a := range all {

@@ -41,7 +41,7 @@ func TestAStateFromANewerZminaIsNotWrittenByAnyCommand(t *testing.T) {
 		"the courier's pass": func() error {
 			a := &app{App: &cli.App{CrewFile: crewFile, Out: io.Discard, Err: io.Discard}}
 
-			s, err := a.newShift()
+			s, err := a.NewShift()
 			require.NoError(t, err)
 
 			_, err = a.courierDeliver(s, func(string) bool { return true })

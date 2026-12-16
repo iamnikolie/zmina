@@ -30,7 +30,7 @@ func (r *explainRig) shiftOf() *shift.Shift {
 
 	a := &app{App: &cli.App{Out: os.Stderr, Err: os.Stderr, CrewFile: r.crewFile, ShiftSeams: r.seams()}}
 
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	require.NoError(r.t, err)
 
 	return s

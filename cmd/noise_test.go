@@ -24,7 +24,7 @@ func TestUnknownCrewKeyWarnsOncePerVersion(t *testing.T) {
 	load := func() string {
 		var errb bytes.Buffer
 		a := &app{App: &cli.App{CrewFile: file, Err: &errb, Out: io.Discard}}
-		_, e := a.loadCrew()
+		_, e := a.LoadCrew()
 		require.NoError(t, e)
 		return errb.String()
 	}
@@ -37,7 +37,7 @@ func TestUnknownCrewKeyWarnsOncePerVersion(t *testing.T) {
 	assert.Empty(t, load())
 	require.NoError(t, os.WriteFile(file, first, 0600))
 	assert.Empty(t, load(), "same version already warned of")
-	c, e := (&app{App: &cli.App{CrewFile: file, Err: io.Discard}}).loadCrew()
+	c, e := (&app{App: &cli.App{CrewFile: file, Err: io.Discard}}).LoadCrew()
 	require.NoError(t, e)
 	assert.NotEmpty(t, c.Warnings, "doctor and validation still have the warnings")
 }
@@ -48,14 +48,14 @@ func TestNoiseClaimAcrossConcurrentCommands(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 24 {
 		wg.Go(func() {
-			if firstNoiseNotice(dir, "test", "same") {
+			if FirstNoiseNotice(dir, "test", "same") {
 				winners.Add(1)
 			}
 		})
 	}
 	wg.Wait()
 	assert.EqualValues(t, 1, winners.Load())
-	assert.True(t, firstNoiseNotice(dir, "test", "other"))
+	assert.True(t, FirstNoiseNotice(dir, "test", "other"))
 }
 
 func TestTickLinesFoldAcrossCommands(t *testing.T) {

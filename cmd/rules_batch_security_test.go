@@ -19,7 +19,7 @@ func TestSecBatchStrayBetweenLandingsSaysOwner(t *testing.T) {
 	f := newBatchFixture(t)
 	f.git(f.next, "checkout", "-q", "--detach")
 
-	store := taskStore(mustCrew(t, f.file))
+	store := TaskStore(mustCrew(t, f.file))
 	for _, id := range []string{"T-1", "T-2"} {
 		_, err := store.Add(task.Task{ID: id, Role: "dev", Repo: f.repo, Asked: "slice " + id, State: task.Done,
 			Closed: &task.Closure{By: "dev", State: task.Done, At: time.Now()}}, time.Now())
@@ -67,7 +67,7 @@ func TestSecTaskLandFromAnotherWorktree(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "designer")
 	f.git(f.repo, "worktree", "add", "-q", "--detach", other, "next")
 
-	store := taskStore(mustCrew(t, f.file))
+	store := TaskStore(mustCrew(t, f.file))
 	_, err := store.Add(task.Task{ID: "T-1", Role: "dev", Repo: f.repo, Worktree: own, Asked: "slice T-1", State: task.Open},
 		time.Now())
 	require.NoError(t, err)

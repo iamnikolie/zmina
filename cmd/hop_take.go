@@ -178,7 +178,7 @@ func (a *app) hopTake(ctx context.Context, here string, call mesh.HopCall) (move
 	}
 
 	// The holder record is checked before anything is written: a take refused for it leaves this node as it was, a role it runs too.
-	if err := a.readState(func(s *shift.Shift) error {
+	if err := a.ReadState(func(s *shift.Shift) error {
 		cur, ok, err := s.Holder(role)
 
 		switch {
@@ -216,7 +216,7 @@ func (a *app) hopTake(ctx context.Context, here string, call mesh.HopCall) (move
 		// As a move's take: a process that died cleans nothing (the next take or the cancel does), one that failed before its receipt
 		// takes away what it made and puts the role down here, so that it goes on where it came from.
 		if !died(err) && !receipted {
-			if cerr := a.withState(func(s *shift.Shift) error { return a.cleanupTake(s, marker) }); cerr != nil {
+			if cerr := a.WithState(func(s *shift.Shift) error { return a.cleanupTake(s, marker) }); cerr != nil {
 				err = fmt.Errorf("%w (and what the take made could not be taken away: %v; the cancel of the hop does)", err, cerr)
 			}
 		}
@@ -287,7 +287,7 @@ func (a *app) hopTakeWork(ctx context.Context, b move.Bundle, repos []string, an
 		return err
 	}
 
-	return a.withState(func(s *shift.Shift) error {
+	return a.WithState(func(s *shift.Shift) error {
 		layout, role := s.Crew.Layout(), b.Role
 
 		if err := move.RefuseCancelled(layout, b.Move); err != nil {
@@ -438,7 +438,7 @@ func (a *app) hopTaken(ctx context.Context, call mesh.HopCall, rec move.TakeAnsw
 // hopTakenLocked is hopTaken under the move's lock: the record the receipt names is taken (unless a later one is here already), the
 // marker goes, and the hop's private refs go from origin again if the first take could not take them.
 func (a *app) hopTakenLocked(ctx context.Context, call mesh.HopCall, rec move.TakeAnswer) (move.TakeAnswer, error) {
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		if rec.Holder != nil {
 			cur, ok, err := s.Holder(call.Role)
 			if err != nil {

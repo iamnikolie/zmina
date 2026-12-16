@@ -35,7 +35,7 @@ func (a *app) ruleBeat() {
 		due bool
 	)
 
-	if a.readState(func(s *shift.Shift) error {
+	if a.ReadState(func(s *shift.Shift) error {
 		c = s.Crew
 		if !s.State.Stopped.IsZero() || c.IsRetired() {
 			return nil
@@ -111,7 +111,7 @@ func (a *app) rulesPass(ctx context.Context) ([]string, error) {
 	var lines []string
 
 	// First the takes that stopped before their end: each is ended by what is there, before any ask is gathered.
-	if err := a.withState(func(s *shift.Shift) error {
+	if err := a.WithState(func(s *shift.Shift) error {
 		done, err := rulework.RuleRecover(ctx, s, env)
 		lines = append(lines, done...)
 
@@ -182,8 +182,8 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		acts bool
 	)
 
-	err := a.readState(func(s *shift.Shift) error {
-		ask, err := askStore(s.Crew).Get(id)
+	err := a.ReadState(func(s *shift.Shift) error {
+		ask, err := AskStore(s.Crew).Get(id)
 		if err != nil {
 			return err
 		}
@@ -208,7 +208,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 			return nil
 		}
 
-		tasks, badTasks, err := taskStore(s.Crew).ScanFiles()
+		tasks, badTasks, err := TaskStore(s.Crew).ScanFiles()
 		if err != nil {
 			return err
 		}
@@ -303,8 +303,8 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		push  *actionRun
 	)
 
-	err = a.withState(func(s *shift.Shift) error {
-		ask, err := askStore(s.Crew).Get(id)
+	err = a.WithState(func(s *shift.Shift) error {
+		ask, err := AskStore(s.Crew).Get(id)
 		if err != nil {
 			return err
 		}
@@ -333,7 +333,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 
 		ask.Settle()
 
-		if err := askStore(s.Crew).Put(ask); err != nil {
+		if err := AskStore(s.Crew).Put(ask); err != nil {
 			return err
 		}
 
@@ -386,7 +386,7 @@ func (a *app) gatherRule(ctx context.Context, c *crew.Crew, env loop.Env, id str
 		// The one try, outside the lock, as the owner's yes runs it.
 		result, _ := a.actionPush(ctx, push)
 
-		err = a.withState(func(s *shift.Shift) error { return crewSyncTaken(s, push, result) })
+		err = a.WithState(func(s *shift.Shift) error { return crewSyncTaken(s, push, result) })
 		line = "rules " + id + ": " + v.By() + " ran the push: " + result
 
 		return line, err

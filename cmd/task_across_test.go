@@ -55,7 +55,7 @@ func (w *linesWorld) tasks(node string) []task.Task {
 		c, err := crew.Load(file)
 		require.NoError(w.t, err)
 
-		all, err = taskStore(c).All()
+		all, err = TaskStore(c).All()
 		require.NoError(w.t, err)
 	})
 
@@ -335,7 +335,7 @@ func (w *linesWorld) under(node string, fn func(b *app, s *shift.Shift, store *r
 
 	w.as(node, func(file string) {
 		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-		require.NoError(w.t, b.withState(func(s *shift.Shift) error {
+		require.NoError(w.t, b.WithState(func(s *shift.Shift) error {
 			fn(b, s, remoteRequests(s.Crew))
 
 			return nil
@@ -435,11 +435,11 @@ func TestTaskAcrossOneBadRequestLeavesTheOthersDone(t *testing.T) {
 		r, err := store.Get(task.RemoteFrom{Node: "alpha", Crew: "acme", Role: "dev"}, bad)
 		require.NoError(t, err)
 
-		r, err = store.Reserve(r, taskStore(s.Crew), time.Now())
+		r, err = store.Reserve(r, TaskStore(s.Crew), time.Now())
 		require.NoError(t, err)
 		require.Equal(t, "T-1", r.Task)
-		require.NoError(t, os.MkdirAll(taskStore(s.Crew).Dir, 0o700))
-		require.NoError(t, os.WriteFile(filepath.Join(taskStore(s.Crew).Dir, "T-1.json"), []byte("{"), 0o600))
+		require.NoError(t, os.MkdirAll(TaskStore(s.Crew).Dir, 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(TaskStore(s.Crew).Dir, "T-1.json"), []byte("{"), 0o600))
 	})
 
 	w.beat("beta")
@@ -469,10 +469,10 @@ func TestTaskAcrossResumesATaskMadeBeforeTheRulesChanged(t *testing.T) {
 		r, err := store.Get(task.RemoteFrom{Node: "alpha", Crew: "acme", Role: "dev"}, id)
 		require.NoError(t, err)
 
-		r, err = store.Reserve(r, taskStore(s.Crew), time.Now())
+		r, err = store.Reserve(r, TaskStore(s.Crew), time.Now())
 		require.NoError(t, err)
 
-		_, err = taskStore(s.Crew).AddAt(task.Task{ID: r.Task, Role: "analyst", Asked: "x", By: "dev@alpha", RemoteRequest: r.Ref()},
+		_, err = TaskStore(s.Crew).AddAt(task.Task{ID: r.Task, Role: "analyst", Asked: "x", By: "dev@alpha", RemoteRequest: r.Ref()},
 			time.Now())
 		require.NoError(t, err)
 	})
@@ -533,12 +533,12 @@ func TestTaskAcrossRecoversItsWorktree(t *testing.T) {
 			want, why := b.requestedTask(s, r, p)
 			require.Empty(t, why)
 
-			r, tk, err = store.Make(r, taskStore(s.Crew), want, time.Now())
+			r, tk, err = store.Make(r, TaskStore(s.Crew), want, time.Now())
 			require.NoError(t, err)
 			require.Equal(t, remotereq.Created, r.Step)
 
-			tk.Worktree = filepath.Join(b.ledger(s).Worktrees, "api-"+tk.ID)
-			require.NoError(t, taskStore(s.Crew).Put(tk))
+			tk.Worktree = filepath.Join(b.Ledger(s).Worktrees, "api-"+tk.ID)
+			require.NoError(t, TaskStore(s.Crew).Put(tk))
 			require.NoError(t, os.MkdirAll(tk.Worktree, 0o700))
 			fill(tk.Worktree)
 		})
@@ -626,13 +626,13 @@ func TestTaskAcrossHandsADeliveryWhoseStateWasNotSaved(t *testing.T) {
 	// The hand-out, its state never saved: only the task's delivery is on disk.
 	w.as("beta", func(file string) {
 		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-		s, err := b.newShift()
+		s, err := b.NewShift()
 		require.NoError(t, err)
 
 		s.State, err = shift.Read(filepath.Dir(file))
 		require.NoError(t, err)
 
-		tasks, err := taskStore(s.Crew).All()
+		tasks, err := TaskStore(s.Crew).All()
 		require.NoError(t, err)
 		require.Len(t, tasks, 1)
 

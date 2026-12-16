@@ -106,7 +106,7 @@ func (a *app) usageCommand() *cobra.Command {
 
 			from := time.Now().Add(-d)
 
-			crews := []uiCrew{{Key: a.crewKey(), Path: a.CrewPath()}}
+			crews := []uiCrew{{Key: a.CrewKey(), Path: a.CrewPath()}}
 			if all {
 				crews = uiCrews(a.extraCrew())
 			}
@@ -538,7 +538,7 @@ func printUsageNotes(out io.Writer, prices cost.Table, total cost.Row, problems 
 
 // closedCost prints a closed task's cost line, nothing when no turn is found for it.
 func (a *app) closedCost(t task.Task) {
-	_ = a.readState(func(s *shift.Shift) error {
+	_ = a.ReadState(func(s *shift.Shift) error {
 		if line := a.taskCost(t, s); !strings.HasSuffix(line, noTurns) {
 			fmt.Fprintln(a.Out, line)
 		}
@@ -556,7 +556,7 @@ func (a *app) taskCost(t task.Task, s *shift.Shift) string {
 		return "cost: " + err.Error()
 	}
 
-	cells, _ := usage.Cells([]uiCrew{{Key: a.crewKey(), Path: s.Crew.Path}}, "", t.Created.Add(-time.Minute), prices)
+	cells, _ := usage.Cells([]uiCrew{{Key: a.CrewKey(), Path: s.Crew.Path}}, "", t.Created.Add(-time.Minute), prices)
 
 	var own, shared []cost.Cell
 

@@ -55,7 +55,7 @@ func (a *app) kitProbeCommand() *cobra.Command {
 			"it lists the kit, the built-ins and nothing of the namespace; record it for this release under kits/",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}

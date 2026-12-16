@@ -37,7 +37,7 @@ func TestVersionBeatNotifiesOwnerOnceADayPerSkew(t *testing.T) {
 		return st
 	}
 	set := func(fn func(st *shift.State)) {
-		require.NoError(t, a.withState(func(s *shift.Shift) error { fn(s.State); return nil }))
+		require.NoError(t, a.WithState(func(s *shift.Shift) error { fn(s.State); return nil }))
 	}
 	clearNotes := func() { set(func(st *shift.State) { st.Notes, st.NoticeMeta = nil, nil }) }
 	beat := func(now time.Time) []string {
@@ -117,7 +117,7 @@ func TestVersionBeatWithoutARecord(t *testing.T) {
 	t.Cleanup(func() { version = keep })
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		s.State.Role("rev").Up, s.State.Role("rev").Version = true, "v1.0.0"
 
 		return nil
@@ -135,7 +135,7 @@ func TestVersionBeatWithoutARecord(t *testing.T) {
 	// The record cannot be written: a directory stands where the file goes.
 	require.NoError(t, os.Remove(versionToldPath(dir)))
 	require.NoError(t, os.Mkdir(versionToldPath(dir), 0o700))
-	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Notes, s.State.NoticeMeta = nil, nil; return nil }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Notes, s.State.NoticeMeta = nil, nil; return nil }))
 
 	a.versionBeat(time.Now())
 

@@ -97,7 +97,7 @@ type sweepCandidate struct {
 func (a *app) laterSweepBeat(now time.Time) {
 	var c sweepCandidate
 
-	if a.readState(func(s *shift.Shift) error {
+	if a.ReadState(func(s *shift.Shift) error {
 		c = a.lookForSweep(s, now)
 
 		return nil
@@ -126,7 +126,7 @@ func (a *app) laterSweepBeat(now time.Time) {
 		failure error
 	)
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		s.By = "ticker"
 
 		// Nobody else may have made a sweep, stopped the shift or handed the role work since it was read.
@@ -238,7 +238,7 @@ func (a *app) sweepFailed(c sweepCandidate, path string, now time.Time, err erro
 	if m.Reason != key || m.Told.After(now) || now.Sub(m.Told) >= sweepFailEvery {
 		m.Reason, m.Told = key, now
 
-		_ = eventLog(c.crew).Add(events.Event{TS: now, Event: sweepFailEvent, Role: c.cfg.Role, By: "ticker", Detail: reason})
+		_ = EventLog(c.crew).Add(events.Event{TS: now, Event: sweepFailEvent, Role: c.cfg.Role, By: "ticker", Detail: reason})
 	}
 
 	m.write(path)

@@ -115,7 +115,7 @@ func spawnDetached(args []string) error {
 // turnEnd waits up to turnEndWait for the role's session to be idle, then posts under the lock what waits for it.
 // A session that stays busy (a background shell) or another session is left to the beat.
 func (a *app) turnEnd(role, session string) {
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	if err != nil {
 		return
 	}
@@ -134,7 +134,7 @@ func (a *app) turnEnd(role, session string) {
 		}
 	}
 
-	_ = a.withState(func(s *shift.Shift) error {
+	_ = a.WithState(func(s *shift.Shift) error {
 		s.By = "turn-end"
 		s.TurnEnd(role, session)
 

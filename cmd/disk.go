@@ -306,7 +306,7 @@ func (a *app) diskBeat(now time.Time) {
 		notes = append(notes, diskNote(r))
 	}
 
-	if err := a.withState(func(s *shift.Shift) error {
+	if err := a.WithState(func(s *shift.Shift) error {
 		for _, n := range notes {
 			s.Log("", "disk-low", "", n)
 		}

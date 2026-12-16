@@ -38,7 +38,7 @@ func skippedEvents(t *testing.T, file string) []events.Event {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	evs, err := eventLog(c).Read(events.Filter{})
+	evs, err := EventLog(c).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var out []events.Event
@@ -69,7 +69,7 @@ func TestOneBadMessageFileDoesNotStopReconcileAndIsSaidOnce(t *testing.T) {
 
 	origin := &app{App: &cli.App{CrewFile: from, Out: &bytes.Buffer{}, Err: &warned}}
 
-	require.NoError(t, origin.withState(origin.reconcileMessages), "a bad file is not an error of the reconcile")
+	require.NoError(t, origin.WithState(origin.reconcileMessages), "a bad file is not an error of the reconcile")
 
 	for _, id := range []string{a.ID, c.ID} {
 		m, err := store.Load(id)
@@ -95,8 +95,8 @@ func TestOneBadMessageFileDoesNotStopReconcileAndIsSaidOnce(t *testing.T) {
 
 	warned.Reset()
 
-	require.NoError(t, origin.withState(origin.reconcileMessages))
-	require.NoError(t, origin.withState(origin.reconcileMessages))
+	require.NoError(t, origin.WithState(origin.reconcileMessages))
+	require.NoError(t, origin.WithState(origin.reconcileMessages))
 	assert.Empty(t, warned.String(), "said once, not at every beat")
 	assert.Len(t, skippedEvents(t, from), 1)
 
@@ -110,11 +110,11 @@ func TestOneBadMessageFileDoesNotStopReconcileAndIsSaidOnce(t *testing.T) {
 
 	// Mended, it is a message again; broken again, it is said again.
 	require.NoError(t, os.WriteFile(badFile, good, 0o600))
-	require.NoError(t, origin.withState(origin.reconcileMessages))
+	require.NoError(t, origin.WithState(origin.reconcileMessages))
 	assert.Empty(t, store.Reported())
 
 	require.NoError(t, os.WriteFile(badFile, []byte("broken once more"), 0o600))
-	require.NoError(t, origin.withState(origin.reconcileMessages))
+	require.NoError(t, origin.WithState(origin.reconcileMessages))
 	assert.Len(t, skippedEvents(t, from), 2)
 
 	// message ls lists the readable ones and warns of the file.
@@ -147,7 +147,7 @@ func TestAFailingMessageIsSkippedAndSaidOnce(t *testing.T) {
 	var warned bytes.Buffer
 
 	origin := &app{App: &cli.App{CrewFile: from, Out: &bytes.Buffer{}, Err: &warned}}
-	require.NoError(t, origin.withState(origin.reconcileMessages))
+	require.NoError(t, origin.WithState(origin.reconcileMessages))
 
 	m, err := store.Load(good.ID)
 	require.NoError(t, err)
@@ -158,7 +158,7 @@ func TestAFailingMessageIsSkippedAndSaidOnce(t *testing.T) {
 	assert.Contains(t, skippedEvents(t, from)[0].Detail, "invalid envelope ID")
 
 	warned.Reset()
-	require.NoError(t, origin.withState(origin.reconcileMessages))
+	require.NoError(t, origin.WithState(origin.reconcileMessages))
 	assert.Empty(t, warned.String(), "said once")
 	assert.Len(t, skippedEvents(t, from), 1)
 }

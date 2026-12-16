@@ -48,7 +48,7 @@ func (a *app) sendDispatcher(words []string, o dispatcherLine) (to string, handl
 
 	text := strings.Join(words, " ")
 
-	return cr.Dispatcher, true, a.withState(func(s *shift.Shift) error {
+	return cr.Dispatcher, true, a.WithState(func(s *shift.Shift) error {
 		if o.key != "" {
 			return a.reportLine(s, o.key, text)
 		}

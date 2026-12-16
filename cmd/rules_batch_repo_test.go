@@ -87,7 +87,7 @@ func TestRuleAcceptBatchReadsTheStoredRepo(t *testing.T) {
 			clone := filepath.Join(filepath.Dir(f.file), "aaa")
 			f.git(filepath.Dir(f.file), "clone", "-q", f.repo, clone)
 
-			store := taskStore(mustCrew(t, f.file))
+			store := TaskStore(mustCrew(t, f.file))
 			t1, err := store.Get("T-1")
 			require.NoError(t, err)
 			t1.Repo = "aaa"

@@ -70,7 +70,7 @@ func TestWorkBeatClosesAReadyWork(t *testing.T) {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	all, _, err := askStore(c).Scan()
+	all, _, err := AskStore(c).Scan()
 	require.NoError(t, err)
 	require.Len(t, all, 1)
 	assert.Equal(t, "Done: A new release of the tool is out", all[0].Title)
@@ -137,7 +137,7 @@ func TestWorkFollowsUpAnAnswerFromOutside(t *testing.T) {
 
 		steps := 0
 
-		all, _, err := taskStore(c).Scan()
+		all, _, err := TaskStore(c).Scan()
 		require.NoError(t, err)
 
 		for _, tk := range all {
@@ -161,7 +161,7 @@ func TestWorkFollowsUpAnAnswerFromOutside(t *testing.T) {
 	assert.Nil(t, w.Wait, "the open ask holds it now")
 	assert.Equal(t, work.Waiting, w.State)
 
-	all, _, err := askStore(c).Scan()
+	all, _, err := AskStore(c).Scan()
 	require.NoError(t, err)
 
 	var asked []asks.Ask
@@ -209,7 +209,7 @@ func TestWorkStuckGoesToTheOwnerOnce(t *testing.T) {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	all, _, err := askStore(c).Scan()
+	all, _, err := AskStore(c).Scan()
 	require.NoError(t, err)
 
 	n := 0
@@ -250,7 +250,7 @@ func stuckAsks(t *testing.T, file string) []asks.Ask {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	all, _, err := askStore(c).Scan()
+	all, _, err := AskStore(c).Scan()
 	require.NoError(t, err)
 
 	var out []asks.Ask
@@ -302,7 +302,7 @@ func TestStuckWorksAskedAlreadyAreOnlyMarked(t *testing.T) {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	_, err = askStore(c).Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "stuck", Stuck: []string{"W-1"}, Rec: work.StuckKeepAll},
+	_, err = AskStore(c).Add(asks.Ask{Kind: asks.Decision, Class: asks.Look, Text: "stuck", Stuck: []string{"W-1"}, Rec: work.StuckKeepAll},
 		time.Now())
 	require.NoError(t, err)
 
@@ -362,12 +362,12 @@ func backdate(t *testing.T, file string, d time.Duration) {
 		require.NoError(t, workStore(c).Put(w))
 	}
 
-	tasks, _, err := taskStore(c).Scan()
+	tasks, _, err := TaskStore(c).Scan()
 	require.NoError(t, err)
 
 	for _, tk := range tasks {
 		tk.Created, tk.Updated = tk.Created.Add(-d), tk.Updated.Add(-d)
-		require.NoError(t, taskStore(c).Put(tk))
+		require.NoError(t, TaskStore(c).Put(tk))
 	}
 }
 

@@ -69,7 +69,7 @@ func TestTypedLocalReportReceiptsBodyAndLogicalDedup(t *testing.T) {
 	assert.Equal(t, 2, dest.Revisions[dest.Latest].Count)
 	c, err := crew.Load(to)
 	require.NoError(t, err)
-	all, err := taskStore(c).All()
+	all, err := TaskStore(c).All()
 	require.NoError(t, err)
 	assert.Empty(t, all, "a report never creates a task")
 	st, err := shift.Read(c.StateDir())
@@ -84,7 +84,7 @@ func TestTypedLocalReportReceiptsBodyAndLogicalDedup(t *testing.T) {
 func TestTypedReportQueuePressureAndCommittedStages(t *testing.T) {
 	from, to := reportHome(t)
 	a := &app{App: &cli.App{CrewFile: to, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		for i := 0; i < 20; i++ {
 			_, err := s.Note("owner", fmt.Sprintf("request %d", i), false)
 			if err != nil {
@@ -99,11 +99,11 @@ func TestTypedReportQueuePressureAndCommittedStages(t *testing.T) {
 	m, err := msgStore(t, from).Load(id)
 	require.NoError(t, err)
 	assert.Equal(t, "received", m.Revisions[m.Latest].Stage, "queue full must not overstate dispatcher acceptance")
-	require.NoError(t, a.withState(func(s *shift.Shift) error { s.State.Signals = s.State.Signals[1:]; return a.reconcileMessages(s) }))
+	require.NoError(t, a.WithState(func(s *shift.Shift) error { s.State.Signals = s.State.Signals[1:]; return a.reconcileMessages(s) }))
 	m, err = msgStore(t, to).Load(id)
 	require.NoError(t, err)
 	assert.Equal(t, "received", m.Revisions[m.Latest].Stage, "queue stage not published until state commit is observed")
-	require.NoError(t, a.withState(a.reconcileMessages))
+	require.NoError(t, a.WithState(a.reconcileMessages))
 	require.NoError(t, a.pumpLocalReports())
 	m, err = msgStore(t, from).Load(id)
 	require.NoError(t, err)
@@ -134,7 +134,7 @@ func TestTypedReportReconcilesCrashBeforeOutboundIntentAndDestinationInbox(t *te
 	_, _, err := msgStore(t, from).Add(r)
 	require.NoError(t, err)
 	origin := &app{App: &cli.App{CrewFile: from, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, origin.withState(origin.reconcileMessages))
+	require.NoError(t, origin.WithState(origin.reconcileMessages))
 	me, err := mesh.Open(meshDir())
 	require.NoError(t, err)
 	out, err := me.Outbox()
@@ -144,8 +144,8 @@ func TestTypedReportReconcilesCrashBeforeOutboundIntentAndDestinationInbox(t *te
 	_, _, err = msgStore(t, to).Add(r)
 	require.NoError(t, err)
 	dest := &app{App: &cli.App{CrewFile: to, Out: io.Discard, Err: io.Discard}}
-	require.NoError(t, dest.withState(dest.reconcileMessages))
-	require.NoError(t, dest.withState(func(s *shift.Shift) error {
+	require.NoError(t, dest.WithState(dest.reconcileMessages))
+	require.NoError(t, dest.WithState(func(s *shift.Shift) error {
 		entry, err := s.Inbox.Get(reportInbox(r))
 		require.NoError(t, err)
 		assert.Equal(t, r.Body, entry.Body)

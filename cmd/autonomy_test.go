@@ -38,7 +38,7 @@ func TestAutonomyBlocksTeamAndAllowsOwner(t *testing.T) {
 	require.True(t, strings.Contains(out, "T-2"))
 	c, err := crew.Load(file)
 	require.NoError(t, err)
-	store := taskStore(c)
+	store := TaskStore(c)
 	_, err = store.AddAt(task.Task{By: "peer", Role: "dev", ID: "T-3"}, time.Now())
 	require.ErrorContains(t, err, "exhausted")
 	_, err = store.Add(task.Task{By: "schedule", Role: "qa"}, time.Now())
@@ -52,7 +52,7 @@ func TestAutonomyExistingReservationPrecedesBudget(t *testing.T) {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 	c.AutonomyBudget = 1
-	store := taskStore(c)
+	store := TaskStore(c)
 	now := time.Now()
 	x := task.Task{ID: "T-1", Role: "dev", By: "peer"}
 	_, err = store.AddAt(x, now.AddDate(0, 0, -1))

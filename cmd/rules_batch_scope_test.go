@@ -28,7 +28,7 @@ func TestRuleAcceptBatchEarlierLandingOutsideRange(t *testing.T) {
 	require.Len(t, item.Rule.Snapshot.Landed, 1)
 	assert.Equal(t, "T-2", item.Rule.Snapshot.Landed[0].Task)
 
-	store := taskStore(mustCrew(t, f.file))
+	store := TaskStore(mustCrew(t, f.file))
 	t1, err := store.Get("T-1")
 	require.NoError(t, err)
 	t1.State = task.Open
@@ -52,7 +52,7 @@ func TestRuleAcceptBatchSameBranchInAnotherRepo(t *testing.T) {
 	f.git(web, "commit", "-q", "--allow-empty", "-m", "web")
 
 	head := f.git(f.next, "rev-parse", "HEAD")
-	store := taskStore(mustCrew(t, f.file))
+	store := TaskStore(mustCrew(t, f.file))
 	_, err := store.Add(task.Task{ID: "T-3", Role: "designer", Asked: "review next", Repo: "web", State: task.Done,
 		Closed: &task.Closure{By: "designer", At: time.Now(), State: task.Done},
 		Review: &task.Review{Branch: "next", Head: head, Round: 1, Verdict: task.VerdictReject}}, time.Now())

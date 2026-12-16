@@ -59,11 +59,11 @@ func TestRunToolReturnsWhatTheProgramPrinted(t *testing.T) {
 func TestProcessReadsEndWhenPSDoesNotAnswer(t *testing.T) {
 	hangingTools(t, "ps")
 
-	_, err := procArgs(os.Getpid())
+	_, err := ProcArgs(os.Getpid())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no answer")
 
-	_, err = procParent(os.Getpid())
+	_, err = ProcParent(os.Getpid())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no answer")
 }

@@ -266,7 +266,7 @@ func reportOutcome(s *shift.Shift, store *remotereq.Store, me *mesh.Node, r remo
 // heldRequest reports a request record kept past remotereq.Keep: its task is still in the ledger, whatever its state, since a
 // closed task may be reopened and closed again, and that outcome goes back from this record.
 func heldRequest(c *crew.Crew) func(remotereq.Record) bool {
-	tasks := taskStore(c)
+	tasks := TaskStore(c)
 
 	return func(r remotereq.Record) bool {
 		_, ok := requestTask(tasks, r)
@@ -278,7 +278,7 @@ func heldRequest(c *crew.Crew) func(remotereq.Record) bool {
 // outcomesDue reports whether any task a request made has an outcome to queue, as the files were last saved: the look the
 // beat takes before the lock.
 func outcomesDue(c *crew.Crew, records []remotereq.Record) bool {
-	tasks := taskStore(c)
+	tasks := TaskStore(c)
 
 	for _, r := range records {
 		if t, ok := requestTask(tasks, r); ok && outcomeDue(r, t) {
@@ -307,7 +307,7 @@ func (a *app) takeTaskOutcome(key string, from mesh.Address, b mesh.CrewBody, se
 		return refusedf("task-outcome payload: %v", err)
 	}
 
-	return a.forCrew(c.Path).withState(func(s *shift.Shift) error {
+	return a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
 		store := crewLineStore(s.Crew)
 
 		t, newer, err := store.ApplyOutcome(from.String(), b, p, sent, s.Now())

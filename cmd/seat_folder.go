@@ -495,7 +495,7 @@ func (a *app) seatFolderSeedCommand() *cobra.Command {
 func seatFolderNotes(c *crew.Crew, now time.Time) []placementNote {
 	var out []placementNote
 
-	shelf := crewKeyAt(c.Path)
+	shelf := CrewKeyAt(c.Path)
 
 	for _, name := range c.Foldered() {
 		r := c.Roles[name]

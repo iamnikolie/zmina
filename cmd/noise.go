@@ -13,9 +13,9 @@ import (
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
 
-// firstNoiseNotice claims a diagnostic by content, across commands, without changing state.json. Failures to keep
+// FirstNoiseNotice claims a diagnostic by content, across commands, without changing state.json. Failures to keep
 // the claim leave the diagnostic visible. Only hashes are stored; no crew file or diagnostic text is copied.
-func firstNoiseNotice(dir, kind, key string) bool {
+func FirstNoiseNotice(dir, kind, key string) bool {
 	sum := sha256.Sum256([]byte(key))
 	path := filepath.Join(dir, "noise", kind, hex.EncodeToString(sum[:]))
 	if _, err := os.Stat(path); err == nil {

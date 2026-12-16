@@ -34,7 +34,7 @@ func retroFixture(t *testing.T, path string) {
 			item.State = task.Done
 			item.Closed = &task.Closure{At: at(i + 6), Check: &donecheck.Result{Run: "private check"}}
 		}
-		_, err := taskStore(c).Add(item, at(i+5))
+		_, err := TaskStore(c).Add(item, at(i+5))
 		require.NoError(t, err)
 	}
 	for _, e := range []events.Event{
@@ -43,7 +43,7 @@ func retroFixture(t *testing.T, path string) {
 		{TS: at(6), Event: "ask-over-budget", Task: "T-1", Role: "dispatcher", Detail: "private question"},
 		{TS: at(7), Event: "ask-over-budget", Task: "T-2", Role: "dispatcher", Detail: "private question"},
 	} {
-		require.NoError(t, eventLog(c).Add(e))
+		require.NoError(t, EventLog(c).Add(e))
 	}
 }
 

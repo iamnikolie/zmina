@@ -42,13 +42,13 @@ func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, er
 		return nil, "", err
 	}
 
-	closed, err := askStore(s.Crew).CloseBy(ask.ID, asks.Yes, actionPushing, by, s.Now())
+	closed, err := AskStore(s.Crew).CloseBy(ask.ID, asks.Yes, actionPushing, by, s.Now())
 	if err != nil {
 		return nil, "", err
 	}
 
 	closed.Action = &run.act
-	if err := askStore(s.Crew).Put(closed); err != nil {
+	if err := AskStore(s.Crew).Put(closed); err != nil {
 		return nil, "", err
 	}
 
@@ -66,7 +66,7 @@ func (a *app) crewSyncTake(s *shift.Shift, ask asks.Ask) (*actionRun, string, er
 // item for the owner's digest; a push refused or failed took nothing, and the dispatcher is told how to ask again. The caller holds
 // the state lock.
 func crewSyncTaken(s *shift.Shift, run *actionRun, result string) error {
-	store := askStore(s.Crew)
+	store := AskStore(s.Crew)
 
 	ask, err := store.Get(run.id)
 	if err != nil {
@@ -109,7 +109,7 @@ func crewSyncTaken(s *shift.Shift, run *actionRun, result string) error {
 func (a *app) seatBackBeat() {
 	due := false
 
-	if a.readState(func(s *shift.Shift) error {
+	if a.ReadState(func(s *shift.Shift) error {
 		j := rulework.ReadRulesJournal(s.Crew)
 		due = !j.Unread && len(j.SeatsOut()) > 0 && s.State.Stopped.IsZero() && !s.Crew.IsRetired()
 
@@ -118,7 +118,7 @@ func (a *app) seatBackBeat() {
 		return
 	}
 
-	if err := a.withState(rulework.SeatBackPass); err != nil {
+	if err := a.WithState(rulework.SeatBackPass); err != nil {
 		a.printTick([]string{"rules: seat: " + err.Error()})
 	}
 }

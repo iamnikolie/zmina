@@ -89,7 +89,7 @@ func TestLockEventsNameTheCommand(t *testing.T) {
 	_, _, err = zm(t, crewFile, "todo", "add", "a secret text that must not reach the log")
 	require.NoError(t, err)
 
-	evs, err := eventLog(c).Read(events.Filter{})
+	evs, err := EventLog(c).Read(events.Filter{})
 	require.NoError(t, err)
 
 	var held []events.Event
@@ -114,7 +114,7 @@ func TestDoctorShowsTheLocksHoldersAndLongHolds(t *testing.T) {
 	require.NoError(t, err)
 
 	now := time.Now()
-	log := eventLog(c)
+	log := EventLog(c)
 	add := func(ago time.Duration, event, detail string) {
 		require.NoError(t, log.Add(events.Event{TS: now.Add(-ago), Event: event, Detail: detail}))
 	}

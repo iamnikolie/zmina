@@ -112,9 +112,9 @@ func newMoveWorld(t *testing.T, owner string) *moveWorld {
 		}
 	})
 
-	keep := hasTranscript
-	hasTranscript = func(string, string) bool { return true }
-	t.Cleanup(func() { hasTranscript = keep })
+	keep := HasTranscript
+	HasTranscript = func(string, string) bool { return true }
+	t.Cleanup(func() { HasTranscript = keep })
 
 	keepFree := diskFree
 	diskFree = func(string) (diskSpace, error) { return diskSpace{Free: 200 << 30, Total: 500 << 30, ID: "test"}, nil }
@@ -402,7 +402,7 @@ func (w *moveWorld) tasks(node string) (out []task.Task) {
 	w.t.Helper()
 
 	w.as(node, func() {
-		all, err := taskStore(mustCrew(w.t, w.file(node))).All()
+		all, err := TaskStore(mustCrew(w.t, w.file(node))).All()
 		require.NoError(w.t, err)
 
 		out = all
@@ -415,7 +415,7 @@ func (w *moveWorld) items(node string) (out []later.Item) {
 	w.t.Helper()
 
 	w.as(node, func() {
-		items, _, err := laterStore(mustCrew(w.t, w.file(node))).Scan()
+		items, _, err := LaterStore(mustCrew(w.t, w.file(node))).Scan()
 		require.NoError(w.t, err)
 
 		out = items
@@ -539,7 +539,7 @@ func TestMoveCarriesARoleWithItsTaskToTheOtherNode(t *testing.T) {
 
 		ckpt = ref
 
-		st := taskStore(c)
+		st := TaskStore(c)
 		tk, err := st.Get("T-2")
 		require.NoError(t, err)
 

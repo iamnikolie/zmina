@@ -184,7 +184,7 @@ func (a *app) localChatReadSince(key, role, cursor string) (chat.Snapshot, error
 		return chat.Snapshot{}, err
 	}
 	var snapshot chat.Snapshot
-	err = c.readState(func(s *shift.Shift) error { var err error; snapshot, err = chatSnapshot(s, role); return err })
+	err = c.ReadState(func(s *shift.Shift) error { var err error; snapshot, err = chatSnapshot(s, role); return err })
 	return chat.Page(snapshot, cursor), err
 }
 
@@ -206,7 +206,7 @@ func (a *app) localChatSendFiles(key, role, id, text string, files []string) (ch
 	if err != nil {
 		return chat.Snapshot{}, err
 	}
-	err = c.withState(func(s *shift.Shift) error {
+	err = c.WithState(func(s *shift.Shift) error {
 		if _, err := s.Role(role); err != nil {
 			return err
 		}
@@ -292,7 +292,7 @@ func (a *app) localChatSendFiles(key, role, id, text string, files []string) (ch
 		return chat.Snapshot{}, err
 	}
 	// Acceptance and request identity are durable before any terminal input is attempted.
-	_ = c.withState(func(s *shift.Shift) error { s.FlushInbox(role); return nil })
+	_ = c.WithState(func(s *shift.Shift) error { s.FlushInbox(role); return nil })
 	return a.localChatRead(key, role)
 }
 
@@ -301,7 +301,7 @@ func (a *app) localChatAction(key, role, action string) (chat.Snapshot, error) {
 	if err != nil {
 		return chat.Snapshot{}, err
 	}
-	err = c.withState(func(s *shift.Shift) error {
+	err = c.WithState(func(s *shift.Shift) error {
 		snapshot, err := chatSnapshot(s, role)
 		if err != nil {
 			return err

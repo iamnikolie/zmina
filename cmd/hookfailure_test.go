@@ -260,7 +260,7 @@ func courierHold(t *testing.T) (s *shift.Shift, now *time.Time, layout crew.Layo
 	failedAt = time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
 
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: crewFile}}
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	require.NoError(t, err)
 
 	s.Reg = &registry.Registry{Namespace: ns}

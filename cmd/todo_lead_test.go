@@ -24,7 +24,7 @@ func leadAsk(t *testing.T, file, id string) asks.Ask {
 	c, err := crew.Load(file)
 	require.NoError(t, err)
 
-	a, err := askStore(c).Get(id)
+	a, err := AskStore(c).Get(id)
 	require.NoError(t, err)
 
 	return a

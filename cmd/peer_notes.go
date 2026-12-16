@@ -49,7 +49,7 @@ func crossCrewSender(cr *crew.Crew, who, what string, to mesh.Address) error {
 
 	if disp == "" {
 		return fmt.Errorf("%s to %s: across crews only the dispatcher sends, and this crew has none; a role (%s) does not%s",
-			what, to, who, codexThreadWords(who))
+			what, to, who, CodexThreadWords(who))
 	}
 
 	named := disp
@@ -58,7 +58,7 @@ func crossCrewSender(cr *crew.Crew, who, what string, to mesh.Address) error {
 	}
 
 	return fmt.Errorf("%s to %s: across crews only the dispatcher sends, to the other crew's dispatcher; this crew's is %s, and a role "+
-		"(%s) does not%s. Ask it: zmina send %s --when-idle \"<what to tell %s>\"", what, to, named, who, codexThreadWords(who), disp, to)
+		"(%s) does not%s. Ask it: zmina send %s --when-idle \"<what to tell %s>\"", what, to, named, who, CodexThreadWords(who), disp, to)
 }
 
 // tellAllowed is crossCrewSender for zmina tell: nothing is refused for this crew itself, and a role of a crew in an organization
@@ -68,7 +68,7 @@ func (a *app) tellAllowed(me *mesh.Node, to mesh.Address, what string) error {
 		return nil
 	}
 
-	who := a.actor()
+	who := a.Actor()
 	if who == "hand" {
 		return nil
 	}

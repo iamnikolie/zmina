@@ -125,7 +125,7 @@ func (a *app) replyAcross(ref farRef, action, words string) error {
 func (a *app) farSend(ref farRef, what, kind string, payload any, head string) error {
 	var line *acrossLine
 
-	err := a.withState(func(s *shift.Shift) error {
+	err := a.WithState(func(s *shift.Shift) error {
 		x, err := a.acrossFromHere(s, ref.node, ref.node+"/"+ref.id+" is kept on "+ref.node, what)
 		if err != nil {
 			return err
@@ -183,7 +183,7 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 	by := b.FromRole + "@" + from.Node
 	taken := false
 
-	err = a.forCrew(c.Path).withState(func(s *shift.Shift) error {
+	err = a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
 		if why := crewWriterRefusal(s, from, b, "a close"); why != "" {
 			return refusedf("%s", why)
 		}
@@ -232,7 +232,7 @@ func (a *app) takeTaskClose(key string, from mesh.Address, id string, b mesh.Cre
 		far := task.FarClose{Request: b.RequestID, Envelope: id, By: by, Crew: from.Crew, To: b.ToRole, State: st, Note: p.Note,
 			Sent: sent.UTC()}
 
-		l := a.ledger(s)
+		l := a.Ledger(s)
 		change := ledger.Change{State: st, Note: p.Note, By: by, Far: &far}
 
 		// A close as done that has a check to run waits for the ticker, which runs it with no lock held: kept now, so that it is
@@ -369,14 +369,14 @@ func (a *app) takeAskReply(key string, from mesh.Address, id string, b mesh.Crew
 	by := b.FromRole + "@" + from.Node
 	taken := false
 
-	err = a.forCrew(c.Path).withState(func(s *shift.Shift) error {
+	err = a.forCrew(c.Path).WithState(func(s *shift.Shift) error {
 		if why := crewWriterRefusal(s, from, b, "an answer"); why != "" {
 			return refusedf("%s", why)
 		}
 
 		here := txt.IfEmpty(s.Crew.Here, s.Node)
 
-		ask, err := askStore(s.Crew).Get(p.AskID)
+		ask, err := AskStore(s.Crew).Get(p.AskID)
 		if err != nil {
 			return refusedf("%v on %s", err, here)
 		}
@@ -510,7 +510,7 @@ func (a *app) tellFarLead(s *shift.Shift, x *acrossFrom, lead string, ask asks.A
 
 		// Its lead never hears of it: the owner's list has it, as it would have before leads.
 		ask.To, ask.Updated = "", s.Now()
-		if perr := askStore(s.Crew).Put(ask); perr != nil {
+		if perr := AskStore(s.Crew).Put(ask); perr != nil {
 			return ask.ID + ": its lead " + lead + " on " + x.node + " could not be told (" + err.Error() + "), and it stays on its list: " +
 				perr.Error()
 		}

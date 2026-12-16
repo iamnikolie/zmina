@@ -149,7 +149,7 @@ func TestRuleRepeatedRedoAfterResumeDemotesNothing(t *testing.T) {
 	assert.False(t, ok, "the kind stays resumed")
 	assert.True(t, rulework.ReadRulesJournal(c).LastDemoted(rule.KindAccept).Equal(demoted))
 
-	items, problems, err := askStore(c).Scan()
+	items, problems, err := AskStore(c).Scan()
 	require.NoError(t, err)
 	require.Empty(t, problems)
 

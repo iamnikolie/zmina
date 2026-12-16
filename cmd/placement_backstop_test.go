@@ -68,14 +68,14 @@ func TestShiftOfASpreadCrewAsksTheBook(t *testing.T) {
 	spread := spreadCrew(t, "alpha")
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: spread}}
 
-	s, err := a.newShift()
+	s, err := a.NewShift()
 	require.NoError(t, err)
 	assert.NotNil(t, s.PeerHeld)
 
 	plain := testCrew(t, "  dev: {}\n")
 	b := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: plain}}
 
-	s, err = b.newShift()
+	s, err = b.NewShift()
 	require.NoError(t, err)
 	assert.Nil(t, s.PeerHeld)
 }

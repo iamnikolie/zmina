@@ -41,7 +41,7 @@ func TestACodexThreadOfNoSeatSignsAsCodexThreadWhereSeatsAreShared(t *testing.T)
 		require.NoError(t, err, errOut)
 	}
 
-	asks, _, err := askStore(mustCrew(t, file)).Scan()
+	asks, _, err := AskStore(mustCrew(t, file)).Scan()
 	require.NoError(t, err)
 
 	by := map[string]string{}
@@ -96,7 +96,7 @@ func TestCodexThreadHoldsNoAuthorityOfTheOwnersAndSaysHowTheOwnerActs(t *testing
 
 	// The ack of a line is its reader's own: codex-thread acks none of a seat's, the seat's own thread acks its own.
 	a := &app{App: &cli.App{Out: io.Discard, Err: io.Discard, CrewFile: file}}
-	require.NoError(t, a.withState(func(s *shift.Shift) error {
+	require.NoError(t, a.WithState(func(s *shift.Shift) error {
 		s.State.Acks = map[string]*shift.Ack{"S-1": {ID: "S-1", Role: "dev", Text: "look"}, "S-2": {ID: "S-2", Role: "dev", Text: "and this"}}
 
 		return nil
@@ -138,7 +138,7 @@ func errString(err error) string {
 func lastBy(t *testing.T, file, event string) string {
 	t.Helper()
 
-	evs, err := eventLog(mustCrew(t, file)).Read(events.Filter{})
+	evs, err := EventLog(mustCrew(t, file)).Read(events.Filter{})
 	require.NoError(t, err)
 
 	got := "-"

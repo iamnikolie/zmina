@@ -29,7 +29,7 @@ const notifyWait = 30 * time.Second
 const whenHelp = "morning (the next working day's start), today, tomorrow, a weekday (thu), a date (2026-11-08), " +
 	"any of them followed by 09:00, 09:00 alone, or +90m / +3h / +2d; on the crew's timezone, a day at its day_start"
 
-func alarmStore(c *crew.Crew) *alarm.Store {
+func AlarmStore(c *crew.Crew) *alarm.Store {
 	return &alarm.Store{Dir: c.Layout().Alarms(), Rename: c.Canonical}
 }
 
@@ -101,7 +101,7 @@ func (a *app) remindCommand() *cobra.Command {
 				}
 			}
 
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				if role != "" {
 					if err := alarmRole(s, role); err != nil {
 						return err
@@ -176,15 +176,15 @@ func (a *app) remindLsCommand() *cobra.Command {
 		Short: "The alarms still to ring, soonest first (reminders, sleeping roles, parked items to bring back), and any that could not be delivered",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
+			return a.ReadState(func(s *shift.Shift) error {
 				// An alarm that could not be delivered stays on the list, first, until it is taken off: it is not lost.
-				list := slices.Concat(alarmStore(s.Crew).Failed(), alarmStore(s.Crew).Pending())
+				list := slices.Concat(AlarmStore(s.Crew).Failed(), AlarmStore(s.Crew).Pending())
 
 				if all {
 					var problems []string
 
 					var err error
-					if list, problems, err = alarmStore(s.Crew).Scan(); err != nil {
+					if list, problems, err = AlarmStore(s.Crew).Scan(); err != nil {
 						return err
 					}
 
@@ -252,7 +252,7 @@ func (a *app) remindMoveCommand() *cobra.Command {
 		Short: "Move an alarm to another time (a reminder, a role's wake-up, a parked item's return)",
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				words := strings.Join(args[1:], " ")
 
 				line, err := moveAlarm(s, args[0], words)
@@ -275,7 +275,7 @@ func moveAlarm(s *shift.Shift, id, words string) (string, error) {
 		return "", err
 	}
 
-	al, err := alarmStore(s.Crew).Move(id, when, words, s.Now())
+	al, err := AlarmStore(s.Crew).Move(id, when, words, s.Now())
 	if err != nil {
 		return "", err
 	}
@@ -291,7 +291,7 @@ func (a *app) remindOffCommand() *cobra.Command {
 		Short: "Take an alarm off; a sleeping role then stays down until started by hand",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				line, err := alarmOff(s, args[0])
 				if err != nil {
 					return err
@@ -306,7 +306,7 @@ func (a *app) remindOffCommand() *cobra.Command {
 }
 
 func alarmOff(s *shift.Shift, id string) (string, error) {
-	al, err := alarmStore(s.Crew).TakeOff(id, s.Now())
+	al, err := AlarmStore(s.Crew).TakeOff(id, s.Now())
 	if err != nil {
 		return "", err
 	}
@@ -370,7 +370,7 @@ func (a *app) sleepRole(cmd *cobra.Command, name, until, note string, clear bool
 		line string
 	)
 
-	err = a.withState(func(s *shift.Shift) error {
+	err = a.WithState(func(s *shift.Shift) error {
 		when, err := alarm.When(until, s.Now(), s.Clock())
 		if err != nil {
 			return err
@@ -392,14 +392,14 @@ func (a *app) sleepRole(cmd *cobra.Command, name, until, note string, clear bool
 	}
 
 	if wait {
-		s, err := a.newShift()
+		s, err := a.NewShift()
 		if err != nil {
 			return err
 		}
 
 		s.WaitGone([]string{name}, shift.ExitWait)
 
-		if err := a.withState(func(s *shift.Shift) error { return s.FinishDown(name) }); err != nil {
+		if err := a.WithState(func(s *shift.Shift) error { return s.FinishDown(name) }); err != nil {
 			return err
 		}
 	}
@@ -426,7 +426,7 @@ func heldBy(s *shift.Shift, name string) []string {
 // line for the log and how it ended: an error leaves the alarm to be tried again (shift.RunTick records it); a
 // failure is also in the event log.
 func (a *app) rang(r shift.Rung) (string, error) {
-	c, err := a.loadCrew()
+	c, err := a.LoadCrew()
 	if err != nil {
 		return "alarms: " + err.Error(), err
 	}
@@ -434,7 +434,7 @@ func (a *app) rang(r shift.Rung) (string, error) {
 	fail := func(what string, err error) (string, error) {
 		err = fmt.Errorf("%s: %w", what, err)
 		line := r.ID + ": " + err.Error()
-		_ = eventLog(c).Add(events.Event{TS: time.Now(), Event: "alarm-failed", By: "ticker", Detail: line})
+		_ = EventLog(c).Add(events.Event{TS: time.Now(), Event: "alarm-failed", By: "ticker", Detail: line})
 
 		return line, err
 	}
@@ -505,7 +505,7 @@ func (a *app) tellAlarm(to, line string) (string, error) {
 		return "", err
 	}
 
-	from := mesh.Address{Node: me.Name, Crew: a.crewKey()}
+	from := mesh.Address{Node: me.Name, Crew: a.CrewKey()}
 
 	if addr.Node == me.Name {
 		if _, err := a.deliverHere(addr.Crew, from, "", line); err != nil {

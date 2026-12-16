@@ -13,7 +13,7 @@ import (
 // The beat uses the look it took before the lock while fresh; a stale one is refused, for another to be taken outside the
 // lock, lookTries times; then one is taken under the lock.
 func TestLookedLockTakesAStaleLookAgainOutsideTheLock(t *testing.T) {
-	lt := &lazyTmux{socket: "zmina-test-look-" + time.Now().Format("150405.000000")}
+	lt := &LazyTmux{socket: "zmina-test-look-" + time.Now().Format("150405.000000")}
 	t.Cleanup(func() { tmux.KillServer(lt.socket) })
 
 	fresh := &shift.BeatLook{Tmux: &tmux.Look{At: time.Now(), Panes: map[string]tmux.Seen{}}}

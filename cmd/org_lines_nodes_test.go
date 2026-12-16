@@ -335,7 +335,7 @@ func TestOrgLineAcrossNodesRevokedBeforeDelivery(t *testing.T) {
 
 	w.as("beta", func(file string) {
 		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-		require.NoError(t, b.withState(func(s *shift.Shift) error {
+		require.NoError(t, b.WithState(func(s *shift.Shift) error {
 			s.DeliverTo("analyst")
 
 			return nil
@@ -364,7 +364,7 @@ func (w *linesWorld) deliverOnBeta(role string) {
 
 	w.as("beta", func(file string) {
 		b := &app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}
-		require.NoError(w.t, b.withState(func(s *shift.Shift) error {
+		require.NoError(w.t, b.WithState(func(s *shift.Shift) error {
 			s.DeliverTo(role)
 
 			return nil

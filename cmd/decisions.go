@@ -31,13 +31,13 @@ func (a *app) decisionsCommand() *cobra.Command {
 		{"commitments", "Find overdue follow-ups and untracked dated promises in task notes or handoffs"},
 	} {
 		c := &cobra.Command{Use: spec.name, Short: spec.desc, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
-			read := a.readState
+			read := a.ReadState
 			if spec.name == "changes" && mark {
-				read = a.withState
+				read = a.WithState
 			}
 			return read(func(s *shift.Shift) error {
 				if spec.name == "changes" && mark {
-					if err := a.ownerHandIn(s, "mark a decision visit"); err != nil {
+					if err := a.OwnerHandIn(s, "mark a decision visit"); err != nil {
 						return err
 					}
 				}
@@ -70,7 +70,7 @@ func (a *app) decisionsCommand() *cobra.Command {
 func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark, allRecords bool) error {
 	now := s.Now()
 	if op == "why" {
-		q, err := askStore(s.Crew).Get(args[0])
+		q, err := AskStore(s.Crew).Get(args[0])
 		if err != nil {
 			return err
 		}
@@ -85,7 +85,7 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 		if err != nil {
 			return err
 		}
-		tasks, err := taskStore(s.Crew).All()
+		tasks, err := TaskStore(s.Crew).All()
 		if err != nil {
 			return err
 		}
@@ -113,7 +113,7 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 		}
 		return a.printJSON(rows)
 	}
-	all, bad, err := askStore(s.Crew).Scan()
+	all, bad, err := AskStore(s.Crew).Scan()
 	if err != nil {
 		return err
 	}
@@ -183,11 +183,11 @@ func (a *app) readDecisions(s *shift.Shift, op string, args []string, five, mark
 }
 
 func (a *app) answerDecisionGroup(token, option string) error {
-	return a.withState(func(s *shift.Shift) error {
-		if err := a.ownerHandIn(s, "answer a group of decisions"); err != nil {
+	return a.WithState(func(s *shift.Shift) error {
+		if err := a.OwnerHandIn(s, "answer a group of decisions"); err != nil {
 			return err
 		}
-		all, bad, err := askStore(s.Crew).Scan()
+		all, bad, err := AskStore(s.Crew).Scan()
 		if err != nil {
 			return err
 		}

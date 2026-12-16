@@ -156,7 +156,7 @@ func (a *app) contextCheck(role, session, transcript string) string {
 	// there, between turns. Once told, the ledger is not read again until the conversation has grown a quarter of it.
 	if turn.Context < bound {
 		if told.Session == session && turn.Context < told.Context+first/contextAgain ||
-			!holdsTask(taskStore(cr), cr.Canonical(role), cr.Canonical(base)) {
+			!holdsTask(TaskStore(cr), cr.Canonical(role), cr.Canonical(base)) {
 			return ""
 		}
 

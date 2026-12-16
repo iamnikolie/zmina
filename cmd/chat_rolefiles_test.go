@@ -263,7 +263,7 @@ func TestChatLookedOverHTTP(t *testing.T) {
 	srv, a := uiServer(t, true, "")
 	c, err := a.crewApp("default")
 	require.NoError(t, err)
-	require.NoError(t, c.withState(func(s *shift.Shift) error {
+	require.NoError(t, c.WithState(func(s *shift.Shift) error {
 		s.State.Role("dev").LastSession = "session"
 		s.State.Role("dev").LastRuntime = "claude"
 		return nil

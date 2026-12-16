@@ -46,7 +46,7 @@ func (a *app) laterAddCommand() *cobra.Command {
 		Short: "Park something; prints its id (L-3). --until brings it back to your todo at that time",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				var when time.Time
 
 				if until != "" {
@@ -56,7 +56,7 @@ func (a *app) laterAddCommand() *cobra.Command {
 					}
 				}
 
-				it, err := laterStore(s.Crew).Add(later.Item{Text: strings.Join(args, " "), Note: note, By: s.By},
+				it, err := LaterStore(s.Crew).Add(later.Item{Text: strings.Join(args, " "), Note: note, By: s.By},
 					s.Now())
 				if err != nil {
 					return err
@@ -98,8 +98,8 @@ func (a *app) laterLsCommand() *cobra.Command {
 		Short: "What is parked, oldest first; --all also the closed items",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.readState(func(s *shift.Shift) error {
-				items, problems, err := laterStore(s.Crew).Scan()
+			return a.ReadState(func(s *shift.Shift) error {
+				items, problems, err := LaterStore(s.Crew).Scan()
 				if err != nil {
 					return err
 				}
@@ -184,8 +184,8 @@ func (a *app) laterCloseCommand(use string, st later.State) *cobra.Command {
 		Short: "Take an item off the list as " + string(st),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
-				store := laterStore(s.Crew)
+			return a.WithState(func(s *shift.Shift) error {
+				store := LaterStore(s.Crew)
 
 				// An item an open sweep lists is closed on evidence: a note that says what shows it.
 				if it, err := store.Get(args[0]); err == nil {
@@ -224,7 +224,7 @@ func (a *app) laterTakeCommand() *cobra.Command {
 			"--resume starts the role on the conversation it was parked from",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.withState(func(s *shift.Shift) error {
+			return a.WithState(func(s *shift.Shift) error {
 				role := args[1]
 				if _, err := s.Role(role); err != nil {
 					return err
@@ -239,7 +239,7 @@ func (a *app) laterTakeCommand() *cobra.Command {
 					return errors.New(line)
 				}
 
-				store := laterStore(s.Crew)
+				store := LaterStore(s.Crew)
 
 				it, err := store.Get(args[0])
 				if err != nil {
@@ -322,9 +322,9 @@ func (a *app) laterTakeCommand() *cobra.Command {
 
 				t := claimed
 				if t.ID == "" {
-					t, err = a.ledger(s).New(n)
+					t, err = a.Ledger(s).New(n)
 				} else if t.Base != "" {
-					t, err = a.ledger(s).AddWorktree(t)
+					t, err = a.Ledger(s).AddWorktree(t)
 				}
 				if err != nil {
 					// A task dropped because its worktree failed is on the ledger; the item stays parked.
@@ -465,7 +465,7 @@ func (a *app) parkedWorks(s *shift.Shift, id string) []string {
 				continue
 			}
 
-			if r, err := work.ParseRef(ref); err == nil && r.Local(nodeHere(), a.crewKey()) {
+			if r, err := work.ParseRef(ref); err == nil && r.Local(nodeHere(), a.CrewKey()) {
 				if w, err := workStore(s.Crew).Get(r.ID); err != nil || !w.State.Open() {
 					continue
 				}
@@ -478,13 +478,13 @@ func (a *app) parkedWorks(s *shift.Shift, id string) []string {
 	return out
 }
 
-func laterStore(c *crew.Crew) *later.Store {
+func LaterStore(c *crew.Crew) *later.Store {
 	return &later.Store{Dir: c.Layout().Later()}
 }
 
 // laterBack is when each parked item comes back to the owner's todo (later add --until), by item id.
 func laterBack(c *crew.Crew) map[string]time.Time {
-	alarms, _, _ := alarmStore(c).Scan()
+	alarms, _, _ := AlarmStore(c).Scan()
 	out := map[string]time.Time{}
 
 	for _, al := range alarms {

@@ -22,7 +22,7 @@ func priorityFor(c *crew.Crew) *shift.Priority {
 		return nil
 	}
 
-	return &shift.Priority{Mode: mode, Crew: crewKeyAt(c.Path), Others: func(now time.Time) ([]rule.PriorityCrew, []string) {
+	return &shift.Priority{Mode: mode, Crew: CrewKeyAt(c.Path), Others: func(now time.Time) ([]rule.PriorityCrew, []string) {
 		return priorityOthers(c.Path, now)
 	}}
 }
@@ -39,7 +39,7 @@ func priorityMode(c *crew.Crew) crew.RuleMode {
 // left out; so is a retired crew.
 func priorityOthers(self string, now time.Time) (held []rule.PriorityCrew, unread []string) {
 	for _, uc := range uiCrews("") {
-		if samePath(uc.Path, self) {
+		if SamePath(uc.Path, self) {
 			continue
 		}
 
@@ -59,7 +59,7 @@ func priorityOthers(self string, now time.Time) (held []rule.PriorityCrew, unrea
 			continue
 		}
 
-		id, since := shift.WaitingTask(taskStore(c).Active(), st)
+		id, since := shift.WaitingTask(TaskStore(c).Active(), st)
 		held = append(held, rule.PriorityCrew{Crew: uc.Key, Rank: int(c.Rank), Task: id, Since: since})
 	}
 

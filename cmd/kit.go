@@ -66,7 +66,7 @@ func (a *app) kitShowCommand() *cobra.Command {
 		Short: "List what a role's kit resolves to, folder by folder, and the flags its start carries; exit 1 when its start is refused",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := a.loadCrew()
+			c, err := a.LoadCrew()
 			if err != nil {
 				return err
 			}
