@@ -544,6 +544,12 @@ func (s *Shift) giveBack(name, line string, ids []string, parts []Part) []string
 			return nil
 		}
 
+		// A session change can return a post after the beat pruned the queue.
+		if s.staleTaskPacket(name, line) {
+			s.cardClose(name, line, ClosedDropped, "the task no longer needs this packet", now)
+			return nil
+		}
+
 		s.carryIDs(name, line, ids)
 
 		return []string{line}
@@ -565,6 +571,8 @@ func (s *Shift) giveBack(name, line string, ids []string, parts []Part) []string
 				s.cardClose(name, p.Line, ClosedAcked, "its reader acked it before it went back", now)
 			}
 
+		case s.staleTaskPacket(name, p.Line):
+			s.cardClose(name, p.Line, ClosedDropped, "the task no longer needs this packet", now)
 		case p.Line != "":
 			lines = append(lines, p.Line)
 			s.carryIDs(name, p.Line, p.IDs)

@@ -266,9 +266,17 @@ func (c *Crew) checkDo(w OrderWhen, d OrderDo) error {
 		return fmt.Errorf("one step of task (a role, or route), tell, restart, owner or none")
 	}
 
+	if d.Task != "" && d.Task != "route" {
+		if !c.isPlainRole(d.Task) {
+			return fmt.Errorf("task %q: a role of this crew, or route for the routes to pick", d.Task)
+		}
+
+		if why := c.TakesNoTask(d.Task); why != "" {
+			return fmt.Errorf("task %s: %s", d.Task, why)
+		}
+	}
+
 	switch {
-	case d.Task != "" && d.Task != "route" && !c.isPlainRole(d.Task):
-		return fmt.Errorf("task %q: a role of this crew, or route for the routes to pick", d.Task)
 	case d.Tell != "" && d.To != "" && !c.isPlainRole(d.To):
 		return fmt.Errorf("to %q is not one of the roles", d.To)
 	case d.Tell != "" && d.To == "" && !c.aboutRole(w):

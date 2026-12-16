@@ -43,12 +43,26 @@ func (o Owned) Same(p Owned, same func(a, b string) bool) bool {
 	return o.Branch != "" && o.Branch == p.Branch
 }
 
-// Adopt makes the work own o; it reports false, and changes nothing, when it owns it already. A worktree the work owns by its
-// branch alone gains the directory.
+// Adopt makes the work own o. A branch can gain a worktree, and an explicit adoption
+// supersedes a pile assignment even on the same work. Repeating it changes nothing.
 func (w *Work) Adopt(o Owned, same func(a, b string) bool) bool {
 	for i, p := range w.Adopted {
 		if !p.Same(o, same) {
 			continue
+		}
+
+		if p.How == OwnedPile && o.How == OwnedHand {
+			p.How, p.From, p.By, p.At = o.How, o.From, o.By, o.At
+			if o.Worktree != "" {
+				p.Worktree = o.Worktree
+			}
+			if p.Branch == "" {
+				p.Branch = o.Branch
+			}
+
+			w.Adopted[i] = p
+
+			return true
 		}
 
 		if p.Worktree == "" && o.Worktree != "" {
@@ -63,6 +77,43 @@ func (w *Work) Adopt(o Owned, same func(a, b string) bool) bool {
 	w.Adopted = append(w.Adopted, o)
 
 	return true
+}
+
+// Forget removes an unchanged adoption from the snapshot taken before reading git.
+// With treeOnly it keeps a single entry for the surviving branch.
+func (w *Work) Forget(o Owned, treeOnly bool, same func(a, b string) bool) bool {
+	o.At = o.At.UTC()
+	for i, p := range w.Adopted {
+		p.At = p.At.UTC()
+		// A new adoption can name the very same paths. Compare the record as written,
+		// including provenance, without following a link that may now point elsewhere.
+		if p != o {
+			continue
+		}
+
+		if treeOnly && p.Branch != "" {
+			j := slices.IndexFunc(w.Adopted, func(q Owned) bool {
+				return q.Worktree == "" && q.Branch == p.Branch && same(q.Repo, p.Repo)
+			})
+			if j < 0 {
+				w.Adopted[i].Worktree = ""
+				return true
+			}
+
+			// A pile entry can be released on a later adoption. Never let a
+			// duplicate replace an explicit or landed branch with a pile entry.
+			if w.Adopted[j].How == OwnedPile && p.How != OwnedPile {
+				w.Adopted[j] = w.Adopted[i]
+				w.Adopted[j].Worktree = ""
+			}
+		}
+
+		w.Adopted = slices.Delete(w.Adopted, i, i+1)
+
+		return true
+	}
+
+	return false
 }
 
 // Release takes o off the work when the pass over the ownerless put it here: one adopted by hand or by a landing stays. It

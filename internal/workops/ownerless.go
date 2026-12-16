@@ -160,7 +160,7 @@ func ownerlessIn(ctx context.Context, repo string, tasks []task.Task, works []wo
 		}
 
 		if t.Worktree != "" {
-			ownTree[worktree.Resolved(t.Worktree)] = true
+			ownTree[dirKey(t.Worktree)] = true
 		}
 	}
 
@@ -175,7 +175,7 @@ func ownerlessIn(ctx context.Context, repo string, tasks []task.Task, works []wo
 			}
 
 			if o.Worktree != "" {
-				ownTree[worktree.Resolved(o.Worktree)] = true
+				ownTree[dirKey(o.Worktree)] = true
 			}
 		}
 	}
@@ -189,12 +189,12 @@ func ownerlessIn(ctx context.Context, repo string, tasks []task.Task, works []wo
 	looseTree := map[string]bool{}
 
 	for _, wt := range trees {
-		// The merge gate's worktree stays between its runs (loop.IsGateDir: the user's cache dir, or the temp dir); it holds no work.
-		if wt.Main || loop.IsGateDir(wt.Path) {
+		// A prunable checkout is gone. Its surviving branch is considered below on its own.
+		if wt.Main || wt.Prunable || noWork(wt) != "" {
 			continue
 		}
 
-		if ownTree[worktree.Resolved(wt.Path)] {
+		if ownTree[dirKey(wt.Path)] {
 			// A branch checked out in a worktree a task or a work owns goes with it.
 			if wt.Branch != "" {
 				ownBranch[wt.Branch] = true
@@ -208,7 +208,7 @@ func ownerlessIn(ctx context.Context, repo string, tasks []task.Task, works []wo
 		}
 
 		looseTree[wt.Branch] = wt.Branch != ""
-		items = append(items, LooseItem{Repo: repo, Branch: wt.Branch, Worktree: wt.Path, Head: wt.Head, Prunable: wt.Prunable})
+		items = append(items, LooseItem{Repo: repo, Branch: wt.Branch, Worktree: wt.Path, Head: wt.Head})
 	}
 
 	for _, b := range branches {

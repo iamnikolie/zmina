@@ -97,6 +97,9 @@ func (s *Shift) TaskStart(name string, t task.Task, fresh, requireContinue bool)
 	if fresh && requireContinue {
 		return UpOptions{}, "", fmt.Errorf("fresh and continue are mutually exclusive")
 	}
+	if why := s.Crew.TakesNoTask(name); why != "" {
+		return UpOptions{}, "", fmt.Errorf("%s: %s", t.ID, why)
+	}
 	r, err := s.Role(name)
 	if err != nil {
 		return UpOptions{}, "", err

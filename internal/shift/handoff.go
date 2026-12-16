@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"errors"
 	"fmt"
 	"github.com/iamnikolie/zmina/internal/handoff"
 	plaintext "github.com/iamnikolie/zmina/internal/plain"
@@ -233,6 +234,11 @@ func (s *Shift) HandTask(name string, t task.Task) (string, error) {
 // packetFile writes a task's packet (a file named by its content: the same task state is the same file) and returns its path,
 // its id and the line that locates it, which is what the role is handed.
 func (s *Shift) packetFile(name string, t task.Task) (path, id, line string, err error) {
+	// A task filed before this seat became a pass is still readable, but cannot be handed back to it.
+	if why := s.Crew.TakesNoTask(name); why != "" {
+		return "", "", "", errors.New(why)
+	}
+
 	p, err := s.TaskPacket(name, t)
 	if err != nil {
 		return "", "", "", err
@@ -433,7 +439,7 @@ func (s *Shift) TaskDropped(was, t task.Task) (told string, err error) {
 		}
 
 		s.trimInbox(holder, packet, ClosedDropped, "its task was dropped before the seat had it")
-		s.trimFailed(holder, func(f Failed) bool { return packet(f.Line) }, ClosedDropped, "its task was dropped")
+		s.trimFailed(holder, func(f Failed) bool { return f.onlyPackets(packet) }, ClosedDropped, "its task was dropped")
 
 		// The failed tries counted were the old first line's: the line that is first now starts with none.
 		if head != "" && (len(rs.Inbox) == 0 || rs.Inbox[0] != head) {

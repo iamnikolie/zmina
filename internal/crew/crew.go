@@ -1440,6 +1440,13 @@ func (c *Crew) check() error {
 			return fmt.Errorf("role %s: runtime pass is the dispatcher's only", name)
 		}
 
+		// A scheduled prompt creates a task directly on the beat, outside the ledger.
+		if r.Schedule != "" {
+			if why := c.TakesNoTask(name); why != "" {
+				return fmt.Errorf("role %s: schedule: %s", name, why)
+			}
+		}
+
 		if err := checkDelivery(r.Delivery); err != nil {
 			return fmt.Errorf("role %s: %w", name, err)
 		}

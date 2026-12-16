@@ -133,13 +133,14 @@ func uiDevRoutes(mux *http.ServeMux, dir string) {
 			return
 		}
 
+		// Once the browser sees boot, every subsequent edit must count as a change.
+		was := uiDevStamps(files)
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
 		// A server that restarts is back within a second or two: try again soon.
 		fmt.Fprintf(w, "retry: 300\nevent: boot\ndata: %s\n\n", boot)
 		flusher.Flush()
 
-		was := uiDevStamps(files)
 		poll, ping := time.NewTicker(uiDevPoll), time.NewTicker(uiPing)
 
 		defer poll.Stop()

@@ -4,6 +4,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 
 	"bufio"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,11 +12,42 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type editOnBoot struct {
+	*httptest.ResponseRecorder
+	edit func()
+}
+
+func (w *editOnBoot) Flush() {
+	w.ResponseRecorder.Flush()
+	if w.edit != nil {
+		w.edit()
+		w.edit = nil
+	}
+}
+
+// An editor can save a file as soon as the browser receives the boot event.
+func TestUIDevReportsAnEditAtBoot(t *testing.T) {
+	dir := t.TempDir()
+	mux := http.NewServeMux()
+	uiDevRoutes(mux, dir)
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 3*uiDevPoll)
+		defer cancel()
+		w := &editOnBoot{ResponseRecorder: httptest.NewRecorder(), edit: func() {
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "map.css"), []byte("p{}"), 0o600))
+		}}
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/dev", nil))
+		assert.Contains(t, w.Body.String(), "event: change\ndata: map.css\n")
+	})
+}
 
 func TestUIDevServesThePageFromDiskWithTheReloadScript(t *testing.T) {
 	uiHome(t)

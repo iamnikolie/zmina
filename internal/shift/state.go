@@ -37,8 +37,9 @@ import (
 // ended: an 8 reads as it is, and a zmina that does not know the field would drop it, and zmina ls would no longer say
 // why a seat that died is down. 10 adds RoleState.BatchedAt, when zmina last gave a role with a batch window a turn: a 9
 // reads as it is (never given: nothing waits), and a zmina that does not know the field would drop it and let the next
-// routine line start a turn inside the window.
-const stateVersion = 10
+// routine line start a turn inside the window. 11 adds the identity of the next scheduled run and its skip notices.
+// A 10 reads as it is. Losing these fields could repeat a run or lose a notice after a partial write.
+const stateVersion = 11
 
 // LockWait is how long a command waits for another zmina holding the lock before it gives up.
 var LockWait = 30 * time.Second
@@ -210,6 +211,13 @@ type RoleState struct {
 	// timezone when its file sets one, so a change of either counts the run anew.
 	NextRun  time.Time `json:"next_run,omitzero"`
 	NextSpec string    `json:"next_spec,omitempty"`
+	// ScheduleRun links a task and any skipped-run look to the next run. It changes with the queued prompt,
+	// so a crash after a ledger write but before saving the queue reuses the same task and look.
+	ScheduleRun string `json:"schedule_run,omitempty"`
+	// SkipAsk is "pending" while a second skip needs a look, then its A-id. SkipClose keeps each
+	// schedule key and the reason for closing its look until the owner's todo accepts the close.
+	SkipAsk   string            `json:"skip_ask,omitempty"`
+	SkipClose map[string]string `json:"skip_close,omitempty"`
 	// Expired is the expires value already reported; SkipNoted the tasks a skipped run was reported for.
 	Expired   string `json:"expired,omitempty"`
 	SkipNoted string `json:"skip_noted,omitempty"`

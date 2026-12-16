@@ -115,8 +115,11 @@ func (w *moveWorld) holder(node, role string) (h crew.Holder) {
 	return h
 }
 
-func (w *moveWorld) screen(node, role string) (out string) {
+func (w *moveWorld) assertResumed(node, role string) {
 	w.t.Helper()
+
+	const want = "--resume " + transcriptSID
+	var out string
 
 	w.as(node, func() {
 		a := over(&cli.App{Out: io.Discard, Err: io.Discard, CrewFile: w.file(node)})
@@ -125,7 +128,8 @@ func (w *moveWorld) screen(node, role string) (out string) {
 
 			for time.Now().Before(deadline) {
 				out, _ = s.Tmux.Capture(role, 50)
-				if strings.Contains(out, "claude ") {
+				// tmux may show the beginning of the command before its final arguments.
+				if strings.Contains(out, want) {
 					return nil
 				}
 
@@ -136,7 +140,7 @@ func (w *moveWorld) screen(node, role string) (out string) {
 		}))
 	})
 
-	return out
+	assert.Contains(w.t, out, want)
 }
 
 // A roaming role goes from alpha to beta on the owner's word: its conversation is placed under beta's own namespace for beta's
@@ -149,7 +153,7 @@ func TestHopTakesTheRoleWithItsConversation(t *testing.T) {
 
 	assert.True(t, w.up("beta", "roam"), "resumed on beta")
 	assert.False(t, w.up("alpha", "roam"))
-	assert.Contains(t, w.screen("beta", "roam"), "--resume "+transcriptSID)
+	w.assertResumed("beta", "roam")
 
 	// Its first line on beta says where it is, what beta has, and the way back.
 	var arrival string

@@ -59,6 +59,16 @@ account is the seat's status line (`now` in `zmina ls`), from when that run ende
 takes `model`, `budget` and `keep`; Claude's, Codex's and Antigravity's keys, `args` and `delivery: tmux` are refused. No context
 grows, so nothing is compacted or restarted for it.
 
+A pass takes no task because it has no session to accept a handoff. The crew file rejects a pass as the target of a
+`schedule`, `later_sweep`, a `project`, `kind`, `review` or `pool` route, or a standing order's `do: {task: <role>}`.
+It can still file tasks for other roles. A continuation of its earlier work skips it and tries the next rule.
+
+`task new`, `task set --role`, reopening a closed task, `up --task`, `later take` and `later sweep` refuse to assign work to a
+pass, including through an old name. `work new --step` and `--plan` reject it before filing the work. An older task remains
+readable and can be noted, closed or reassigned with `task set --role <seat>`. Its handoff is never queued again, and the
+ticker removes old packets from the queue. When the last step's role is now a pass and an outside reply is overdue, the
+owner is asked whether to send a reminder.
+
 ```yaml
 roles:
   dispatcher:

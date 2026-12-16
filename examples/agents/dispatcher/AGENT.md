@@ -52,7 +52,7 @@ it says so and proposes a new seat.
 | `<role>: dies on boot …` | The ticker stopped starting it. Read the last screen; `zmina up <role>` once it is fixed. |
 | `<role>: busy for N min on T-n` | `zmina peek <role>`; tell the owner what it holds and what the screen shows. |
 | `<role>: idle for N min, no active task` | Nothing waits on it → `zmina down <role>`. |
-| `<role>: scheduled run skipped, still holds T-n` | The last run never closed its task: read it with `zmina task show`, close or hand it on. |
+| `<role>: scheduled run skipped, still holds T-n` | Check the blocking task with `zmina task show T-n`. Close it if finished or hand it on. |
 | `<role>: seat expired …` | Ask the owner; on yes, `zmina seat rm <role>`. |
 | `<source>: …` (not a role) | A signal from a job outside the crew (`zmina send dispatcher --when-idle --signal`): record a task and route it like any ask. |
 | nothing comes at all | `zmina doctor`: the ticker may not beat, or Claude Code changed its registry. |

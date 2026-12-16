@@ -120,10 +120,16 @@ type Task struct {
 	// Refs are the keys of the things the work is about (an MR, an issue, a question, a chat thread), so that what comes
 	// later of one finds the task that holds it (Holder, zmina task for). See CleanRefs. An older zmina drops them from a
 	// file it rewrites.
-	Refs    []string  `json:"refs,omitempty"`
-	By      string    `json:"by,omitempty"`
-	Created time.Time `json:"created"`
-	Updated time.Time `json:"updated"`
+	Refs []string `json:"refs,omitempty"`
+	By   string   `json:"by,omitempty"`
+	// Schedule is the key of the schedule a task of By "schedule" is a run of: its role and the schedule as the run read it
+	// (shift.ScheduleKey). The next run of the same key supersedes a run still open. Empty on other tasks, and on a run
+	// recorded before it was kept.
+	Schedule string `json:"schedule,omitempty"`
+	// ScheduleRun identifies this run across a retry of the beat that created it.
+	ScheduleRun string    `json:"schedule_run,omitempty"`
+	Created     time.Time `json:"created"`
+	Updated     time.Time `json:"updated"`
 	// Answered is when the owner last answered the task from the todo (zmina todo, the ui page); a waiting task
 	// answered since its last change waits on the dispatcher, not on the owner.
 	Answered time.Time `json:"answered,omitzero"`

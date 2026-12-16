@@ -81,6 +81,11 @@ func (a *area) workNewCommand() *cobra.Command {
 					return err
 				}
 
+				// Reject an impossible first step before a retry could file a second work.
+				if why := s.Crew.TakesNoTask(txt.IfEmpty(step, plan)); why != "" {
+					return errors.New(why)
+				}
+
 				w.By = s.By
 				if w.Lang == "" {
 					w.Lang = s.Crew.OwnerLang
@@ -279,6 +284,12 @@ func (a *area) workShowCommand() *cobra.Command {
 			}
 
 			return a.ReadState(func(s *shift.Shift) error {
+				if id := work.Normalize(args[0]); work.ValidID(id) {
+					for _, l := range a.forgetGone(cmd.Context(), s, id) {
+						fmt.Fprintln(a.Err, "zmina: "+l)
+					}
+				}
+
 				b, err := worklist.WorkBook(a.App, s)
 				if err != nil {
 					return err

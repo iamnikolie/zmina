@@ -419,7 +419,7 @@ func (s *Shift) restartDone(name string, r *crew.Role, now time.Time, sess *regi
 }
 
 // freshRun is why a scheduled role of fresh_each_run is restarted fresh for the run that is due ("" when it is not): it
-// holds no task (schedule skips a run otherwise), is plainly idle, and its conversation has grown past restart_done
+// has no conversation to preserve for a waiting task, is plainly idle, and has grown past restart_done
 // (any size when restart_done is off: the key asks for a fresh start each run). No note is asked for: a run's result is
 // in its task. Call it before the run's prompt is queued.
 func (s *Shift) freshRun(name string, r *crew.Role, now time.Time) string {
@@ -644,6 +644,11 @@ func (s *Shift) heldTasks(name string) []task.Task { return s.sessionHeld(name, 
 // sessionHeld narrows the active tasks a role holds (all) to those its session holds (heldTasks); ledger is every task, the
 // closed ones too, read here when nil.
 func (s *Shift) sessionHeld(name string, all, ledger []task.Task) []task.Task {
+	// A pass has no session to resume the tasks its old runtime held.
+	if len(all) > 0 && s.Crew.TakesNoTask(name) != "" {
+		return nil
+	}
+
 	if !s.instanced(name) {
 		return all
 	}
@@ -1118,7 +1123,7 @@ func (s *Shift) retireWaitingPackets(name string, ids []string) {
 	}
 
 	s.trimInbox(name, packet, ClosedDropped, why)
-	s.trimFailed(name, func(f Failed) bool { return packet(f.Line) }, ClosedDropped, why)
+	s.trimFailed(name, func(f Failed) bool { return len(f.Parts) == 0 && packet(f.Line) }, ClosedDropped, why)
 
 	now := s.cardNow()
 	kept := rs.Failed[:0]

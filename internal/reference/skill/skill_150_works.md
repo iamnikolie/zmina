@@ -119,8 +119,18 @@ copy), with its head, where its work stands against main as the landing record j
 landed in it is a step of a work here (`→ W-5 (its name names T-12)`), else `→ unsure: …`. `--adopt` gives the sure ones
 their works and keeps the unsure in one work filed for them (`Branches and worktrees made outside tasks are each in their own
 work, or removed`; an open one an earlier pass filed is reused), with one check for the owner on that work listing them;
-nothing is removed. `--json` prints the list. The daily sweep (`worktree_gc: daily`) tells the dispatcher of new ownerless
-ones once, in one note: `worktree sweep: 2 new branches and worktrees no work owns: …`.
+nothing is removed. `--json` prints the list. Detached merge gate worktrees and check runner slots
+(`…/remote-verify/run-<n>`) stay off the list. Git's prunable checkouts stay off it too. A surviving branch is
+considered on its own. The daily sweep (`worktree_gc: daily`) tells the dispatcher of new ownerless ones once, in one
+note: `worktree sweep: 2 new branches and worktrees no work owns: …`.
+
+`work show` checks the selected work's adoptions on its own node before printing it, including with `--json`. The daily
+sweep checks every open work. Both remove ownership records for deleted branches, missing or prunable worktrees and
+missing repository directories. A surviving branch stays owned when its worktree goes. An unreadable repository keeps
+all its records. Detached gate worktrees and check runner slots from an earlier `--adopt` pass (`how: pile`) are released
+even while present. Explicit adoption by hand takes precedence, including on the same work. This cleanup leaves Git
+and checkout files untouched. Each removal is logged, for example `dropped branch next in <repo> (land: T-4): gone
+from its repository`. `work show` reports the count on stderr.
 
 **Nothing goes outside without the owner's yes**: a letter sent, a version published, a payment. The role asks him first
 (`zmina todo add --decide --work W-n --rec "<send it>" "<what goes out, to whom>"`), sends only once he said yes, and

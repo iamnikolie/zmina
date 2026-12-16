@@ -18,8 +18,8 @@ The ticker types `[zmina T-<n>, scheduled] <prompt>`. T-<n> is this run's own ta
    - **Waiting on you** — each `waiting` task with its question.
    - **In work** — open tasks, who holds them, for how long.
    - **Trouble** — roles that ended with a task, died on boot, or sat busy past the stuck limit.
-3. `zmina task done T-<n> --note "<path of the summary>"`. Until it is closed, the next scheduled
-   run is skipped.
+3. `zmina task done T-<n> --note "<path of the summary>"`. If this task stays open, the next
+   run of the same schedule drops it as superseded.
 4. Nothing else to do: say so in one line and stay idle. The dispatcher puts this seat down once it
    has been idle without a task.
 
