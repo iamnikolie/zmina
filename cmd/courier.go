@@ -9,8 +9,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 	"syscall"
 	"time"
 
@@ -394,9 +392,9 @@ func (a *app) courier(ctx context.Context, poll, maxLife time.Duration) error {
 
 	dir := filepath.Dir(path)
 
-	release, err := lockCourier(dir)
+	release, err := cli.LockCourier(dir)
 
-	var running *courierRunning
+	var running *cli.CourierRunning
 	if errors.As(err, &running) {
 		fmt.Fprintln(a.Out, running)
 
@@ -411,51 +409,6 @@ func (a *app) courier(ctx context.Context, poll, maxLife time.Duration) error {
 	loop := a.newCourierLoop(path, poll, maxLife)
 
 	return loop.Run(ctx)
-}
-
-// courierRunning is a courier that is already running for the crew.
-type courierRunning struct{ pid int }
-
-func (e *courierRunning) Error() string {
-	if e.pid > 0 {
-		return "courier: already running for this crew (pid " + strconv.Itoa(e.pid) + "); nothing to do"
-	}
-
-	return "courier: already running for this crew; nothing to do"
-}
-
-// lockCourier takes courier.lock in dir without waiting, for as long as the courier lives: the system lets it go when
-// the process ends, however it ends. The file names the pid that holds it, for the message of a second courier.
-func lockCourier(dir string) (release func(), err error) {
-	path := crew.Layout{Dir: dir}.CourierLock()
-
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("courier: %w", err)
-	}
-
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		held := &courierRunning{}
-		if raw, rerr := os.ReadFile(path); rerr == nil {
-			held.pid, _ = strconv.Atoi(strings.TrimSpace(string(raw)))
-		}
-
-		_ = f.Close()
-
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, held
-		}
-
-		return nil, fmt.Errorf("courier: lock: %w", err)
-	}
-
-	_ = f.Truncate(0)
-	_, _ = f.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0)
-
-	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-		_ = f.Close()
-	}, nil
 }
 
 // newCourierLoop is the loop over the real clock, files and shift of the crew file at path. The shift is built when the

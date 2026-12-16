@@ -289,7 +289,7 @@ func TestDoctorSaysTheSelfJudgedPlaces(t *testing.T) {
 
 	var lines []cli.DoctorCheck
 
-	checkSelfJudged(mustCrew(t, file), func(name, level, format string, args ...any) {
+	doctorCheck("selfjudged", mustCrew(t, file), func(name, level, format string, args ...any) {
 		lines = append(lines, cli.DoctorCheck{Name: name, Level: level})
 	})
 
@@ -320,7 +320,7 @@ func TestDoctorSaysTheSelfJudgedCountsArePartial(t *testing.T) {
 	partial := func() []string {
 		var lines []string
 
-		checkSelfJudged(mustCrew(t, file), func(name, level, format string, args ...any) {
+		doctorCheck("selfjudged", mustCrew(t, file), func(name, level, format string, args ...any) {
 			if detail := fmt.Sprintf(format, args...); strings.HasPrefix(detail, "counts partial") {
 				lines = append(lines, level+" "+detail)
 			}

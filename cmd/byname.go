@@ -263,4 +263,3 @@ func nameLine(root *cobra.Command) string {
 
 	return "Names to type, zmina <name> [<crew>] [<role> | <command>]: " + strings.Join(words, " · ")
 }
-

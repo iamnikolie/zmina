@@ -2,12 +2,10 @@ package cmd
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -283,62 +281,4 @@ func TestReadingATasksNoteIsEvidenceOfARotation(t *testing.T) {
 	read("task", "checkpoint", "1", "--json")
 
 	assert.Equal(t, []string{"note-fetched T-1 support sid-new"}, evidenceLines(t, path, "aaaa1111"))
-}
-
-// The daily pass removes the rotation records nothing was written to for the span, and keeps the others.
-func TestRetentionRemovesStaleRotationRecords(t *testing.T) {
-	rc := newRetentionCrew(t, "")
-
-	line := `{"id":"aaaa1111","at":"2026-01-01T10:00:00Z","phase":"prepared","role":"dev"}` + "\n" +
-		`{"id":"aaaa1111","at":"2026-01-01T10:00:05Z","phase":"closed","outcome":"resumed"}` + "\n"
-	rc.put(t, "rotations/dev.jsonl", line, rc.old)
-	rc.put(t, "rotations/lead.jsonl", line, rc.now)
-
-	out, _, err := zm(t, rc.file, "retention", "--dry-run")
-	require.NoError(t, err)
-	assert.Contains(t, out, "rotations/dev.jsonl (1 rotations, nothing written to it since ")
-	assert.NotContains(t, out, "rotations/lead.jsonl")
-	assert.True(t, rc.exists("rotations/dev.jsonl"), "a dry run moves nothing")
-
-	_, _, err = zm(t, rc.file, "retention")
-	require.NoError(t, err)
-	assert.False(t, rc.exists("rotations/dev.jsonl"))
-	assert.True(t, rc.exists("rotations/lead.jsonl"))
-
-	evs := rc.events(t, "retention")
-	require.Len(t, evs, 1)
-	assert.Contains(t, evs[0].Detail, "rotation records 1")
-
-	_ = time.Now
-}
-
-// A record past what a look reads is set aside, and the pass says what it replaces: the set-aside file of an earlier pass that
-// was kept is gone with it, and the dry run tells so before it happens.
-func TestRetentionSaysWhatASetAsideRotationRecordReplaces(t *testing.T) {
-	rc := newRetentionCrew(t, "")
-
-	var big strings.Builder
-
-	for i := 0; big.Len() < 1<<20+4096; i++ {
-		fmt.Fprintf(&big, `{"id":"r%05d","at":"2026-11-01T10:00:00Z","phase":"prepared","role":"dev","why":%q}`+"\n", i, strings.Repeat("w", 300))
-		fmt.Fprintf(&big, `{"id":"r%05d","at":"2026-11-01T10:00:05Z","phase":"closed","outcome":"resumed"}`+"\n", i)
-	}
-
-	rc.put(t, "rotations/dev.jsonl", big.String(), rc.now.Add(-time.Hour))
-	rc.put(t, "rotations/dev.jsonl.old", `{"id":"e1","at":"2026-10-20T10:00:00Z","phase":"prepared","role":"dev"}`+"\n", rc.now.Add(-48*time.Hour))
-
-	out, _, err := zm(t, rc.file, "retention", "--dry-run")
-	require.NoError(t, err)
-	assert.Contains(t, out, "over 1 MiB: set aside as dev.jsonl.old, replacing the one set aside before it, which held 1 rotations and is gone")
-	assert.True(t, rc.exists("rotations/dev.jsonl"), "a dry run moves nothing")
-
-	out, _, err = zm(t, rc.file, "retention")
-	require.NoError(t, err)
-	assert.Contains(t, out, "retention: moved ")
-	assert.False(t, rc.exists("rotations/dev.jsonl"))
-	assert.True(t, rc.exists("rotations/dev.jsonl.old"))
-
-	raw, err := os.ReadFile(rc.path("rotations/dev.jsonl.old"))
-	require.NoError(t, err)
-	assert.Contains(t, string(raw), `"id":"r00000"`, "the big one is what is kept")
 }

@@ -27,18 +27,18 @@ func TestDoctorSaysTheRank(t *testing.T) {
 	}
 
 	crewFile := testCrew(t, "  dev: {}\n")
-	checkRank(mustCrew(t, crewFile), add)
+	doctorCheck("rank", mustCrew(t, crewFile), add)
 	assert.Empty(t, got, "no rank: says nothing")
 
 	sayRank(t, crewFile, "2")
-	checkRank(mustCrew(t, crewFile), add)
+	doctorCheck("rank", mustCrew(t, crewFile), add)
 	assert.Equal(t, []string{"rank ok rank: 2 · orders no start: rules: priority is off"}, got)
 
 	got = nil
 	raw, err := os.ReadFile(crewFile)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(crewFile, []byte("rules: {priority: on}\n"+string(raw)), 0o600))
-	checkRank(mustCrew(t, crewFile), add)
+	doctorCheck("rank", mustCrew(t, crewFile), add)
 	assert.Equal(t, []string{"rank ok rank: 2 · rules: priority on, judged in shadow: the start after a memory shortage is logged " +
 		"(rule-shadow), never held back"}, got)
 }

@@ -14,40 +14,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/sys/unix"
 
 	"github.com/iamnikolie/zmina/internal/turn"
 )
-
-// machineTurn points the machine's test turn at a directory of the test's own and returns its slot files' prefix.
-func machineTurn(t *testing.T) string {
-	t.Helper()
-
-	prefix := filepath.Join(t.TempDir(), "turn")
-	t.Setenv(turn.EnvLock, prefix)
-	t.Setenv(turn.EnvSlots, "")
-	t.Setenv(turn.EnvTurn, "")
-
-	old := turn.PollEvery
-	turn.PollEvery = 20 * time.Millisecond
-
-	t.Cleanup(func() { turn.PollEvery = old })
-
-	return prefix
-}
-
-// holdSlot locks a slot file as flock(1) or lockf(1) would, and returns its release.
-func holdSlot(t *testing.T, path string) func() {
-	t.Helper()
-
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o666)
-	require.NoError(t, err)
-	require.NoError(t, unix.Flock(int(f.Fd()), unix.LOCK_EX))
-
-	t.Cleanup(func() { _ = f.Close() })
-
-	return func() { _ = f.Close() }
-}
 
 // A check that takes the machine's turn runs in it, with the turn passed down, so a make verify inside does not wait
 // for itself; its timeout starts when the turn is got, not when the wait began.

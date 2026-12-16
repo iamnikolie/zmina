@@ -1,7 +1,6 @@
 package cmd
 
 import (
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"os"
 	"path/filepath"
@@ -32,7 +31,7 @@ func TestProbeCourierLockOfAFreeLockLeavesItAlone(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "courier.lock")
 
-	release, err := lockCourier(dir)
+	release, err := cli.LockCourier(dir)
 	require.NoError(t, err)
 
 	release()
@@ -58,7 +57,7 @@ func TestProbeCourierLockOfAFreeLockLeavesItAlone(t *testing.T) {
 	assert.Equal(t, raw, again)
 
 	// Never left held: a courier takes the lock right after.
-	release, err = lockCourier(dir)
+	release, err = cli.LockCourier(dir)
 	require.NoError(t, err, "the look let the lock go")
 
 	release()
@@ -72,7 +71,7 @@ func TestProbeCourierLockSeesTheCourierThatHoldsIt(t *testing.T) {
 
 	before := time.Now().Add(-2 * time.Second)
 
-	release, err := lockCourier(dir)
+	release, err := cli.LockCourier(dir)
 	require.NoError(t, err)
 
 	st, err := os.Stat(path)
@@ -91,7 +90,7 @@ func TestProbeCourierLockSeesTheCourierThatHoldsIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, st.ModTime(), after.ModTime(), "a look writes nothing")
 
-	_, err = lockCourier(dir)
+	_, err = cli.LockCourier(dir)
 	require.Error(t, err, "and the courier's lock is still its own")
 
 	release()

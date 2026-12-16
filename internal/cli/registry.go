@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/spf13/cobra"
 )
 
@@ -45,6 +47,7 @@ type Command struct {
 type Registry struct {
 	commands []Command
 	beats    []Beat
+	checks   []Check
 }
 
 // Add registers a top-level command: build is its constructor over the run, group its help group.
@@ -69,6 +72,24 @@ func (r *Registry) AddBeat(name string, run func(a *App, now time.Time)) {
 
 // Beats are the area's work for the ticker's beat.
 func (r *Registry) Beats() []Beat { return r.beats }
+
+// Add is how a doctor check adds a line to the report.
+type Add func(name, level, format string, args ...any)
+
+// Check is a doctor check an area runs over a crew and its state (nil when it does not read), by name: doctor runs
+// each one in its own order (App.Check).
+type Check struct {
+	Name string
+	Run  func(a *App, c *crew.Crew, st *shift.State, add Add)
+}
+
+// AddCheck registers a doctor check under name.
+func (r *Registry) AddCheck(name string, run func(a *App, c *crew.Crew, st *shift.State, add Add)) {
+	r.checks = append(r.checks, Check{Name: name, Run: run})
+}
+
+// Checks are the area's doctor checks.
+func (r *Registry) Checks() []Check { return r.checks }
 
 // AddUnder registers a command that hangs under the command parent (zmina sys sim): build is its constructor over
 // the run.

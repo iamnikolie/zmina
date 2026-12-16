@@ -50,16 +50,24 @@ type App struct {
 	Root func(run *App) *cobra.Command
 	// Beats are the areas' work for the ticker's beat by name (Registry.AddBeat), set by cmd.
 	Beats map[string]func(a *App, now time.Time)
-	Wire  func(run *App)
+	// Checks are the areas' doctor checks by name (Registry.AddCheck), set by cmd.
+	Checks map[string]func(a *App, c *crew.Crew, st *shift.State, add Add)
+	Wire   func(run *App)
 }
 
-// Beat runs the areas' work for the ticker's beat registered under name. A name no area registered is a bug in the
-// composition: it panics.
+// Beat runs the areas' work for the ticker's beat registered under name. A name no area of this run registered is
+// skipped: a root of one area's commands (its tests) has no other area's work. cmd's tests check that every name
+// called is registered in the whole composition.
 func (a *App) Beat(name string, now time.Time) {
-	run, ok := a.Beats[name]
-	if !ok {
-		panic("zmina: no beat " + name)
+	if run, ok := a.Beats[name]; ok {
+		run(a, now)
 	}
+}
 
-	run(a, now)
+// Check runs the doctor check an area registered under name; one no area of this run registered is skipped, as in
+// Beat.
+func (a *App) Check(name string, c *crew.Crew, st *shift.State, add Add) {
+	if run, ok := a.Checks[name]; ok {
+		run(a, c, st, add)
+	}
 }

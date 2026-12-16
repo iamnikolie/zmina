@@ -16,7 +16,7 @@ func (a *app) sysCommands() []*cobra.Command {
 		Hidden: true,
 	}
 
-	sys.AddCommand(a.tickCommand(), a.stateCommand(), a.lockCommand(), a.retentionCommand(), a.contextCommand(),
+	sys.AddCommand(a.tickCommand(), a.stateCommand(), a.lockCommand(), a.contextCommand(),
 		a.rotationCommand())
 
 	// The areas that moved out of cmd hang their plumbing under sys too (zmina sys sim).

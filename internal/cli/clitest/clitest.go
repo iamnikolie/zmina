@@ -16,15 +16,18 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/fsx"
+	"github.com/iamnikolie/zmina/internal/host"
 	"github.com/iamnikolie/zmina/internal/mesh"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/testgit"
 	"github.com/iamnikolie/zmina/internal/testtmux"
 	"github.com/iamnikolie/zmina/internal/tmux"
+	"github.com/iamnikolie/zmina/internal/turn"
 )
 
 // SandboxMark is set in the sandbox: a test that runs its binary again as a child (a fake peer, a hint run by sh)
@@ -45,6 +48,10 @@ func Main(m *testing.M, setup func()) int {
 	// The tests' crew files lie in temp dirs, in no git repository: the commit of a seat edit is off, and the tests
 	// of the source turn it on.
 	crew.SourceCommits = false
+
+	// Nor is the gate of the crew file's source (a crew starts only from a committed file) on: the source's own tests
+	// turn it on.
+	cli.SourceOf = nil
 
 	if setup != nil {
 		setup()
@@ -103,7 +110,8 @@ func InheritedFromARole(name string) bool {
 }
 
 // Root is a root of the given commands only, bound to a fresh run as cmd's root is (cli.Bind): --crew, --config, the
-// verb, the help groups.
+// verb, the help groups. A command that hangs under a parent (zmina sys retention) is there, and under its old
+// top-level name too, as cmd keeps it.
 func Root(out, errw *bytes.Buffer, commands ...[]cli.Command) (*cobra.Command, *cli.App) {
 	a := &cli.App{Out: out, Err: errw}
 	root := &cobra.Command{Use: "zmina", SilenceUsage: true}
@@ -116,6 +124,28 @@ func Root(out, errw *bytes.Buffer, commands ...[]cli.Command) (*cobra.Command, *
 	for _, c := range commands {
 		if err := cli.AddTo(root, a, c); err != nil {
 			panic(err)
+		}
+
+		parents := map[string]*cobra.Command{}
+
+		for _, child := range c {
+			if child.Parent == "" || parents[child.Parent] != nil {
+				continue
+			}
+
+			parent := &cobra.Command{Use: child.Parent, Hidden: true}
+			root.AddCommand(parent)
+			parents[child.Parent] = parent
+
+			if err := cli.AddChildren(parent, a, c); err != nil {
+				panic(err)
+			}
+		}
+
+		for _, child := range c {
+			if child.Parent != "" {
+				root.AddCommand(child.Build(a))
+			}
 		}
 	}
 
@@ -192,6 +222,13 @@ roles:
 	keep := cli.HasTranscript
 	cli.HasTranscript = func(string, string) bool { return true }
 	t.Cleanup(func() { cli.HasTranscript = keep })
+
+	// The free space of the machine the tests run on is no business of theirs: a crew has room unless a test says not.
+	keepFree := host.DiskFree
+	host.DiskFree = func(string) (host.DiskSpace, error) {
+		return host.DiskSpace{Free: 200 << 30, Total: 500 << 30, ID: "test"}, nil
+	}
+	t.Cleanup(func() { host.DiskFree = keepFree })
 
 	return path
 }
@@ -427,4 +464,73 @@ func OutboxBodies(t *testing.T) []string {
 	}
 
 	return bodies
+}
+
+// fakeAuth is a claude that passes doctor's flag check and answers auth status with the given JSON.
+func FakeAuth(t *testing.T, dir, status string) {
+	t.Helper()
+
+	script := fmt.Sprintf(`#!/bin/sh
+if [ "$1" = auth ]; then echo '%s'; exit 0; fi
+echo '--name --resume --remote-control --model'
+`, status)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o700))
+}
+
+// listing is every file under dir with its time and mode: what a read must leave as it was.
+func Listing(t *testing.T, dir string) []string {
+	t.Helper()
+
+	var out []string
+
+	require.NoError(t, filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			out = append(out, p+" "+info.ModTime().String()+" "+info.Mode().String())
+		}
+
+		return err
+	}))
+
+	return out
+}
+
+// MachineTurn points the machine's test turn at a directory of the test's own and returns its slot files' prefix.
+func MachineTurn(t *testing.T) string {
+	t.Helper()
+
+	prefix := filepath.Join(t.TempDir(), "turn")
+	t.Setenv(turn.EnvLock, prefix)
+	t.Setenv(turn.EnvSlots, "")
+	t.Setenv(turn.EnvTurn, "")
+
+	old := turn.PollEvery
+	turn.PollEvery = 20 * time.Millisecond
+
+	t.Cleanup(func() { turn.PollEvery = old })
+
+	return prefix
+}
+
+// HoldSlot locks a slot file as flock(1) or lockf(1) would, and returns its release.
+func HoldSlot(t *testing.T, path string) func() {
+	t.Helper()
+
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o666)
+	require.NoError(t, err)
+	require.NoError(t, unix.Flock(int(f.Fd()), unix.LOCK_EX))
+
+	t.Cleanup(func() { _ = f.Close() })
+
+	return func() { _ = f.Close() }
+}
+
+// UnitCrew is a crew whose files, and whose launchd and systemd units, are in a directory of the test's own: HOME is
+// moved there, so the units the install writes are in no one's real ~/Library or ~/.config.
+func UnitCrew(t *testing.T, name, courier string) *crew.Crew {
+	t.Helper()
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	return &crew.Crew{Path: filepath.Join(home, ".zmina", "crew.yaml"), Name: name, Courier: courier}
 }

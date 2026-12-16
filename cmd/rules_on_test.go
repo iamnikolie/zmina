@@ -251,7 +251,7 @@ func TestRuleOnIsTheOwnersHandOnly(t *testing.T) {
 
 	var got []string
 
-	checkRules(mustCrew(t, file), func(name, level, format string, args ...any) {
+	doctorCheck("rules", mustCrew(t, file), func(name, level, format string, args ...any) {
 		got = append(got, name+" "+level+" "+fmt.Sprintf(format, args...))
 	})
 	require.Len(t, got, 2)

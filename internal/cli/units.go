@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/iamnikolie/zmina/internal/crew"
 )
@@ -52,4 +53,17 @@ func FileExists(path string) bool {
 	_, err := os.Stat(path)
 
 	return err == nil
+}
+
+// InstalledUnits says whether the ticker's unit and the courier's are on disk for the crew: the files of this
+// machine's service manager, not a question put to it. A machine with neither launchd nor systemd has neither.
+func InstalledUnits(c *crew.Crew) (ticker, courier bool) {
+	switch runtime.GOOS {
+	case "darwin":
+		return LaunchdUnits(c)
+	case "linux":
+		return SystemdUnits(c)
+	}
+
+	return false, false
 }

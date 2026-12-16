@@ -55,7 +55,7 @@ func TestNodeLsAndDoctorSayWhereTheCertificateStands(t *testing.T) {
 	check := func() (level, detail string) {
 		var lines []cli.DoctorCheck
 		a := &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
-		a.checkNode(func(name, level, format string, args ...any) {
+		a.wired().Check("node", nil, nil, func(name, level, format string, args ...any) {
 			lines = append(lines, checkLine(name, level, format, args...))
 		})
 		require.NotEmpty(t, lines)
@@ -383,7 +383,7 @@ func TestNodeRevoke(t *testing.T) {
 
 	var lines []cli.DoctorCheck
 	a := &app{App: &cli.App{CrewFile: def, Out: io.Discard, Err: io.Discard}}
-	a.checkNode(func(name, level, format string, args ...any) {
+	a.wired().Check("node", nil, nil, func(name, level, format string, args ...any) {
 		lines = append(lines, checkLine(name, level, format, args...))
 	})
 
@@ -745,7 +745,7 @@ func TestDoctorShowsTheNodeOnlyOnANode(t *testing.T) {
 	nodeLines := func() []cli.DoctorCheck {
 		var out []cli.DoctorCheck
 
-		for _, c := range (&app{App: &cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}}).diagnose() {
+		for _, c := range doctorReport(t, file) {
 			if c.Name == "node" {
 				out = append(out, c)
 			}

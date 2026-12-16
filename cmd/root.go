@@ -71,7 +71,7 @@ func (a *app) copy() app {
 
 // wired is a's run with what cmd composes into each shift it builds: the version and Compose (composeShift).
 func (a *app) wired() *cli.App {
-	a.Version, a.Beats = version, areaBeats
+	a.Version, a.Beats, a.Checks = version, areaBeats, areaChecks
 	if a.Compose == nil {
 		a.Compose = a.composeShift
 	}

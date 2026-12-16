@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/host"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -116,9 +118,11 @@ func newMoveWorld(t *testing.T, owner string) *moveWorld {
 	cli.HasTranscript = func(string, string) bool { return true }
 	t.Cleanup(func() { cli.HasTranscript = keep })
 
-	keepFree := diskFree
-	diskFree = func(string) (diskSpace, error) { return diskSpace{Free: 200 << 30, Total: 500 << 30, ID: "test"}, nil }
-	t.Cleanup(func() { diskFree = keepFree })
+	keepFree := host.DiskFree
+	host.DiskFree = func(string) (host.DiskSpace, error) {
+		return host.DiskSpace{Free: 200 << 30, Total: 500 << 30, ID: "test"}, nil
+	}
+	t.Cleanup(func() { host.DiskFree = keepFree })
 
 	keepGrace, keepPoll := moveGrace, movePollEvery
 	moveGrace, movePollEvery = 0, 5*time.Millisecond

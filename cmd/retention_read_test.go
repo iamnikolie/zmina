@@ -7,14 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/later"
 	"github.com/iamnikolie/zmina/internal/record"
 	"github.com/iamnikolie/zmina/internal/task"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // What the retention pass moved to the archive is still read: task result, task checkpoint and task show of a task
@@ -101,21 +100,4 @@ func TestArchivedResultAndCheckpointAreStillRead(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not in the archive")
 	assert.Contains(t, err.Error(), filepath.Join(record.ArchiveRoot, time.Now().UTC().Format("2006-01"), "results", "T-1"))
-}
-
-// listing is every file under dir with its time and mode: what a read must leave as it was.
-func listing(t *testing.T, dir string) []string {
-	t.Helper()
-
-	var out []string
-
-	require.NoError(t, filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() {
-			out = append(out, p+" "+info.ModTime().String()+" "+info.Mode().String())
-		}
-
-		return err
-	}))
-
-	return out
 }

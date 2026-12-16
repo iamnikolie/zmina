@@ -1676,10 +1676,10 @@ func (a *app) tickCommand() *cobra.Command {
 				a.dispatchBeat(time.Now())
 			}
 
-			a.retentionBeat(time.Now())
-			a.versionBeat(time.Now())
-			a.diskBeat(time.Now())
-			a.goCacheBeat(time.Now())
+			a.Beat("retention", time.Now())
+			a.Beat("versions", time.Now())
+			a.Beat("disk", time.Now())
+			a.Beat("gocache", time.Now())
 
 			if runs {
 				a.pluginsBeat(time.Now())

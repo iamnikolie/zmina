@@ -2,11 +2,17 @@ package cmd
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"testing"
 
+	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/clitest"
+	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
+	"github.com/stretchr/testify/require"
 )
 
 // zm runs one command line against a crew file, as a fresh process would.
@@ -26,24 +32,24 @@ func zm(t *testing.T, crewFile string, args ...string) (string, string, error) {
 const fakeClaude = clitest.FakeClaude
 
 var (
-	mustRead  = clitest.MustRead
-	mustCrew  = clitest.MustCrew
-	stateOf   = clitest.StateOf
-	signalsOf = clitest.SignalsOf
-	withTop   = clitest.WithTop
+	mustRead    = clitest.MustRead
+	mustCrew    = clitest.MustCrew
+	fakeAuth    = clitest.FakeAuth
+	listing     = clitest.Listing
+	machineTurn = clitest.MachineTurn
+	holdSlot    = clitest.HoldSlot
+	unitCrew    = clitest.UnitCrew
+	stateOf     = clitest.StateOf
+	signalsOf   = clitest.SignalsOf
+	withTop     = clitest.WithTop
 )
 
-// testCrew is clitest.Crew with what cmd's own beat would read of the machine kept out of the test: its free space and
-// whether claude's login holds.
+// testCrew is clitest.Crew with what cmd's own beat would read of the machine kept out of the test: whether claude's
+// login holds.
 func testCrew(t *testing.T, roles string) string {
 	t.Helper()
 
 	path := clitest.Crew(t, roles)
-
-	// The free space of the machine the tests run on is no business of theirs: a crew has room unless a test says not.
-	keepFree := diskFree
-	diskFree = func(string) (diskSpace, error) { return diskSpace{Free: 200 << 30, Total: 500 << 30, ID: "test"}, nil }
-	t.Cleanup(func() { diskFree = keepFree })
 
 	// Nor does the claude of the machine say whether its login holds: the ticker asks nothing of it unless a test says so.
 	keepLogin := loginRead
@@ -60,3 +66,36 @@ func farBox(t *testing.T, homeA, from string) string { return clitest.FarBox(t, 
 var outboxBodies = clitest.OutboxBodies
 
 func TestTellReceiptsHelperProcess(t *testing.T) { clitest.HelperProcess(t, NewRoot) }
+
+// doctorCheck runs one of the areas' doctor checks by name over a crew, as doctor runs it.
+func doctorCheck(name string, c *crew.Crew, add func(name, level, format string, args ...any)) {
+	Wire(&cli.App{Out: io.Discard, Err: io.Discard}).Check(name, c, nil, add)
+}
+
+// doctorReport is zmina doctor's report of the crew file, every line.
+func doctorReport(t *testing.T, file string) []cli.DoctorCheck {
+	t.Helper()
+
+	out, _, _ := zm(t, file, "doctor", "--json")
+
+	var checks []cli.DoctorCheck
+	require.NoError(t, json.Unmarshal([]byte(out), &checks), out)
+
+	return checks
+}
+
+// contextLines are what doctor says of the crew's context values.
+func contextLines(t *testing.T, path string) []string {
+	t.Helper()
+
+	c, err := crew.Load(path)
+	require.NoError(t, err)
+
+	var lines []string
+
+	doctor.CheckContext(c, func(name, level, format string, args ...any) {
+		lines = append(lines, level+" "+fmt.Sprintf(format, args...))
+	})
+
+	return lines
+}

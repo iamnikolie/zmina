@@ -48,17 +48,6 @@ func serviceFakes(t *testing.T, answer string) (calls func() []string) {
 	}
 }
 
-// unitCrew is a crew whose files, and whose launchd and systemd units, are in a directory of the test's own: HOME is
-// moved there, so the units the install writes are in no one's real ~/Library or ~/.config.
-func unitCrew(t *testing.T, name, courier string) *crew.Crew {
-	t.Helper()
-
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-
-	return &crew.Crew{Path: filepath.Join(home, ".zmina", "crew.yaml"), Name: name, Courier: courier}
-}
-
 func index(calls []string, want string) int {
 	for i, c := range calls {
 		if c == want {
@@ -470,7 +459,7 @@ func TestUnitFilesAreWhatTheInstalledChecksLookFor(t *testing.T) {
 	want := map[string]func(*crew.Crew) (bool, bool){"darwin": cli.LaunchdUnits, "linux": cli.SystemdUnits}[runtime.GOOS]
 	if want != nil {
 		wantT, wantC := want(c)
-		gotT, gotC := installedUnits(c)
+		gotT, gotC := cli.InstalledUnits(c)
 		assert.Equal(t, []bool{wantT, wantC}, []bool{gotT, gotC})
 	}
 }

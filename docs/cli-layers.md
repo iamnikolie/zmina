@@ -1,6 +1,6 @@
 # The command line in layers
 
-Status: steps 0, 1 and 2 are in (`internal/cli` with the run core: crew, shift, state, stores, actor, process table; `clitest`; the `reading` area). Step 4 has begun with `sim` (`internal/cli/simulate`). The move lands in steps, each one a pull request with every test green and no change in behaviour.
+Status: steps 0, 1 and 2 are in (`internal/cli` with the run core: crew, shift, state, stores, actor, process table; `clitest`; the `reading` area). Step 4 has begun: `sim` (`internal/cli/simulate`), `learn` (`internal/cli/learning`) and `doctor` with zmina's upkeep (`internal/cli/checkup`) are areas. The move lands in steps, each one a pull request with every test green and no change in behaviour.
 
 ## Why
 
@@ -92,7 +92,10 @@ fields stay with the `ui` area, outside `App`.
   `Area()`, its `*cli.Registry`, that `cmd` composes. Factories, never built commands: every root is fresh. A
   duplicate path fails.
 - Work an area does on the ticker's beat is registered by name (`Registry.AddBeat`); the beat calls
-  `App.Beat(name, now)` in its own order, so the order stays in one place and no area imports the beat's.
+  `App.Beat(name, now)` in its own order, so the order stays in one place and no area imports the beat's. Doctor's
+  checks that read other areas are registered the same way (`Registry.AddCheck`, `App.Check(name, ...)`). A name no
+  area of the run registered is skipped (a root of one area's commands has no other area's work), and
+  `cmd/areas_test.go` checks that every name the code calls is registered in the whole composition.
 - `cmd` composes: it builds the root, asks each area for its commands, hangs them under their parents (`sys` gathers
   children from several areas), adds aliases, help groups and the pre-run hook.
 - `sim` runs whole command lines through a fresh root. `cmd` puts its factories on the run: `App.Root` builds the
@@ -111,8 +114,9 @@ fields stay with the `ui` area, outside `App`.
 
 - `internal/cli/clitest` holds what does not need the root: the sandbox, crew fixtures, fakes, and an executor that is
   handed a root constructor. It never imports `cmd`.
-- The sandbox in `cmd/main_test.go` (clears the live crew's and session's environment, its own HOME and tmux, no source
-  commits or syncs, subprocess re-entry) is a `TestMain` every new test package gets before its first test runs.
+- The sandbox (`clitest.Main`: clears the live crew's and session's environment, its own HOME and tmux, no source
+  gate, commits or syncs, a fixed free disk, subprocess re-entry) is a `TestMain` every new test package gets before its
+  first test runs.
 - An area's tests move with it. A test of its own commands and code is an internal test (`package <area>`) over
   `clitest.Run` with the area's commands. A test that also runs commands of other areas (todo, task, log...) is an
   integration test in the area's external test package (`package <area>_test`): it runs the whole tree through

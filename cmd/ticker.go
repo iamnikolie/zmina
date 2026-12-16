@@ -167,4 +167,3 @@ func courierNotLoaded(c *crew.Crew, there bool) string {
 
 	return "courier: not installed: zmina ticker install adds it"
 }
-

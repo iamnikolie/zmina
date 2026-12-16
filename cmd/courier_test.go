@@ -837,7 +837,7 @@ func TestCourierSecondInstanceIsRefused(t *testing.T) {
 
 	dir := filepath.Dir(file)
 
-	release, err := lockCourier(dir)
+	release, err := cli.LockCourier(dir)
 	require.NoError(t, err)
 
 	out, err := n.zm(t, file, "_courier", "--max-life", "5s")
@@ -845,7 +845,7 @@ func TestCourierSecondInstanceIsRefused(t *testing.T) {
 	assert.Equal(t, fmt.Sprintf("courier: already running for this crew (pid %d); nothing to do\n", os.Getpid()), out)
 	assert.NotContains(t, eventsOf(t, file), "courier-start")
 
-	_, err = lockCourier(dir)
+	_, err = cli.LockCourier(dir)
 	require.Error(t, err, "and the first one's lock is still its own")
 
 	release()
@@ -856,7 +856,7 @@ func TestCourierSecondInstanceIsRefused(t *testing.T) {
 	assert.Contains(t, out, "courier-stop max life 1ns reached")
 	assert.Equal(t, []string{"courier-start", "courier-stop"}, courierEvents(eventsOf(t, file)))
 
-	again, err := lockCourier(dir)
+	again, err := cli.LockCourier(dir)
 	require.NoError(t, err, "the lock is let go when the courier ends")
 	again()
 }
