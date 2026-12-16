@@ -91,10 +91,21 @@ until it can go.
    reconcile's restarts): the dispatcher hears `<role>: not started, the host is short of memory
    (MemAvailable 380 MiB of 7.8 GiB); …` once (`start-held` in the log), until a beat finds memory
    enough (any beat, one with no role to start too): the next shortage is told again (priority: Rules). A start by hand, a schedule's or an alarm's is not held.
-3. Schedules: at each time the ticker records a task (`by: schedule`), queues
-   `[zmina T-15, scheduled] <prompt>` for the role and starts it if it is down. A run is skipped
-   while the role holds an active task; the dispatcher hears `<role>: scheduled run skipped,
-   still holds T-15` once a stretch. A changed schedule counts from its change.
+3. **Schedules.** At each due time the ticker records a task (`by: schedule`), queues
+   `[zmina T-15, scheduled] <prompt>` for the role and starts it if it is down. The schedule key
+   combines the role, cron expression and crew timezone. Editing the prompt keeps that key.
+   A new run drops earlier open runs of the same key with the note `superseded by T-<new run>`
+   and removes their queued prompts. Older scheduled tasks with no key count as runs of the
+   role's current schedule unless `schedule` is also a current or former role name. In that case
+   the ticker leaves unkeyed tasks alone. After an interrupted save it reuses the recorded task.
+   A task waiting for the owner or a named person stays waiting and allows the run. A
+   `fresh_each_run` role keeps its conversation in that case. Waiting for a role, another task
+   or the pace still blocks the run, as does a wait the owner has answered or set aside.
+   For any blocking task, the dispatcher hears `<role>: scheduled run skipped, still holds T-15`
+   once per set of blockers. The second consecutive skip adds one look to the owner's todo
+   (`by: zmina schedule`). Closing the look silences it until a run goes. That run closes any
+   open look. Changing or removing the schedule clears its skip history and closes its look.
+   A changed schedule counts from its change.
    A run waits while its plan is ahead of the weekly pace (Limits). Across a daylight-saving
    change a time that does not exist that day does not fire, a repeated one fires once. Nothing
    starts while the shift is stopped.

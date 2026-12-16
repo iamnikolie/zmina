@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -405,8 +406,10 @@ func (s *Shift) tickRoleSchedule(b *tickBeat, st *roleBeat) {
 
 	rs.Up = st.up
 
-	line, note, started := s.schedule(name, st.r, b.now, b.held[name], st.up, b.stopped)
+	line, note, started := s.schedule(name, st.r, b.now, st.up, b.stopped)
 	if line != "" {
+		// A replacement may have retired tasks the health and restart checks would still name.
+		b.held = s.held()
 		b.did = append(b.did, line)
 	}
 
@@ -1106,15 +1109,21 @@ func (s *Shift) CrewClock(t time.Time) time.Time {
 }
 
 // schedule runs a role's schedule: at each time it records a task, queues the prompt and starts the role if it is
-// down. A run is skipped while the role holds an active task (the dispatcher hears of it once per set of tasks), and
-// while the shift is stopped. It returns a line for the log, a health note, and whether it started the role.
-func (s *Shift) schedule(name string, r *crew.Role, now time.Time, tasks []string, up, stopped bool) (
+// down. The role's own earlier runs of the same schedule still open do not hold it: the new run supersedes them
+// (scheduleBlockers). A task waiting on a person does not hold it either. A run is skipped while the role holds any other
+// active task (the dispatcher hears of it once per set of tasks, the owner's todo of a second skip in a row), and while the
+// shift is stopped. It returns a line for the log, a health note, and whether it started the role.
+func (s *Shift) schedule(name string, r *crew.Role, now time.Time, up, stopped bool) (
 	line, note string, started bool) {
 	rs := s.State.Role(name)
 
+	s.closeScheduleSkipped(rs, now)
 	sched := r.Scheduled()
 	if sched == nil {
-		rs.NextRun, rs.NextSpec = time.Time{}, ""
+		if rs.NextSpec != "" {
+			s.nextScheduleRun(name, rs, "the schedule was removed", now)
+		}
+		rs.NextRun, rs.NextSpec, rs.ScheduleRun = time.Time{}, "", ""
 
 		return "", "", false
 	}
@@ -1127,11 +1136,27 @@ func (s *Shift) schedule(name string, r *crew.Role, now time.Time, tasks []strin
 		spec += " @" + s.Crew.Timezone
 	}
 
-	if rs.NextRun.IsZero() || rs.NextSpec != spec {
+	if rs.NextRun.IsZero() || ScheduleKey(name, rs.NextSpec) != ScheduleKey(name, spec) {
 		// First sight, or the schedule or its timezone changed: count from now.
+		s.nextScheduleRun(name, rs, "the schedule changed", now)
 		rs.NextRun, rs.NextSpec = sched.Next(at), spec
 
 		return "", "", false
+	}
+
+	// A pre-v11 state knows the due time but has no run identity. Save one before either ledger
+	// can persist its side of this run, just as a new schedule does on its first beat.
+	if rs.ScheduleRun == "" {
+		rs.ScheduleRun = rand.Text()
+		s.flush()
+	}
+	if s.flushErr != nil {
+		return "", "", false
+	}
+	if rs.SkipAsk == skipPending && now.Before(rs.NextRun) {
+		if told := s.tellScheduleSkipped(name, rs, now); told != "" {
+			return name + ": scheduled run skipped; " + told, "", false
+		}
 	}
 
 	// A temporary role past its expires runs no more: it is being released and removed (tickTemps).
@@ -1171,63 +1196,98 @@ func (s *Shift) schedule(name string, r *crew.Role, now time.Time, tasks []strin
 		return "", "", false
 	}
 
-	rs.NextRun = sched.Next(at)
-
 	if stopped {
+		rs.NextRun = sched.Next(at)
 		s.log(name, "schedule-skipped", "", "the shift is stopped")
 
 		return name + ": scheduled run skipped, the shift is stopped", "", false
 	}
 
-	if len(tasks) > 0 {
-		heldBy := strings.Join(tasks, ", ")
-		s.log(name, "schedule-skipped", strings.Join(tasks, ","), "holds an active task")
+	key := ScheduleKey(name, spec)
+	work, err := s.scheduleBlockers(name, key, rs.ScheduleRun)
+	if err != nil {
+		return name + ": scheduled run: " + err.Error(), "", false
+	}
+	if t := work.run; t.ID != "" && (t.Role != name || t.State != task.Open) {
+		rs.NextRun = sched.Next(at)
+		s.nextScheduleRun(name, rs, "scheduled task "+t.ID+" no longer open here", now)
+		return name + ": scheduled run " + t.ID + " no longer open here", "", false
+	}
+	if len(work.blockers) > 0 {
+		rs.NextRun = sched.Next(at)
+		heldBy := strings.Join(work.blockers, ", ")
+		s.log(name, "schedule-skipped", strings.Join(work.blockers, ","), "holds an active task")
 
+		if rs.SkipNoted != "" && rs.SkipAsk == "" {
+			rs.SkipAsk = skipPending
+		}
 		if rs.SkipNoted != heldBy {
 			rs.SkipNoted = heldBy
 			note = name + ": scheduled run skipped, still holds " + heldBy
 		}
 
-		return name + ": scheduled run skipped, holds " + heldBy, note, false
+		line = name + ": scheduled run skipped, holds " + heldBy
+		if told := s.tellScheduleSkipped(name, rs, now); told != "" {
+			line += "; " + told
+		}
+		return line, note, false
 	}
 
-	rs.SkipNoted = ""
-
-	// fresh_each_run is decided before the prompt is queued: a plain idle wants an empty queue (freshRun).
-	fresh := ""
-	if up {
-		fresh = s.freshRun(name, r, now)
-	}
-
-	t := task.Task{Role: name, Asked: r.Prompt, By: "schedule"}
-	if s.Tasks != nil {
-		var err error
-		if t, err = s.Tasks.Add(t, now); err != nil {
-			return name + ": scheduled run: " + err.Error(), "", false
+	// A crash can leave the task on disk before the state commits its prompt. Reuse that task,
+	// including the prompt it recorded, and keep the run due until every earlier run is retired.
+	t := work.run
+	if t.ID == "" {
+		t = task.Task{Role: name, Asked: r.Prompt, By: "schedule", Schedule: key, ScheduleRun: rs.ScheduleRun}
+		if s.Tasks != nil {
+			if t, err = s.Tasks.Add(t, now); err != nil {
+				return name + ": scheduled run: " + err.Error(), "", false
+			}
 		}
 	}
 
-	queued := r.Prompt
+	superseded, err := s.supersedeRuns(name, work.earlier, t.ID, now)
+	if len(superseded) > 0 {
+		s.pruneTaskInbox(name)
+	}
+	if err != nil {
+		return name + ": scheduled run: " + err.Error(), "", false
+	}
+
+	// Decide fresh_each_run with the old prompts gone and the new one still outside the queue.
+	// A waiting role keeps its conversation for the answer.
+	fresh := ""
+	if up && !work.waiting {
+		fresh = s.freshRun(name, r, now)
+	}
+
+	queued := t.Asked
 	if t.ID != "" {
-		queued = "[zmina " + t.ID + ", scheduled] " + r.Prompt
+		queued = "[zmina " + t.ID + ", scheduled] " + t.Asked
 	}
 
 	s.enqueue(name, queued, Facts{From: "zmina", Task: t.ID})
-	s.log(name, "scheduled", t.ID, r.Prompt)
+	rs.NextRun = sched.Next(at)
+	s.nextScheduleRun(name, rs, "the run went as "+t.ID+"; zmina closed it", now)
+	s.log(name, "scheduled", t.ID, t.Asked)
+
+	run := t.ID
+	if len(superseded) > 0 {
+		run = strings.TrimSpace(run + " (supersedes " + strings.Join(superseded, ", ") + ")")
+	}
 
 	if fresh != "" {
-		return s.beginRestart(name, nil, "scheduled run "+strings.TrimSpace(t.ID+" "+fresh), ""), "", false
+		return s.beginRestart(name, nil, "scheduled run "+strings.TrimSpace(run+" "+fresh), ""), "", false
 	}
 
 	if up || rs.Broken || s.registryFor(name).LiveByName(r.Session) != nil {
-		return name + ": scheduled run " + t.ID, "", false
+		return name + ": scheduled run " + run, "", false
 	}
 
 	if err := s.start(name, UpOptions{}); err != nil {
-		return name + ": scheduled run " + t.ID + ", start: " + err.Error(), "", false
+		return name + ": scheduled run " + run + ", start: " + err.Error(), "", false
 	}
 
-	return name + ": scheduled run " + t.ID + ", started", "", true
+	return name + ": scheduled run " + run + ", started", "", true
 }
 
 // stuck notes a role busy longer than stuck_minutes, once per busy stretch.

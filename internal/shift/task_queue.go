@@ -3,6 +3,8 @@ package shift
 import (
 	"fmt"
 	"strings"
+
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // staleTaskPacket only discards recognizable locators whose current ledger record proves them obsolete.
@@ -11,7 +13,13 @@ func (s *Shift) staleTaskPacket(name, line string) bool {
 	if s.Tasks == nil || !strings.HasPrefix(line, "[zmina T-") {
 		return false
 	}
-	id, _, ok := strings.Cut(strings.TrimPrefix(line, "[zmina "), "] Read handoff packet ")
+	rest := strings.TrimPrefix(line, "[zmina ")
+	// A scheduled task may already be dropped on disk while state still has its prompt.
+	if id, _, ok := strings.Cut(rest, ", scheduled] "); ok && task.ValidID(id) {
+		t, err := s.Tasks.Get(id)
+		return err == nil && s.scheduledTask(t) && (!t.State.Active() || t.Role != name || s.Crew.TakesNoTask(name) != "")
+	}
+	id, _, ok := strings.Cut(rest, "] Read handoff packet ")
 	if !ok {
 		return false
 	}
@@ -21,6 +29,21 @@ func (s *Shift) staleTaskPacket(name, line string) bool {
 	}
 	return !t.State.Active() || t.Role != name || s.Crew.TakesNoTask(name) != "" ||
 		(t.Delivery != nil && t.Delivery.Line != "" && t.Delivery.Line != line)
+}
+
+// A failed dispatcher post can start with an obsolete packet and still
+// contain live messages, signals or notes. Preserve its receipt and parts
+// until giveBack can check and restore each part separately.
+func (f Failed) onlyPackets(drop func(string) bool) bool {
+	if len(f.Parts) == 0 {
+		return drop(f.Line)
+	}
+	for _, p := range f.Parts {
+		if p.Line == "" || !drop(p.Line) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Shift) pruneTaskInbox(name string) {
@@ -33,11 +56,12 @@ func (s *Shift) pruneTaskInbox(name string) {
 		head = rs.Inbox[0]
 	}
 	const why = "the task no longer needs this packet"
-	s.trimInbox(name, func(line string) bool { return s.staleTaskPacket(name, line) }, ClosedDropped, why)
+	stale := func(line string) bool { return s.staleTaskPacket(name, line) }
+	s.trimInbox(name, stale, ClosedDropped, why)
 	if len(rs.Inbox) == 0 || rs.Inbox[0] != head {
-		rs.Attempts = 0
+		rs.clearTries()
 	}
-	s.trimFailed(name, func(f Failed) bool { return s.staleTaskPacket(name, f.Line) }, ClosedDropped, why)
+	s.trimFailed(name, func(f Failed) bool { return f.onlyPackets(stale) }, ClosedDropped, why)
 	removed := before - len(rs.Inbox) - len(rs.Failed)
 	if rs.Sent != nil && s.staleTaskPacket(name, rs.Sent.Line) {
 		// Prompt exposes only a visible line, not the complete editable input. Even an exact match may

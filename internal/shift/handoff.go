@@ -439,7 +439,7 @@ func (s *Shift) TaskDropped(was, t task.Task) (told string, err error) {
 		}
 
 		s.trimInbox(holder, packet, ClosedDropped, "its task was dropped before the seat had it")
-		s.trimFailed(holder, func(f Failed) bool { return packet(f.Line) }, ClosedDropped, "its task was dropped")
+		s.trimFailed(holder, func(f Failed) bool { return f.onlyPackets(packet) }, ClosedDropped, "its task was dropped")
 
 		// The failed tries counted were the old first line's: the line that is first now starts with none.
 		if head != "" && (len(rs.Inbox) == 0 || rs.Inbox[0] != head) {

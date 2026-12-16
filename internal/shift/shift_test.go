@@ -433,9 +433,10 @@ func TestScheduleRunsAndSkips(t *testing.T) {
 	assert.Equal(t, []string{"[zmina T-1, scheduled] run the harvest"}, f.tm.typed["nightly"])
 	assert.Empty(t, f.s.State.Role("nightly").Inbox)
 
+	f.tk.list = append(f.tk.list, task.Task{ID: "T-9", Role: "nightly", Asked: "a fix", State: task.Open, By: "dispatcher"})
 	*f.now = f.now.Add(24 * time.Hour)
 	f.s.Tick()
-	assert.Len(t, f.tk.list, 1, "a run is skipped while the last one's task is active")
+	assert.Len(t, f.tk.list, 2, "a run is skipped while the role holds a task of other work")
 	assert.True(t, f.ev.has("nightly", "schedule-skipped"))
 }
 
@@ -585,9 +586,7 @@ func TestScheduleSkipIsNotedOnce(t *testing.T) {
     prompt: run
 `)
 	f.s.Tick()
-	*f.now = f.now.Add(time.Minute)
-	f.s.Tick() // T-1
-	require.Len(t, f.tk.list, 1)
+	f.tk.list = append(f.tk.list, task.Task{ID: "T-1", Role: "every", Asked: "a fix", State: task.Open, By: "dispatcher"})
 
 	for range 3 {
 		*f.now = f.now.Add(time.Minute)

@@ -47,7 +47,7 @@ type sweepCandidate struct {
 
 // laterSweepBeat is the ticker's automatic sweep (later_sweep in the crew file): a sweep task for the crew's role when no
 // sweep is open, the last was made more than every ago, at least sweepMin items are stale, the shift is not stopped, no task
-// file is unreadable and the role holds no active task (a scheduled run is skipped on the same terms). Like the daily worktree
+// file is unreadable and the role holds no active task. Like the daily worktree
 // sweep it runs after the beat's locked phases. The marker is read first and says when it is too early; then the ledger is read
 // once for every question and the parked list only when the ledger says it may be time, both with no lock held; the lock is
 // taken once, for the task, after asking again what came to the ledger meanwhile. The last sweep is the newest sweep task on

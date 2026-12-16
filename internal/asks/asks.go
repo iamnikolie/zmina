@@ -162,11 +162,12 @@ type Ask struct {
 	// look, and his phone is kept for what needs an answer. Absent on every other ask, and on an older one, which read and
 	// behave as before.
 	Quiet bool `json:"quiet,omitempty"`
-	// Receipt identifies one automatic work completion, including after this look closes.
+	// Receipt identifies one automatic work completion or stretch of skipped runs, including after this look closes.
 	Receipt string `json:"receipt,omitempty"`
 	// Cond is the condition an item of zmina's own housekeeping stands for (By "zmina housekeeping"): a key that stays while the
 	// same thing lasts, never its words or a count. One open item holds each condition; zmina updates its words, and closes it
-	// when the condition clears. Absent on every other ask, and on an older one, which read and behave as before.
+	// when the condition clears. A schedule's skipped runs (By "zmina schedule") key theirs by the schedule (shift.ScheduleKey).
+	// Absent on every other ask, and on an older one, which read and behave as before.
 	Cond string `json:"cond,omitempty"`
 	// Stuck are the works (W-n) a question about stuck works lists: every work that stood still past the work beat's span in
 	// one beat, asked as one look. An answer that drops (work.StuckDrops) drops each it names; keeping, the recommendation a
