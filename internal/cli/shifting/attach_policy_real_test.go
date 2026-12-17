@@ -39,14 +39,18 @@ func TestNativeCodexApprovalCompatibility(t *testing.T) {
 	}
 	probeHome := t.TempDir()
 	probeEnv := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + probeHome, "CODEX_HOME=" + probeHome}
-	helpCmd := exec.Command(real, "resume", "--help")
+	// A program macOS has not yet cleared (a quarantined download) can hang before it prints a word: each probe gets
+	// codexWait, so a stalled Codex fails the test instead of the whole package's timeout.
+	probeCtx, cancel := context.WithTimeout(context.Background(), codexWait)
+	defer cancel()
+	helpCmd := exec.CommandContext(probeCtx, real, "resume", "--help")
 	helpCmd.Env = probeEnv
 	help, err := helpCmd.CombinedOutput()
 	require.NoError(t, err)
 	if !strings.Contains(string(help), "--remote") {
 		t.Skip("installed Codex predates shared remote TUI support")
 	}
-	versionCmd := exec.Command(real, "--version")
+	versionCmd := exec.CommandContext(probeCtx, real, "--version")
 	versionCmd.Env = probeEnv
 	version, err := versionCmd.CombinedOutput()
 	require.NoError(t, err)
