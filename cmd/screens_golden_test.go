@@ -162,6 +162,11 @@ var compactScreens = map[string]compacted{
 		"⏺ Done with the exporter.",
 		"❯\u00a0",
 	}, "\n")},
+	"claude/idle-changelog": {footer: 6, compact: strings.Join([]string{
+		"⏺ Done with the exporter.",
+		"✻ Baked for 9s",
+		"❯\u00a0",
+	}, "\n")},
 	"claude/idle-update-failed": {footer: 6, compact: strings.Join([]string{
 		"⏺ Done with the exporter.",
 		"✻ Baked for 9s",
