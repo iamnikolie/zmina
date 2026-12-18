@@ -124,6 +124,8 @@ func TestClassifyFailure(t *testing.T) {
 		{name: "402", text: "API Error: 402 payment required", kind: KindAccount},
 		{name: "Codex: an API key's spend limit", text: "Your API key has reached its spend limit.", kind: KindAccount},
 		{name: "Codex: an organization's spend limit", text: "Your API organization has reached its spend limit.", kind: KindAccount},
+		{name: "Codex: the gateway's spend limit", text: "You've reached your spend limit. Contact your administrator for more access.",
+			kind: KindAccount},
 		{name: "Codex: quota exceeded", text: "Quota exceeded. Check your plan and billing details.", kind: KindAccount},
 		{name: "Codex: a workspace out of credits", text: "Your workspace is out of credits. Add credits to continue.", kind: KindAccount},
 		{name: "Codex: a workspace's spend cap", text: "You hit your spend cap set in your workspace. Increase your spend cap to continue.",
