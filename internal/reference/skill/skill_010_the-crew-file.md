@@ -1043,7 +1043,7 @@ the record (`resets 2am` recorded at 23:00 is a real reset 3 hours ahead; `reset
 is none (Feb 31) and a time over a month off are no time. `account`: a pair that belongs together (401 with `authentication_error`; 402, `billing_error` or a credit balance too
 low; 403 with `permission_error`; 404 with a `not_found_error` that names a model), or words that say it outright (an
 invalid or expired API key or OAuth token, `please run /login`), or Claude Code's codes `billing_error`,
-`authentication_failed`, `model_not_found`. Codex reports include `has reached its spend limit`,
+`authentication_failed`, `model_not_found`. Codex reports include `has reached its spend limit`, `You've reached your spend limit`,
 `Quota exceeded. Check your plan`, `workspace is out of credits`, `hit your spend cap`,
 `access token could not be refreshed` and `authentication session could not be refreshed`. A rejected request
 quoting a workspace notice or a login error stays transient. Bare words (billing, forbidden, unauthorized)

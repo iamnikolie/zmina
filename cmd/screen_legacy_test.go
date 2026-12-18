@@ -103,7 +103,7 @@ var legacyOptionRe = regexp.MustCompile(`^\s*[│┃]?\s*(❯\s*)?\d+[.)]\s`)
 // legacyFooterHints are the words of Claude Code's own lines under the input box: the mode line and its hints.
 var legacyFooterHints = []string{
 	"⏵⏵", "⏸", "? for shortcuts", "shift+tab to cycle", "esc to interrupt", "until auto-compact",
-	"Auto-update failed", "Press Ctrl-C again", "ctrl+t to", "ctrl+o to",
+	"Auto-update failed", "/changelog", "Press Ctrl-C again", "ctrl+t to", "ctrl+o to",
 }
 
 // isFooterLine is a line Claude Code draws under its input box: indented, no box or cursor in it, and either one of

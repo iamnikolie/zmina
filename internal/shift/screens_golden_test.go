@@ -144,6 +144,10 @@ var screens = map[string]golden{
 		now:     "Done with the exporter.",
 		excerpt: "⏺ Done with the exporter. / /work/example (main) / ? for shortcuts",
 	},
+	"claude/idle-changelog": {
+		now:     "Done with the exporter.",
+		excerpt: "⏺ Done with the exporter. / ✻ Baked for 9s / • 15 new features · /changelog · ↓ to see all",
+	},
 	"claude/idle-update-failed": {
 		now:     "Done with the exporter.",
 		excerpt: "⏺ Done with the exporter. / ✻ Baked for 9s / Auto-update failed · Try claude doctor or npm i -g @anthropic-ai/claude-code",

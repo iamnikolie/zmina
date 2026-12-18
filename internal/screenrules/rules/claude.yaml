@@ -275,6 +275,15 @@ rules:
     priority: 100
     since: Claude Code 2.1
 
+  - id: claude.peek.hint-changelog
+    engine: claude
+    sets: footer_hint
+    means: the notice of a new release's features, in place of the mode line
+    match:
+      contains: /changelog
+    priority: 100
+    since: Claude Code 2.1.352
+
   - id: claude.peek.hint-exit
     engine: claude
     sets: footer_hint
