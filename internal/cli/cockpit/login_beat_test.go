@@ -22,7 +22,9 @@ func TestLoginBeatPutsAnExpiringLoginOnTheOwnersTodo(t *testing.T) {
 	a := over(&cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard})
 	c := mustCrew(t, file)
 
-	now := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
+	// The beat's clock is the real one: the shift holds the duty on its own clock (s.Now), and a fixed date a week behind it
+	// would have the hold forgotten as past its retention.
+	now := time.Now().UTC().Truncate(time.Minute)
 	login := doctor.Login{LoggedIn: true, LoginExpiresAt: now.Add(3 * 24 * time.Hour)}
 	asked := 0
 
@@ -43,7 +45,7 @@ func TestLoginBeatPutsAnExpiringLoginOnTheOwnersTodo(t *testing.T) {
 	assert.Equal(t, "login/"+c.Namespace, items[0].Cond)
 	assert.Contains(t, items[0].Title, "The Claude login under ")
 	assert.Contains(t, items[0].Title, " expires ")
-	assert.Contains(t, items[0].Title, " Dec ")
+	assert.Contains(t, items[0].Title, login.LoginExpiresAt.Local().Format(" 2 Jan "))
 	assert.Contains(t, items[0].Text, "To fix it, run: CLAUDE_CONFIG_DIR="+c.Namespace+" claude  (then type /login)")
 
 	st, err := os.ReadFile(c.StateDir() + "/state.json")
