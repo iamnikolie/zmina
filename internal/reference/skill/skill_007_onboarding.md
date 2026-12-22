@@ -21,4 +21,6 @@ starts a model, touches the selected crew or installs anything.
   `zmina --crew ./crew.yaml work ls --all`. Review the empty, separate namespace and any runtime settings
   before starting a role. The dispatcher is kept while running. The other roles are manual. Generation
   starts no processes, copies no credentials and schedules no ticker. Update the absolute namespace if you
-  move the folder.
+  move the folder. Commit `crew.yaml`, `agents` and `README.md` before `zmina up`, and keep `namespace/` out of git.
+- `zmina init` writes `~/.zmina/crew.yaml` and prints the two commands that put it into git: `zmina up` refuses a crew
+  file that is not committed.

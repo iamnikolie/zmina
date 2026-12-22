@@ -80,6 +80,8 @@ func (a *area) initCommand() *cobra.Command {
 					"without a routing procedure — the repository's examples/ has one to start from")
 			}
 
+			a.sayGitFirst(path)
+
 			return nil
 		},
 	}
@@ -89,6 +91,31 @@ func (a *area) initCommand() *cobra.Command {
 		"to the crew file)")
 
 	return c
+}
+
+// sayGitFirst says what a new crew file still needs before zmina up takes it: a commit.
+func (a *area) sayGitFirst(path string) {
+	switch crew.ReadSource(path).State {
+	case crew.SourceClean:
+		return
+	case crew.SourceNoRepo:
+	default:
+		fmt.Fprintln(a.Out, "before zmina up: commit the crew file, a crew starts only from a committed one")
+
+		return
+	}
+
+	zmina := "zmina"
+	if crew.Tilde(path) != "~/.zmina/crew.yaml" {
+		if abs, err := filepath.Abs(path); err == nil {
+			path = abs
+		}
+
+		zmina += " --crew " + txt.QuoteArg(path)
+	}
+
+	fmt.Fprintf(a.Out, "before zmina up: put the crew file into a git repository, a crew starts only from a committed one\n"+
+		"  git init ~/zmina-crew\n  %s crew source ~/zmina-crew/crew.yaml\n", zmina)
 }
 
 func (a *area) lsCommand() *cobra.Command {

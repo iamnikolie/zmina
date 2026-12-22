@@ -22,6 +22,9 @@ import (
 // anyIDRe is an id of any family, any case: T-14, A-3, L-7, S-12, R-4, LS-2.
 var anyIDRe = regexp.MustCompile(`^(?i)(T|A|L|S|R|LS)-?([0-9]{1,7})$`)
 
+// workIDRe is a work's id: works are shown by their own command.
+var workIDRe = regexp.MustCompile(`^(?i)W-?0*([1-9][0-9]{0,6})$`)
+
 // idFamilies names the families in words, for a miss.
 const idFamilies = "T-n (task), A-n (question or check for the owner), L-n (parked), S-n (a line waiting for an ack), " +
 	"R-n (reminder or alarm), LS-n (lesson)"
@@ -85,6 +88,10 @@ func (a *area) showCommand() *cobra.Command {
 func normalID(s string) (string, error) {
 	m := anyIDRe.FindStringSubmatch(strings.TrimSpace(s))
 	if m == nil {
+		if w := workIDRe.FindStringSubmatch(strings.TrimSpace(s)); w != nil {
+			return "", fmt.Errorf("W-%s is a work: zmina work show W-%s", w[1], w[1])
+		}
+
 		return "", fmt.Errorf("%q is no id zmina knows: %s", s, idFamilies)
 	}
 

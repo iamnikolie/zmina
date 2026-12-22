@@ -19,15 +19,26 @@ zmina demo --keep         # the same, kept, with the commands to look inside
 ```
 
 It needs no crew, model or login and works in a temporary local Git repository. Its roles are scripted: it shows
-the path of a task, and does not test live Claude or Codex sessions or a handoff between them. To start from an editable example, run `zmina template list`
-and `zmina template new software ./sample`. Open `sample/README.md` before starting any roles.
+the path of a task, and does not test live Claude or Codex sessions or a handoff between them.
+
+To start from an editable example, run `zmina template list` and `zmina template new software ./sample`. Open
+`sample/README.md` before starting any roles.
+
+Your own crew starts only from a crew file committed in git:
 
 ```
-zmina init                # ~/.zmina/crew.yaml
+zmina init                # ~/.zmina/crew.yaml, a dispatcher alone
+git init ~/zmina-crew     # or a clone you already have
+zmina crew source ~/zmina-crew/crew.yaml   # moves the crew file there, commits it and links it
 zmina up dispatcher
 zmina ticker install      # the ticker, every minute, and the courier that delivers between beats
 zmina doctor              # check the setup
 zmina ls
+```
+
+Day to day, once the crew file has a `dev` role and an `api` repository:
+
+```
 zmina task new dev --repo api --worktree "fix the login"
 zmina task park T-14 --note "tests left"   # what remains goes to the later list (an idle role is released so)
 zmina later take L-3 dev --resume          # back to work, in the role's own conversation
