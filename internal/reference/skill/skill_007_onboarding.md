@@ -7,6 +7,7 @@ revision, review and a quiet receipt. The command checks the merged content and 
 It uses system Git at `/usr/bin/git` with no hooks, global config, remotes or network transports. It never
 starts a model, touches the selected crew or installs anything.
 
+- `zmina demo --keep` ends with a `cd` into the kept crew and the commands to look inside, ready to paste.
 - `zmina demo --keep --json` retains a successful run and prints machine-readable proof. Both flags are
   optional. In the retained directory run `git -C crew/work show main:index.html` to see the date and
   `git -C crew/work rev-parse main^1 main^2` to compare both parents to the printed base and head.

@@ -31,6 +31,8 @@ func TestTemplatesLoadAndNeverReplaceAnExistingDirectory(t *testing.T) {
 		require.NoError(t, err)
 		require.Contains(t, out, "work ls --all")
 		file := filepath.Join(dst, "crew.yaml")
+		require.Contains(t, out, "\n  cd '")
+		require.Contains(t, out, "/"+sample.Name+" sample'\n")
 		c, err := crew.LoadFileStrict(file)
 		require.NoError(t, err)
 		require.Empty(t, c.Warnings)

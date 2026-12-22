@@ -2,11 +2,13 @@ package checkup
 
 import (
 	"fmt"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/onboarding"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 func init() {
@@ -31,7 +33,7 @@ func (a *area) demoCommand() *cobra.Command {
 			fmt.Fprintf(a.Out, "Before merge  %s\nMerged into local main  %s\n", d.Waiting, d.Merge)
 			fmt.Fprintf(a.Out, "Verified  %s  SHA-256 %s\n%s  done, local receipt %s\n", d.Artifact, d.SHA256, d.Work, d.Receipt)
 			if keep {
-				fmt.Fprintf(a.Out, "Kept at %q\nFrom its crew directory run\n  zmina --crew ./crew.yaml work show %s\n  git -C work show main:index.html\n", d.Directory, d.Work)
+				fmt.Fprintf(a.Out, "Kept at %q\nTo look inside run\n  cd %s\n  zmina --crew ./crew.yaml work show %s\n  git -C work show main:index.html\n", d.Directory, txt.QuoteArg(filepath.Join(d.Directory, "crew")), d.Work)
 			} else {
 				fmt.Fprintln(a.Out, "Temporary crew removed. Run zmina demo --keep to inspect a new delivery.")
 			}
@@ -63,7 +65,7 @@ func (a *area) templateCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(a.Out, "Created %s at %q\nEdit crew.yaml and agents/*/AGENT.md. See README.md for the example request.\nFrom that directory run zmina --crew ./crew.yaml work ls --all\n", c.Name, c.StateDir())
+		fmt.Fprintf(a.Out, "Created %s at %q\nEdit crew.yaml and agents/*/AGENT.md. See README.md for the example request.\nTo see its work run\n  cd %s\n  zmina --crew ./crew.yaml work ls --all\n", c.Name, c.StateDir(), txt.QuoteArg(c.StateDir()))
 		return nil
 	}}
 	create.Flags().StringVar(&name, "name", "", "unique crew name and session prefix (default generated)")
