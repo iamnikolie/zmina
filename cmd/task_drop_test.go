@@ -305,3 +305,67 @@ func TestAVerifyDroppedForItsWaitTellsItsSeat(t *testing.T) {
 	assert.Equal(t, task.Dropped, readTask(t, file, "T-3").State)
 	assert.Equal(t, 1, countIn(inboxOf(t, file, v.Role), "T-3 is dropped by zmina: no verdicts in"), inboxOf(t, file, v.Role))
 }
+
+// A task given to another role while its seat still runs: that seat is told to stop, once, and whoever moved it is warned that
+// both may work in the one worktree. A seat that gave its task away itself, or is down, is told nothing.
+func TestATaskGivenAwayTellsTheSeatThatHasIt(t *testing.T) {
+	const line = "T-1 is qa's now"
+
+	handed := func(t *testing.T) string {
+		t.Helper()
+
+		file := testCrew(t, "  dev: {}\n  qa: {}\n")
+		_, _, err := zm(t, file, "up", "dev")
+		require.NoError(t, err)
+		_, _, err = zm(t, file, "task", "new", "dev", "Review the change")
+		require.NoError(t, err)
+		withRole(t, file, "dev", func(rs *shift.RoleState) { rs.Inbox = nil })
+
+		store := cli.TaskStore(mustCrew(t, file))
+		tk, err := store.Get("T-1")
+		require.NoError(t, err)
+
+		tk.Delivery.SentAt, tk.Delivery.AcceptedAt = time.Now().UTC(), time.Now().UTC()
+		require.NoError(t, store.Put(tk))
+
+		return file
+	}
+
+	t.Run("still up", func(t *testing.T) {
+		file := handed(t)
+		as(t, "dispatcher")
+
+		_, errOut, err := zm(t, file, "task", "set", "1", "--role", "qa")
+		require.NoError(t, err)
+		assert.Contains(t, errOut, "dev is still up on T-1 and is told to stop")
+		assert.Contains(t, errOut, " down 'dev' ends it now")
+		assert.Equal(t, 1, countIn(inboxOf(t, file, "dev"), line+", given by dispatcher"))
+		assert.Equal(t, 1, countIn(inboxOf(t, file, "qa"), "[zmina T-1] Read handoff packet"))
+
+		_, errOut, err = zm(t, file, "task", "set", "1", "--role", "qa", "--note", "again")
+		require.NoError(t, err)
+		assert.NotContains(t, errOut, "still up on")
+		assert.Equal(t, 1, countIn(inboxOf(t, file, "dev"), line))
+	})
+
+	t.Run("given away by itself", func(t *testing.T) {
+		file := handed(t)
+		as(t, "dev")
+
+		_, errOut, err := zm(t, file, "task", "set", "1", "--role", "qa")
+		require.NoError(t, err)
+		assert.NotContains(t, errOut, "still up on")
+		assert.Zero(t, countIn(inboxOf(t, file, "dev"), line))
+	})
+
+	t.Run("down", func(t *testing.T) {
+		file := handed(t)
+		_, _, err := zm(t, file, "down", "dev", "--clear")
+		require.NoError(t, err)
+
+		_, errOut, err := zm(t, file, "task", "set", "1", "--role", "qa")
+		require.NoError(t, err)
+		assert.NotContains(t, errOut, "still up on")
+		assert.Zero(t, countIn(inboxOf(t, file, "dev"), line))
+	})
+}

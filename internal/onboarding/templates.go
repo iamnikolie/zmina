@@ -127,7 +127,8 @@ func (s Scenario) create(destination, name string) (*crew.Crew, error) {
 		"1. Edit crew.yaml and agents/*/AGENT.md. Keep the name and session prefix unique. If you move this directory, update the absolute namespace.\n"+
 		"2. Place approved inputs under work/. The namespace is empty. No credentials were copied.\n"+
 		"3. From this directory inspect the ledger with `zmina --crew ./crew.yaml work ls --all`. Try `zmina demo` for an independent offline delivery.\n"+
-		"4. Review the runtime and authorization before starting any roles. The dispatcher is always kept when running. The other roles are manual. This standby crew has no ticker.\n", s.Name, s.Request, s.Check)
+		"4. Review the runtime and authorization before starting any roles. The dispatcher is always kept when running. The other roles are manual. This standby crew has no ticker.\n"+
+		"5. Commit the crew file, a crew starts only from a committed one: `git init`, then `git add crew.yaml agents README.md`, then `git commit -m \"Add the crew\"`. Keep namespace/ out of git: a login is stored there.\n", s.Name, s.Request, s.Check)
 	if err := fsx.CreateFile(filepath.Join(dir, "README.md"), []byte(guide), 0600); err != nil {
 		return nil, err
 	}

@@ -18,13 +18,16 @@ through zmina's task ledger. Nothing here is a live crew; copy it and change it.
 ```
 mkdir -p ~/.zmina/example && cp -R examples/. ~/.zmina/example/
 $EDITOR ~/.zmina/example/crew.yaml          # namespace, dir, models
+(cd ~/.zmina/example && git init && git add crew.yaml agents && git commit -m "Add the crew")
 zmina --config example ls
 zmina --config example up dispatcher
 zmina --config example ticker install       # its own ticker (launchd on macOS, systemd on Linux)
 ```
 
+A crew starts only from a crew file committed in git: commit again after each edit by hand (`zmina seat` commits its own).
+
 Then talk to `ex-dispatcher` from a terminal (`zmina --config example attach dispatcher`) or from
-claude.ai/code. Take it down with `zmina --config example down --all` and
+claude.ai/code. Take it down with `zmina --config example down --shift` (`--all` leaves the dispatcher up) and
 `zmina --config example ticker uninstall`.
 
 ## How the pieces meet

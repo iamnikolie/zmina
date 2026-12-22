@@ -7,6 +7,7 @@ revision, review and a quiet receipt. The command checks the merged content and 
 It uses system Git at `/usr/bin/git` with no hooks, global config, remotes or network transports. It never
 starts a model, touches the selected crew or installs anything.
 
+- `zmina demo --keep` ends with a `cd` into the kept crew and the commands to look inside, ready to paste.
 - `zmina demo --keep --json` retains a successful run and prints machine-readable proof. Both flags are
   optional. In the retained directory run `git -C crew/work show main:index.html` to see the date and
   `git -C crew/work rev-parse main^1 main^2` to compare both parents to the printed base and head.
@@ -20,4 +21,6 @@ starts a model, touches the selected crew or installs anything.
   `zmina --crew ./crew.yaml work ls --all`. Review the empty, separate namespace and any runtime settings
   before starting a role. The dispatcher is kept while running. The other roles are manual. Generation
   starts no processes, copies no credentials and schedules no ticker. Update the absolute namespace if you
-  move the folder.
+  move the folder. Commit `crew.yaml`, `agents` and `README.md` before `zmina up`, and keep `namespace/` out of git.
+- `zmina init` writes `~/.zmina/crew.yaml` and prints the two commands that put it into git: `zmina up` refuses a crew
+  file that is not committed.

@@ -377,7 +377,7 @@ func (s Source) StartErr() error {
 		return nil
 	case SourceNoRepo:
 		return fmt.Errorf("the crew file %s is in no git repository, and a crew starts only from a committed file: "+
-			"zmina crew source <path in a clone> puts it into one", Tilde(s.File))
+			"zmina crew source <path in a clone> puts it into one (git init <folder> makes a new one)", Tilde(s.File))
 	case SourceUntracked:
 		return fmt.Errorf("the crew file (%s) is not committed, and a crew starts only from a committed file: commit it", s.Where())
 	case SourceIgnored:

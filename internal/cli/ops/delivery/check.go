@@ -13,6 +13,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
 	"github.com/iamnikolie/zmina/internal/turn"
+	"github.com/iamnikolie/zmina/internal/txt"
 )
 
 // checkTurnSayEvery is how often closing a task says again that its check still waits for the machine's turn.
@@ -97,4 +98,27 @@ func AfterDrop(errw io.Writer, s *shift.Shift, was, t task.Task) {
 	if told != "" {
 		fmt.Fprintf(errw, "zmina: %s is told %s is dropped, to stop work on it\n", told, t.ID)
 	}
+}
+
+// AfterMove is what giving a task to another role does to the seat that has it (shift.TaskMoved): it is told to stop. A busy
+// seat reads that only when it can, so whoever moved the task is told that two may work on it until then.
+func AfterMove(errw io.Writer, s *shift.Shift, was, t task.Task, crewArgs string) {
+	told, err := s.TaskMoved(was, t)
+	if err != nil {
+		fmt.Fprintln(errw, "zmina: warning:", err)
+	}
+
+	if told == "" {
+		return
+	}
+
+	s.DeliverTo(told)
+
+	where := ""
+	if t.Worktree != "" {
+		where = " in the same worktree"
+	}
+
+	fmt.Fprintf(errw, "zmina: %s is still up on %s and is told to stop; until it reads that, both may work%s: zmina%s down %s ends it now\n",
+		told, t.ID, where, crewArgs, txt.QuoteArg(told))
 }

@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -70,6 +72,25 @@ func TestOfflineDemoVerifiesTwoParentMergeAndQuietReceipt(t *testing.T) {
 	out, _, err := zm(t, c.Path, "work", "show", delivery.Work)
 	require.NoError(t, err)
 	require.Contains(t, out, delivery.Work)
+}
+
+// The hint is pasted from wherever the reader stands, so its cd has to reach the crew by itself.
+func TestOfflineDemoKeptHintRunsFromAnywhere(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	tmp := filepath.Join(t.TempDir(), "it's a temp")
+	require.NoError(t, os.Mkdir(tmp, 0o755))
+	t.Setenv("TMPDIR", tmp)
+	out, _, err := zm(t, filepath.Join(tmp, "never-read.yaml"), "demo", "--keep")
+	require.NoError(t, err)
+	_, hint, ok := strings.Cut(out, "To look inside run\n")
+	require.True(t, ok, out)
+	require.Contains(t, hint, "zmina --crew ./crew.yaml work show W-1")
+	script := strings.Replace(hint, "zmina --crew", "test -f ./crew.yaml; : --crew", 1)
+	sh := exec.Command("/bin/sh", "-ec", script)
+	sh.Dir = t.TempDir()
+	page, err := sh.CombinedOutput()
+	require.NoError(t, err, string(page))
+	require.Contains(t, string(page), "12 January 2031")
 }
 
 func TestOfflineDemoCleansDefaultAndFailedRuns(t *testing.T) {
