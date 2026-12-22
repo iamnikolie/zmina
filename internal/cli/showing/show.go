@@ -89,7 +89,7 @@ func normalID(s string) (string, error) {
 	m := anyIDRe.FindStringSubmatch(strings.TrimSpace(s))
 	if m == nil {
 		if w := workIDRe.FindStringSubmatch(strings.TrimSpace(s)); w != nil {
-			return "", fmt.Errorf("W-%s is a work: zmina work show W-%s", w[1], w[1])
+			return "", fmt.Errorf("a work has its own command: zmina work show W-%s", w[1])
 		}
 
 		return "", fmt.Errorf("%q is no id zmina knows: %s", s, idFamilies)
