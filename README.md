@@ -36,22 +36,23 @@ zmina doctor              # check the setup
 zmina ls
 ```
 
-Day to day, once the crew file has a `dev` role and an `api` repository:
+Day to day (`api` is a clone in the crew file's `dir`, your home folder by default):
 
 ```
-zmina task new dev --repo api --worktree "fix the login"
+zmina seat add dev --about "code in any repo"
+zmina task new dev --repo api --worktree "fix the login"   # prints the command that starts dev on it
 zmina task park T-14 --note "tests left"   # what remains goes to the later list (an idle role is released so)
 zmina later take L-3 dev --resume          # back to work, in the role's own conversation
 zmina remind morning "the site is still on hold"      # on your todo, and a push, at the work day's start
-zmina sleep dev --until "tomorrow 10:00" --note -     # down holding its tasks; wakes on its conversation, told
+zmina down dev --until "tomorrow 10:00"               # down holding its tasks; wakes on its conversation, told
 zmina log --since 12h
-zmina --config ops note --from mr-watch --if-up "!35 — 4 new threads"   # a job signals the dispatcher
+zmina --config ops send dispatcher --when-idle --from mr-watch --if-up "!35 — 4 new threads"   # a job's signal
 zmina watch ls            # detectors the ticker runs (watch: in the crew file), e.g. GitLab MR reviews
 zmina ui                  # one live page for every crew: what you hold, what to answer, what goes
 zmina limits              # how full the Claude and Codex plans are, and what the crew does as a window fills
 zmina route --kind review --of T-14          # which seat the crew file's routes give a piece of work
 zmina plugin ls           # programs told of what reaches you, so a chat bridge can carry your answer back
-zmina tell box-ops/ops "the dump is ready"   # a crew on another machine or user (zmina node), no hub
+zmina send box-ops/ops "the dump is ready"   # a crew on another machine or user (zmina node), no hub
 ```
 
 Reference: `zmina skill` (`internal/reference/skill/skill_*.md`, one file a section, embedded in the binary). An example crew with five roles
@@ -175,13 +176,13 @@ trust.
 
 ## When something is off
 
-`zmina doctor` (setup), `zmina ls` (first line: when the ticker last beat), `zmina explain <role>`
-(why a role's status is what it is: which source decided, what lost, what holds its queue), `zmina queue ls`
-(what waits, what failed), `zmina rotation ls` (how each restart of a role into a fresh
-conversation went; `zmina rotation abort <role>` puts it back on the old one, `zmina rotation retry <role>`
-hands its context again), `zmina log --since 12h` (what happened), `zmina state recover` (a
-state file zmina cannot read), `zmina lock` (who holds the state lock while a command hangs),
-`zmina stop` / `zmina start` (the whole shift).
+`zmina doctor` (setup), `zmina ls` (first line: when the ticker last beat), `zmina peek <role> --why`
+(why a role's status is what it is: which source decided, what lost, what holds its queue), `zmina lines ls`
+(what waits, what failed), `zmina sys rotation ls` (how each restart of a role into a fresh
+conversation went; `zmina sys rotation abort <role>` puts it back on the old one, `zmina sys rotation retry <role>`
+hands its context again), `zmina log --since 12h` (what happened), `zmina sys state recover` (a
+state file zmina cannot read), `zmina sys lock` (who holds the state lock while a command hangs),
+`zmina down --shift` / `zmina up --shift` (the whole shift).
 
 ## License
 
@@ -203,5 +204,5 @@ Node certificates last a year by default (`zmina node renew`), and `zmina node r
 For private access through Tailscale, use the existing UI token and a tailnet listener or a private reverse proxy
 with WebSocket support. Update the gateway, worker and relays to this version.
 
-CLI equivalents: `zmina terminal ls <node> --json` and
-`zmina terminal attach <role> --node <node> --crew-key default`.
+CLI equivalents: `zmina attach --node <node> --json` and
+`zmina attach <role> --node <node> --crew-key default`.

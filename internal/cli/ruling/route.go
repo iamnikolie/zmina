@@ -97,18 +97,6 @@ func (a *area) writeRoute(d route.Decision, ask assign.RouteAsk, asked string, e
 	return nil
 }
 
-// crewArgs are the flags that aim a printed command at the crew this one was aimed at; none for the default crew.
-func (a *area) crewArgs() string {
-	switch {
-	case a.CrewFile != "":
-		return " --crew " + cli.ShellWord(a.CrewFile)
-	case a.Config != "":
-		return " --config " + cli.ShellWord(a.Config)
-	}
-
-	return ""
-}
-
 // routeCommands are the command lines that carry the answer out, ready to run.
 func (a *area) routeCommands(d route.Decision, ask assign.RouteAsk, asked string) []string {
 	text := txt.QuoteArg("…")
@@ -116,7 +104,7 @@ func (a *area) routeCommands(d route.Decision, ask assign.RouteAsk, asked string
 		text = txt.QuoteArg(asked)
 	}
 
-	zmina := "zmina" + a.crewArgs()
+	zmina := "zmina" + a.CrewArgs()
 
 	switch d.Action {
 	case route.ActionTell:

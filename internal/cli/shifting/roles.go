@@ -644,7 +644,7 @@ func (a *area) upCommand() *cobra.Command {
 					r, _ := s.Role(n)
 
 					// Said once the lock is let go and a resumed start has had its moment: see below.
-					st := upStart{name: n, resumed: s.Resumed(n) != "", lines: fmt.Sprintf("%s up as %s · zmina attach %s\n", n, r.Session, n)}
+					st := upStart{name: n, resumed: s.Resumed(n) != "", lines: fmt.Sprintf("%s up as %s · zmina%s attach %s\n", n, r.Session, a.CrewArgs(), n)}
 
 					if t.ID != "" {
 						st.lines += fmt.Sprintf("%s conversation: %s\n", n, mode)

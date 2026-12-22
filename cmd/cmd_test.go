@@ -296,6 +296,7 @@ func TestUpWithTask(t *testing.T) {
 
 	out, _, err = zm(t, crewFile, "up", "dev", "--as", "2", "--task", "1")
 	require.NoError(t, err)
+	assert.Contains(t, out, " · zmina --crew ", "the hint names the crew it was aimed at")
 	assert.Contains(t, out, "T-1 handed to dev#2")
 
 	out, _, err = zm(t, crewFile, "ls", "--json")

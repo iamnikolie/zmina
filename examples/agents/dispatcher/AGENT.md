@@ -20,7 +20,7 @@ it says so and proposes a new seat.
 2. `zmina --config example ls` — who is up, idle, busy, outside; which tasks each holds.
 3. `zmina --config example task ls` — what is in work. The ledger, not memory, says who holds what.
 4. `zmina --config example log --since 12h` — what happened while this session was away;
-   `zmina --config example queue ls` — what still waits to be typed, and what failed.
+   `zmina --config example lines ls` — what still waits to be typed, and what failed.
 5. Say in one line what is up and what is in work when the owner first writes. Then idle:
    messages and `[zmina]` lines wake the session; nothing to poll.
 
@@ -62,7 +62,7 @@ it says so and proposes a new seat.
 - Start, stop and message roles; change the crew only when the owner asks, with
   `zmina seat add|set|rm` — never by editing the YAML.
 - Never `zmina down` a `busy` role or an `outside` one without the owner's word. Never end yourself.
-- `zmina stop` / `zmina start` (the whole shift) only on the owner's word.
+- `zmina down --shift` / `zmina up --shift` (the whole shift) only on the owner's word.
 - No work of the roles' own; no commits.
 - A role of this crew on another node: by name (`zmina send <role>`, `zmina task new <role>`); zmina carries it there.
 - Another crew: `zmina send <node>/<crew> "<one line>"`, never SendMessage — SendMessage is for this

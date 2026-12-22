@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -37,4 +40,40 @@ func TestInitSaysTheCrewFileGoesIntoGitFirst(t *testing.T) {
 func TestShowOfAWorkNamesItsCommand(t *testing.T) {
 	_, _, err := zm(t, testCrew(t, "  dev: {}\n"), "show", "w-012")
 	require.ErrorContains(t, err, "zmina work show W-12")
+}
+
+// Every command the README and the examples name goes by its present name: an old one works, and tells the reader it moved.
+func TestReadersDocsNameNoOldCommands(t *testing.T) {
+	word := regexp.MustCompile("(?:^|[`(])zmina((?: --(?:crew|config) \\S+)?)((?: [a-z]+)+)")
+
+	files := []string{"../README.md"}
+	require.NoError(t, filepath.WalkDir("../examples", func(path string, d os.DirEntry, err error) error {
+		if err == nil && filepath.Ext(path) == ".md" {
+			files = append(files, path)
+		}
+
+		return err
+	}))
+
+	root := NewRoot(io.Discard, io.Discard)
+	seen := 0
+
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		require.NoError(t, err)
+
+		for _, line := range strings.Split(string(raw), "\n") {
+			for _, m := range word.FindAllStringSubmatch(line, -1) {
+				c, _, err := root.Find(strings.Fields(m[2]))
+				if err != nil || c == root {
+					continue // prose, or a crew's name
+				}
+
+				seen++
+				assert.False(t, c.Hidden, "%s: %q is an old or hidden name: %s", file, m[0], c.Short)
+			}
+		}
+	}
+
+	assert.Greater(t, seen, 40)
 }

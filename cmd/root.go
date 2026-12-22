@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -17,8 +19,24 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli/running"
 )
 
-// version is stamped at link time (-X github.com/iamnikolie/zmina/cmd.version=…).
+// version is stamped at link time (-X github.com/iamnikolie/zmina/cmd.version=…); go install stamps none, see init below.
 var version = "dev"
+
+func init() {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		version = moduleVersion(version, info)
+	}
+}
+
+// moduleVersion is the version of a binary go install built from a published module. A build from a checkout has no
+// module sum and stays what the linker stamped.
+func moduleVersion(stamped string, info *debug.BuildInfo) string {
+	if stamped != "dev" || info.Main.Sum == "" {
+		return stamped
+	}
+
+	return strings.TrimPrefix(info.Main.Version, "v")
+}
 
 // app is one run of the command line as cmd composes it: the run (cli.App) the root and every area's commands share
 // (docs/cli-layers.md).
