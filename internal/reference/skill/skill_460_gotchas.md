@@ -147,6 +147,11 @@ begins on it, and is told nothing. A seat that has it (its packet was submitted 
 live conversation) and is up on that conversation is told once, as a line it acks: `[zmina] T-1 is dropped by dispatcher:
 <note>. Stop work on it at a safe point and leave its worktree as it is; …`; nothing interrupts its turn, and the dropper
 reads `zmina: dev is told T-1 is dropped` on stderr. A drop of a dropped task, or one the seat made itself, tells nothing.
+
+**A task given to another role.** `task set <id> --role <other>` while the seat that has the task still runs tells that seat
+to stop, once, as a line it acks, and warns whoever moved it: a busy seat reads the line only when it can, and until then
+both may work in the one worktree. `zmina down <old role>` ends it now. A seat that died, never had the packet or gave the
+task away itself is told nothing.
 While it is dropped, `task done`, `task set <id> done` and `task result` are refused with who dropped it, when and why, from
 anyone, `--force` too: no check runs and no review is made; `task accept` of its packet says it is dropped, and `task handoff
 --queue` refuses it. Reopened (`task set <id> open`, here or by the lead from another node), it is handed to its seat again as a

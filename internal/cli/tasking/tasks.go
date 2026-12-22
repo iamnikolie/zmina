@@ -1404,6 +1404,7 @@ func (a *area) setTask(id string, st task.State, o taskChange) error {
 		assign.TellFull(a.Err, s, assign.RolePick{Full: full}, t)
 
 		delivery.AfterDrop(a.Err, s, was, t)
+		delivery.AfterMove(a.Err, s, was, t, a.CrewArgs())
 
 		// Reopened for its own instance, which runs another conversation now: it waits for that one to go down (said once).
 		waits := kept && t.State == task.Open && s.Spent()[t.Role] == t.ID

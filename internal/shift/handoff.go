@@ -453,17 +453,7 @@ func (s *Shift) TaskDropped(was, t task.Task) (told string, err error) {
 
 	// A seat that dropped the task itself knows.
 	d := was.Delivery
-	if d == nil || d.Role == "" || !s.State.Role(d.Role).Up || t.Closed != nil && t.Closed.By == d.Role {
-		return "", nil
-	}
-
-	has := !d.SentAt.IsZero() || !d.AcceptedAt.IsZero() || s.onItsWay(d.Role, d.Line)
-	if !has {
-		return "", nil
-	}
-
-	// A seat that runs another conversation now (it went down after the task and started on another) has nothing of it.
-	if live := s.session(d.Role); live != nil && d.Session != "" && live.SessionID != d.Session {
+	if !s.hasTask(d) || t.Closed != nil && t.Closed.By == d.Role {
 		return "", nil
 	}
 
@@ -478,6 +468,59 @@ func (s *Shift) TaskDropped(was, t task.Task) (told string, err error) {
 	s.log(d.Role, "queued", "", line)
 
 	return d.Role, nil
+}
+
+// hasTask reports whether the seat of hand-out d is up and has it: the line was submitted to it, it accepted it, or the
+// line is on its way.
+func (s *Shift) hasTask(d *task.Delivery) bool {
+	if d == nil || d.Role == "" || !s.State.Role(d.Role).Up {
+		return false
+	}
+
+	if d.SentAt.IsZero() && d.AcceptedAt.IsZero() && !s.onItsWay(d.Role, d.Line) {
+		return false
+	}
+
+	// A seat that runs another conversation now (it went down after the task and started on another) has nothing of it.
+	live := s.session(d.Role)
+
+	return live == nil || d.Session == "" || live.SessionID == d.Session
+}
+
+// TaskMoved tells the seat that has a task given to another role to stop: both would work in the one worktree. was is the
+// task before the change, t after it. Nothing is said to a seat that gave the task away itself, never had it, or does not
+// run any more (it died, and the task goes on elsewhere). told is the seat told, "" when none was.
+func (s *Shift) TaskMoved(was, t task.Task) (told string, err error) {
+	d := was.Delivery
+	if !was.State.Active() || !t.State.Active() || was.Role == t.Role || !s.hasTask(d) || d.Role == t.Role || d.Role == s.By {
+		return "", nil
+	}
+
+	if _, err := s.Role(d.Role); err != nil {
+		return "", fmt.Errorf("%s was not told %s is %s's now: %w", d.Role, t.ID, t.Role, err)
+	}
+
+	if !s.has(d.Role) {
+		return "", nil
+	}
+
+	// Past a full queue too, as a drop is.
+	line, _ := s.trackLine(d.Role, MovedLine(t, s.By))
+	s.enqueue(d.Role, line, Facts{From: "zmina", Task: t.ID})
+	s.log(d.Role, "queued", "", line)
+
+	return d.Role, nil
+}
+
+// MovedLine is the line that tells the seat that had task t that it is another role's now, given by by.
+func MovedLine(t task.Task, by string) string {
+	line := "[zmina] " + t.ID + " is " + t.Role + "'s now"
+	if by != "" {
+		line += ", given by " + by
+	}
+
+	return line + ". Stop work on it at a safe point, commit nothing more and leave its worktree as it is: " + t.Role +
+		" works there. zmina task done and task result on it are refused from you."
 }
 
 // DroppedLine is the line that tells the seat holding task t that t was dropped: who dropped it and why, what to do now, and
