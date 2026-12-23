@@ -28,7 +28,7 @@ import (
 // 2.1.224). An empty bound is no bound.
 var (
 	claudeCodeTested = versionRange{min: "2.1.224", max: "2.1.357"}
-	codexTested      = versionRange{max: "0.178.0"}
+	codexTested      = versionRange{max: "0.180.0"}
 )
 
 // versionTimeout is how long doctor waits for `<cli> --version`; versionWaitDelay how long after that for the output

@@ -599,7 +599,11 @@ in local Codex config/profile files is an upstream client configuration error, n
 refuses with a scoped `attach <role> --raw` command: a dedicated server cannot share the live thread with
 the native TUI. To change transport, stop the role and its copies first, select `shared`, start the daemon
 in the same Codex home and start the role again. Bridge console commands: `/compact`, `/clear`,
-`/exit`. Approvals show the request details: type `y`, `n` or `cancel`, then Enter. Other server requests
+`/exit`. Approvals show the request details: type `y`, `n` or `cancel`, then Enter. From 0.180 Codex answers the
+approvals of a `workspace-write` role by itself (`approvals_reviewer: auto_review`) when no configuration names a
+reviewer; the bridge therefore starts and resumes its thread with `approvals_reviewer = "user"`, so they are asked here.
+To let Codex review them, set `approvals_reviewer = "auto_review"` in the role's profile or in `<codex_home>/config.toml`:
+a reviewer named there is kept. Restart a role for it to reach its thread. Other server requests
 require their explicit JSON result. Queued tasks wait while a request is open; they never answer it.
 `down --clear` discards the console draft and exits even while a request is pending.
 

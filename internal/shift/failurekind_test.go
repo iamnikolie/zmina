@@ -138,6 +138,8 @@ func TestClassifyFailure(t *testing.T) {
 			text: "Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again."},
 		{name: "Codex: an authentication session to redo", kind: KindAccount,
 			text: "Your authentication session could not be refreshed automatically. Please log out and sign in again."},
+		{name: "Codex: a sign-in too weak for the request", kind: KindAccount,
+			text: "Sign in again with a passkey or SSO, then reconnect the app and retry."},
 		{name: "billing_error type", text: `API Error: 400 {"type":"error","error":{"type":"billing_error","message":"x"}}`, kind: KindAccount},
 		{name: "login by code", code: "authentication_failed", text: "Invalid API key · Please run /login", kind: KindAccount},
 		{name: "401 with authentication_error", kind: KindAccount,
