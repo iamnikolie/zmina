@@ -56,6 +56,9 @@ type runner struct {
 	model, tier, provider, trigger, from string
 	deliveryBody                         string
 	accountingTurns                      map[string]registry.Message
+	// resume is the thread openThread is about to start or resume; reviewer is who answers its approvals by the server's
+	// own configuration for the seat's dir, empty when nothing there names one.
+	resume, reviewer string
 }
 
 // Run serves a line-oriented console in tmux. Lifecycle comes from JSON-RPC, not screen heuristics.
@@ -236,8 +239,24 @@ func (r *runner) status(status string) error {
 	return nil
 }
 
+// openThread starts a thread, or resumes one, after it has read who answers approvals by the server's configuration.
+func (r *runner) openThread(resume string) error {
+	r.resume, r.reviewer = resume, ""
+	return r.call("config/read", map[string]any{"cwd": r.o.Dir})
+}
+
+// reviewerUser is Codex's approvals_reviewer that sends every approval to the client: the bridge console.
+const reviewerUser = "user"
+
 func (r *runner) startThread(resume string) error {
-	p := map[string]any{"cwd": r.o.Dir, "config": r.o.threadConfig()}
+	cfg := r.o.threadConfig()
+	// From 0.180 Codex answers the approvals of a workspace-write thread itself (auto_review) when no configuration names
+	// a reviewer. A seat's approvals are asked in the bridge, so the thread names it, unless the profile or the
+	// server's configuration chose one.
+	if _, chosen := cfg["approvals_reviewer"]; !chosen && r.reviewer == "" {
+		cfg["approvals_reviewer"] = reviewerUser
+	}
+	p := map[string]any{"cwd": r.o.Dir, "config": cfg}
 	if r.o.Model != "" {
 		p["model"] = r.o.Model
 	}
@@ -313,7 +332,7 @@ func (r *runner) input(line string) error {
 		if err := r.status("busy"); err != nil {
 			return err
 		}
-		return r.startThread("")
+		return r.openThread("")
 	}
 	if strings.HasPrefix(strings.TrimSpace(line), "/") {
 		fmt.Fprintln(r.out, "Supported commands: /compact, /clear, /exit")
@@ -385,14 +404,26 @@ func (r *runner) handle(m message) error {
 		method := r.pending[id]
 		delete(r.pending, id)
 		if len(m.Error) > 0 && string(m.Error) != "null" {
+			if method == "config/read" { // no answer is no choice: the approvals stay in the bridge
+				return r.startThread(r.resume)
+			}
 			return r.rpcError(method, m.Error)
 		}
 		switch method {
+		case "config/read":
+			var p struct {
+				Config struct {
+					Reviewer string `json:"approvals_reviewer"`
+				} `json:"config"`
+			}
+			_ = json.Unmarshal(m.Result, &p)
+			r.reviewer = p.Config.Reviewer
+			return r.startThread(r.resume)
 		case "initialize":
 			if err := r.enc.Encode(map[string]any{"method": "initialized", "params": map[string]any{}}); err != nil {
 				return err
 			}
-			return r.startThread(r.o.Resume)
+			return r.openThread(r.o.Resume)
 		case "thread/start", "thread/resume":
 			var p struct {
 				Model    string `json:"model"`
