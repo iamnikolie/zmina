@@ -77,7 +77,7 @@ func (a *area) todoCommand() *cobra.Command {
 
 	todoListFlags(c, &asJSON, &full, &all, &to)
 
-	c.AddCommand(a.todoAddCommand(), a.todoDecidedCommand(), a.todoLsCommand(), a.todoEditCommand(), a.todoAnswerCommand("yes"),
+	c.AddCommand(a.todoAddCommand(), a.todoDecidedCommand(), a.todoLsCommand(), a.todoEditCommand(), a.todoCheckedCommand(), a.todoAnswerCommand("yes"),
 		a.todoAnswerCommand("done"), a.todoAnswerCommand("answer"), a.todoAnswerCommand("park"),
 		a.todoAnswerCommand("ignore"), a.todoLiftCommand())
 
@@ -529,6 +529,12 @@ func (a *area) todoEditCommand() *cobra.Command {
 					changed = append(changed, "class "+string(ask.Class))
 				}
 
+				// A check was said of the words it read; the class and who it holds up are no part of them.
+				if ask.Checked != nil && slices.ContainsFunc(changed, saysTheAsk) {
+					ask.Checked = nil
+					changed = append(changed, "check cleared")
+				}
+
 				if len(changed) == 0 {
 					return errors.New("nothing to change: give --title, --text, --rec, --option, --reason, --blocks, --project or --decide")
 				}
@@ -666,6 +672,10 @@ func (a *area) todoList(asJSON, full, all bool, to string) error {
 				meta += " · entered by " + it.Entered
 			}
 
+			if it.Checked != nil {
+				meta += " · checked: " + it.Checked.Verdict
+			}
+
 			if !it.Until.IsZero() {
 				meta += " · " + todoflow.UntilClause(it.Until, s.Now(), s.Crew.Location())
 			}
@@ -691,6 +701,10 @@ func (a *area) todoList(asJSON, full, all bool, to string) error {
 			if it.Action != nil {
 				line += fmt.Sprintf(" · crew push %s to %s: %s there replaced by %s; its yes through a plugin allowed it, or zmina crew push %s",
 					it.Action.Crew, it.Action.Node, txt.Short12(it.Action.Target), txt.Short12(it.Action.Source), it.Action.Node)
+			}
+
+			if full && it.Checked != nil {
+				line += " · checked: " + it.Checked.Line(s.Crew.Location())
 			}
 
 			if full && len(it.Options) > 0 {

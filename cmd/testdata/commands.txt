@@ -875,6 +875,9 @@ zmina todo add runs
 zmina todo answer runs
   flag --by string=""
   flag --from string=""
+zmina todo checked runs
+  flag --evidence string=""
+  flag --verdict string=""
 zmina todo decided runs
   flag --branch string=""
   flag --draft string=""

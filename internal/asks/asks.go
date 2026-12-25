@@ -173,6 +173,38 @@ type Ask struct {
 	// one beat, asked as one look. An answer that drops (work.StuckDrops) drops each it names; keeping, the recommendation a
 	// lapse takes, leaves them as they are. Absent on every other ask, and on an older one, which read and behave as before.
 	Stuck []string `json:"stuck,omitempty"`
+	// Checked is what a role that did not ask found when it compared the ask with its source (todo checked). An edit of the
+	// ask's words clears it: it was said of the old ones. Absent on an ask nobody checked, and on an older one.
+	Checked *Checked `json:"checked,omitempty"`
+}
+
+// The verdicts of a check: the facts of the ask hold, they are wrong, or the source could not be read.
+const (
+	FactsHold    = "holds"
+	FactsWrong   = "wrong"
+	FactsUnknown = "unknown"
+)
+
+// Checked is one check of an ask against its source: the verdict, what was read and what it said, who read it and when.
+type Checked struct {
+	Verdict  string    `json:"verdict"`
+	Evidence string    `json:"evidence"`
+	By       string    `json:"by"`
+	At       time.Time `json:"at"`
+}
+
+// Line is the check in one line for whoever reads the ask; empty for an ask nobody checked.
+func (c *Checked) Line(loc *time.Location) string {
+	if c == nil {
+		return ""
+	}
+
+	word := map[string]string{FactsHold: "facts hold", FactsWrong: "facts are wrong", FactsUnknown: "could not be checked"}[c.Verdict]
+	if word == "" { // a verdict a newer zmina wrote
+		word = c.Verdict
+	}
+
+	return fmt.Sprintf("%s (%s, %s): %s", word, c.By, c.At.In(loc).Format("2 Jan 15:04"), c.Evidence)
 }
 
 // BudgetWeek is how far back a role's questions count against its ask_budget.

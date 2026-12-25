@@ -38,18 +38,20 @@ type ItemStep struct {
 
 // ItemAsk is an ask as the card shows it.
 type ItemAsk struct {
-	ID      string    `json:"id"`
-	Kind    string    `json:"kind"` // decision | check | decided
-	Title   string    `json:"title"`
-	Text    string    `json:"text"`
-	Rec     string    `json:"rec,omitempty"`
-	Reason  string    `json:"reason,omitempty"`
-	Instead string    `json:"instead,omitempty"`
-	Role    string    `json:"role,omitempty"`
-	Task    string    `json:"task,omitempty"`
-	Project string    `json:"project,omitempty"`
-	Open    bool      `json:"open"`
-	Created time.Time `json:"created"`
+	ID      string `json:"id"`
+	Kind    string `json:"kind"` // decision | check | decided
+	Title   string `json:"title"`
+	Text    string `json:"text"`
+	Rec     string `json:"rec,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	Instead string `json:"instead,omitempty"`
+	// Checked is what a role that did not ask found of its facts (todo checked).
+	Checked *asks.Checked `json:"checked,omitempty"`
+	Role    string        `json:"role,omitempty"`
+	Task    string        `json:"task,omitempty"`
+	Project string        `json:"project,omitempty"`
+	Open    bool          `json:"open"`
+	Created time.Time     `json:"created"`
 	// State is how the ask ended (open, done, yes, answered, parked, ignored); ClosedBy who closed it, empty when zmina
 	// did.
 	State    string `json:"state"`

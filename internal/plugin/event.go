@@ -127,6 +127,9 @@ type Event struct {
 	Lapses string `json:"lapses,omitempty"`
 	// Until is when the asker wants it answered by (RFC 3339; absent when it gave no time): todo add --until.
 	Until string `json:"until,omitempty"`
+	// Checked is what a role that did not ask found when it compared the ask with its source, in one line (todo checked);
+	// absent when nobody has.
+	Checked string `json:"checked,omitempty"`
 
 	// Plain is the ask said for the owner (absent until zmina's plain layer made it, which is soon after the ask opens).
 	// The same id told again with Plain where it had none is that text come, not a new item: a plugin shows it in place.
@@ -209,6 +212,8 @@ type Item struct {
 	Until time.Time
 	// Plain is the ask said for the owner; nil when it is not made yet.
 	Plain *PlainAsk
+	// Checked is the line of the check of its facts (empty: none).
+	Checked string
 	// Action is the action the ask runs on a yes (asks.ActionCrewPush), ActionSum the sum a yes names, Diff the difference it
 	// shows, already made plain and whole by the caller (empty when it is not); ActionOK says the plugin may say yes to it.
 	Action, ActionSum, Diff string
@@ -229,7 +234,8 @@ func offersAction(it Item) bool {
 func (b Builder) Item(kind string, it Item) Event {
 	ev := Event{V: Version, Event: kind, Lang: b.Lang, ID: it.ID, Role: b.clean(it.Role, roleMax), Title: b.clean(it.Title, TitleMax),
 		Text: b.clean(it.Text, TextMax), Note: b.clean(it.Note, NoteMax), Why: b.clean(it.Why, WhyMax), Reason: b.clean(it.Reason, ReasonMax),
-		Recommendation: b.clean(it.Rec, RecMax), Opened: stamp(it.Opened), Repeat: it.Repeat}
+		Recommendation: b.clean(it.Rec, RecMax), Opened: stamp(it.Opened), Repeat: it.Repeat,
+		Checked: b.clean(it.Checked, ReasonMax)}
 
 	// A reminder rings when it was set to: it has no class, even sent as an ask.
 	if kind != Reminder && !it.Reminder {
