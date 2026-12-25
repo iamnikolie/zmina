@@ -191,7 +191,7 @@ func (x *ItemIndex) Card(id string) ItemCard {
 
 		c.Found, c.Kind, c.Talk, c.Since = true, "ask", a.Role, a.Created
 		c.Ask = &ItemAsk{ID: a.ID, Kind: string(a.Kind), Title: a.Title, Text: a.Text, Rec: a.Rec, Reason: a.Reason,
-			Instead: a.Instead, Role: a.Role, Task: a.Task, Project: a.Project, Open: a.Open(), Created: a.Created,
+			Instead: a.Instead, Checked: a.Checked, Role: a.Role, Task: a.Task, Project: a.Project, Open: a.Open(), Created: a.Created,
 			State: string(a.State), ClosedBy: a.ClosedBy, Entered: a.Entered,
 			To: a.Addressee(), Rule: rulework.RuleWords(a)}
 		if c.Ask.Project == "" && a.Task != "" {

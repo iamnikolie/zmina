@@ -57,6 +57,8 @@ type Item struct {
 	Lapses time.Time `json:"lapses,omitzero"`
 	// Until is when the asker wants it answered by (todo add --until); zero when it gave no time.
 	Until time.Time `json:"until,omitzero"`
+	// Checked is what a role that did not ask found when it compared the ask with its source (todo checked).
+	Checked *asks.Checked `json:"checked,omitempty"`
 	// Holds is set on the ui page: something stands until the owner answers (a waiting task, a blocking ask).
 	Holds   bool      `json:"holds,omitempty"`
 	Created time.Time `json:"created"`
@@ -150,7 +152,7 @@ func TodoFor(c *crew.Crew, now time.Time, views []shift.View, to string, withHid
 			it := Item{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Rec: a.Rec,
 				Reason: a.Reason, Options: a.Options, Role: a.Role, Task: a.Task, Blocks: a.Blocks, Work: a.Work, Works: a.Stuck, Project: a.Project, Created: a.Created,
 				Security: a.Security, Decide: a.Decides(), ByAlarm: a.By == "alarm", Named: a.Title, Class: classOf(a), Action: a.Action,
-				Entered: a.Entered, Until: a.Until, Quiet: a.CompletionNotice()}
+				Entered: a.Entered, Until: a.Until, Checked: a.Checked, Quiet: a.CompletionNotice()}
 			if a.Task != "" && it.Waits() {
 				asked[a.Task] = len(items)
 			}

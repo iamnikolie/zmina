@@ -460,6 +460,7 @@ func (w *pluginWorld) itemFacts(it todolist.Item) plugin.Item {
 	return plugin.Item{ID: it.ID, Role: it.Role, Title: cmp.Or(it.Title, txt.Clip(cli.OneLine(it.Text), 80)), Text: it.Text, Note: it.Note, Why: why,
 		Reason: it.Reason, Rec: it.Rec, Options: it.Options, Opened: it.Created, Blocking: it.Blocks != "",
 		Check: it.Kind == "check", Later: it.Kind == "later", Class: it.Class, Lapses: it.Lapses, Until: it.Until,
+		Checked:  it.Checked.Line(c.Location()),
 		Reminder: it.Kind == "later" || it.ByAlarm}
 }
 
