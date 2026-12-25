@@ -2,7 +2,7 @@
 # keeps a structured status file; zmina reads that status first and the screen only for what the status does not say.
 # See claude.yaml for the fields.
 #
-# Tested against golden screens of the Codex bridge and Codex CLI 0.167 to 0.177.
+# Tested against golden screens of the Codex bridge and Codex CLI 0.167 to 0.180.
 
 rules:
   - id: codex.limit.notice

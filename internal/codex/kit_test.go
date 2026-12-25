@@ -112,6 +112,7 @@ func TestKitConfigIsLaidOverTheProfile(t *testing.T) {
 			"model":                  "kit-model",
 			"service_tier":           "flex",
 			"model_reasoning_effort": "high",
+			"approvals_reviewer":     "user",
 			"sandbox_mode":           "read-only",
 		}, msg.Params.Config, msg.Method)
 

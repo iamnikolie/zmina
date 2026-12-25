@@ -67,11 +67,13 @@ var (
 	pageRe = regexp.MustCompile(`<\s*(?:!doctype|html|head|body)\b|bad gateway|gateway time-?out|\bproxy\b|cloudflare|nginx`)
 
 	// The API can report low credit as a 400 invalid_request_error. Other
-	// account messages may simply be quoted from the rejected request.
-	creditRe     = regexp.MustCompile(`credit balance is too low|has reached its spend limit|quota exceeded\. check your plan`)
+	// account messages may simply be quoted from the rejected request. Codex's spend limit is a key's or an
+	// organization's ("has reached its spend limit", 0.174) or the gateway's ("You've reached your spend limit", 0.178).
+	creditRe     = regexp.MustCompile(`credit balance is too low|reached (?:its|your) spend limit|quota exceeded\. check your plan`)
 	accountWords = regexp.MustCompile(`invalid (?:x-)?api[ _-]?key|(?:api key|oauth token|token) (?:has )?(?:expired|been revoked)|` +
 		`expired api key|please run /login|issue with the selected model|` +
-		`\b(?:workspace is out of credits|hit your spend cap|(?:access token|authentication session) could not be refreshed)\b`)
+		`\b(?:workspace is out of credits|hit your spend cap|(?:access token|authentication session) could not be refreshed)\b|` +
+		`\bsign in again with a passkey or sso\b`)
 
 	// modelRe is an error body that names a model: the 404 of a model that is not there.
 	modelRe = regexp.MustCompile(`not_found_error.{0,120}\bmodel\b`)

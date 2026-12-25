@@ -36,6 +36,8 @@ func TestLifecycleAndSettings(t *testing.T) {
 	require.NoError(t, r.call("initialize", map[string]any{}))
 	response(t, r, `{}`)
 	assert.Contains(t, wire.String(), `"method":"initialized"`)
+	assert.Contains(t, wire.String(), `"method":"config/read"`)
+	response(t, r, `{"config":{}}`)
 	assert.Contains(t, wire.String(), `"method":"thread/resume"`)
 	assert.Contains(t, wire.String(), `"threadId":"saved-thread"`)
 	assert.Contains(t, wire.String(), `"sandbox":"read-only"`)
@@ -65,6 +67,58 @@ func TestLifecycleAndSettings(t *testing.T) {
 	assert.False(t, r.rec.Turn.Ended)
 	assert.True(t, r.rec.Turn.At.IsZero(), "a new turn clears the time of the last end")
 }
+
+// Codex 0.180 answers a workspace-write thread's approvals itself unless a configuration names the reviewer: the
+// bridge names the user on each start, resume and /clear, and leaves a reviewer the owner chose as it is.
+func TestApprovalsStayInTheBridgeUnlessTheOwnerChoseAReviewer(t *testing.T) {
+	for name, c := range map[string]struct {
+		profile      map[string]any
+		answer, want string
+	}{
+		"nobody chose":           {answer: `{"config":{"approvals_reviewer":null}}`, want: "user"},
+		"the home chose":         {answer: `{"config":{"approvals_reviewer":"auto_review"}}`},
+		"the profile chose":      {profile: map[string]any{"approvals_reviewer": "auto_review"}, answer: `{"config":{}}`, want: "auto_review"},
+		"the server cannot tell": {want: "user"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, wire, _ := testRunner(t)
+			r.o.Sandbox, r.o.Resume, r.o.Config = "workspace-write", "saved-thread", c.profile
+
+			opened := func(method string) {
+				t.Helper()
+				wire.Reset()
+				if c.answer != "" {
+					response(t, r, c.answer)
+				} else {
+					id, _ := json.Marshal(r.next)
+					require.NoError(t, r.handle(message{ID: id, Error: json.RawMessage(`{"code":-32601,"message":"no such method"}`)}))
+				}
+
+				var sent struct {
+					Method string `json:"method"`
+					Params struct {
+						Config map[string]any `json:"config"`
+					} `json:"params"`
+				}
+				require.NoError(t, json.Unmarshal(wire.Bytes(), &sent))
+				assert.Equal(t, method, sent.Method)
+				if c.want == "" {
+					assert.NotContains(t, sent.Params.Config, "approvals_reviewer")
+				} else {
+					assert.Equal(t, c.want, sent.Params.Config["approvals_reviewer"])
+				}
+			}
+
+			require.NoError(t, r.call("initialize", map[string]any{}))
+			response(t, r, `{}`)
+			opened("thread/resume")
+			response(t, r, `{"thread":{"id":"saved-thread"}}`)
+			require.NoError(t, r.input("/clear"))
+			opened("thread/start")
+		})
+	}
+}
+
 func TestApprovalNeverConsumesQueuedWork(t *testing.T) {
 	r, wire, out := testRunner(t)
 	r.turn = "t1"
