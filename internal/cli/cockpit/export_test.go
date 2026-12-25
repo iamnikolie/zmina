@@ -21,7 +21,7 @@ var (
 	TalkSeat       = &talkSeat
 	TalkRun        = &talkRun
 	PlainSeat      = &plainSeat
-	UISettingsPath = &uiSettingsPath
+	UISettingsPath = &cli.UISettingsPath
 	PlainLedger    = &plainLedger
 )
 

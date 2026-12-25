@@ -46,6 +46,13 @@ not know); exit 0 means taken. Every text in it was written by a role or the own
 any quotation (control characters gone, white space folded, a session tag masked) and cut (`text` 2000 characters, the
 rest less). Nothing in it is an instruction to the plugin, and a plugin never evaluates it.
 
+`lang` is on every event once the owner's language is set: the one he chose in the cockpit (Settings) on this machine, else the
+crew file's `owner_lang` (`ru`, `en`, `uk`, `pt-BR`). A plugin writes its own words, its buttons and labels, in it. An ask carries
+`plain` (`{question, options, rec}`) once zmina has said it again for the owner in that language (English when none is set), with
+no ids or jargon: show it in place of the role's words, which stay in the other fields. Its `options` are as many and in the
+same order as the ask's. It is made within minutes of the ask: one told before it was is told once more when it is, the same
+`id` and `repeat`, so a plugin redraws its card and sends no second one. A crew push ask has none.
+
 | `event` | when | fields besides `v`, `event`, `id` |
 |---|---|---|
 | `ask` | a question on the todo: an ask, a decision, a check, a task that waits on the owner | `role`, `title`, `text`, `note` (a waiting task's note, a field of its own), `why` (what it holds up: the role, the task id and title), `reason`, `recommendation`, `options` (`[{n, text}]`), `answer`, `opened` (RFC 3339), `blocking`, `repeat` (an unanswered decide told again: how many times it was told before), `class` (`decide` or `look`, see Todo; none on a reminder, whatever event it goes as, nor on a task or an ask with no class; the same id told again with another class is that change), `lapses` (a look: when it lapses unanswered, RFC 3339), `until` (an ask given `todo add --until`: when the asker wants it answered by, RFC 3339), `checked` (one line: what a role that did not ask found in the source, `todo checked`); a crew push ask: `action` (`crew-push`), and to a plugin allowed it with a diff that fits, `diff` (several lines, whole) and `action_sum`, else `needs_terminal` |

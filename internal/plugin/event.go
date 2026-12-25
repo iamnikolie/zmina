@@ -60,6 +60,15 @@ const (
 	zminaBinary = "zmina"
 )
 
+// PlainAsk is an ask said for the owner in his language, as zmina's plain layer made it: the question with only the
+// context he needs, each option again in a few words (as many, in the same order as Options), and the recommendation
+// with its why in one line. A plugin shows it in place of the role's words, which stay in Title and Text.
+type PlainAsk struct {
+	Question string   `json:"question"`
+	Options  []string `json:"options,omitempty"`
+	Rec      string   `json:"rec,omitempty"`
+}
+
 // Option is one choice: the asker's own (an ask's --option) or a dialog's numbered one.
 type Option struct {
 	N      int    `json:"n"`
@@ -89,7 +98,10 @@ type Event struct {
 	V     int    `json:"v"`
 	Event string `json:"event"`
 	// Test marks an event `zmina plugin test` made up: nothing is behind it.
-	Test bool   `json:"test,omitempty"`
+	Test bool `json:"test,omitempty"`
+	// Lang is the language the owner reads (ru, en, uk, pt-BR), as he set it in zmina; absent when he set none. A plugin
+	// writes its own words in it. The role's texts are in whatever language the role wrote; Plain is in this one.
+	Lang string `json:"lang,omitempty"`
 	ID   string `json:"id"`
 	Role string `json:"role,omitempty"`
 
@@ -118,6 +130,10 @@ type Event struct {
 	// Checked is what a role that did not ask found when it compared the ask with its source, in one line (todo checked);
 	// absent when nobody has.
 	Checked string `json:"checked,omitempty"`
+
+	// Plain is the ask said for the owner (absent until zmina's plain layer made it, which is soon after the ask opens).
+	// The same id told again with Plain where it had none is that text come, not a new item: a plugin shows it in place.
+	Plain *PlainAsk `json:"plain,omitempty"`
 
 	// A dialog: the question on the role's screen, and the task the role holds. Prompt says what it is, permission (a tool's
 	// approval: Tool and Subject are the call, what is being approved), question or turn (on no screen: the role ended its turn on
@@ -166,7 +182,9 @@ func (e Event) Line() []byte {
 // plugin's name, which the answer argv carry.
 type Builder struct {
 	Crew, Plugin string
-	Clean        func(text string, n int) string
+	// Lang is the language the owner reads (Event.Lang).
+	Lang  string
+	Clean func(text string, n int) string
 }
 
 // Item is something on the owner's todo.
@@ -192,6 +210,8 @@ type Item struct {
 	Lapses   time.Time
 	// Until is when the asker wants it answered by (zero: no time given).
 	Until time.Time
+	// Plain is the ask said for the owner; nil when it is not made yet.
+	Plain *PlainAsk
 	// Checked is the line of the check of its facts (empty: none).
 	Checked string
 	// Action is the action the ask runs on a yes (asks.ActionCrewPush), ActionSum the sum a yes names, Diff the difference it
@@ -212,7 +232,7 @@ func offersAction(it Item) bool {
 
 // Item is the event of a todo item as kind: Ask, Blocking or Reminder.
 func (b Builder) Item(kind string, it Item) Event {
-	ev := Event{V: Version, Event: kind, ID: it.ID, Role: b.clean(it.Role, roleMax), Title: b.clean(it.Title, TitleMax),
+	ev := Event{V: Version, Event: kind, Lang: b.Lang, ID: it.ID, Role: b.clean(it.Role, roleMax), Title: b.clean(it.Title, TitleMax),
 		Text: b.clean(it.Text, TextMax), Note: b.clean(it.Note, NoteMax), Why: b.clean(it.Why, WhyMax), Reason: b.clean(it.Reason, ReasonMax),
 		Recommendation: b.clean(it.Rec, RecMax), Opened: stamp(it.Opened), Repeat: it.Repeat,
 		Checked: b.clean(it.Checked, ReasonMax)}
@@ -242,6 +262,19 @@ func (b Builder) Item(kind string, it Item) Event {
 	}
 
 	ev.Answer = b.answer(it, ev.Options)
+
+	if p := it.Plain; p != nil && p.Question != "" {
+		pa := &PlainAsk{Question: b.clean(p.Question, TextMax), Rec: b.clean(p.Rec, RecMax)}
+		for i, o := range p.Options {
+			if i == OptionsMax {
+				break
+			}
+
+			pa.Options = append(pa.Options, b.clean(o, OptionMax))
+		}
+
+		ev.Plain = pa
+	}
 
 	// An action shows its diff whole with its yes, or neither: what cannot be read here is said yes to in a terminal.
 	if it.Action != "" {
@@ -353,7 +386,7 @@ func permissionUnsure(d DialogFacts) bool { return d.Prompt == "permission" && !
 // Dialog is the event of a question on a role's screen.
 func (b Builder) Dialog(d DialogFacts) Event {
 	id := EventDialogID(d.Role, d.ID, d.Nonce)
-	ev := Event{V: Version, Event: Dialog, ID: id, Role: b.clean(d.Role, roleMax), Question: b.clean(d.Question, TextMax),
+	ev := Event{V: Version, Event: Dialog, Lang: b.Lang, ID: id, Role: b.clean(d.Role, roleMax), Question: b.clean(d.Question, TextMax),
 		Prompt: b.clean(d.Prompt, roleMax), Tool: b.clean(d.Tool, roleMax), Subject: b.clean(d.Subject, SubjectMax),
 		Task: b.clean(d.Task, roleMax), TaskTitle: b.clean(d.TaskTitle, TitleMax), SubjectCut: d.SubjectCut, SubjectChecked: d.SubjectChecked,
 		NeedsTerminal: d.Multi || d.SubjectCut || permissionUnsure(d) || d.Prompt == PromptWaiting}
@@ -402,7 +435,7 @@ type Closure struct {
 
 // Answered is the event that says an item or dialog the plugin was told of is closed.
 func (b Builder) Answered(c Closure) Event {
-	return Event{V: Version, Event: Answered, ID: c.ID, For: c.For, How: c.How, By: b.clean(c.By, roleMax),
+	return Event{V: Version, Event: Answered, Lang: b.Lang, ID: c.ID, For: c.For, How: c.How, By: b.clean(c.By, roleMax),
 		Text: b.clean(c.Text, AnswerMax), Closed: stamp(c.At)}
 }
 

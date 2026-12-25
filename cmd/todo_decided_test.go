@@ -19,6 +19,8 @@ import (
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/cli/running"
 	"github.com/iamnikolie/zmina/internal/later"
+	"github.com/iamnikolie/zmina/internal/plain"
+	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/todoflow"
 	"github.com/iamnikolie/zmina/internal/todolist"
@@ -672,4 +674,68 @@ func TestPluginsAreNotToldOfAQuietNotice(t *testing.T) {
 	list, _ := todolist.Todo(c, time.Now(), nil)
 	assert.True(t, slices.ContainsFunc(list, func(it todolist.Item) bool { return it.ID == "A-1" && it.Quiet }),
 		"the notice is on the owner's list")
+}
+
+// A plugin is given an ask's text for the owner once the plain layer made it from the ask as it reads now, in his language:
+// one made from another version of the ask, in another language, or with another count of options, is not given.
+func TestPluginsAreGivenTheTextForTheOwnerOnceItIsMade(t *testing.T) {
+	settings := filepath.Join(t.TempDir(), "ui-settings.json")
+	old := cli.UISettingsPath
+	cli.UISettingsPath = func() string { return settings }
+	t.Cleanup(func() { cli.UISettingsPath = old })
+
+	file := testCrew(t, "  dev: {}\n")
+	c := mustCrew(t, file)
+
+	_, _, err := zm(t, file, "todo", "add", "Old copies on the server", "--option", "delete 16", "--option", "keep all", "--rec", "delete 16", "--from", "hand")
+	require.NoError(t, err)
+
+	key := plugin.ItemKey("A-1")
+	look := func() *running.World {
+		w, err := running.Look(&cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard}, c, time.Now())
+		require.NoError(t, err)
+		require.Len(t, w.Things, 1)
+		assert.Equal(t, w.Plain[key] != nil, w.Things[0].Plain)
+
+		return w
+	}
+
+	w := look()
+	assert.Nil(t, w.Plain[key], "not made yet")
+
+	it := w.Items[key]
+	put := func(lang, title string, opts ...string) {
+		require.NoError(t, plain.In(c.StateDir()).Put(plain.Entry{Kind: plain.Ask, ID: "A-1", Lang: lang, At: time.Now(),
+			Print:    cli.PlainAskPrint(lang, title, it.Text, it.Rec, it.Reason, it.Options),
+			Question: "Видалити старі копії?", Options: opts, Rec: "видалити: місце закінчується"}))
+	}
+
+	require.NoError(t, os.WriteFile(settings, []byte(`{"lang":"uk"}`), 0o600))
+	assert.Equal(t, "uk", cli.OwnerLang(c))
+
+	put("uk", "another title", "видалити 16", "лишити всі")
+	assert.Nil(t, look().Plain[key], "made from another version of the ask")
+
+	put("uk", it.Title, "видалити 16")
+	assert.Nil(t, look().Plain[key], "an option short")
+
+	put("en", it.Title, "delete 16", "keep all")
+	assert.Nil(t, look().Plain[key], "in a language he does not read now")
+
+	put("uk", it.Title, "видалити 16", "лишити всі")
+
+	if p := look().Plain[key]; assert.NotNil(t, p) {
+		assert.Equal(t, []string{"видалити 16", "лишити всі"}, p.Options)
+	}
+
+	// Every event says the language; none set on this machine is the crew file's, and none there is none.
+	b := plugin.Builder{Plugin: "telegram", Lang: cli.OwnerLang(c)}
+	assert.Equal(t, "uk", b.Item(plugin.Ask, plugin.Item{ID: "A-1"}).Lang)
+	require.NoError(t, os.Remove(settings))
+
+	c.OwnerLang = "pt-BR"
+	assert.Equal(t, "pt-BR", cli.OwnerLang(c))
+
+	c.OwnerLang = ""
+	assert.Empty(t, cli.OwnerLang(c))
 }

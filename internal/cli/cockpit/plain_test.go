@@ -3,6 +3,7 @@ package cockpit
 import (
 	"context"
 	"encoding/json"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,11 +29,11 @@ func plainCrew(t *testing.T) (string, *crew.Crew) {
 	require.NoError(t, os.WriteFile(path, []byte("namespace: "+filepath.Join(home, "ns")+"\ndir: "+
 		filepath.Join(home, "work")+"\nowner_lang: ru\nroles:\n  dispatcher:\n  dev:\n"), 0o600))
 
-	oldSettings, oldLedger := uiSettingsPath, plainLedger
-	uiSettingsPath = func() string { return filepath.Join(home, "ui-settings.json") }
+	oldSettings, oldLedger := cli.UISettingsPath, plainLedger
+	cli.UISettingsPath = func() string { return filepath.Join(home, "ui-settings.json") }
 	plainLedger = func() plain.Ledger { return plain.Ledger{Path: filepath.Join(home, "plain-spend.json")} }
 
-	t.Cleanup(func() { uiSettingsPath, plainLedger = oldSettings, oldLedger })
+	t.Cleanup(func() { cli.UISettingsPath, plainLedger = oldSettings, oldLedger })
 
 	c, err := crew.Load(path)
 	require.NoError(t, err)

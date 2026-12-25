@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/iamnikolie/zmina/internal/cli"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,11 +34,11 @@ func newSaySpace(t *testing.T) *saySpace {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
-	oldSettings, oldLedger := uiSettingsPath, plainLedger
-	uiSettingsPath = func() string { return filepath.Join(home, "ui-settings.json") }
+	oldSettings, oldLedger := cli.UISettingsPath, plainLedger
+	cli.UISettingsPath = func() string { return filepath.Join(home, "ui-settings.json") }
 	plainLedger = func() plain.Ledger { return plain.Ledger{Path: filepath.Join(home, "plain-spend.json")} }
 
-	t.Cleanup(func() { uiSettingsPath, plainLedger = oldSettings, oldLedger })
+	t.Cleanup(func() { cli.UISettingsPath, plainLedger = oldSettings, oldLedger })
 
 	sp := &saySpace{path: filepath.Join(home, "crew.yaml")}
 	sp.crews = []usage.Crew{{Key: "default", Path: sp.path}}

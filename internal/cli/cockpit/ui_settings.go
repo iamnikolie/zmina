@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/cli"
 )
 
 // uiSettings are the owner's choices for the cockpit, kept across its restarts. Lang is the language work is said to him
@@ -28,9 +28,6 @@ var (
 	errUICapShape  = errors.New("plain_cap: dollars a day, from 0 to 50")
 )
 
-// uiSettingsPath is where they are kept; a variable so tests can move it.
-var uiSettingsPath = func() string { return crew.ExpandHome("~/.zmina/ui-settings.json") }
-
 // readUISettings is the settings as saved; none saved reads as the defaults.
 func readUISettings() uiSettings {
 	uiSettingsMu.Lock()
@@ -38,7 +35,7 @@ func readUISettings() uiSettings {
 
 	var s uiSettings
 
-	if b, err := os.ReadFile(uiSettingsPath()); err == nil {
+	if b, err := os.ReadFile(cli.UISettingsPath()); err == nil {
 		_ = json.Unmarshal(b, &s)
 	}
 
@@ -63,7 +60,7 @@ func writeUISettings(s uiSettings) error {
 	uiSettingsMu.Lock()
 	defer uiSettingsMu.Unlock()
 
-	path := uiSettingsPath()
+	path := cli.UISettingsPath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}

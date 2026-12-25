@@ -1,6 +1,7 @@
 package cockpit
 
 import (
+	"github.com/iamnikolie/zmina/internal/cli"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -12,9 +13,9 @@ import (
 
 func TestUISettingsLangIsSavedAndChecked(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ui-settings.json")
-	old := uiSettingsPath
-	uiSettingsPath = func() string { return path }
-	t.Cleanup(func() { uiSettingsPath = old })
+	old := cli.UISettingsPath
+	cli.UISettingsPath = func() string { return path }
+	t.Cleanup(func() { cli.UISettingsPath = old })
 
 	mux := http.NewServeMux()
 	uiSettingsRoutes(mux)
@@ -43,9 +44,9 @@ func TestUISettingsLangIsSavedAndChecked(t *testing.T) {
 
 func TestThePlainCapIsASettingKeptBesideTheLanguage(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ui-settings.json")
-	old := uiSettingsPath
-	uiSettingsPath = func() string { return path }
-	t.Cleanup(func() { uiSettingsPath = old })
+	old := cli.UISettingsPath
+	cli.UISettingsPath = func() string { return path }
+	t.Cleanup(func() { cli.UISettingsPath = old })
 
 	mux := http.NewServeMux()
 	uiSettingsRoutes(mux)
