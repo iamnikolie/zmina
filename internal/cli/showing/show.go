@@ -173,6 +173,7 @@ func itemText(c board.ItemCard, now time.Time) string {
 			string(q.Kind) + " for " + forWhom + " · " + state + " · " + txt.Age(now.Sub(c.Since)) + " · " + who,
 			txt.IfSet("asks: ", asks),
 			txt.IfSet("recommends: ", q.Rec),
+			txt.IfSet("checked: ", q.Checked.Line(time.Local)),
 			txt.IfSet("entered by: ", q.Entered),
 			txt.IfSet("closed by: ", closedBy(q)),
 			txt.IfSet("rule: ", q.Rule),
