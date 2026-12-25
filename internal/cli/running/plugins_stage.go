@@ -86,7 +86,7 @@ func (a *area) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 			w.items[key] = it
 
 			if it.Action == nil {
-				if p := cli.PlainAskOf(ps, lang, it); p != nil {
+				if p := plainAskOf(ps, lang, it); p != nil {
 					w.plain[key] = p
 				}
 			}
@@ -899,4 +899,15 @@ func taskRefOf(id string) string {
 	}
 
 	return ""
+}
+
+// plainAskOf is an ask's plain entry for a plugin: made from the ask as it reads now, passed, and with as many options; nil
+// when it is not.
+func plainAskOf(ps *plain.Store, lang string, it todolist.Item) *plugin.PlainAsk {
+	e, ok := ps.Fresh(plain.Ask, it.ID, cli.PlainAskPrint(lang, it.Title, it.Text, it.Rec, it.Reason, it.Options))
+	if !ok || !e.OK() || strings.TrimSpace(e.Question) == "" || len(e.Options) != len(it.Options) {
+		return nil
+	}
+
+	return &plugin.PlainAsk{Question: e.Question, Options: e.Options, Rec: e.Rec}
 }
