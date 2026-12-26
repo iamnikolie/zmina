@@ -50,5 +50,7 @@ var beatOrder = []cli.BeatStep{
 	{Name: "versions"},
 	{Name: "disk"},
 	{Name: "gocache"},
+	// What closed tasks left on this machine, and the crew's daily commands: started in a process of its own.
+	{Name: "cleanup", Crew: true},
 	{Name: "plugins", Crew: true},
 }

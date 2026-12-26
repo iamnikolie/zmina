@@ -51,6 +51,7 @@ context_max: %dk                     # a role idle with more than this in its co
 restart_at: %dk                      # a role holding a task this full restarts fresh from its checkpoint note
 restart_done: %dk                     # a role whose task closed, this full, restarts fresh: a session per task
 # worktree_gc: daily                   # once a day, remove the worktrees of closed tasks whose branch is merged
+# cleanup: {leftovers: {db: {list: "docker ps -a --format '{{.Names}}'", name: "db-t{task}", remove: "docker rm -v {name}"}}}  # once a day, remove what tasks closed a week ago left on this machine (zmina skill cleanup)
 # notify: [~/bin/push]                 # pushes what waits on you (and a role stuck on a dialog) to your phone; notify: off for none
 # later_sweep: {role: dispatcher}      # every 7d the ticker hands that role the parked items older than 14d to give each a verdict (default off)
 # courier: off                         # no resident courier beside the ticker: lines wait for the next beat (default on)

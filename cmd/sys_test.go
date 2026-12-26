@@ -10,10 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// sysPlumbing are the commands under zmina sys, each also kept under its old top-level name.
-var sysPlumbing = []string{"tick", "state", "lock", "retention", "sim", "context", "rotation"}
+// sysPlumbing are the commands under zmina sys. Each but cleanup, which never had one, is also kept under its old
+// top-level name.
+var sysPlumbing = []string{"tick", "state", "lock", "retention", "cleanup", "sim", "context", "rotation"}
 
-// zmina sys --help lists the seven; neither zmina --help nor zmina help all names sys or any of them.
+// zmina sys --help lists the eight; neither zmina --help nor zmina help all names sys or any of them.
 func TestSysListsThePlumbingAndNoHelpNamesIt(t *testing.T) {
 	out, err := zmHelp(t, "sys", "--help")
 	require.NoError(t, err)
@@ -28,6 +29,10 @@ func TestSysListsThePlumbingAndNoHelpNamesIt(t *testing.T) {
 	}
 
 	assert.ElementsMatch(t, sysPlumbing, names)
+
+	// cleanup was born under sys: no old top-level name runs it.
+	_, _, err = zm(t, testCrew(t, "  dev: {}\n"), "cleanup", "--dry-run")
+	require.ErrorContains(t, err, "unknown command")
 
 	for _, args := range [][]string{{"--help"}, {"help", "all"}} {
 		out, err := zmHelp(t, args...)

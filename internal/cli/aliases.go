@@ -35,6 +35,9 @@ func (a *App) AliasCommand(old string, to ...string) *cobra.Command {
 // AliasTo is the annotation an old name keeps its new command's words in, for findCommand.
 const AliasTo = "zmina-alias-to"
 
+// NoOldName is the annotation of a command under zmina sys that was never a top-level one: it gets no old name there.
+const NoOldName = "zmina-no-old-name"
+
 // FindCommand finds the command args name as root.Find does, going through an old name to the command it runs, the words
 // after it included: help rotation abort is the help of sys rotation abort. An old name parses no words itself, so Find stops
 // at it with the rest of them.

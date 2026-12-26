@@ -1,5 +1,5 @@
 // Package checkup is the area of zmina's checks on itself and its upkeep: zmina doctor, kit, the recovery report, the
-// demo and templates, and the beat's upkeep (retention, the version note, the disk, the Go build cache).
+// demo and templates, and the beat's upkeep (retention, the version note, the disk, the Go build cache, the daily cleanup).
 package checkup
 
 import (
@@ -37,6 +37,8 @@ func init() {
 	commands.AddBeat("versions", beat((*area).versionBeat))
 	commands.AddBeat("disk", beat((*area).diskBeat))
 	commands.AddBeat("gocache", beat((*area).goCacheBeat))
+	commands.AddUnder("sys", build((*area).cleanupCommand))
+	commands.AddBeat("cleanup", beat((*area).cleanupBeat))
 
 	// Checks that other areas' tests read on their own.
 	commands.AddCheck("rules", func(_ *cli.App, c *crew.Crew, _ *shift.State, add cli.Add) { checkRules(c, add) })

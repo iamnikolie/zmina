@@ -51,6 +51,10 @@ func (a *app) addCommands(root *cobra.Command, registries []*cli.Registry) {
 		panic(err)
 	}
 	for _, c := range sys.Commands() {
+		if c.Annotations[cli.NoOldName] != "" {
+			continue
+		}
+
 		root.AddCommand(a.AliasCommand(c.Name(), "sys", c.Name()))
 	}
 	// The old names kept for commands that moved or were renamed: each runs the new command.

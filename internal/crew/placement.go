@@ -39,6 +39,7 @@ var NodeKeys = []string{
 	"retired",
 	"moved_to",
 	"go_cache",
+	"cleanup",
 	"has",
 }
 
