@@ -56,7 +56,8 @@ zmina send box-ops/ops "the dump is ready"   # a crew on another machine or user
 ```
 
 Reference: `zmina skill` (`internal/reference/skill/skill_*.md`, one file a section, embedded in the binary). An example crew with five roles
-and their boot documents, ready to copy: `examples/`. A ready watch source: `contrib/disk-free.sh`.
+and their boot documents, ready to copy: `examples/`. Ready watch sources: `contrib/disk-free.sh`, `contrib/cli-probe/probe.sh`.
+One run that puts a build on every machine zmina runs on: `contrib/roll/roll.sh`.
 
 ## Mixed Claude, Codex and Antigravity crews
 
