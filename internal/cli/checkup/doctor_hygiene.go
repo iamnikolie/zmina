@@ -72,6 +72,7 @@ func checkHygiene(c *crew.Crew, st *shift.State, now time.Time, add func(name, l
 	}
 
 	doctor.CheckWorktrees(c, st, add)
+	checkCleanup(c, add)
 	doctor.CheckReview(c, add)
 	doctor.CheckReconcile(c, add)
 	checkRules(c, add)

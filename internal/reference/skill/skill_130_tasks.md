@@ -91,7 +91,8 @@ refusal names every unknown and every missing section at once and lists the role
 section "criteria"; missing "done", "artifacts"; the sections are: summary, done, artifacts`.
 
 **Daily sweep.** `worktree_gc: daily` in the crew file has the ticker run `zmina task gc` (never `--force`) at most
-once every 24 h: closed tasks whose branch is merged and worktree clean lose theirs, nothing else. The beat claims
+once every 24 h: closed tasks whose branch is merged and worktree clean lose theirs, nothing else. (What a task left
+outside its worktree, a container or a stand named after it, is `cleanup:`'s, see Cleanup.) The beat claims
 it and spawns `zmina _worktree-sweep` (output to the ticker's log, one pass at a time), with no deadline: a
 hung git call ends after a minute, its task kept, and the pass goes on. It locks per removal only. Each removal is a
 `worktree removed` event; the pass ends on a line and a `worktree-sweep` event counting removed and kept, by why; a

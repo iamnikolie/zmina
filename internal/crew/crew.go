@@ -518,6 +518,9 @@ type Crew struct {
 	// WorktreeGC is daily or off (the default): daily has the ticker run `zmina task gc` (never --force) once a
 	// day, so the worktrees of closed tasks whose branch is merged do not pile up.
 	WorktreeGC string `yaml:"worktree_gc"`
+	// Cleanup is the ticker's daily clearing of what the work leaves on this machine outside the worktrees: things
+	// named after a task that has been closed for a while, and the crew's own daily commands. Absent or off: off.
+	Cleanup *Cleanup `yaml:"cleanup"`
 	// LaterSweep is the ticker's own sweep of the parked list: a task for one role to give each stale item a verdict
 	// (see LaterSweep). Absent: off.
 	LaterSweep *LaterSweep `yaml:"later_sweep"`
@@ -1735,6 +1738,10 @@ func (c *Crew) resolveLearning() error {
 	}
 
 	if err := c.GoCache.check(); err != nil {
+		return err
+	}
+
+	if err := c.Cleanup.check(); err != nil {
 		return err
 	}
 

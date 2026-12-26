@@ -666,6 +666,9 @@ zmina space group=setup hidden runs
 zmina start group=setup hidden runs
 zmina state group=setup hidden runs
 zmina stop group=setup hidden runs
+zmina sys cleanup runs
+  flag --beat bool="false" bare="true"
+  flag --dry-run bool="false" bare="true"
 zmina sys context followup add runs
   flag --due string=""
   flag --source string=""

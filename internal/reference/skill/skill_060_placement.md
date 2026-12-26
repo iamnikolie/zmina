@@ -41,7 +41,7 @@ roles:
   and `seat move` refuse it. A machine that is no node of the file merges none.
 - **Per-node keys** sit under `nodes.<node>` and are merged over the top-level keys when that node loads the file:
   `prefix, claude, codex, antigravity, namespace, dir, agents, notify, notify_on, quiet_hours, plugins, drop_env, timezone, courier,
-  worktree_gc, lessons, spare, retired, moved_to, go_cache, has`. A key a node names replaces the crew's whole (a `notify` string over
+  worktree_gc, lessons, spare, retired, moved_to, go_cache, cleanup, has`. A key a node names replaces the crew's whole (a `notify` string over
   a list, a list over a string; `""` or `[]` says none), one it does not name stays; a key with nothing under it (`notify:`) is null and
   changes nothing. There are no per-node role keys: paths are the same on every node, and session names follow `prefix`.
   Anything else under a node (`roles`, `place`, `home`, a typo) is not per node: under **this node's** entry it is a **load
