@@ -84,7 +84,9 @@ file serves two machines with different homes. A string goes through `/bin/sh -c
 `notify:` as a list (its text, the last argument, is data and is never expanded).
 Ready source: `contrib/disk-free.sh` (filesystems under a free-space threshold, `df -P`; the
 fingerprint moves only when a breach starts or worsens by a step; its header has the watch entry
-and the flags).
+and the flags). Another: `contrib/cli-probe/probe.sh watch` (the doctor's warning that the installed
+Claude Code is newer than zmina was tried with, held back while a live probe finds zmina reads the
+release as it read the one before; its header has the watch entry).
 
 `gitlab-mr` (through `gl --config <gl_config> api`): the author's open MRs (matched by user id).
 Per MR, key `<project>!<iid>:review`: a thread counts when its last voice (the author, a reviewer,

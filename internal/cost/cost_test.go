@@ -47,7 +47,7 @@ func TestCost(t *testing.T) {
 	_, ok = p.Cost(registry.Message{Model: "claude-opus-9", Output: 1})
 	assert.False(t, ok, "an unknown model is unpriced")
 
-	for _, id := range []string{"claude-opus-5-6", "claude-opus-5-55", "claude-opus-5-5-fast"} {
+	for _, id := range []string{"claude-opus-5-7", "claude-opus-5-55", "claude-opus-5-5-fast"} {
 		_, ok = p.Find(id)
 		assert.False(t, ok, "%s is not a model the table has", id)
 	}
@@ -106,8 +106,10 @@ func TestBuiltinRates(t *testing.T) {
 
 	for model, want := range map[string][5]float64{
 		"claude-fable-5-1":  {10, 12.50, 20, 0.25, 50},
+		"claude-opus-5-6":   {4, 5, 8, 0.20, 20},
 		"claude-opus-5-5":   {4, 5, 8, 0.20, 20},
 		"claude-opus-5":     {5, 6.25, 10, 0.50, 25},
+		"claude-sonnet-5-6": {2, 2.50, 4, 0.10, 10},
 		"claude-sonnet-5-5": {2, 2.50, 4, 0.10, 10},
 		"claude-sonnet-5":   {2, 2.50, 4, 0.20, 10},
 		"claude-sonnet-4-6": {3, 3.75, 6, 0.30, 15},
