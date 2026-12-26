@@ -75,23 +75,26 @@ func Builtin() Table {
 		Models: map[string]Price{
 			// OpenAI standard short-context API rates, checked against https://developers.openai.com/api/docs/pricing.
 			// Unknown cache-write lifetime is deliberately not assigned a built-in price.
-			"gpt-6-astra":       openAIPrice(10, 50, 1),
-			"gpt-6.1-sol":       openAIPrice(2, 10, 0.10),
-			"gpt-6.1-terra":     openAIPrice(1, 5, 0.05),
-			"gpt-6-luna":        openAIPrice(0.10, 0.50, 0.01),
-			"gpt-5.6-sol":       openAIPrice(4, 20, 0.40),
+			"gpt-6-astra":   openAIPrice(10, 50, 1),
+			"gpt-6.1-sol":   openAIPrice(2, 10, 0.10),
+			"gpt-6.1-terra": openAIPrice(1, 5, 0.05),
+			"gpt-6-luna":    openAIPrice(0.10, 0.50, 0.01),
+			"gpt-5.6-sol":   openAIPrice(4, 20, 0.40),
+			// Claude rates, every row checked on 2026-12-26 against https://platform.claude.com/docs/en/about-claude/pricing.
 			"claude-fable-5-2":  fable52,
 			"claude-mythos-5-2": fable52,
 			"claude-fable-5-1":  r(10, 50, 0.25),
 			"claude-mythos-5-1": r(10, 50, 0.25),
 			"claude-fable-5":    r(10, 50, 1),
 			"claude-mythos-5":   r(10, 50, 1),
+			"claude-opus-5-6":   opus55,
 			"claude-opus-5-5":   opus55,
 			"claude-opus-5":     r(5, 25, 0.50),
 			"claude-opus-4-8":   r(5, 25, 0.50),
 			"claude-opus-4-7":   r(5, 25, 0.50),
 			"claude-opus-4-6":   r(5, 25, 0.50),
 			"claude-opus-4-5":   r(5, 25, 0.50),
+			"claude-sonnet-5-6": r(2, 10, 0.10),
 			"claude-sonnet-5-5": r(2, 10, 0.10),
 			"claude-sonnet-5":   r(2, 10, 0.20),
 			"claude-sonnet-4-6": r(3, 15, 0.30),
@@ -156,7 +159,7 @@ func (t Table) Age(now time.Time) time.Duration {
 }
 
 // Find is the price of a model id: the table's entry of that id, or of the model a dated snapshot is of
-// (claude-haiku-4-5-20251001). Nothing else is matched: claude-opus-5-6 is not claude-opus-5.
+// (claude-haiku-4-5-20251001). Nothing else is matched: claude-opus-5-7 is not claude-opus-5.
 func (t Table) Find(model string) (Price, bool) {
 	if p, ok := t.Models[model]; ok {
 		return p, true
