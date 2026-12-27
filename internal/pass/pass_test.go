@@ -340,6 +340,82 @@ func TestResultSaid(t *testing.T) {
 	assert.Empty(t, Result{}.Said())
 }
 
+// The pass asks between batches whether a newer zmina is installed. One that could not be started is said once, in its
+// console and in the crew's log, and the pass serves on: a line posted after it is still taken and acked.
+func TestRunAsksToRenewAndServesOnWhenTheNewOneDoesNotStart(t *testing.T) {
+	every := renewEvery
+	renewEvery = 20 * time.Millisecond
+
+	t.Cleanup(func() { renewEvery = every })
+
+	dir := t.TempDir()
+	z := &fakeZmina{}
+	o, _ := options(t, z, Answer{Summary: "ok"}, 0.01, nil)
+	o.Dir, o.Name, o.Poll, o.Now = dir, "crew-dispatcher", 10*time.Millisecond, time.Now
+
+	var (
+		mu     sync.Mutex
+		asked  int
+		logged []string
+	)
+
+	o.Renew = func() error {
+		mu.Lock()
+		defer mu.Unlock()
+
+		asked++
+
+		return errors.New("a newer zmina is installed and could not be started")
+	}
+	o.Log = func(event, detail string) {
+		mu.Lock()
+		defer mu.Unlock()
+
+		if event == "pass-renew" {
+			logged = append(logged, detail)
+		}
+	}
+
+	in, w := io.Pipe()
+
+	var out bytes.Buffer
+
+	sw := &syncWriter{w: &out}
+	done := make(chan error, 1)
+
+	go func() { done <- Run(o, in, sw) }()
+
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+
+		return asked >= 3
+	}, 2*time.Second, 10*time.Millisecond, "asked again and again while the pass idles")
+
+	reg := &codex.Registry{Dir: dir}
+	sess := reg.LiveByName("crew-dispatcher")
+	require.NotNil(t, sess)
+
+	_, err := bridge.Inbox{}.Post("", sess, "[zmina:tag1] [zmina] S-9 dev: idle (zmina S-9)")
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(z.called("ack", "S-9")) == 1 }, 2*time.Second, 10*time.Millisecond,
+		"the pass serves on")
+
+	_, err = io.WriteString(w, "/exit\n")
+	require.NoError(t, err)
+	require.NoError(t, <-done)
+	_ = w.Close()
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	sw.mu.Lock()
+	defer sw.mu.Unlock()
+
+	assert.Len(t, logged, 1, "said once in the crew's log while it lasts")
+	assert.Equal(t, 1, strings.Count(out.String(), "could not be started"), "and once in its console")
+}
+
 type syncWriter struct {
 	mu sync.Mutex
 	w  io.Writer

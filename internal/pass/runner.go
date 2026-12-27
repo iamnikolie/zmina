@@ -47,6 +47,10 @@ type Options struct {
 	Rules func() Rules
 	// Org reaches the organization's home: nil for a dispatcher of its own (ModeOwn), as before.
 	Org Org
+	// Renew is asked between batches, every renewEvery. When the zmina installed is no longer the program this pass
+	// runs it goes on as that one and does not return; it returns nil when there is nothing to do, and an error when the
+	// new program could not be started: the pass then serves on as it is, and says so once. nil never renews.
+	Renew func() error
 }
 
 // Seat runs the model once on a prompt held to a schema and returns its structured answer and cost.
@@ -172,6 +176,11 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 	// beat puts it on the owner's todo.
 	holdBroke := false
 
+	// renewAt is when Renew is asked next; renewBroke that its last answer was an error, said once while it lasts.
+	var renewAt time.Time
+
+	renewBroke := false
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -180,6 +189,23 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 			// An end that came with the tick wins: no batch is taken once the pass is to go.
 			if ctx.Err() != nil {
 				return nil
+			}
+
+			// A zmina installed since this pass started may read a crew file this one refuses (a key it does not know): the
+			// pass goes on as the new one here, between batches, and what waits in the inbox is the new one's to take.
+			if now := o.now(); o.Renew != nil && !now.Before(renewAt) {
+				renewAt = now.Add(renewEvery)
+
+				err := o.Renew()
+				if err != nil && !renewBroke {
+					fmt.Fprintln(out, "[zmina pass] "+err.Error())
+
+					if o.Log != nil {
+						o.Log("pass-renew", err.Error())
+					}
+				}
+
+				renewBroke = err != nil
 			}
 
 			text := takeAll(inbox, out)
@@ -252,6 +278,9 @@ func Run(o Options, input io.Reader, out io.Writer) error {
 // carryEvery is how often the pass of an organization's crew looks whether what it holds can go to home, or is its own
 // to act on.
 const carryEvery = 15 * time.Second
+
+// renewEvery is how often the pass asks whether a newer zmina was installed (Options.Renew); a var for the tests.
+var renewEvery = 15 * time.Second
 
 // takeAll takes every line that waits in the inbox, oldest first, marked taken as it goes, and returns them as one
 // batch without zmina's marks; "" when none waits.
