@@ -596,7 +596,7 @@ func (a *area) todoLsCommand() *cobra.Command {
 func todoListFlags(c *cobra.Command, asJSON, full, all *bool, to *string) {
 	c.Flags().BoolVar(asJSON, "json", false, "JSON output")
 	c.Flags().BoolVar(full, "full", false, "each item's whole text (default: its title, one line)")
-	c.Flags().BoolVar(all, "all", false, "also the decided items a shadow rule keeps off the list (it agreed, or its verdict is not in yet)")
+	c.Flags().BoolVar(all, "all", false, "also the decided items kept off the list: a shadow rule agreed or its verdict is not in yet, or the crew's checker found it to hold")
 	c.Flags().StringVar(to, "to", "", "a lead's list instead of the owner's: the questions its workers asked it")
 }
 

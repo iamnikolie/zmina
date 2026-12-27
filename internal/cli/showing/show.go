@@ -158,6 +158,7 @@ func itemText(c board.ItemCard, now time.Time) string {
 				txt.IfSet("decided: ", asks),
 				txt.IfSet("reason: ", q.Reason),
 				txt.IfSet("instead: ", q.Instead),
+				txt.IfSet("checked: ", q.Checked.Line(time.Local)),
 				txt.IfSet("to: ", q.To),
 				txt.IfSet("entered by: ", q.Entered),
 				txt.IfSet("closed by: ", closedBy(q)),
