@@ -1,4 +1,4 @@
-## Benchmark
+### Benchmark
 
 `zmina benchmark history --since 7d` reads this crew's terminal tasks created within the window and their attributed usage. Compare rows within a stratum only. Matching uses a hash of repository and project, kind, review depth and round, priority class, request length, criteria count and check presence. A stratum needs at least two role/model pairs. The report counts incomplete attribution, mixed roles or models and incomparable tasks separately. Shared usage is unallocated. Totals include closure minutes, done, passed checks, landed changes, verified reviews, verified and forwarded findings, priced dollars and missing prices. Completion is not evidence of quality or a causal effect of the model.
 

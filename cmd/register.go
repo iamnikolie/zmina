@@ -70,6 +70,8 @@ func (a *app) addCommands(root *cobra.Command, registries []*cli.Registry) {
 	if err := cli.CheckNamesOn(root); err != nil {
 		panic(err)
 	}
+
+	hideSetAside(root)
 }
 
 // groupRest lists under Setup every top-level command that is in no group.

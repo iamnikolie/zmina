@@ -1,4 +1,4 @@
-## Durable execution
+### Durable execution
 
 Use a stream for a task that can outlive a session. Start with a checkpoint. Store small, non-sensitive observations and receipts. Files under the crew's `executions/T-1.json` contain these values in plaintext and travel with the crew's state directory. Keep a backup of the directory. Copying a transcript alone cannot restore the workflow.
 

@@ -1,5 +1,5 @@
 
-## Coordination
+### Coordination
 
 Use `zmina coord` to check a handoff, find a circular wait, preview a stop or compare parallel branches. A report
 reads the current crew. The owner can add a local crew with `--include ops`, an addressed peer with `--include box/ops`
@@ -29,7 +29,7 @@ leaves branches, checkouts, index and source objects alone. It uses standard mer
 attributes and semantic conflicts need separate review. The limit caps pairs across repositories, with a one-minute
 scan budget.
 
-### Delivery agreements
+#### Delivery agreements
 
 The owner runs each command at the named end. For example, the app crew waits on an ops task on the same node.
 

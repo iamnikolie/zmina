@@ -1,4 +1,4 @@
-## Comparing overnight plans
+### Comparing overnight plans
 
 Check whether the requested result already exists before opening work. Use `zmina plan skip "request" [--project name] [--url ref] [--json]` to look for an existing delivery or open duplicate with the same project and text or URL. With no request or URL, `zmina plan skip --older 30d` also finds parked items overdue for review. It reports unreadable records. Never close or drop work on a match alone. Confirm scope, current evidence and the owner's intent first.
 

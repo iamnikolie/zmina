@@ -1,4 +1,4 @@
-## Decisions
+### Decisions
 
 The decision views are local to the selected crew. They print JSON. The cockpit also ranks requests
 from peers that supply delay information.
@@ -26,7 +26,7 @@ from peers that supply delay information.
   The counts exclude receipt reads, automatic closures and answers merely relayed by roles. Missing or
   rotated events limit historical coverage. Answers outside the recorded channels cannot be counted.
 
-### One answer to matching questions
+#### One answer to matching questions
 
 `zmina decisions groups` lists matching ordinary looks with the same explicit topic, open local work,
 project, title, raw question, recommendation, reason and ordered options. It includes the askers and IDs.
@@ -39,7 +39,7 @@ again under the crew lock. After any work change, including a reopen, get a new 
 ask or work states are excluded. Answers use the ordinary individual path with its notifications. A failure can leave earlier
 members answered. Inspect the remaining requests individually. An old token cannot replay a closed group.
 
-### Promises
+#### Promises
 
 `zmina context followup add "publish notes" --task T-1 --due 2031-02-01T10:00:00Z --source "release review"`
 records the caller and an optional RFC 3339 deadline. Use `zmina context followup resolve F-1` when kept.
