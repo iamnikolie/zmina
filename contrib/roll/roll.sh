@@ -9,6 +9,7 @@
 # "after" (its launchd jobs started again, its tickers installed again). Ends with every target's version, and a
 # minute later with the launchd jobs that did not come back. It stops at the first target that fails: the ones before
 # it stay rolled, and any of them goes back with a copy from its archive.
+# The build it copies to another machine's /tmp on the way is removed when the roll ends, whether it went through or not.
 #
 # --dry-run builds, reaches every target and prints what a run would do. It changes nothing.
 #
@@ -71,7 +72,16 @@ if git -C "$repo" rev-parse -q --verify origin/main >/dev/null && ! git -C "$rep
   die "$ref lacks $(git -C "$repo" rev-list --count "$commit..origin/main") commits of origin/main: merge them first"
 fi
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zmina-roll.XXXXXX")
-cleanup() { git -C "$repo" worktree remove --force "$tmp/tree" 2>/dev/null || true; rm -rf "$tmp"; }
+# What the roll put on other machines on the way (the build in their /tmp): gone when it ends, a failed roll's too.
+copies=()
+cleanup() {
+  local c
+  for c in ${copies[@]+"${copies[@]}"}; do
+    ssh -o BatchMode=yes "${c%%:*}" "rm -f ${c#*:} ${c#*:}.part" 2>/dev/null || true
+  done
+  git -C "$repo" worktree remove --force "$tmp/tree" 2>/dev/null || true
+  rm -rf "$tmp"
+}
 trap cleanup EXIT
 git -C "$repo" worktree add -q --detach "$tmp/tree" "$commit"
 version=$(git -C "$tmp/tree" describe --tags --always)
@@ -112,6 +122,7 @@ for i in "${!names[@]}"; do
   if [ "$where" != local ]; then
     h=$(host_of "$where"); src=/tmp/zmina-roll-$version-$p
     case $sent in *" $h/$p "*) ;; *)
+      copies+=("$h:$src")
       scp -q -o BatchMode=yes "$tmp/zmina-$p" "$h:$src.part" && ssh -o BatchMode=yes "$h" "chmod 755 $src.part && mv -f $src.part $src" || die "$name: the build did not reach $h"
       sent="$sent$h/$p "
       ;;

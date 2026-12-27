@@ -512,6 +512,12 @@ recorded (`kit`: `Claude Code 2.1.340: no kit probe on this release`), and names
 A kit role not probed yet beside one that passed is named in the `ok` line. There is no fallback: a kit role starts on
 its kit whatever the probe says, and the fail stays until a probe passes. A release doctor cannot read is a warning.
 
+A release comes by itself, so the ticker probes by itself too: it asks claude its release every half hour at most, and when
+a Claude kit role here has no probe recorded on it, starts `zmina kit probe` in a process of its own (`kit-probe.json`
+beside the crew file keeps the release and the time; the tick log says `kit: Claude Code 2.1.340 has no probe of …:
+probing`). A probe that recorded nothing (no login, a plan at its limit) is started once more 6 hours on. A role whose
+probe is recorded, failed too, is not probed again: mend what it names, then `zmina kit probe <role>`.
+
 ### Codex roles
 
 Roles default to `runtime: claude`. Set `runtime: codex` for selected seats in the same crew:

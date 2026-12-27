@@ -154,6 +154,46 @@ func TestLoginBeatSaysWhenThereIsNoLogin(t *testing.T) {
 	assert.Contains(t, items[0].Title, "Claude is not logged in under ")
 	assert.Contains(t, items[0].Text, "a role of this crew starts on the login screen")
 	assert.Contains(t, items[0].Text, "To fix it, run: CLAUDE_CONFIG_DIR=")
+	assert.Equal(t, asks.Decide, items[0].Class, "the crew does nothing until he logs in: it reaches him at once")
+}
+
+// A week ahead the login only stands on the owner's todo. Within two days the same item is a decide, so that it reaches him at once
+// and is told again: the roles stop when it runs out, and nobody but him can log in. A class he gave the item by hand is not taken
+// back by a beat that finds the login further off.
+func TestLoginBeatMakesALoginAboutToRunOutADecide(t *testing.T) {
+	file := testCrew(t, "")
+	a := over(&cli.App{CrewFile: file, Out: io.Discard, Err: io.Discard})
+
+	now := time.Now().UTC().Truncate(time.Minute)
+	left := 3 * 24 * time.Hour
+
+	LoginRead = func(string, string) (doctor.Login, error) {
+		return doctor.Login{LoggedIn: true, LoginExpiresAt: now.Add(left)}, nil
+	}
+
+	a.loginBeat(now)
+
+	items := zminaItems(t, file)
+	require.Len(t, items, 1)
+	assert.Empty(t, items[0].Class, "three days ahead it waits on the todo, as before")
+
+	left = doctor.LoginSoon - time.Hour
+
+	a.loginBeat(now.Add(loginRecheck + time.Minute))
+
+	soon := zminaItems(t, file)
+	require.Len(t, soon, 1)
+	assert.Equal(t, items[0].ID, soon[0].ID, "the same item, not a second one")
+	assert.Equal(t, asks.Decide, soon[0].Class)
+
+	// The answer comes back with more time left (a clock that jumped, a login read late): the item keeps its class.
+	left = 4 * 24 * time.Hour
+
+	a.loginBeat(now.Add(2*loginRecheck + 2*time.Minute))
+
+	kept := zminaItems(t, file)
+	require.Len(t, kept, 1)
+	assert.Equal(t, asks.Decide, kept[0].Class, "never lowered")
 }
 
 // A login with time left, or with no expiry, makes nothing.

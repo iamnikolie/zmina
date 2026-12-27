@@ -39,6 +39,7 @@ func init() {
 	commands.AddBeat("gocache", beat((*area).goCacheBeat))
 	commands.AddUnder("sys", build((*area).cleanupCommand))
 	commands.AddBeat("cleanup", beat((*area).cleanupBeat))
+	commands.AddBeat("kit-probe", beat((*area).kitProbeBeat))
 
 	// Checks that other areas' tests read on their own.
 	commands.AddCheck("rules", func(_ *cli.App, c *crew.Crew, _ *shift.State, add cli.Add) { checkRules(c, add) })

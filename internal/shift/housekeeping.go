@@ -43,6 +43,10 @@ type Condition struct {
 	// (Shift.Duties) raises the item; another that has one of its own closes it. Empty: the crew's own. The key tells what the
 	// condition is about (the clone, the folder), so that one crew's item is never taken for another's.
 	Claim string
+	// Class makes the item a decide when only the owner can settle it and it cannot wait for him to read his todo: it reaches
+	// him at once, and is told again. Empty: unclassed, as every item zmina makes itself was. An open item is raised to the
+	// class when the condition takes one while it lasts, and never lowered: the owner may have classed it by hand.
+	Class asks.Class
 }
 
 // Duties is the machine's: which of its crews holds a duty, what the owner closed while a condition lasts, and the items a crew that
@@ -128,8 +132,13 @@ func (s *Shift) Raise(c Condition) (made bool, err error) {
 	if len(open) > 0 {
 		keep := open[0]
 
-		if keep.Title != c.Title || keep.Text != text {
-			keep.Title, keep.Text, keep.Updated = c.Title, text, s.Now()
+		class := keep.Class
+		if c.Class != "" {
+			class = c.Class
+		}
+
+		if keep.Title != c.Title || keep.Text != text || keep.Class != class {
+			keep.Title, keep.Text, keep.Class, keep.Updated = c.Title, text, class, s.Now()
 			if err := s.Asks.Put(keep); err != nil {
 				s.warnHousekeeping("the item "+keep.ID+" was not updated", err)
 
@@ -179,7 +188,7 @@ func (s *Shift) Raise(c Condition) (made bool, err error) {
 
 	// The mark is written after the item: a beat that dies between the two finds the item next time and marks it.
 	item, err := s.Asks.Add(asks.Ask{Kind: asks.Check, Role: housekeepingRole, By: housekeepingBy, Cond: c.Key,
-		Title: c.Title, Text: text}, s.Now())
+		Title: c.Title, Text: text, Class: c.Class}, s.Now())
 	if err != nil {
 		s.warnHousekeeping("the item for "+c.Key+" was not written", err)
 

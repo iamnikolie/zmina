@@ -249,7 +249,9 @@ zmina's own housekeeping does not go to the dispatcher, whose model would decide
   `zmina restart <role> --continue` (a session that was not told its start's tag stays a dispatcher note: its lines are held now); a
   Claude login of the crew's namespace that is gone or expires within 7 days, with `CLAUDE_CONFIG_DIR=<namespace> claude` and `/login`
   (asked of `claude auth status` at most every 6 hours, in a crew with a Claude role, by the ticker of the node that runs the crew;
-  every 15 minutes while its item is open, so that it closes soon after the owner has logged in);
+  every 15 minutes while its item is open, so that it closes soon after the owner has logged in; gone, or out within 2 days, the
+  item is a decide (`check!`): the week before it only stands on the todo, then it reaches the owner at once and is told again a
+  day on, as a crew whose login ran out does nothing until he logs in);
   a mesh certificate of this node, or on the owner's node a peer's, that has run out or runs out within 30 days, with
   `zmina node renew <n>` (Nodes).
 - **What zmina fixes by itself.** A clone behind its remote branch with a clean working tree, nothing of its own and git at rest is

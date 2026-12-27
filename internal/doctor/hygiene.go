@@ -23,6 +23,10 @@ import (
 // LoginWarn is how close a Claude namespace's login expiry has to be before doctor warns, and the ticker puts it on the owner's todo.
 const LoginWarn = 7 * 24 * time.Hour
 
+// LoginSoon is how close the expiry has to be before the item is a decide: it reaches the owner at once and is told again,
+// where the week before it only stood on his todo. Two days, so that the second telling comes a day before the roles stop.
+const LoginSoon = 2 * 24 * time.Hour
+
 // LoginTimeout is how long doctor waits for `claude auth status`; LoginWaitDelay is how long after that it waits
 // for the output pipes a child of claude still holds.
 var LoginTimeout, LoginWaitDelay = 10 * time.Second, 2 * time.Second
