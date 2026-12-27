@@ -53,12 +53,15 @@ const (
 	PushRetry     = pushRetry
 	HopCallInWait = hopCallInWait
 	StepTake      = stepTake
+	PassSettle    = passSettle
 )
 
 // Its functions, and (pointers) the knobs the tests turn.
 var (
 	QueueGated         = queueGated
 	PassRun            = passRun
+	PassRenewer        = passRenewer
+	PassExec           = &passExec
 	ClipAnswer         = clipAnswer
 	TaskCard           = taskCard
 	HeardRoam          = heardRoam

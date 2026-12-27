@@ -46,6 +46,13 @@ back; one without options is refused before a question of the day is spent), `no
 with no answer, a crew that could not be read, or steps that all broke on their command ack nothing, so the lines are
 said again (renotify).
 
+The pass is the one zmina process that lives across an install (a beat of the ticker is a new process each time, the
+courier starts again by itself). So between batches it looks whether the zmina on disk is still the program it started
+from, and once a new one has stood unchanged for 20 seconds it goes on as that one, in the same pane and under the
+same pid; the crew's log has `pass-renew`. Before this a pass kept reading the crew file as the zmina of the day it
+started did, and refused a file with a key added since. A new zmina that cannot be started is said once (`pass-renew`
+with the error) and the pass serves on as it was: `zmina restart <dispatcher>` starts it anew.
+
 The ladder is code's, kept in `state/pass/rungs.json`: about one role in 4h (`dispatch: limits: window`), at most two
 nudges (`nudges`), then one restart
 after a nudge, then one hand-over after a restart, past that only the owner; one step about a role a batch; at

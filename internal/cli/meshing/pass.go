@@ -3,8 +3,10 @@ package meshing
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
+	"syscall"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/cli"
@@ -20,6 +22,17 @@ const passSeatTimeout = 3 * time.Minute
 
 // passZminaTimeout is how long one zmina command of the pass may take.
 const passZminaTimeout = 2 * time.Minute
+
+// passSettle is how long the zmina on disk must have stood unchanged before the pass goes on as it: an install under
+// way is not started half written.
+const passSettle = 20 * time.Second
+
+// passRenewedEnv marks a pass that went on from an older zmina (passRenewer): the new one logs it and drops the mark.
+const passRenewedEnv = "ZMINA_PASS_RENEWED"
+
+// passExec replaces this process with the program at path: the same arguments, console and pid, env as its
+// environment. It returns only when that failed. A var for the tests.
+var passExec = func(path string, env []string) error { return syscall.Exec(path, os.Args, env) }
 
 func init() { commands.Add(cli.GroupSetup, build((*area).passCommand)) }
 
@@ -76,6 +89,20 @@ func (a *area) passCommand() *cobra.Command {
 				}
 			}
 
+			// A zmina installed while this pass runs: it goes on as the new one, as the courier starts again on it. The
+			// ticker's beats are new processes already; the pass is the one that lives across an install.
+			if os.Getenv(passRenewedEnv) != "" {
+				_ = os.Unsetenv(passRenewedEnv)
+
+				if o.Log != nil {
+					o.Log("pass-renew", "the pass goes on as the zmina installed since it started")
+				}
+			}
+
+			if exe, err := os.Executable(); err == nil {
+				o.Renew = passRenewer(func() (fileSig, error) { return statSig(exe) }, exe, time.Now)
+			}
+
 			return pass.Run(o, os.Stdin, a.Out)
 		},
 	}
@@ -87,6 +114,48 @@ func (a *area) passCommand() *cobra.Command {
 	c.Flags().Float64Var(&o.Budget, "budget", 0, "What the runs may cost a day, API-equivalent dollars")
 
 	return c
+}
+
+// passRenewer is pass.Options.Renew for this process, whose program is the file at path, stat'ed by stat: once the file
+// is no longer the one the process started from, and has stood as it is for passSettle, the process goes on as it
+// (passExec) and nothing returns. A file that cannot be stat'ed at the start is not watched (nil). A new program that
+// could not be started is an error, and is tried again at each ask: the next install is a change like any other.
+func passRenewer(stat func() (fileSig, error), path string, now func() time.Time) func() error {
+	at, err := stat()
+	if err != nil || !at.Present {
+		return nil
+	}
+
+	var (
+		seen  fileSig
+		since time.Time
+	)
+
+	return func() error {
+		cur, err := stat()
+		if err != nil || !cur.Present || cur == at {
+			seen, since = fileSig{}, time.Time{}
+
+			return nil
+		}
+
+		if cur != seen {
+			seen, since = cur, now()
+
+			return nil
+		}
+
+		if now().Sub(since) < passSettle {
+			return nil
+		}
+
+		if err := passExec(path, append(os.Environ(), passRenewedEnv+"=1")); err != nil {
+			return fmt.Errorf("a newer zmina is installed and could not be started (%w): the pass serves on as the one it "+
+				"started from, which may refuse a crew file the new one reads; zmina restart of this role starts it anew", err)
+		}
+
+		return nil
+	}
 }
 
 // passZmina runs one zmina command as the dispatcher: this binary, the seat's environment (ZMINA_CREW, ZMINA_ROLE).
