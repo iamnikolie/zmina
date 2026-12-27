@@ -1,4 +1,4 @@
-## Acceptance
+### Acceptance
 
 To check a local delivery independently, enroll an open work **before** the change. The owner selects a
 dedicated, sanitized subdirectory of the crew's working directory. Stage only material the reviewer may see.
@@ -39,7 +39,7 @@ The optional latency rule reads a numeric field from both versions of `latency.j
 has a unique ID and a case-sensitive text check. The stage must contain regular files and directories only,
 at most 256 entries and 8 MiB total. Hidden paths, symbolic links, absolute paths and external URLs are refused.
 
-### Visitor journeys
+#### Visitor journeys
 
 For a black-box check, add `journeys` to the plan, for example
 
@@ -55,7 +55,7 @@ fresh cookies and shares them across its steps. No redirects, proxies, other hos
 At most 24 visits, 3 seconds each, 20 seconds total. Zmina retains status, hashes, sizes and match results.
 The operator starts and resets the fixture. The work beat never runs supplied code or contacts a server.
 
-### Independent review and follow-up
+#### Independent review and follow-up
 
 `zmina acceptance packet W-1` prints a private temporary directory with the approved brief, criteria,
 journeys, file hashes and a non-executable copy of the exact staged files. Give only that directory to

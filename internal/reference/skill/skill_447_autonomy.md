@@ -1,4 +1,4 @@
-## Autonomy
+### Autonomy
 
 Set top-level `autonomy_budget: 12` in the crew file to cap automatic admissions per calendar day in the crew timezone. The default 0 disables accounting. `zmina autonomy [--json]` shows the limit and today's reservations, including the actor and unit. This is a shared allowance for all roles, copies and scheduled tasks on this crew's local ledger. Each receiving node enforces its own allowance.
 

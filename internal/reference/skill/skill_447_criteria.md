@@ -1,4 +1,4 @@
-## Criteria — what the owner writes for work read by meaning
+### Criteria — what the owner writes for work read by meaning
 
 Some work is judged by what it says, not by facts zmina gathers (a knowledge card, a proposal). For such a kind the owner
 writes the criteria once, and a checker holds a draft to them and to nothing else, when someone runs `criteria check` or

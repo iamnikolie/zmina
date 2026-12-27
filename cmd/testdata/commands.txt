@@ -65,7 +65,7 @@ zmina _twin-feed group=setup hidden runs
   flag --push bool="false" bare="true"
   flag --role string=""
 zmina _worktree-sweep group=setup hidden runs
-zmina acceptance group=owner runs
+zmina acceptance group=owner hidden runs
 zmina acceptance measure runs
   flag --file string=""
 zmina acceptance packet runs
@@ -92,9 +92,9 @@ zmina attach group=owner runs
   flag --json bool="false" bare="true"
   flag --node string=""
   flag --raw bool="false" bare="true"
-zmina autonomy group=owner runs
+zmina autonomy group=owner hidden runs
   flag --json bool="false" bare="true"
-zmina benchmark group=owner runs
+zmina benchmark group=owner hidden runs
 zmina benchmark history runs
   flag --since string="30d"
 zmina benchmark run runs
@@ -123,7 +123,7 @@ zmina coord coverage runs
   flag --include stringArray="[]"
   flag --json bool="false" bare="true"
   flag --org string=""
-zmina coord group=dispatcher runs
+zmina coord group=dispatcher hidden runs
 zmina coord impact runs
   flag --include stringArray="[]"
   flag --json bool="false" bare="true"
@@ -176,7 +176,7 @@ zmina criteria checks runs
 zmina criteria drafts runs
   flag --all bool="false" bare="true"
   flag --kind string=""
-zmina criteria group=setup runs
+zmina criteria group=setup hidden runs
 zmina criteria ls runs
 zmina criteria set runs
   flag --file string=""
@@ -189,7 +189,7 @@ zmina decisions changes runs
 zmina decisions commitments runs
   flag --all bool="false" bare="true"
 zmina decisions conflicts runs
-zmina decisions group=owner runs
+zmina decisions group=owner hidden runs
 zmina decisions groups runs
 zmina decisions interventions runs
 zmina decisions queue runs
@@ -232,7 +232,7 @@ zmina down group=owner runs
   flag --note string=""
   flag --shift bool="false" bare="true"
   flag --until string=""
-zmina execution group=dispatcher runs
+zmina execution group=dispatcher hidden runs
 zmina execution observe runs
   flag --file string="-"
   flag --handoff string=""
@@ -482,7 +482,7 @@ zmina peek group=owner runs
   flag --raw bool="false" bare="true"
   flag --why bool="false" bare="true"
 zmina pending group=setup hidden runs
-zmina plain group=setup
+zmina plain group=setup hidden
 zmina plain index runs
   flag --dry-run bool="false" bare="true"
   flag --max int="12"
@@ -494,7 +494,7 @@ zmina plan compare runs
   flag --from string=""
   flag --json bool="false" bare="true"
   flag --reserve duration="30m0s"
-zmina plan group=dispatcher runs
+zmina plan group=dispatcher hidden runs
 zmina plan skip runs
   flag --json bool="false" bare="true"
   flag --older string="30d"
@@ -516,7 +516,7 @@ zmina read group=plumbing runs
   flag --max string=""
   flag --outline bool="false" bare="true"
   flag --via string="" hidden
-zmina recovery group=owner runs
+zmina recovery group=owner hidden runs
   flag --within string="1h"
   persistent --json bool="false" bare="true"
   persistent --since string="7d"

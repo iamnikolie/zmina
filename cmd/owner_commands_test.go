@@ -15,11 +15,12 @@ import (
 func TestOwnerCommandsAreTheOwnerGroupOfTopLevelCommands(t *testing.T) {
 	root := NewRoot(io.Discard, io.Discard)
 
-	inGroup := map[string]bool{}
+	inGroup, hidden := map[string]bool{}, map[string]bool{}
 
 	for _, c := range root.Commands() {
 		if c.GroupID == groupOwner {
 			inGroup[c.Name()] = true
+			hidden[c.Name()] = c.Hidden
 		}
 	}
 
@@ -29,13 +30,15 @@ func TestOwnerCommandsAreTheOwnerGroupOfTopLevelCommands(t *testing.T) {
 		require.NotEqual(t, root, c, "%s is no command", n)
 		assert.Equal(t, n, c.Name(), "%s is a top-level command", n)
 		assert.True(t, inGroup[n], "%s is on the owner's page but registered outside groupOwner", n)
+		assert.False(t, hidden[n], "%s is on the owner's page and hidden", n)
 	}
 
-	// The owner's group commands he reads now and then: in his group of help all, not on his short page.
-	offThePage := []string{"flow", "learn", "acceptance", "autonomy", "benchmark", "recovery"}
+	// The owner's group commands he reads now and then: in his group of help all, not on his short page. A hidden one
+	// (set_aside.go) is on no page.
+	offThePage := []string{"flow", "learn"}
 
 	for n := range inGroup {
-		if !slices.Contains(ownerCommands, n) {
+		if !slices.Contains(ownerCommands, n) && !hidden[n] {
 			assert.Contains(t, offThePage, n, "%s is in groupOwner but not on the owner's page (ownerCommands): add it there, or to offThePage here if it should stay off", n)
 		}
 	}
