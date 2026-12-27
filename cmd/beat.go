@@ -52,5 +52,7 @@ var beatOrder = []cli.BeatStep{
 	{Name: "gocache"},
 	// What closed tasks left on this machine, and the crew's daily commands: started in a process of its own.
 	{Name: "cleanup", Crew: true},
+	// A Claude Code release no kit role here was probed on: the probe is started in a process of its own.
+	{Name: "kit-probe", Crew: true},
 	{Name: "plugins", Crew: true},
 }

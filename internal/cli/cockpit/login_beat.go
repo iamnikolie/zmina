@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/doctor"
@@ -46,7 +47,8 @@ type loginStamp struct {
 func loginStampPath(dir string) string { return filepath.Join(dir, "login.json") }
 
 // loginBeat puts the crew's Claude login on the owner's todo while it is gone or runs out within doctor.LoginWarn, with the
-// command that logs in again, and closes the item once it holds again. Not the dispatcher's: it cannot log in for the owner. It asks
+// command that logs in again, and closes the item once it holds again. Gone, or out within doctor.LoginSoon, the item is a
+// decide: it reaches him at once and is told again, since a crew whose login ran out does nothing until he logs in. Not the dispatcher's: it cannot log in for the owner. It asks
 // claude at most once in loginEvery (the stamp is written before the call, so a beat that cannot record it asks nothing), and a
 // claude that could not tell leaves the todo as it is: only a definite answer opens or closes the item.
 func (a *area) loginBeat(now time.Time) {
@@ -136,6 +138,7 @@ func loginCondition(namespace string, st doctor.Login, now time.Time) (cond shif
 	case !st.LoggedIn:
 		cond.Title = "Claude is not logged in under " + where
 		cond.Text = "Claude has no login under " + where + ", so a role of this crew starts on the login screen and reads nothing."
+		cond.Class = asks.Decide
 
 		return cond, true
 	case !st.LoginExpiresAt.IsZero() && st.LoginExpiresAt.Sub(now) < doctor.LoginWarn:
@@ -143,6 +146,11 @@ func loginCondition(namespace string, st doctor.Login, now time.Time) (cond shif
 		cond.Title = "The Claude login under " + where + " expires " + day
 		cond.Text = fmt.Sprintf("The Claude login under %s expires on %s. After that the roles of this crew start on the login screen.",
 			where, day)
+
+		// The week before it stands on the todo. Within two days nobody but the owner can keep the crew running, so it is a decide.
+		if st.LoginExpiresAt.Sub(now) < doctor.LoginSoon {
+			cond.Class = asks.Decide
+		}
 
 		return cond, true
 	}
