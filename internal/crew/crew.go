@@ -524,6 +524,9 @@ type Crew struct {
 	// LaterSweep is the ticker's own sweep of the parked list: a task for one role to give each stale item a verdict
 	// (see LaterSweep). Absent: off.
 	LaterSweep *LaterSweep `yaml:"later_sweep"`
+	// Checker is the role that compares what waits on the owner with its source (see CheckerIs). A decided item it found
+	// to hold leaves the owner's list: he sees the ones it found wrong or could not check. Absent: none.
+	Checker string `yaml:"checker"`
 	// Dispatch is the crew's dispatch rules: standing orders applied in code, notes for the dispatcher's model, the
 	// ladder's limits (see Dispatch). Absent: none, the default limits.
 	Dispatch *Dispatch `yaml:"dispatch"`
@@ -1080,6 +1083,8 @@ func (c *Crew) complete() {
 		c.LaterSweep.Role = strings.TrimSpace(c.LaterSweep.Role)
 	}
 
+	c.Checker = strings.TrimSpace(c.Checker)
+
 	// done_check: off, none or nothing is no check, as the other keys that take off.
 	if c.DoneCheck != nil && c.DoneCheck.Off() {
 		c.DoneCheck = nil
@@ -1400,6 +1405,10 @@ func (c *Crew) check() error {
 	}
 
 	if err := c.checkLaterSweep(); err != nil {
+		return err
+	}
+
+	if err := c.checkChecker(); err != nil {
 		return err
 	}
 

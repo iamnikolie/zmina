@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/asks"
 	"github.com/iamnikolie/zmina/internal/cli"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/todoflow"
 )
 
 // saysTheAsk reports whether an edit (as todo edit names it) changed what the ask says, and not only how it is filed.
@@ -21,13 +22,14 @@ func saysTheAsk(change string) bool {
 }
 
 // todoCheckedCommand records that somebody other than the asker compared an open ask with its source. It answers nothing: the ask
-// stays the owner's, its class and its lapse as they were.
+// stays the owner's, its class and its lapse as they were. A decision a role took itself is checked by the crew's checker only
+// (checker: in the crew file): one it found to hold leaves the owner's list (todoflow.CheckedOff).
 func (a *area) todoCheckedCommand() *cobra.Command {
 	var verdict, evidence string
 
 	c := &cobra.Command{
 		Use:   "checked <id> --verdict holds|wrong|unknown --evidence <text>",
-		Short: "Say what you found when you compared an open ask with its source (not your own ask); it stays the owner's",
+		Short: "Say what you found when you compared an open ask with its source (not your own ask); it stays the owner's. The crew's checker says it of a decided item too: one that holds leaves the owner's list",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !slices.Contains([]string{asks.FactsHold, asks.FactsWrong, asks.FactsUnknown}, verdict) {
@@ -51,8 +53,8 @@ func (a *area) todoCheckedCommand() *cobra.Command {
 					return fmt.Errorf("%s is already %s", ask.ID, ask.State)
 				}
 
-				if ask.Kind == asks.Decided {
-					return fmt.Errorf("%s is a decision already taken, not a question: nothing to check before the owner answers", ask.ID)
+				if ask.Kind == asks.Decided && !s.Crew.CheckerIs(s.By) {
+					return fmt.Errorf("%s is a decision already taken, not a question: only the crew's checker (checker: in the crew file) checks one", ask.ID)
 				}
 
 				if s.By == ask.By || s.By == ask.Role {
@@ -66,6 +68,10 @@ func (a *area) todoCheckedCommand() *cobra.Command {
 
 				s.Log(s.By, "checked", ask.Task, ask.ID+" "+verdict+": "+evidence)
 				fmt.Fprintf(a.Out, "%s · checked: %s\n", ask.ID, verdict)
+
+				if todoflow.CheckedOff(s.Crew, ask) {
+					fmt.Fprintf(a.Out, "%s is off the owner's list: zmina todo ls --all shows it\n", ask.ID)
+				}
 
 				return nil
 			})

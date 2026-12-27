@@ -106,7 +106,7 @@ func Todo(c *crew.Crew, now time.Time, views []shift.View) ([]Item, []string) {
 
 // TodoFor is Todo for whom the asks are addressed to: "" is the owner (Todo), a role is that role's list, which holds only the
 // asks addressed to it (no waiting task, no parked item: those are the owner's). withHidden: the decided items a shadow rule keeps off
-// the list too (rulework.ShadowHidden).
+// the list too (rulework.ShadowHidden), and those the crew's checker found to hold (todoflow.CheckedOff).
 func TodoFor(c *crew.Crew, now time.Time, views []shift.View, to string, withHidden bool) ([]Item, []string) {
 	idle := map[string]bool{}
 	for _, v := range views {
@@ -136,13 +136,15 @@ func TodoFor(c *crew.Crew, now time.Time, views []shift.View, to string, withHid
 		}
 
 		if a.Kind == asks.Decided {
-			if a.Open() && now.Sub(a.Created) <= todoflow.DecidedKeep && (withHidden || !rulework.ShadowHidden(c, a, now)) {
+			hidden := rulework.ShadowHidden(c, a, now) || todoflow.CheckedOff(c, a)
+			if a.Open() && now.Sub(a.Created) <= todoflow.DecidedKeep && (withHidden || !hidden) {
 				if a.Task != "" {
 					decidedAbout[a.Task] = append(decidedAbout[a.Task], len(items))
 				}
 
 				items = append(items, Item{ID: a.ID, Kind: string(a.Kind), Text: a.Text, Title: a.Title, Reason: a.Reason,
-					Instead: a.Instead, Role: a.Role, Task: a.Task, Project: a.Project, Created: a.Created, Entered: a.Entered, Named: a.Title})
+					Instead: a.Instead, Role: a.Role, Task: a.Task, Project: a.Project, Created: a.Created, Entered: a.Entered, Named: a.Title,
+					Checked: a.Checked})
 			}
 
 			continue

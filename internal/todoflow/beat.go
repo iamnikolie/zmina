@@ -312,6 +312,14 @@ func settleLapsedTask(s *shift.Shift, tasks *task.Store, l asks.Lapse) bool {
 	return true
 }
 
+// CheckedOff reports whether a decided item is kept off the owner's list (todo ls, its JSON, the page, what plugins and pushes
+// read of it) because the crew's checker (checker: in the crew file) compared it with its source and found that it holds: it was
+// the role's to take, and its reason is so. One the checker found wrong, or could not check, shows as any decided item, its
+// verdict beside it; todo ls --all shows them all. A crew with no checker hides none.
+func CheckedOff(c *crew.Crew, a asks.Ask) bool {
+	return a.Kind == asks.Decided && a.Open() && a.Checked != nil && a.Checked.Verdict == asks.FactsHold && c.CheckerIs(a.Checked.By)
+}
+
 // DecidedExpired reports whether a decided item is past DecidedKeep and still open: the list no longer shows it.
 func DecidedExpired(it asks.Ask, now time.Time) bool {
 	return it.Kind == asks.Decided && it.Open() && now.Sub(it.Created) > DecidedKeep

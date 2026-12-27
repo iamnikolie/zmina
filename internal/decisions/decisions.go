@@ -72,7 +72,7 @@ type Explanation struct {
 }
 
 func Explain(c *crew.Crew, a asks.Ask, now time.Time) (Explanation, error) {
-	if !a.ForOwner() || rulework.ShadowHidden(c, a, now) {
+	if !a.ForOwner() || rulework.ShadowHidden(c, a, now) || todoflow.CheckedOff(c, a) {
 		return Explanation{}, errors.New("no visible owner decision")
 	}
 	out := Explanation{ID: a.ID, Question: a.Text, Work: a.Work, Task: a.Task, Recommendation: a.Rec, Reason: a.Reason,

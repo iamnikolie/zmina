@@ -108,3 +108,58 @@ func TestTodoCheckedOnlyAnOpenQuestion(t *testing.T) {
 	_, _, err = zm(t, file, "todo", "checked", strings.TrimSpace(shut), "--verdict", "holds", "--evidence", "x")
 	require.ErrorContains(t, err, "already")
 }
+
+// The crew's checker says of a decision a role took itself whether it holds. One that holds leaves the owner's list; one found
+// wrong stays, the verdict beside it. No other role checks a decided item, and the checker never its own.
+func TestTheCheckersHoldTakesADecidedItemOffTheOwnersList(t *testing.T) {
+	file := testCrew(t, "  dev: {}\n  other: {}\n  verifier: {}\nchecker: verifier\n")
+	store := cli.AskStore(mustCrew(t, file))
+
+	t.Setenv("ZMINA_ROLE", "dev")
+	fine, _, err := zm(t, file, "todo", "decided", "kept the old name", "--reason", "links use it")
+	require.NoError(t, err)
+	bad, _, err := zm(t, file, "todo", "decided", "dropped the table", "--reason", "nobody reads it")
+	require.NoError(t, err)
+	fine, bad = strings.TrimSpace(fine), strings.TrimSpace(bad)
+
+	t.Setenv("ZMINA_ROLE", "other")
+	_, _, err = zm(t, file, "todo", "checked", fine, "--verdict", "holds", "--evidence", "x")
+	require.ErrorContains(t, err, "only the crew's checker")
+
+	t.Setenv("ZMINA_ROLE", "verifier")
+	own, _, err := zm(t, file, "todo", "decided", "skipped the old log", "--reason", "it is gone")
+	require.NoError(t, err)
+	_, _, err = zm(t, file, "todo", "checked", strings.TrimSpace(own), "--verdict", "holds", "--evidence", "x")
+	require.ErrorContains(t, err, "own ask", "the checker is no check of its own decision")
+
+	out, _, err := zm(t, file, "todo", "checked", fine, "--verdict", "holds", "--evidence", "git grep: 14 links use the name")
+	require.NoError(t, err)
+	assert.Contains(t, out, "off the owner's list")
+	out, _, err = zm(t, file, "todo", "checked", bad, "--verdict", "wrong", "--evidence", "the report job read it yesterday")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "off the owner's list")
+
+	a, err := store.Get(fine)
+	require.NoError(t, err)
+	assert.True(t, a.Open(), "a check closes nothing")
+
+	out, _, err = zm(t, file, "todo", "ls")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "kept the old name", "what the checker found to hold is not his to read")
+	assert.Contains(t, out, "dropped the table")
+	assert.Contains(t, out, "checked: wrong")
+	assert.Contains(t, out, "skipped the old log", "one nobody checked shows")
+
+	out, _, err = zm(t, file, "todo", "ls", "--json")
+	require.NoError(t, err)
+	assert.NotContains(t, out, fine+`"`)
+	assert.Contains(t, out, `"verdict": "wrong"`)
+
+	out, _, err = zm(t, file, "todo", "ls", "--all")
+	require.NoError(t, err)
+	assert.Contains(t, out, "kept the old name")
+
+	out, _, err = zm(t, file, "show", fine)
+	require.NoError(t, err)
+	assert.Contains(t, out, "14 links use the name")
+}
