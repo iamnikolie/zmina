@@ -328,6 +328,8 @@ const (
 
 // View is what is known of one role right now.
 type View struct {
+	// OldMode: it still runs in the permission mode of before the last switch (BypassStale).
+	OldMode   bool      `json:"old_mode,omitempty"`
 	Runtime   string    `json:"runtime,omitempty"`
 	Profile   string    `json:"profile,omitempty"`
 	Role      string    `json:"role"`
@@ -715,6 +717,7 @@ func (s *Shift) look(name string, held map[string][]string) (View, Reasoning, bo
 	}
 
 	v.Rotation = s.rotationView(name)
+	v.OldMode = v.State == PresenceUp && s.BypassStale(name)
 
 	return v, why, true
 }
@@ -731,6 +734,8 @@ func (s *Shift) Command(r *crew.Role, resume string) []string {
 // is looked up there first. Empty is the role's own dir. The error is startSettings': the command carries nothing of
 // the kit's settings, and a start refuses it.
 func (s *Shift) commandIn(r *crew.Role, resume, dir string) ([]string, error) {
+	r, _ = s.StartsIn(r)
+
 	if r.IsCodex() {
 		return s.codexCommand(r, resume), nil
 	}
@@ -1426,6 +1431,7 @@ func (s *Shift) start(name string, o UpOptions) error {
 	rs.RecoverySession, rs.RecoveryContext, rs.RecoveryDrops = "", 0, 0
 	rs.Hooks, rs.HooksFlagged, rs.QueuedBoot = s.startHooks(r), "", ""
 	rs.Version = s.Version
+	_, rs.Bypass = s.StartsIn(r)
 
 	// A Claude conversation resumed under a name it was not started under keeps its stored title (Remote Control shows
 	// the old one): /rename gives it the new one, typed once the role is booted. A start whose name is not known yet

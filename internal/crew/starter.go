@@ -45,6 +45,7 @@ func Starter(agents string) string {
 namespace: %s   # CLAUDE_CONFIG_DIR of every role
 dir: %s         # default working directory
 agents: %s      # <role>/AGENT.md is a role's default boot document
+bypass: on                            # the roles run without permission prompts; off: they ask (zmina bypass)
 dispatcher: dispatcher                # never sleeps, routes tasks, hears the ticker
 stuck_minutes: %d                     # busy longer than this -> the dispatcher hears of it
 context_max: %dk                     # a role idle with more than this in its conversation is compacted

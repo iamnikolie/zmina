@@ -8,6 +8,7 @@ import (
 // Kinds of a pending down.
 const (
 	pendingRestart = "restart"
+	pendingBypass  = "bypass"
 	pendingRelease = "release"
 	// pendingAbort is a zmina rotation abort between its two holds of the lock: Notes is the conversation it goes back to, Dir
 	// where it ran.
@@ -25,16 +26,29 @@ type PendingDown struct {
 	Why   string   `json:"why,omitempty"`
 	Notes string   `json:"notes,omitempty"`
 	Done  string   `json:"done,omitempty"`
+	// Resume and Cut are of a restart for the permission mode (pendingBypass): the conversation it goes on with, empty for a fresh
+	// one, and whether its turn was ended for it.
+	Resume string `json:"resume,omitempty"`
+	Cut    bool   `json:"cut,omitempty"`
 }
 
 // pendingOf is a restart job as the state keeps it.
 func pendingOf(job Restart) *PendingDown {
+	if job.Bypass {
+		return &PendingDown{Kind: pendingBypass, Claim: job.Claim, Dir: job.Opts.Dir, Why: job.Why, Resume: job.Opts.Resume, Cut: job.Cut}
+	}
+
 	return &PendingDown{Kind: pendingRestart, Claim: job.Claim, Dir: job.Opts.Dir, Tasks: job.Tasks, Why: job.Why,
 		Notes: job.Notes, Done: job.Done}
 }
 
 // restartOf is the restart job a pending restart saved.
 func (p *PendingDown) restartOf(name string) Restart {
+	if p.Kind == pendingBypass {
+		return Restart{Name: name, Claim: p.Claim, Opts: UpOptions{Fresh: p.Resume == "", Resume: p.Resume, Auto: true, Dir: p.Dir}, Why: p.Why,
+			Bypass: true, Cut: p.Cut}
+	}
+
 	return Restart{Name: name, Claim: p.Claim, Opts: UpOptions{Fresh: true, Dir: p.Dir}, Tasks: p.Tasks, Why: p.Why,
 		Notes: p.Notes, Done: p.Done}
 }
@@ -50,7 +64,7 @@ const staleDown = 2 * downingFor
 func (s *Shift) finishStale(name string, rs *RoleState, now time.Time) string {
 	if p := rs.Pending; p != nil && p.Claim.Equal(rs.Downing) {
 		switch p.Kind {
-		case pendingRestart:
+		case pendingRestart, pendingBypass:
 			s.log(name, "restart-late", "", "its beat ended before it finished; finishing it now")
 
 			return s.FinishRestart(p.restartOf(name))

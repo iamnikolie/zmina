@@ -317,6 +317,7 @@ func (a *area) uiHandler(bound string, loopback bool, token string, allowHosts .
 	a.uiAskRoute(mux, hub.Get)
 	a.uiContextRoute(mux, hub.Get)
 	uiSettingsRoutes(mux)
+	a.uiBypassRoutes(mux)
 	a.uiWorkRoute(mux, hub.Get)
 	a.uiTerminals(mux)
 	a.uiSeatRoutes(mux)

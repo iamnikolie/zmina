@@ -472,6 +472,18 @@ func (s *Shift) tickRoleDowns(b *tickBeat, st *roleBeat) {
 		return
 	}
 
+	if st.up {
+		if line := s.BypassRestart(name, b.now, false); line != "" {
+			b.did = append(b.did, line)
+
+			if !rs.Downing.IsZero() {
+				st.up = false
+
+				return
+			}
+		}
+	}
+
 	if line := s.downSpent(name, r, b.spent[name], b.now); line != "" {
 		b.did = append(b.did, line)
 		st.up = st.up && rs.Up

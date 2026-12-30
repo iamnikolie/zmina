@@ -24,6 +24,7 @@ const (
 	// Why of a rotation by a command or the reopen: it reads after "[zmina] restarted fresh: " in the line the fresh session is shown.
 	whyManual = "by hand (zmina restart)"
 	whyOwn    = "its own restart"
+	whyBypass = "the crew's permission mode was switched"
 	whyCrash  = "keep: always, after its session ended"
 	whyFirst  = "keep: always started it"
 	whyUp     = "started by hand (zmina up)"
@@ -163,6 +164,8 @@ func rotationWhy(kind string) string {
 		return whyCrash
 	case KindUp:
 		return whyUp
+	case KindBypass:
+		return whyBypass
 	}
 
 	return whyManual

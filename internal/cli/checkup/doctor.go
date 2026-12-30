@@ -133,6 +133,7 @@ func (a *area) diagnose() []cli.DoctorCheck {
 	a.checkTicker(c, add)
 	checkCourier(c, add)
 	checkPlugins(c, add)
+	checkBypass(c, managedDir(), os.Geteuid(), add)
 	doctor.CheckKits(c, add)
 	doctor.CheckKitProbe(c, claudeRelease, add)
 

@@ -72,6 +72,8 @@ type Role struct {
 	ServiceTier    string `yaml:"service_tier"`
 	Sandbox        string `yaml:"sandbox"`
 	ApprovalPolicy string `yaml:"approval_policy"`
+	// bypass is the mode WithBypass laid over this copy of the role.
+	bypass string
 	// Mode is an Antigravity seat's agent mode: accept-edits, auto or plan; empty is agy's default.
 	Mode string `yaml:"mode"`
 
@@ -394,6 +396,9 @@ type Crew struct {
 	// RecoverStalls permits a bounded nudge and checkpoint resume for an
 	// accepted task. No terminal keys or process management are involved.
 	RecoverStalls bool `yaml:"recover_stalls"`
+	// BypassKey is bypass: on or off, whether the roles that name no mode of their own run without permission prompts (BypassOf);
+	// absent, zmina adds nothing.
+	BypassKey string `yaml:"bypass"`
 	// IdleMinutes is how long a role may sit idle without an active task before the dispatcher hears of it.
 	IdleMinutes int `yaml:"idle_minutes"`
 	// IdleTaskMinutes is how long a role may sit idle while it holds an open task that waits on nothing before the dispatcher
@@ -1409,6 +1414,10 @@ func (c *Crew) check() error {
 	}
 
 	if err := c.checkChecker(); err != nil {
+		return err
+	}
+
+	if err := c.checkBypass(); err != nil {
 		return err
 	}
 
