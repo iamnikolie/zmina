@@ -20,6 +20,8 @@ if (ru) {
   set("#cap-h + p", "Модель объясняет каждую задачу, шаг и вопрос после изменения. Когда на этом устройстве исчерпан дневной бюджет, пояснения откладываются до завтра. Ноль отключает их.");
   set("label[for=cap-v]", "Долларов в день");
   set("#cap button", "Сохранить");
+  set("#bypass-h", "Запросы разрешений");
+  set("#bypass-h + p", "Спрашивают ли роли на этом устройстве, прежде чем выполнить команду или изменить файл. Занятая роль перейдёт в новый режим, когда закончит ход, и сохранит разговор.");
 }
 for (const button of document.querySelectorAll("#interface button")) {
   const active = button.lang === (ru ? "ru" : "en");
@@ -96,3 +98,72 @@ capForm.onsubmit = async (e) => {
 };
 
 fetch("api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => { draw(s.lang || ""); drawCap(s); }).catch(() => draw(""));
+
+// The permission mode of each crew on this machine: what zmina bypass shows and switches.
+const bypassBox = document.getElementById("bypass");
+const bypassSaved = document.getElementById("bypass-saved");
+const MODES = [
+  ["on", ui("Do not ask", "Не спрашивать")],
+  ["off", ui("Ask", "Спрашивать")],
+  ["clear", ui("As the crew file says", "Как в файле команды")],
+];
+
+function bypassSays(c) {
+  if (c.error) return c.error;
+  const names = (list) => list.map((r) => r.role).join(", ");
+  const asks = c.roles.filter((r) => r.mode === "off");
+  const own = c.roles.filter((r) => r.mode === "own");
+  const stale = c.roles.filter((r) => r.stale);
+  const parts = [];
+  if (asks.length === c.roles.length) parts.push(ui("Every role asks.", "Спрашивают все роли."));
+  else if (asks.length) parts.push(ui("Ask: ", "Спрашивают: ") + names(asks) + ".");
+  if (own.length) parts.push(ui("Keep their own mode: ", "В своём режиме: ") + names(own) + ".");
+  if (stale.length) parts.push(ui("Still in the old mode until their turn ends: ", "До конца хода в старом режиме: ") + names(stale) + ".");
+  return parts.join(" ") || ui("No role asks.", "Ни одна роль не спрашивает.");
+}
+
+function bypassRow(c) {
+  const row = document.createElement("div");
+  row.className = "crew-mode";
+  const name = document.createElement("h3");
+  name.textContent = c.key;
+  const group = document.createElement("div");
+  group.className = "modes";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", c.key);
+  for (const [to, label] of MODES) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.disabled = Boolean(c.error);
+    b.setAttribute("aria-pressed", String(!c.error && (c.machine || "clear") === to));
+    b.onclick = () => switchBypass(row, c.key, to);
+    group.append(b);
+  }
+  const says = document.createElement("p");
+  says.className = "hint";
+  says.textContent = bypassSays(c);
+  row.append(name, group, says);
+  return row;
+}
+
+async function switchBypass(row, crew, to) {
+  for (const b of row.querySelectorAll("button")) b.disabled = true;
+  bypassSaved.textContent = ui("Switching. Idle roles start again now.", "Переключаю. Свободные роли сейчас перезапустятся.");
+  try {
+    const r = await fetch("api/bypass", { method: "POST", headers: { "Content-Type": "application/json", "X-Zmina": "1" }, body: JSON.stringify({ crew, to }) });
+    if (!r.ok) throw new Error((await r.text()).trim());
+    row.replaceWith(bypassRow(await r.json()));
+    bypassSaved.textContent = ui("Saved.", "Сохранено.");
+  } catch (e) {
+    for (const b of row.querySelectorAll("button")) b.disabled = false;
+    bypassSaved.textContent = ui("Not switched: ", "Не переключено. ") + e.message;
+  }
+}
+
+fetch("api/bypass", { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error(r.statusText); return r.json(); })
+  .then((crews) => {
+    if (crews.length) bypassBox.replaceChildren(...crews.map(bypassRow));
+    else bypassBox.textContent = ui("No crew on this machine.", "На этом устройстве нет команд.");
+  })
+  .catch((e) => { bypassBox.textContent = ui("Could not read it: ", "Не удалось прочитать. ") + e.message; });

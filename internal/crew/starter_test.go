@@ -24,6 +24,7 @@ func TestStarterCarriesRecommendedValues(t *testing.T) {
 	c, err := LoadStrict(path)
 	require.NoError(t, err)
 	assert.Empty(t, c.Warnings)
+	assert.Equal(t, BypassOn, c.BypassKey, "a new crew starts without permission prompts")
 
 	assert.Equal(t, ContextLimits{ContextMax: RecommendedContextMax, RestartAt: RecommendedRestartAt,
 		RestartDone: RecommendedRestartDone}, c.CrewContext())

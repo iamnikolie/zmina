@@ -10,6 +10,8 @@ zmina bypass on         # they stop asking
 zmina bypass --clear    # forget this machine's choice, go by the crew file
 ```
 
+`zmina init` writes `bypass: on`. The cockpit's Settings have the same switch for every crew of this machine (without `--now`).
+
 Only the owner switches it; a role is refused. The choice is this machine's (`bypass.json` beside the crew's state): it never travels with the
 crew file. The log has `bypass` with who and what.
 
@@ -31,3 +33,6 @@ and budgets hold in both.
 a crash of the command). A role with a draft in its input line or a dialog on its screen waits until that is gone. `--now` cuts the turn instead, drops a draft and closes a dialog;
 the role is told that its turn was cut. Until it has restarted, a role gets no queued work (the owner's own line goes through), and `zmina ls` and `zmina bypass` name it. An edit of
 `bypass:` in the crew file restarts nothing: it holds from each role's next start.
+
+`zmina doctor` warns when the machine's managed settings forbid bypass (`disableBypassPermissionsMode`), when the crew runs as root, where claude
+refuses it, and when `bypass.json` does not read (the roles then start as with `off`).

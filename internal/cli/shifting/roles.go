@@ -71,6 +71,7 @@ func (a *area) initCommand() *cobra.Command {
 			}
 
 			fmt.Fprintln(a.Out, "wrote", path)
+			fmt.Fprintln(a.Out, "bypass: on — the roles run without permission prompts; zmina bypass off brings them back")
 			fmt.Fprintln(a.Out, "to set: notify: [<a command that pushes its last word to your phone>] (or plugins:), so what "+
 				"waits on you reaches you, or notify: off; later_sweep: {role: dispatcher}, so parked items get a verdict "+
 				"instead of piling up")
