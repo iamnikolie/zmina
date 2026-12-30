@@ -64,6 +64,8 @@ func (l *Ledger) mayClose(t task.Task, by string) bool {
 		return true
 	case baseOf(by) == baseOf(t.Role):
 		return false
+	case strings.HasPrefix(by, sourceBy):
+		return by == t.By // it called its own item off
 	case filerCloses(t.By):
 		return by == t.By
 	}

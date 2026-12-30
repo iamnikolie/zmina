@@ -73,7 +73,12 @@ type Held struct {
 	ID   string `json:"id"`
 	Rev  string `json:"rev,omitempty"`
 	Task string `json:"task"`
+	// Messages is the last HeldMessages messages of it the crew has taken: one that is not here is offered again.
+	Messages []string `json:"messages,omitempty"`
 }
+
+// HeldMessages is how many message ids a held item names.
+const HeldMessages = 50
 
 // PullEvent asks a source for work: Free is how many items more the crew takes now, Held those it has, which renews its claim
 // on them.

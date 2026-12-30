@@ -100,6 +100,8 @@ func TestALeadClosesASourcesWork(t *testing.T) {
 	assert.True(t, l.mayClose(tk, "boss"))
 	assert.False(t, l.mayClose(tk, "dev"), "never the worker itself")
 	assert.False(t, l.mayClose(tk, "qa"))
+	assert.True(t, l.mayClose(tk, SourceBy("tracker")), "it calls its own item off")
+	assert.False(t, l.mayClose(tk, SourceBy("other")))
 	assert.Equal(t, "boss", l.closerOf(tk))
 }
 

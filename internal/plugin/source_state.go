@@ -23,6 +23,12 @@ type SourceEntry struct {
 	Refused string    `json:"refused,omitempty"`
 	Rev     string    `json:"rev,omitempty"`
 	At      time.Time `json:"at"`
+	// Messages is task.Source.Messages, for a task an older zmina took them from.
+	Messages []string `json:"messages,omitempty"`
+	// Lost: the claim is another crew's now, and nothing is told of the item any more. Ignored is the last change of it that was
+	// not taken, so that the same one is logged once.
+	Lost    bool   `json:"lost,omitempty"`
+	Ignored string `json:"ignored,omitempty"`
 
 	// What the source was told of it. Taken: that it was taken. Told is the key of the last work it took, ToldResult of the last
 	// result.

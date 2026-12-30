@@ -558,6 +558,10 @@ type Source struct {
 	Plugin string `json:"plugin"`
 	ID     string `json:"id"`
 	Rev    string `json:"rev,omitempty"`
+	// Messages is the ids of the messages taken from it, oldest first: each is taken once.
+	Messages []string `json:"messages,omitempty"`
+	// Unsaid is an edit or a message in the task's text that its seat was not told of yet.
+	Unsaid bool `json:"unsaid,omitempty"`
 }
 
 // Closure is how a task was closed: by whom (a role, "hand" for the owner), when, as what, and the note it was

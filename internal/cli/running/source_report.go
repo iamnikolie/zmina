@@ -167,6 +167,10 @@ func (r sourceNote) words() string {
 // sourceNext is the next report due of an item, false when the source knows all there is: that it was taken comes first, a result
 // before the done it belongs to.
 func sourceNext(c *crew.Crew, id string, e *plugin.SourceEntry, t task.Task, pending func(task.Task) bool) (sourceNote, bool) {
+	if e.Lost {
+		return sourceNote{}, false
+	}
+
 	if e.Task == "" {
 		return due(e, sourceNote{state: plugin.WorkRefused, reason: e.Refused, at: e.At})
 	}
