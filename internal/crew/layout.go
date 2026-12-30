@@ -302,6 +302,12 @@ func (l Layout) PluginArmedLock(name string) string {
 	return filepath.Join(l.Plugins(), name+".armed.lock")
 }
 
+// PluginSource is what is remembered of the items a plugin's source brought (plugins/<name>.source.json), written by the run that
+// holds PluginLock.
+func (l Layout) PluginSource(name string) string {
+	return filepath.Join(l.Plugins(), name+".source.json")
+}
+
 // PluginOwner is the owner's mark (plugins/owner.json): when he last answered in a terminal, and what he chose of a dialog,
 // written by the answer commands under the state lock and read by the plugins' run for quiet_when_active and for how a
 // dialog was closed.

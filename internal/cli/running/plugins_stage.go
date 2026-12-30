@@ -621,6 +621,7 @@ func (a *area) pluginsDeliver(now time.Time, caller string) error {
 			defer j.release()
 
 			got := a.pluginDeliverOne(c, j.pl, w, now, caller)
+			got = append(got, a.sourcePull(c, j.pl, now, caller)...)
 
 			mu.Lock()
 			lines = append(lines, got...)

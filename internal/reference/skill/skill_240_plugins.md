@@ -207,8 +207,8 @@ the owner's pushes.
 
 ### Plugin sources — work from outside the crew
 
-A plugin with `source:` also brings work in from a tracker and is told what became of it. **This zmina reads and checks the block and
-can test the program against it (`plugin test --event pull`); it does not ask a source for work yet**, and `doctor` says so.
+A plugin with `source:` also brings work in from a tracker and is told what became of it. **This zmina
+files the work but sends no `work` or `result` yet, and reads no `changes`**; `doctor` says so.
 
 ```yaml
 plugins:
@@ -249,7 +249,17 @@ more with each report of it), `task`, `state` (`taken`, `refused`, `started`, `w
 task waits on: `owner`, `other`, `pace`), `reason` (of a refusal: `kind`, `full`, `invalid`). `result` carries `id`, `seq`, `task`, `revision`, `sections` (the
 role's handoff sections by name), `note`, `url`, `refs`, `at`.
 
-What a source brings is an outsider's words, never the owner's: its tasks are filed by `source <name>`, and `task show` says so.
+What a source brings is an outsider's words, never the owner's: its tasks are filed by `source <name>`, and `task show` says so. The
+task's asked text is the entry's `asked`, then the item's words, every line behind `> `. Its criteria are the entry's; the item's stay in the quotation.
+
+**When it is asked.** By the plugin's delivery, after its events, on the one node it is placed on, once `every`; never while the shift is
+stopped, so the claims run out. The seat is picked and handed the task as a scout's is (a worker's goes to its lead); a task waits for its
+class's pace as any does. `max_open` counts the source's active tasks, those that wait among them.
+
+**One item is one task, for ever.** The key is the plugin and the item's `id`, kept on the task (`source`) and in
+`plugins/<name>.source.json`; either alone is enough, so a crash between the two, or an older zmina that rewrites the task, files nothing twice. An item
+whose task was closed is not filed again: new work has a new `id`. While that file or any task file does not read, no work is asked for. A
+refused item is judged anew each time it is offered. The log has `source-task` (with the keys that were ignored) and `source-refused`.
 
 ### Plugin delivery
 

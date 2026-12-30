@@ -64,16 +64,22 @@ func (l *Ledger) mayClose(t task.Task, by string) bool {
 		return true
 	case baseOf(by) == baseOf(t.Role):
 		return false
-	case t.By != "" && t.By != Hand && t.By != "ui":
+	case filerCloses(t.By):
 		return by == t.By
 	}
 
 	return ByLead(by, lead)
 }
 
+// filerCloses reports whether whoever filed a worker's task under by is the one who closes it: a role does; the owner leaves it to
+// the lead, and so does a source, which is a plugin and closes nothing.
+func filerCloses(by string) bool {
+	return by != "" && by != Hand && by != "ui" && !strings.HasPrefix(by, sourceBy)
+}
+
 // closerOf is who closes worker task t, as a refusal names it: its filer, else its lead.
 func (l *Ledger) closerOf(t task.Task) string {
-	if t.By != "" && t.By != Hand && t.By != "ui" {
+	if filerCloses(t.By) {
 		return t.By
 	}
 

@@ -84,3 +84,30 @@ func TestTheTaskKeepsWhoSetItsCriteriaAndCheck(t *testing.T) {
 	assert.Empty(t, stored.CriteriaBy)
 	assert.Empty(t, stored.CheckBy)
 }
+
+// Work a source brought is the lead's to close once a worker has it: the source is a plugin, and closes nothing.
+func TestALeadClosesASourcesWork(t *testing.T) {
+	l, _ := fixture(t, "")
+	l.Lead = func(role string) string {
+		if role == "dev" {
+			return "boss"
+		}
+
+		return ""
+	}
+
+	tk := task.Task{ID: "T-1", Role: "dev", By: SourceBy("tracker"), State: task.Open}
+	assert.True(t, l.mayClose(tk, "boss"))
+	assert.False(t, l.mayClose(tk, "dev"), "never the worker itself")
+	assert.False(t, l.mayClose(tk, "qa"))
+	assert.Equal(t, "boss", l.closerOf(tk))
+}
+
+func TestASourcesCriteriaAreTheCrewFiles(t *testing.T) {
+	l, _ := fixture(t, "")
+
+	tk, err := l.New(NewTask{Role: "dev", Asked: "x", By: SourceBy("tracker"), Criteria: []string{"a"}, Source: &task.Source{Plugin: "tracker", ID: "REC-1"}})
+	require.NoError(t, err)
+	assert.Equal(t, SetByCrewFile, SetterOf(tk.CriteriaBy, tk.Role, "lead"))
+	assert.Equal(t, SetBySource, SetterOf(tk.By, tk.Role, "lead"))
+}
