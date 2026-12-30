@@ -56,6 +56,9 @@ type Restart struct {
 	Why   string
 	Notes string
 	Done  string
+	// Bypass: it follows a switch of the permission mode, and starts the role on its conversation (BypassRestart). Cut: its turn was
+	// ended for it.
+	Bypass, Cut bool
 	// Back is the conversation the role was on before the fresh start, and the directory it ran in, named in the restart
 	// line as the way back to it; empty when none is known. Not saved with a pending restart: FinishRestart reads it again.
 	Back oldRun
@@ -868,6 +871,10 @@ func (s *Shift) beginRestart(name string, tasks []task.Task, why, done string) s
 // context in its queue, never up with only its boot. A start that fails takes them out again and goes back to the
 // conversation the role was on (restartRollback). Nothing when another command took the role over meanwhile.
 func (s *Shift) FinishRestart(job Restart) string {
+	if job.Bypass {
+		return s.finishBypass(job)
+	}
+
 	rs := s.State.Role(job.Name)
 	if !rs.Downing.Equal(job.Claim) {
 		// Started since: a later beat finished this restart from its saved job (finishStale), or a command did.

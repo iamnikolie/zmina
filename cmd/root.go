@@ -127,7 +127,7 @@ Run 'zmina skill' for the agent reference: its topics; 'zmina skill <topic>' for
 // ownerCommands are the owner's commands, picked by what he does, in the order zmina --help lists them; the rest are in zmina
 // help all. The reports he reads now and then stay in the owner group of help all; the ones nobody typed are set aside (set_aside.go).
 var ownerCommands = []string{"ls", "attach", "peek", "send", "todo", "later", "remind", "show", "log", "doc", "ui", "usage", "limits",
-	"up", "down"}
+	"up", "down", "bypass"}
 
 func init() { register(groupSetup, (*app).versionCommand) }
 

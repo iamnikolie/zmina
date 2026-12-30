@@ -68,6 +68,7 @@ const (
 	KindOwn         = "own_restart"
 	KindCrash       = "crash"
 	KindUp          = "up"
+	KindBypass      = "bypass"
 	KindCompact     = "compact"
 	KindClear       = "clear"
 

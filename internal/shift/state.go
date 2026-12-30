@@ -39,7 +39,9 @@ import (
 // reads as it is (never given: nothing waits), and a zmina that does not know the field would drop it and let the next
 // routine line start a turn inside the window. 11 adds the identity of the next scheduled run and its skip notices.
 // A 10 reads as it is. Losing these fields could repeat a run or lose a notice after a partial write.
-const stateVersion = 11
+// 12 adds RoleState.Bypass, the permission mode a session was started in, and what a restart for a switch of it still has to do: an 11
+// reads as it is (started as the crew file says), and a zmina that does not know the fields would leave a role put down.
+const stateVersion = 12
 
 // LockWait is how long a command waits for another zmina holding the lock before it gives up.
 var LockWait = 30 * time.Second
@@ -154,6 +156,8 @@ type RoleState struct {
 	// Booted is when this start's boot turn was seen over: once set, the role stays booted until its next start,
 	// whatever its later turns are doing.
 	Booted time.Time `json:"booted,omitzero"`
+	// Bypass is the permission mode its session was started in (crew.BypassOn, BypassOff, BypassOwn); empty, by a zmina that knew none.
+	Bypass string `json:"bypass,omitempty"`
 	// StuckAt and IdleAt are the busy and idle stretches (their statusUpdatedAt) already reported; IdleAt for an idle seat
 	// with no active task (idle) and for one holding an open task (idleHolding) alike.
 	StuckAt int64 `json:"stuck_at,omitempty"`
