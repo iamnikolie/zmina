@@ -388,13 +388,13 @@ func TestPluginLsQuotesWhatTheToldFileSays(t *testing.T) {
 	}
 }
 
-// A source is tested with its own events; a pull's reply is read, and each item is told what the crew file makes of it. Nothing is filed.
+// A source is tested with its own events; a pull's reply is read, and each item is told what the crew makes of it. Nothing is filed.
 func TestPluginTestSource(t *testing.T) {
-	source := "on: [], source: {accept: [{kind: code, role: dev, asked: Do it.}]}"
+	source := "on: [], source: {every: 1m}"
 	file := pluginCrew(t, "  dev: {}\n", "  - {name: tracker, "+source+"}\n  - {name: loud, "+source+"}\n  - {name: odd, "+source+"}\n  - {name: pager}\n")
 	log := recorder(t, file, "tracker", `[ "$ZMINA_PLUGIN_EVENT" = pull ] || exit 0
 cat <<'END'
-{"items":[{"id":"REC-1","kind":"code","title":"x","role":"lead"},{"id":"REC-2","kind":"call","title":"x"},{"id":"REC-3","kind":"code"}],
+{"items":[{"id":"REC-1","kind":"code","title":"x","role":"dev","seat":"a"},{"id":"REC-2","role":"nobody","title":"x"},{"id":"REC-3","kind":"code"}],
 "changes":[{"id":"REC-9","change":"cancelled"}]}
 END`)
 	recorder(t, file, "loud", "head -c 1100000 /dev/zero | tr '\\0' ' '")
@@ -404,8 +404,8 @@ END`)
 	out, _, err := zm(t, file, "plugin", "test", "tracker", "--event", "pull")
 	require.NoError(t, err)
 	assert.Contains(t, out, "read: 3 items, 1 changes; nothing is filed by a test")
-	assert.Contains(t, out, "REC-1: taken for dev; ignored: role")
-	assert.Contains(t, out, "REC-2: refused: kind")
+	assert.Contains(t, out, "REC-1: taken for dev, once you say yes; ignored: seat")
+	assert.Contains(t, out, "REC-2: refused: role")
 	assert.Contains(t, out, "REC-3: refused: invalid (no title)")
 	assert.Contains(t, out, "REC-9: cancelled")
 

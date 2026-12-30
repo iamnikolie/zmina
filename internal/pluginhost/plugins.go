@@ -49,10 +49,12 @@ type Row struct {
 // SourceRow is how a plugin's source stands: its last pull, its tasks that are active, the reports that failed and wait.
 type SourceRow struct {
 	// On is the events of its own tasks it is told of besides the crew's (source.on).
-	On      []string        `json:"on,omitempty"`
-	Pull    *plugin.PullRun `json:"pull,omitempty"`
-	Open    int             `json:"open"`
-	Waiting int             `json:"waiting"`
+	On   []string        `json:"on,omitempty"`
+	Pull *plugin.PullRun `json:"pull,omitempty"`
+	Open int             `json:"open"`
+	// Asked is how many items wait for the owner's yes.
+	Asked   int `json:"asked,omitempty"`
+	Waiting int `json:"waiting"`
 }
 
 func sourceRow(c *crew.Crew, name string) (*SourceRow, error) {
@@ -70,6 +72,10 @@ func sourceRow(c *crew.Crew, name string) (*SourceRow, error) {
 
 	for _, e := range st.Items {
 		if e.Task == "" {
+			if e.Ask != "" {
+				row.Asked++
+			}
+
 			continue
 		}
 

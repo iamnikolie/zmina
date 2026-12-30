@@ -251,11 +251,6 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 		if n.Scout != nil {
 			t.CriteriaBy = "scout " + n.Scout.Watch
 		}
-
-		// The criteria are the crew file's; what the item itself wants stays in its quoted text.
-		if n.Source != nil {
-			t.CriteriaBy = acceptBy + n.Source.Plugin
-		}
 	}
 
 	if n.Check != nil {

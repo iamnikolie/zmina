@@ -40,11 +40,11 @@ func ByLead(by, lead string) bool {
 }
 
 // RefuseFiler refuses by filing a task for role when role works under a lead and by is neither that lead nor the owner (his
-// hand, or his cockpit: ui): the dispatcher, the routes, a parked item taken up and any other role go through the lead. An ordinary role's
+// hand, his cockpit: ui, or a source, which orders as he does): the dispatcher, the routes, a parked item taken up and any other role go through the lead. An ordinary role's
 // tasks are filed as before.
 func (l *Ledger) RefuseFiler(role, by string) error {
 	lead := l.lead(role)
-	if lead == "" || by == Hand || by == "ui" || ByLead(by, lead) {
+	if lead == "" || by == Hand || by == "ui" || strings.HasPrefix(by, sourceBy) || ByLead(by, lead) {
 		return nil
 	}
 

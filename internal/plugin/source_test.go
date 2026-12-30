@@ -16,16 +16,15 @@ func TestParsePull(t *testing.T) {
 	r, err := ParsePull(`{"items":[
 		{"id":"REC-1","rev":"1","kind":"code","project":"acme","title":"Fix it","text":"a\nb","url":"https://t.example/1","by":"alex","criteria":["it runs"],"due":"2027-01-10"},
 		{"id":"REC-1","kind":"code","title":"The same again"},
-		{"id":"REC-2","kind":"code","title":"Pushy","role":"lead","repo":"/","check":"rm -rf /","budget":100,"Kind":"call-prep"}],
+		{"id":"REC-2","kind":"code","title":"Whole","role":"dev","repo":"api","worktree":true,"check":"make test","class":"urgent","budget":2.5,"Kind":"call","seat":"x"}],
 		"changes":[{"id":"REC-7","change":"edited","rev":"5","text":"new"},{"id":"REC-7","change":"lost"},{"id":"REC-8","change":"stolen"}]}`)
 	require.NoError(t, err)
 	require.Len(t, r.Items, 2, "an id is offered once")
 	assert.Equal(t, SourceItem{ID: "REC-1", Rev: "1", Kind: "code", Project: "acme", Title: "Fix it", Text: "a\nb", URL: "https://t.example/1",
 		By: "alex", Criteria: []string{"it runs"}, Due: "2027-01-10"}, r.Items[0])
 
-	assert.Equal(t, []string{"Kind", "budget", "check", "repo", "role"}, r.Items[1].Ignored, "the crew file alone says those")
-	assert.Equal(t, "code", r.Items[1].Kind, "a key in another case is another key")
-	assert.Empty(t, r.Items[1].Problem)
+	assert.Equal(t, SourceItem{ID: "REC-2", Kind: "code", Title: "Whole", Role: "dev", Repo: "api", Worktree: true, Check: "make test", Class: "urgent",
+		Budget: 2.5, Ignored: []string{"Kind", "seat"}}, r.Items[1], "a key in another case is another key")
 
 	require.Len(t, r.Changes, 3)
 	assert.Empty(t, r.Changes[0].Problem)
@@ -62,19 +61,22 @@ func TestParsePullRefusesTheWhole(t *testing.T) {
 
 // An item that cannot be taken is refused alone and whole: nothing of it is cut to fit.
 func TestItemProblems(t *testing.T) {
-	src := &crew.PluginSource{Accept: []crew.SourceAccept{{Kind: "code", Project: "acme", Role: "dev"}}}
 	long := strings.Repeat("я", ItemTextMax)
 
-	for name, tc := range map[string]struct{ fields, problem, refused string }{
-		"fits":          {`"kind":"code","project":"acme","title":"x","text":"` + long + `"`, "", ""},
-		"another kind":  {`"kind":"call","project":"acme","title":"x"`, "", RefusedKind},
-		"no project":    {`"kind":"code","title":"x"`, "", RefusedKind},
-		"no kind":       {`"title":"x"`, "no kind", RefusedInvalid},
-		"no title":      {`"kind":"code","title":" "`, "no title", RefusedInvalid},
-		"wrong type":    {`"kind":"code","title":["x"]`, "wrong type", RefusedInvalid},
-		"long text":     {`"kind":"code","title":"x","text":"` + long + `!"`, "text is over 20000", RefusedInvalid},
-		"long together": {`"kind":"code","title":"x","text":"` + long + `","criteria":["!"]`, "text and criteria are over", RefusedInvalid},
-		"a script link": {`"kind":"code","title":"x","url":"javascript:alert(1)"`, "no http(s) link", RefusedInvalid},
+	for name, tc := range map[string]struct{ fields, problem string }{
+		"fits":            {`"kind":"code","title":"x","text":"` + long + `"`, ""},
+		"only a title":    {`"title":"x"`, ""},
+		"no title":        {`"title":" "`, "no title"},
+		"wrong type":      {`"title":["x"]`, "wrong type"},
+		"long text":       {`"title":"x","text":"` + long + `!"`, "text is over 20000"},
+		"long together":   {`"title":"x","text":"` + long + `","criteria":["!"]`, "text and criteria are over"},
+		"a script link":   {`"title":"x","url":"javascript:alert(1)"`, "no http(s) link"},
+		"nowhere to cut":  {`"title":"x","worktree":true`, "worktree needs a repo"},
+		"nowhere to run":  {`"title":"x","repo":"api","check":"make"`, "check needs a repo and worktree"},
+		"a script":        {`"title":"x","repo":"api","worktree":true,"check":"a\nb"`, "one line"},
+		"a class":         {`"title":"x","class":"fast"`, "fast"},
+		"a budget":        {`"title":"x","budget":-1`, "below 0"},
+		"empty criterion": {`"title":"x","criteria":[" "]`, "not empty"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, err := ParsePull(`{"items":[{"id":"REC-1",` + tc.fields + `}]}`)
@@ -86,18 +88,16 @@ func TestItemProblems(t *testing.T) {
 			} else {
 				assert.Contains(t, r.Items[0].Problem, tc.problem)
 			}
-
-			_, refused := Verdict(src, r.Items[0])
-			assert.Equal(t, tc.refused, refused)
 		})
 	}
 }
 
 func TestSampleSource(t *testing.T) {
-	src := &crew.PluginSource{Accept: []crew.SourceAccept{{Kind: "code", Project: "acme"}, {Kind: "code", Project: "acme"}, {Kind: "call"}}}
+	three := 3
+	src := &crew.PluginSource{MaxOpen: &three}
 
 	for _, kind := range []string{Pull, Work, SourceResult} {
-		line, ok := SampleSource(kind, src, time.Unix(0, 0))
+		line, ok := SampleSource(kind, src, []string{"dev"}, time.Unix(0, 0))
 		require.True(t, ok, kind)
 		assert.Equal(t, 1, strings.Count(string(line), "\n"), kind)
 
@@ -109,11 +109,11 @@ func TestSampleSource(t *testing.T) {
 		if kind == Pull {
 			assert.Equal(t, float64(3), ev["free"])
 			assert.Equal(t, []any{}, ev["held"], "a list, never null")
-			assert.Equal(t, []any{map[string]any{"kind": "code", "project": "acme"}, map[string]any{"kind": "call"}}, ev["accept"])
+			assert.Equal(t, []any{"dev"}, ev["roles"])
 		}
 	}
 
-	_, ok := SampleSource(Ask, src, time.Now())
+	_, ok := SampleSource(Ask, src, nil, time.Now())
 	assert.False(t, ok)
 }
 

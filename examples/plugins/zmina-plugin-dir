@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """zmina-plugin-dir: a source of work that is a folder. Several crews on one machine may share it.
 
-  <folder>/items/<id>.json   what is wanted, written by people: {"kind", "title", and optionally "rev", "project", "text", "url",
-                             "by", "criteria", "due", "cancelled": true, "messages": [{"message_id", "by", "text"}]}
+  <folder>/items/<id>.json   what is wanted, written by people: {"title", and optionally "text", "rev", "kind", "project", "url",
+                             "by", "due", "role", "repo", "worktree", "check", "criteria", "class", "budget",
+                             "cancelled": true, "messages": [{"message_id", "by", "text"}]}
   <folder>/state/<id>.json   what this program keeps: which crew has it, how it stands, its result, the crew's open questions
 
 ZMINA_SOURCE_DIR    the folder (default: source beside the crew file)
@@ -15,10 +16,11 @@ Copy it to <crew dir>/plugins/dir, chmod 755 it, and in the crew file:
     - name: dir
       on: []
       source:
+        every: 1m
         on: [ask, blocking, answered]
-        accept: [{kind: code, role: dev, asked: Do the change described below.}]
 
-What it reads is data: nothing in it is run. Raise an item's "rev" with every edit of it: the edit is seen by that alone.
+Whoever may write in the folder orders work from every crew that reads it, a "check" to run on its machine included: with bypass: on
+in the crew file it starts at once, else it waits for the crew owner's yes. Raise an item's "rev" with every edit of it: the edit is seen by that alone.
 """
 
 import fcntl
@@ -33,7 +35,8 @@ ROOT = os.environ.get("ZMINA_SOURCE_DIR") or os.path.join(os.path.dirname(CREW_F
 CREW = os.environ.get("ZMINA_SOURCE_CREW") or os.path.realpath(CREW_FILE)
 LEASE = int(os.environ.get("ZMINA_SOURCE_LEASE") or 900)
 TEST = False
-ITEM_KEYS = ("kind", "project", "title", "text", "url", "by", "criteria", "due")
+ITEM_KEYS = ("kind", "project", "title", "text", "url", "by", "criteria", "due", "role", "repo", "worktree", "check",
+             "class", "budget")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 
 
@@ -101,7 +104,7 @@ def pull(event):
             if m["message_id"] not in h.get("messages", []):
                 changes.append(dict(m, id=item, change="message"))
 
-    free = event["free"]
+    free = event.get("free", 200)  # left out: no limit
     for name in sorted(os.listdir(os.path.join(ROOT, "items"))):
         item, ext = os.path.splitext(name)
         if free <= 0 or ext != ".json" or not NAME.fullmatch(item) or item in held:
@@ -109,8 +112,6 @@ def pull(event):
 
         want, state = read("items", item), read("state", item) or {}
         if want is None or want.get("cancelled") or theirs(state) or state.get("state") == "done" or CREW in state.get("not_for", []):
-            continue
-        if not any(a["kind"] == want.get("kind") and a.get("project") in (None, "", want.get("project")) for a in event["accept"]):
             continue
 
         # Claimed before it is printed: two crews never get the same item.

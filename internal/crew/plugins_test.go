@@ -134,20 +134,8 @@ const sourceRoles = "namespace: /ns\nroles:\n  dispatcher:\n  dev: {}\n  sales: 
 
 func TestPluginSource(t *testing.T) {
 	c, err := Load(write(t, `plugins:
-  - name: tracker
-    on: []
-    source:
-      every: 5m
-      max_open: 2
-      on: [ask, answered]
-      accept:
-        - {kind: code, project: acme, role: dev, asked: Do it., repo: acme, worktree: true, class: urgent, criteria: [it runs]}
-        - {kind: code, role: sales, asked: Look at it.}
-  - name: plain
-    on: []
-    source:
-      accept:
-        - {kind: call-prep, role: sales, asked: Prepare the call.}
+  - {name: tracker, on: [], source: {every: 5m, max_open: 2, on: [ask, answered]}}
+  - {name: plain, on: [], source: {every: 1m}}
 `+sourceRoles))
 	require.NoError(t, err)
 	assert.Empty(t, c.Warnings)
@@ -155,44 +143,22 @@ func TestPluginSource(t *testing.T) {
 	p, _ := c.PluginNamed("tracker")
 	require.NotNil(t, p.Source)
 	assert.Equal(t, 5*time.Minute, p.Source.EveryD())
-	assert.Equal(t, 2, p.Source.MaxOpenN())
-
-	a, ok := p.Source.Match("code", "acme")
-	require.True(t, ok)
-	assert.Equal(t, "dev", a.Role, "the first entry that fits")
-
-	a, ok = p.Source.Match("code", "other")
-	require.True(t, ok)
-	assert.Equal(t, "sales", a.Role, "an entry with no project takes any")
-
-	_, ok = p.Source.Match("call-prep", "acme")
-	assert.False(t, ok, "nothing is taken that is not listed")
+	assert.Equal(t, 2, *p.Source.MaxOpen)
 
 	d, _ := c.PluginNamed("plain")
 	assert.Equal(t, time.Minute, d.Source.EveryD())
-	assert.Equal(t, 3, d.Source.MaxOpenN())
+	assert.Nil(t, d.Source.MaxOpen, "no limit unless one is set")
 }
 
 func TestPluginSourceCheck(t *testing.T) {
-	entry := "accept: [{kind: code, role: dev, asked: Do it.}]"
-
 	for name, tc := range map[string]struct{ body, want string }{
-		"on left out":        {"source: {" + entry + "}", "a plugin with source: says on: too"},
-		"on with no value":   {"on: , source: {" + entry + "}", "a plugin with source: says on: too"},
-		"nothing accepted":   {"on: [], source: {every: 1m}", "needs accept"},
-		"too often":          {"on: [], source: {every: 30s, " + entry + "}", "every: at least 1m0s"},
-		"every bad":          {"on: [], source: {every: soon, " + entry + "}", "every"},
-		"max_open zero":      {"on: [], source: {max_open: 0, " + entry + "}", "max_open: a number from 1 to 50, not 0"},
-		"a reminder":         {"on: [], source: {on: [reminder], " + entry + "}", `on "reminder": one of ask, blocking, dialog, answered`},
-		"place, no nodes":    {"on: [], source: {place: beta, " + entry + "}", "place has no meaning in a crew with no nodes"},
-		"no kind":            {"on: [], source: {accept: [{role: dev, asked: x}]}", "accept[0]: needs kind"},
-		"no asked":           {"on: [], source: {accept: [{kind: code, role: dev}]}", "accept[0]: needs asked"},
-		"worktree, no repo":  {"on: [], source: {accept: [{kind: code, role: dev, asked: x, worktree: true}]}", "worktree: true needs a repo"},
-		"class":              {"on: [], source: {accept: [{kind: code, role: dev, asked: x, class: fast}]}", `not "fast"`},
-		"empty criterion":    {"on: [], source: {accept: [{kind: code, role: dev, asked: x, criteria: [\"\"]}]}", "criteria: one line each"},
-		"no such role":       {"on: [], source: {accept: [{kind: code, role: qa, asked: x}]}", `role "qa" is no role`},
-		"the dispatcher":     {"on: [], source: {accept: [{kind: code, role: dispatcher, asked: x}]}", "the dispatcher hands work out"},
-		"no role, no routes": {"on: [], source: {accept: [{kind: code, asked: x}]}", "needs role:, or routes:"},
+		"on left out":      {"source: {every: 1m}", "a plugin with source: says on: too"},
+		"on with no value": {"on: , source: {every: 1m}", "a plugin with source: says on: too"},
+		"too often":        {"on: [], source: {every: 30s}", "every: at least 1m0s"},
+		"every bad":        {"on: [], source: {every: soon}", "every"},
+		"max_open zero":    {"on: [], source: {max_open: 0}", "max_open: 1 or more, not 0"},
+		"a reminder":       {"on: [], source: {on: [reminder]}", `on "reminder": one of ask, blocking, dialog, answered`},
+		"place, no nodes":  {"on: [], source: {place: beta}", "place has no meaning in a crew with no nodes"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Load(write(t, "plugins:\n  - {name: tracker, "+tc.body+"}\n"+sourceRoles))
@@ -203,28 +169,31 @@ func TestPluginSourceCheck(t *testing.T) {
 	}
 }
 
-// In a crew over nodes one node asks the source, home unless placed, and the roles it feeds are on that node.
+// In a crew over nodes one node asks the source, home unless placed.
 func TestPluginSourcePlace(t *testing.T) {
-	load := func(source, role string) (*Crew, error) {
+	load := func(source string) (*Crew, error) {
 		return Load(write(t, "nodes: {alpha: {}, beta: {}}\nhome: alpha\nplugins:\n  - {name: tracker, on: [], source: {"+source+
-			"accept: [{kind: code, role: "+role+", asked: x}]}}\n"+
-			"namespace: /ns\nroles:\n  dispatcher:\n  dev: {}\n  ops: {place: beta}\n  hand: {lead: ops}\n"))
+			"}}\nnamespace: /ns\nroles:\n  dispatcher:\n  dev: {}\n"))
 	}
 
-	c, err := load("", "dev")
+	c, err := load("every: 1m")
 	require.NoError(t, err)
 	assert.Equal(t, "alpha", c.SourcePlace(c.Plugins[0].Source))
 
-	c, err = load("place: beta, ", "ops")
+	c, err = load("place: beta")
 	require.NoError(t, err)
 	assert.Equal(t, "beta", c.SourcePlace(c.Plugins[0].Source))
 
-	_, err = load("", "ops")
-	require.ErrorContains(t, err, "role ops is not placed on alpha")
-
-	_, err = load("", "hand")
-	require.ErrorContains(t, err, "role ops is not placed on alpha", "a worker's task is its lead's")
-
-	_, err = load("place: gamma, ", "dev")
+	_, err = load("place: gamma")
 	require.ErrorContains(t, err, `place "gamma" is not one of nodes: (alpha, beta)`)
+}
+
+// Work from a source starts at once only where bypass is on for the whole crew.
+func TestTrusts(t *testing.T) {
+	for _, tc := range []struct {
+		machine, crew string
+		want          bool
+	}{{"", "", false}, {"", BypassOn, true}, {"", BypassOff, false}, {BypassOff, BypassOn, false}, {BypassOn, BypassOff, true}} {
+		assert.Equal(t, tc.want, (&Crew{BypassKey: tc.crew}).Trusts(BypassChoice{Choice: tc.machine}), "%+v", tc)
+	}
 }

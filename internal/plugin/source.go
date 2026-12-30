@@ -14,6 +14,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/iamnikolie/zmina/internal/crew"
+	"github.com/iamnikolie/zmina/internal/donecheck"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // The events of a source (crew.PluginSource), a plugin that brings work in: Pull asks it for work and is the one event whose
@@ -27,6 +29,7 @@ const (
 // The states of an item's task as a source is told them (WorkEvent.State).
 const (
 	WorkTaken   = "taken"
+	WorkAsked   = "asked"
 	WorkRefused = "refused"
 	WorkStarted = "started"
 	WorkWaiting = "waiting"
@@ -38,10 +41,15 @@ const (
 
 // Why an item was refused (WorkEvent.Reason): words of zmina's own, never of the item.
 const (
-	RefusedKind    = "kind"
+	RefusedRole    = "role"
+	RefusedRepo    = "repo"
 	RefusedFull    = "full"
 	RefusedInvalid = "invalid"
+	RefusedOwner   = "owner"
 )
+
+// RefusedCancelled marks an item the source took back before the owner answered (SourceEntry.Refused): it is told as dropped.
+const RefusedCancelled = "cancelled"
 
 // What a pull may say of an item the crew holds (Change.Change).
 const (
@@ -62,17 +70,12 @@ const (
 	pullItemsMax    = 200
 )
 
-// Accepted is a kind of work the crew takes, as a pull tells it: a project left out is any.
-type Accepted struct {
-	Kind    string `json:"kind"`
-	Project string `json:"project,omitempty"`
-}
-
-// Held is an item the crew holds: its id at the source, the revision the crew has, and its task here.
+// Held is an item the crew holds: its id at the source, the revision the crew has, and its task here, none while it waits for
+// the owner's yes.
 type Held struct {
 	ID   string `json:"id"`
 	Rev  string `json:"rev,omitempty"`
-	Task string `json:"task"`
+	Task string `json:"task,omitempty"`
 	// Messages is the last HeldMessages messages of it the crew has taken: one that is not here is offered again.
 	Messages []string `json:"messages,omitempty"`
 }
@@ -80,16 +83,16 @@ type Held struct {
 // HeldMessages is how many message ids a held item names.
 const HeldMessages = 50
 
-// PullEvent asks a source for work: Free is how many items more the crew takes now, Held those it has, which renews its claim
-// on them.
+// PullEvent asks a source for work: Roles are the seats an item may name, Free how many items more the crew takes now (nil: no limit),
+// Held those it has, which renews its claim on them.
 type PullEvent struct {
-	V      int        `json:"v"`
-	Event  string     `json:"event"`
-	Test   bool       `json:"test,omitempty"`
-	ID     string     `json:"id"`
-	Free   int        `json:"free"`
-	Accept []Accepted `json:"accept"`
-	Held   []Held     `json:"held"`
+	V     int      `json:"v"`
+	Event string   `json:"event"`
+	Test  bool     `json:"test,omitempty"`
+	ID    string   `json:"id"`
+	Roles []string `json:"roles"`
+	Free  *int     `json:"free,omitempty"`
+	Held  []Held   `json:"held"`
 }
 
 // WorkEvent tells a source what became of an item. Seq grows by one with each report of the item, so that a repeat is known.
@@ -126,7 +129,8 @@ type ResultEvent struct {
 	At       string            `json:"at"`
 }
 
-// SourceItem is a piece of work as a source gives it. Every text in it is an outsider's: data, never the owner's word.
+// SourceItem is a piece of work as a source gives it: an order, which says itself how it runs. What it leaves out the crew's routes and
+// defaults say. Only ID and Title are needed.
 type SourceItem struct {
 	ID       string   `json:"id"`
 	Rev      string   `json:"rev"`
@@ -138,9 +142,15 @@ type SourceItem struct {
 	By       string   `json:"by"`
 	Criteria []string `json:"criteria"`
 	Due      string   `json:"due"`
+	// These are task new's.
+	Role     string  `json:"role"`
+	Repo     string  `json:"repo"`
+	Worktree bool    `json:"worktree"`
+	Check    string  `json:"check"`
+	Class    string  `json:"class"`
+	Budget   float64 `json:"budget"`
 
-	// Ignored are the keys the item carried that are no part of one (a role, a repo, a check, a budget): the crew file alone
-	// says those, so they are read by nothing, and logged.
+	// Ignored are the keys the item carried that are no part of one: read by nothing, and logged.
 	Ignored []string `json:"-"`
 	// Problem is why the item cannot be taken, empty when it can.
 	Problem string `json:"-"`
@@ -167,7 +177,8 @@ type PullReply struct {
 }
 
 // itemKeys are the keys of an item.
-var itemKeys = []string{"id", "rev", "kind", "project", "title", "text", "url", "by", "criteria", "due"}
+var itemKeys = []string{"id", "rev", "kind", "project", "title", "text", "url", "by", "criteria", "due",
+	"role", "repo", "worktree", "check", "class", "budget"}
 
 // ParsePull reads what a pull printed: one JSON object with items and changes, or nothing at all, which is no news. An error is
 // a reply of which nothing is taken. An item or a change that cannot be taken is returned with its Problem, and one whose id
@@ -297,6 +308,7 @@ func (it SourceItem) problem() string {
 	}{
 		{"rev", it.Rev, ItemWordMax}, {"kind", it.Kind, ItemWordMax}, {"project", it.Project, ItemWordMax}, {"by", it.By, ItemWordMax},
 		{"due", it.Due, ItemWordMax}, {"title", it.Title, TitleMax}, {"text", it.Text, ItemTextMax}, {"url", it.URL, ItemURLMax},
+		{"role", it.Role, ItemWordMax}, {"repo", it.Repo, ItemURLMax},
 	} {
 		if utf8.RuneCountInString(f.text) > f.most {
 			return fmt.Sprintf("%s is over %d characters", f.name, f.most)
@@ -304,14 +316,34 @@ func (it SourceItem) problem() string {
 	}
 
 	switch {
-	case it.Kind == "":
-		return "no kind"
 	case strings.TrimSpace(it.Title) == "":
 		return "no title"
 	case it.URL != "" && !webURL(it.URL):
 		return "url is no http(s) link"
 	case len(it.Criteria) > ItemCriteriaMax:
 		return fmt.Sprintf("over %d criteria", ItemCriteriaMax)
+	case it.Worktree && it.Repo == "":
+		return "worktree needs a repo"
+	case it.Check != "" && !it.Worktree:
+		return "check needs a repo and worktree: true, where it runs"
+	case it.Budget < 0:
+		return "budget is below 0"
+	}
+
+	if _, err := task.CleanCriteria(it.Criteria); err != nil {
+		return err.Error()
+	}
+
+	if it.Class != "" {
+		if _, err := task.ParseClass(it.Class); err != nil {
+			return err.Error()
+		}
+	}
+
+	if it.Check != "" {
+		if err := (donecheck.Spec{Run: it.Check}).Validate(); err != nil {
+			return err.Error()
+		}
 	}
 
 	total := utf8.RuneCountInString(it.Text)
@@ -365,33 +397,6 @@ func webURL(s string) bool {
 		!strings.ContainsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
 }
 
-// Verdict is what the crew file makes of an item: the entry that takes it, or why it is refused (a Refused word).
-func Verdict(src *crew.PluginSource, it SourceItem) (a crew.SourceAccept, refused string) {
-	if it.Problem != "" {
-		return a, RefusedInvalid
-	}
-
-	a, ok := src.Match(it.Kind, it.Project)
-	if !ok {
-		return a, RefusedKind
-	}
-
-	return a, ""
-}
-
-// AcceptedOf is what a pull tells of what the crew takes, in the crew file's order.
-func AcceptedOf(src *crew.PluginSource) []Accepted {
-	out := make([]Accepted, 0, len(src.Accept))
-
-	for _, a := range src.Accept {
-		if w := (Accepted{Kind: a.Kind, Project: a.Project}); !slices.Contains(out, w) {
-			out = append(out, w)
-		}
-	}
-
-	return out
-}
-
 // PullID names one asking of a source.
 func PullID(now time.Time) string { return Pull + ":" + stamp(now) }
 
@@ -410,13 +415,12 @@ func JSONLine(ev any) []byte {
 
 // SampleSource is the line of an event of a source made up for `zmina plugin test`, marked test: a pull that holds nothing and has
 // room for all the source may have open, a work or a result of an item no source has. ok is false for another event.
-func SampleSource(kind string, src *crew.PluginSource, now time.Time) (line []byte, ok bool) {
+func SampleSource(kind string, src *crew.PluginSource, roles []string, now time.Time) (line []byte, ok bool) {
 	const item, id = "zmina-test-0", "T-0"
 
 	switch kind {
 	case Pull:
-		return JSONLine(PullEvent{V: Version, Event: Pull, Test: true, ID: PullID(now), Free: src.MaxOpenN(), Accept: AcceptedOf(src),
-			Held: []Held{}}), true
+		return JSONLine(PullEvent{V: Version, Event: Pull, Test: true, ID: PullID(now), Roles: roles, Free: src.MaxOpen, Held: []Held{}}), true
 	case Work:
 		return JSONLine(WorkEvent{V: Version, Event: Work, Test: true, ID: item, Seq: 1, Task: id, State: WorkStarted, Role: "dev",
 			At: stamp(now)}), true

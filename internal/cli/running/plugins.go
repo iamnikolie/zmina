@@ -136,6 +136,10 @@ func lastWords(c *crew.Crew, r pluginhost.Row) string {
 
 		out += fmt.Sprintf(", %d open, %d reports waiting", s.Open, s.Waiting)
 
+		if s.Asked > 0 {
+			out += fmt.Sprintf(", %d waiting for your yes", s.Asked)
+		}
+
 		if len(s.On) > 0 {
 			out += ", told of its own tasks' " + strings.Join(s.On, " ")
 		}
@@ -278,7 +282,7 @@ func sampleLine(c *crew.Crew, pl crew.Plugin, event string, now time.Time) ([]by
 			return nil, fmt.Errorf("--event %s: plugin %s is no source (it has no source: in the crew file)", event, pl.Name)
 		}
 
-		line, _ := plugin.SampleSource(event, pl.Source, now)
+		line, _ := plugin.SampleSource(event, pl.Source, sourceRoles(c), now)
 
 		return line, nil
 	}
@@ -286,7 +290,7 @@ func sampleLine(c *crew.Crew, pl crew.Plugin, event string, now time.Time) ([]by
 	return nil, fmt.Errorf("--event %q: one of ask, blocking, dialog, reminder, answered; to a source also pull, work, result", event)
 }
 
-// pullVerdicts prints what the crew file makes of each item a tested pull printed. Nothing is filed.
+// pullVerdicts prints what the crew makes of each item a tested pull printed. Nothing is filed.
 func (a *area) pullVerdicts(pl crew.Plugin, res plugin.Result) error {
 	bad := func(err error) error { return &cli.ExitError{Code: 1, Msg: fmt.Sprintf("%s: pull: %v", pl.Name, err)} }
 
@@ -302,9 +306,19 @@ func (a *area) pullVerdicts(pl crew.Plugin, res plugin.Result) error {
 	fmt.Fprintf(a.Out, "read: %d items, %d changes; nothing is filed by a test\n", len(reply.Items), len(reply.Changes))
 
 	for _, it := range reply.Items {
-		took, refused := plugin.Verdict(pl.Source, it)
+		words, refused := "taken for "+cmp.Or(it.Role, "the seat the routes pick, else the dispatcher"), ""
 
-		words := "taken for " + cmp.Or(took.Role, "the seat the routes pick")
+		if err := a.ReadState(func(s *shift.Shift) error {
+			refused = a.sourceJudge(s, it)
+			if !sourceTrusts(s) {
+				words += ", once you say yes"
+			}
+
+			return nil
+		}); err != nil {
+			return bad(err)
+		}
+
 		if refused != "" {
 			words = "refused: " + refused
 			if it.Problem != "" {

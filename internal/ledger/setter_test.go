@@ -39,7 +39,7 @@ func TestSetterOf(t *testing.T) {
 	assert.Equal(t, "the author (dev): self-set", SetterWords("dev", "dev", "lead"))
 	assert.Equal(t, "the dispatcher (lead)", SetterWords("lead", "dev", "lead"))
 	assert.Equal(t, "the owner", SetterWords(Hand, "dev", "lead"))
-	assert.Equal(t, "a source tracker, from outside the crew", SetterWords(SourceBy("tracker"), "dev", "lead"))
+	assert.Equal(t, "the source tracker", SetterWords(SourceBy("tracker"), "dev", "lead"))
 	assert.Equal(t, "nobody known (not kept)", SetterWords("", "dev", "lead"))
 }
 
@@ -105,11 +105,17 @@ func TestALeadClosesASourcesWork(t *testing.T) {
 	assert.Equal(t, "boss", l.closerOf(tk))
 }
 
-func TestASourcesCriteriaAreTheCrewFiles(t *testing.T) {
+// A source orders as the owner does: its criteria and check are taken with its task; it sets no check on a task that is there.
+func TestASourceSetsItsTasksChecks(t *testing.T) {
 	l, _ := fixture(t, "")
 
 	tk, err := l.New(NewTask{Role: "dev", Asked: "x", By: SourceBy("tracker"), Criteria: []string{"a"}, Source: &task.Source{Plugin: "tracker", ID: "REC-1"}})
 	require.NoError(t, err)
-	assert.Equal(t, SetByCrewFile, SetterOf(tk.CriteriaBy, tk.Role, "lead"))
+	assert.Equal(t, SetBySource, SetterOf(tk.CriteriaBy, tk.Role, "lead"))
 	assert.Equal(t, SetBySource, SetterOf(tk.By, tk.Role, "lead"))
+
+	_, err = l.cleanCheck(donecheck.Spec{Run: "true"}, SourceBy("tracker"), true)
+	require.NoError(t, err)
+	_, err = l.Set(tk.ID, Change{Check: &donecheck.Spec{Run: "true"}, By: SourceBy("tracker")})
+	require.ErrorIs(t, err, ErrCheckSetter)
 }

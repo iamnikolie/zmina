@@ -215,45 +215,45 @@ plugins:
     on: []                       # needed beside source: : the events of the whole crew it is told of, private questions included
     source:
       every: 1m                  # how often it is asked for work (default 1m, the least)
-      max_open: 3                # its tasks active at once (default 3, 1 to 50)
+      max_open: 3                # optional: its items here at once, those that wait among them (default: no limit)
       place: beta                # only in a crew over nodes: the one node that asks it (default: home)
       on: [ask, answered]        # ask, blocking, dialog, answered, about its own tasks only (default: none)
-      accept:                    # nothing is taken that is not listed; the first entry that fits holds
-        - kind: code             # the item's kind
-          project: acme          # the item's project; left out: any
-          asked: Do the change described below.
-          role: dev              # left out: the routes pick
-          repo: acme
-          worktree: true
-          class: normal          # urgent, normal or background
-          criteria: [make verify passes]
 ```
 
-The crew check refuses a source with no `on:` beside it, with no `accept`, an entry with no `kind` or `asked`, the dispatcher as its
-`role`, and a role (or its lead) that is not placed on the node that asks. An older zmina ignores `source:` and takes `on: []` for the
+**An item is an order.** With `bypass: on` (see "Permission prompts") it starts at once, its `check` included; with `off`, or nothing set, it waits for one yes
+of the owner. So whoever may file work for this crew in the tracker can run commands on this machine: that is settled in the tracker, zmina
+does not judge it.
+
+The crew check refuses a source with no `on:` beside it. An older zmina ignores `source:` and takes `on: []` for the
 default, so it would tell a tracker the crew's own questions: every node runs this build before the crew file has such a plugin.
 
-`pull` is the one event whose stdout is read: `free` (how many items more are taken), `accept` (`[{kind, project}]`), `held`
+`pull` is the one event whose stdout is read: `roles` (the seats an item may name), `free` (how many items more are taken; only with `max_open`), `held`
 (`[{id, rev, task, messages}]`: what the crew has, which renews its claim). The plugin claims an item in the tracker before it prints it. It
 prints nothing, or one JSON object of at most 1 MiB and 200 entries:
 
-- `items`: `id` (one printable word, the key), `rev`, `kind`, `project`, `title`, `text`, `url` (http or https), `by`, `criteria`, `due`. Any other
-  key (a `role`, a `repo`, a `check`, a `budget`) is ignored: the crew file alone says those. `text` and `criteria` are at most 20000 characters
-  together; an item over a bound is refused, never cut.
+- `items`: `id` (one printable word, the key) and `title`, and as wanted `text`, `rev`, `url` (http or https), `by` (who ordered it, for the record), `due`,
+  `kind` and `project` (for the routes), and `task new`'s `role`, `repo`, `worktree`, `check` (one command line; it needs `repo` and `worktree: true`), `criteria`,
+  `class`, `budget`. Any other key is ignored. `text` and `criteria` are at most 20000 characters together; an item over a bound is refused, never cut.
 - `changes` to what is held: `{id, change}` with `change` one of `edited` (with `rev`, `title`, `text`), `message` (with `message_id`, `by`, `text`),
   `cancelled` (with `by`, `text`) and `lost` (the claim is another crew's now).
 
 A reply that does not read, is over the bound or comes with a failing exit is taken not at all. `work` tells of an item: `id`, `seq` (one
-more with each report of it), `task`, `state` (`taken`, `refused`, `started`, `waiting`, `review`, `done`, `dropped`, `parked`), `role`, `at`, `on` (whom a waiting
-task waits on: `owner`, `other`, `pace`), `reason` (of a refusal: `kind`, `full`, `invalid`). `result` carries `id`, `seq`, `task`, `revision`, `sections` (the
+more with each report of it), `task`, `state` (`asked`, `taken`, `refused`, `started`, `waiting`, `review`, `done`, `dropped`, `parked`), `role`, `at`, `on` (whom a waiting
+task waits on: `owner`, `other`, `pace`), `reason` (of a refusal: `role` or `repo`, not there on this crew, `full`, `invalid`, `owner`, his no). `result` carries `id`, `seq`, `task`, `revision`, `sections` (the
 role's handoff sections by name), `note`, `url`, `refs`, `at`.
 
-What a source brings is an outsider's words, never the owner's: its tasks are filed by `source <name>`, and `task show` says so. The
-task's asked text is the entry's `asked`, then the item's words, every line behind `> `. Its criteria are the entry's; the item's stay in the quotation.
+The task is filed by `source <name>`, which ranks as the owner: its role, repo, worktree, check, criteria, class and budget are used as given, its text is what the
+task asks, and `task show` says who ordered it. What the item leaves out comes from the routes and the defaults; one that no route places goes to the
+dispatcher, who finds a seat for it.
+
+**The yes.** An item that waits is a question on the todo (`decide`): its check, role, repo and all of its text. It is no task yet, is held (its claim is renewed) and counts for
+`max_open`. The yes counts from the owner or a plugin he answers through, not from a role that records it; then the item is filed as it was shown. Any other answer is a no, and
+holds until the item's `rev` changes. An edit, a message or a cancel at the source takes the question back, and the first two ask anew. `zmina bypass on` takes
+what waits without a yes; `off` leaves the tasks that are open as they are. The log has `source-asked`.
 
 **When it is asked.** By the plugin's delivery, after its events, on the one node it is placed on, once `every`; never while the shift is
-stopped, so the claims run out. The seat is picked and handed the task as a scout's is (a worker's goes to its lead); a task waits for its
-class's pace as any does. `max_open` counts the source's active tasks, those that wait among them.
+stopped, so the claims run out. The seat is handed the task at once, or started on it; a task waits for its
+class's pace as any does.
 
 **One item is one task, for ever.** The key is the plugin and the item's `id`, kept on the task (`source`) and in
 `plugins/<name>.source.json`; either alone is enough, so a crash between the two, or an older zmina that rewrites the task, files nothing twice. An item
@@ -275,8 +275,8 @@ is not known, and the source is not told. The answer is the owner's: a tracker s
 
 **Changes.** They are for held items; one for an item that is not held does nothing. The plugin offers a change again until `held` shows it: an
 `edited` until `rev` is the new one, a `message` until its `message_id` is in `messages` (the last 50), `cancelled` and `lost` until the item is
-gone from it. Each is taken once. An `edited` and a `message` go to the end of the task's asked text, quoted as the item was, and the seat is told in a
-line to read it with `task show`; the criteria stay the crew file's. `cancelled` drops the task, uncommitted changes or not: the worktree stays, and
+gone from it. Each is taken once. An `edited` and a `message` go to the end of the task's asked text, and the seat is told in a
+line to read it with `task show`; its role, check and criteria stay as they were. `cancelled` drops the task, uncommitted changes or not: the worktree stays, and
 the seat is told to stop. `lost` drops it the same way, and nothing more is told of that item. A task that leaves this crew file with `zmina move`
 is closed here as dropped, and that is what the source is told: finish or cancel a source's work before such a move. A dropped task is reopened by the owner as any
 is. The log has `source-change`.

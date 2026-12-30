@@ -15,9 +15,13 @@ import (
 	"github.com/iamnikolie/zmina/internal/fsx"
 )
 
-// SourceEntry is what the crew made of one item of a source: its task, or why it was refused.
+// SourceEntry is what the crew made of one item of a source: its task, the question to the owner it waits on, or why it was
+// refused.
 type SourceEntry struct {
 	Task string `json:"task,omitempty"`
+	// Ask is the question to the owner an item waits on, Item the item as he is asked about it.
+	Ask  string      `json:"ask,omitempty"`
+	Item *SourceItem `json:"item,omitempty"`
 	// Refused is why it was refused (a Refused word), empty for one that has a task. A refused item may be taken when it is
 	// offered again.
 	Refused string    `json:"refused,omitempty"`
@@ -191,7 +195,7 @@ func (s *SourceState) Refuse(id, rev, why string, now time.Time) bool {
 	}
 
 	// Offered again, it was claimed again: the source hears the refusal once more, to let it go.
-	e.Refused, e.Rev, e.At, e.Told = why, rev, now, ""
+	e.Refused, e.Rev, e.At, e.Told, e.Ask, e.Item = why, rev, now, "", "", nil
 
 	return news
 }
@@ -204,12 +208,42 @@ func (s *SourceState) Take(id, rev, taskID string, at time.Time) {
 		s.Items[id] = e
 	}
 
-	e.Task, e.Refused, e.Rev, e.At, e.Told = taskID, "", rev, at, ""
+	e.Task, e.Refused, e.Rev, e.At, e.Told, e.Item = taskID, "", rev, at, "", nil
+}
+
+// Asked keeps an item that waits for the owner's answer to the question ask.
+func (s *SourceState) Asked(it SourceItem, ask string, now time.Time) {
+	e := s.Items[it.ID]
+	if e == nil {
+		e = &SourceEntry{}
+		s.Items[it.ID] = e
+	}
+
+	if e.Ask == "" {
+		e.At = now
+	}
+
+	e.Refused, e.Rev, e.Ask, e.Item = "", it.Rev, ask, &it
+}
+
+// WithAsk is the items that have a question to the owner, in the order of their ids.
+func (s *SourceState) WithAsk() []string {
+	var out []string
+
+	for id, e := range s.Items {
+		if e.Ask != "" {
+			out = append(out, id)
+		}
+	}
+
+	slices.Sort(out)
+
+	return out
 }
 
 // Again has the source told once more how an item that has a task stands: it offered the item as if it did not know.
 func (s *SourceState) Again(id string) {
-	if e := s.Items[id]; e != nil && e.Task != "" && e.Trying == "" {
+	if e := s.Items[id]; e != nil && (e.Task != "" || e.Ask != "") && e.Trying == "" {
 		e.Told = ""
 	}
 }
@@ -218,7 +252,7 @@ func (s *SourceState) Again(id string) {
 // forgotten, it would be filed again.
 func (s *SourceState) Prune(now time.Time) {
 	for id, e := range s.Items {
-		if e.Task == "" && e.Tries == 0 && now.Sub(e.At) > Keep {
+		if e.Task == "" && e.Ask == "" && e.Tries == 0 && now.Sub(e.At) > Keep {
 			delete(s.Items, id)
 		}
 	}

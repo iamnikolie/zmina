@@ -41,3 +41,10 @@ func (l *Ledger) SourceSaid(id string) error {
 
 	return l.Store.Put(t)
 }
+
+// RepoThere reports whether a repo a source names, by its directory under the crew's dir or by a path, is one here.
+func (l *Ledger) RepoThere(repo string) bool {
+	_, err := l.repo(repo)
+
+	return err == nil
+}
