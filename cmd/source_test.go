@@ -621,3 +621,50 @@ func TestSourceLost(t *testing.T) {
 	assert.Equal(t, task.Dropped, sourceTasks(t, file)[0].State)
 	assert.Equal(t, []string{"taken 1"}, reports(t, log, "REC-1"))
 }
+
+// source.on gives the source the questions about its own tasks and no other; the crew's own plugin gets them all, with the item.
+func TestSourceQuestions(t *testing.T) {
+	file := pluginCrew(t, "  dev: {}\n  sales: {}\n", `  - {name: tracker, on: [], source: {on: [ask, blocking, answered], accept: [{kind: code, role: dev, asked: Do it.}]}}
+  - {name: phone, on: [ask, blocking, answered]}
+`)
+	log := recorder(t, file, "tracker", `[ "$ZMINA_PLUGIN_EVENT" = pull ] && echo '{"items":[{"id":"REC-1","kind":"code","title":"x"}]}'; exit 0`)
+	phone := recorder(t, file, "phone", "")
+
+	now := time.Now()
+	deliver(t, file, now)
+	require.Len(t, sourceTasks(t, file), 1)
+
+	_, _, err := zm(t, file, "todo", "add", "Which colour?", "--from", "dev", "--task", "T-1")
+	require.NoError(t, err)
+	_, _, err = zm(t, file, "todo", "add", "PRIVATE question?", "--from", "sales")
+	require.NoError(t, err)
+
+	deliver(t, file, now.Add(time.Minute))
+	_, _, err = zm(t, file, "todo", "answer", "A-1", "blue")
+	require.NoError(t, err)
+	_, _, err = zm(t, file, "todo", "answer", "A-2", "PRIVATE answer")
+	require.NoError(t, err)
+	deliver(t, file, now.Add(2*time.Minute))
+
+	questions := func(log string) (out []string) {
+		for _, g := range told(t, log) {
+			if g.Event == "ask" || g.Event == "blocking" || g.Event == "answered" {
+				out = append(out, fmt.Sprint(g.Event, " ", g.Line["id"], " ", g.Line["source"]))
+			}
+		}
+
+		return out
+	}
+
+	ref := "map[id:REC-1 plugin:tracker]"
+	assert.Equal(t, []string{"ask A-1 " + ref, "answered A-1 " + ref}, questions(log))
+	assert.ElementsMatch(t, []string{"ask A-1 " + ref, "ask A-2 <nil>", "answered A-1 " + ref, "answered A-2 <nil>"}, questions(phone))
+
+	raw, err := os.ReadFile(log)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "PRIVATE")
+
+	out, _, err := zm(t, file, "plugin", "ls")
+	require.NoError(t, err)
+	assert.Contains(t, out, "told of its own tasks' ask blocking answered")
+}

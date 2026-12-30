@@ -266,11 +266,19 @@ went between two beats is not told; a reopened task is told again; an item offer
 that tells, and a stopped shift tells what is already done. Of a drop only the state goes, not its note. The task's packet tells the seat that
 its result is read outside the crew.
 
+**Questions.** With `source.on`, the source is told of the owner's questions about its own tasks: `ask`, `blocking`, `dialog` and `answered`, as any
+plugin gets them, and of no other. `on:` beside `source:` is the whole crew's. An event about a source's task carries `source`
+(`{plugin, id}`: the item), for every plugin that gets it. A dialog has it only while the role holds that one task: with several, which it is about
+is not known, and the source is not told. The answer is the owner's: a tracker shows the answer argv to nobody else, the item's author included.
+
+`examples/plugins/zmina-plugin-dir` is a whole source to read and to start from: a folder of JSON files that several crews share.
+
 **Changes.** They are for held items; one for an item that is not held does nothing. The plugin offers a change again until `held` shows it: an
 `edited` until `rev` is the new one, a `message` until its `message_id` is in `messages` (the last 50), `cancelled` and `lost` until the item is
 gone from it. Each is taken once. An `edited` and a `message` go to the end of the task's asked text, quoted as the item was, and the seat is told in a
 line to read it with `task show`; the criteria stay the crew file's. `cancelled` drops the task, uncommitted changes or not: the worktree stays, and
-the seat is told to stop. `lost` drops it the same way, and nothing more is told of that item. A dropped task is reopened by the owner as any
+the seat is told to stop. `lost` drops it the same way, and nothing more is told of that item. A task that leaves this crew file with `zmina move`
+is closed here as dropped, and that is what the source is told: finish or cancel a source's work before such a move. A dropped task is reopened by the owner as any
 is. The log has `source-change`.
 
 **A report is never dropped.** One the source does not take (any exit but 0, or past the deadline) is tried again after 1, 5 and then 15

@@ -135,6 +135,10 @@ func lastWords(c *crew.Crew, r pluginhost.Row) string {
 		}
 
 		out += fmt.Sprintf(", %d open, %d reports waiting", s.Open, s.Waiting)
+
+		if len(s.On) > 0 {
+			out += ", told of its own tasks' " + strings.Join(s.On, " ")
+		}
 	}
 
 	return out

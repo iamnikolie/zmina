@@ -31,6 +31,8 @@ type Thing struct {
 	// told again: the owner's digest shows it), or "" (unclassed, a reminder, a task, a dialog). A thing told of whose
 	// class changes since is told once more at once, with its new class.
 	AskClass string
+	// Source is the item the thing's task was made of, nil for a task of the crew's own.
+	Source *SourceRef
 	// Plain: the ask's owner-language text is made. One told before it was is told once more when it is, the same id.
 	Plain bool
 }
@@ -156,7 +158,7 @@ func Make(in Inputs) Plan {
 	sort.Strings(ended)
 
 	for _, key := range ended {
-		if !pl.Takes(Answered) {
+		if !takes(pl, Answered, st.Told[key].Source) {
 			p.Settle = append(p.Settle, key)
 
 			continue
@@ -244,7 +246,7 @@ func Make(in Inputs) Plan {
 		}
 
 		fresh = append(fresh, Due{Key: t.Key, Kind: kind, Entry: Entry{ID: t.ID, Kind: kind, Role: t.Role, Opened: t.Opened,
-			Revived: revived, Escalated: kind == Blocking && st.Told[t.Key] != nil, Repeats: repeats, Class: t.AskClass, Plain: t.Plain}})
+			Revived: revived, Escalated: kind == Blocking && st.Told[t.Key] != nil, Repeats: repeats, Class: t.AskClass, Plain: t.Plain, Source: t.Source}})
 	}
 
 	byKey := map[string]Thing{}
@@ -285,11 +287,21 @@ func keyOf(q Queued) string {
 	return q.Key
 }
 
+// takes reports whether the plugin is told of an event of a thing: what it takes of the whole crew, and, of the tasks its own
+// source brought, what source.on names too.
+func takes(p crew.Plugin, event string, src *SourceRef) bool {
+	if src != nil && src.Plugin == p.Name {
+		return p.TakesOwn(event)
+	}
+
+	return p.Takes(event)
+}
+
 // KindFor is the event a thing goes to the plugin as, "" for none: a reminder as reminder when the plugin takes it, an item
 // that holds a role up as blocking when it takes that, else as ask; a dialog as dialog.
 func KindFor(p crew.Plugin, t Thing) string {
 	if t.Class == DialogThing {
-		if p.Takes(Dialog) {
+		if takes(p, Dialog, t.Source) {
 			return Dialog
 		}
 
@@ -297,11 +309,11 @@ func KindFor(p crew.Plugin, t Thing) string {
 	}
 
 	switch {
-	case t.Reminder && p.Takes(Reminder):
+	case t.Reminder && takes(p, Reminder, t.Source):
 		return Reminder
-	case t.Blocking && p.Takes(Blocking):
+	case t.Blocking && takes(p, Blocking, t.Source):
 		return Blocking
-	case p.Takes(Ask):
+	case takes(p, Ask, t.Source):
 		return Ask
 	}
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,8 +53,10 @@ func (a *area) pluginsBeat(now time.Time) {
 type pluginWorld struct {
 	crew *crew.Crew
 	// things are what a plugin may be told of; gaps is what the look could not read (it judges nothing of those).
-	things  []plugin.Thing
-	gaps    plugin.Gaps
+	things []plugin.Thing
+	gaps   plugin.Gaps
+	// sources is the item each task a source brought was made of, by the task's id.
+	sources map[string]*plugin.SourceRef
 	items   map[string]todolist.Item
 	dialogs map[string]plugin.DialogFacts
 	// plain is each item's text for the owner, by key, where it is made.
@@ -68,7 +71,8 @@ type pluginWorld struct {
 // command can answer (the one the screen shows, as chooseDialog reads it), and each question a role's last turn ended on in plain
 // words (standingTurn).
 func (a *area) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
-	w := &pluginWorld{crew: c, items: map[string]todolist.Item{}, dialogs: map[string]plugin.DialogFacts{}, plain: map[string]*plugin.PlainAsk{}}
+	w := &pluginWorld{crew: c, items: map[string]todolist.Item{}, dialogs: map[string]plugin.DialogFacts{}, plain: map[string]*plugin.PlainAsk{},
+		sources: sourceRefs(c)}
 	ps, lang := plain.In(c.StateDir()), cmp.Or(cli.OwnerLang(c), "en")
 
 	err := a.ReadState(func(s *shift.Shift) error {
@@ -92,7 +96,8 @@ func (a *area) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 			}
 
 			w.things = append(w.things, plugin.Thing{Key: key, ID: it.ID, Class: plugin.ItemThing, Opened: it.Created, Role: it.Role,
-				Blocking: it.Blocks != "", Reminder: it.Kind == "later" || it.ByAlarm, AskClass: it.Class, Plain: w.plain[key] != nil})
+				Blocking: it.Blocks != "", Reminder: it.Kind == "later" || it.ByAlarm, AskClass: it.Class, Plain: w.plain[key] != nil,
+				Source: w.sources[cmp.Or(it.Task, it.ID)]})
 		}
 
 		for _, v := range views {
@@ -130,8 +135,15 @@ func (a *area) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 
 			key := plugin.DialogKey(plugin.DialogID(facts.Role, facts.ID))
 			w.dialogs[key] = facts
+
+			// Which of several tasks a question is about is not known, and a guess would show a tracker what is not its own.
+			var src *plugin.SourceRef
+			if len(v.Tasks) == 1 {
+				src = w.sources[v.Tasks[0]]
+			}
+
 			w.things = append(w.things, plugin.Thing{Key: key, ID: plugin.DialogID(facts.Role, facts.ID), Class: plugin.DialogThing,
-				Role: facts.Role, Opened: facts.Since})
+				Role: facts.Role, Opened: facts.Since, Source: src})
 		}
 
 		// Read again right before a question is told, as an item is: one answered, or asked again, since the look is not paged.
@@ -181,6 +193,24 @@ func (a *area) pluginWorld(c *crew.Crew, now time.Time) (*pluginWorld, error) {
 	}
 
 	return w, nil
+}
+
+// sourceRefs is the item each task a source brought was made of, by the task's id.
+func sourceRefs(c *crew.Crew) map[string]*plugin.SourceRef {
+	out := map[string]*plugin.SourceRef{}
+
+	if !slices.ContainsFunc(c.Plugins, func(p crew.Plugin) bool { return p.Source != nil }) {
+		return out
+	}
+
+	tasks, _, _ := cli.TaskStore(c).ScanFiles()
+	for _, t := range tasks {
+		if t.Source != nil {
+			out[t.ID] = &plugin.SourceRef{Plugin: t.Source.Plugin, ID: t.Source.ID}
+		}
+	}
+
+	return out
 }
 
 // readGaps is what the files of the todo's sources did not read: an ask or a task whose file does not read is named by its id,
@@ -831,7 +861,10 @@ func (w *pluginWorld) line(b plugin.Builder, d plugin.Due, now time.Time, armed 
 	case d.Retry != nil:
 		return []byte(d.Retry.Line), d.Entry.ID, nil
 	case d.Kind == plugin.Answered:
-		return b.Answered(closureOf(w.crew, d.Entry, now)).Line(), d.Entry.ID, nil
+		ev := b.Answered(closureOf(w.crew, d.Entry, now))
+		ev.Source = d.Entry.Source
+
+		return ev.Line(), d.Entry.ID, nil
 	case d.Kind == plugin.Dialog:
 		f, ok := w.dialogs[d.Key]
 		if !ok {
@@ -847,6 +880,7 @@ func (w *pluginWorld) line(b plugin.Builder, d plugin.Due, now time.Time, armed 
 		}
 
 		ev := b.Dialog(f)
+		ev.Source = d.Entry.Source
 
 		return ev.Line(), ev.ID, nil
 	}
@@ -865,7 +899,10 @@ func (w *pluginWorld) line(b plugin.Builder, d plugin.Due, now time.Time, armed 
 		facts = actionFacts(facts, *act, pl)
 	}
 
-	return b.Item(d.Kind, facts).Line(), d.Entry.ID, nil
+	ev := b.Item(d.Kind, facts)
+	ev.Source = d.Entry.Source
+
+	return ev.Line(), d.Entry.ID, nil
 }
 
 // pluginLog puts what happened to an event in the event log: a delivery (plugin-told) or the giving up (plugin-failed), with

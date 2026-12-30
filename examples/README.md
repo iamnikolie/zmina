@@ -12,6 +12,7 @@ through zmina's task ledger. Nothing here is a live crew; copy it and change it.
 | `agents/reviewer/AGENT.md` | a read-only seat that reviews another task's worktree |
 | `agents/scribe/AGENT.md` | a scheduled seat: the ticker starts it and types its prompt; it closes its run's task |
 | `plugins/zmina-plugin-log` | the smallest plugin: appends each event zmina tells it to a file (`zmina skill plugins`) |
+| `plugins/zmina-plugin-dir` | a source: a folder of JSON files as a tracker that several crews take work from and report to (Python 3) |
 
 ## Try it
 
