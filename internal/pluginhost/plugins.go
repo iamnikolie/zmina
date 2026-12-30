@@ -12,6 +12,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/shift"
+	"github.com/iamnikolie/zmina/internal/task"
 )
 
 // Last is how a plugin's newest run ended, for ls.
@@ -41,6 +42,41 @@ type Row struct {
 	Open    int    `json:"open"`
 	Waiting int    `json:"waiting"`
 	Partial string `json:"partial,omitempty"`
+	// Source is how its source stands; nil for a plugin that is none.
+	Source *SourceRow `json:"source,omitempty"`
+}
+
+// SourceRow is how a plugin's source stands: its last pull, its tasks that are active, the reports that failed and wait.
+type SourceRow struct {
+	Pull    *plugin.PullRun `json:"pull,omitempty"`
+	Open    int             `json:"open"`
+	Waiting int             `json:"waiting"`
+}
+
+func sourceRow(c *crew.Crew, name string) (*SourceRow, error) {
+	st, err := plugin.LoadSource(c.Layout().PluginSource(name))
+	if err != nil {
+		return &SourceRow{}, err
+	}
+
+	row := &SourceRow{Pull: st.Last, Waiting: st.Failing()}
+	if p := row.Pull; p != nil {
+		p.Err = shift.QuoteN(p.Err, 200)
+	}
+
+	store := &task.Store{Dir: c.Layout().Tasks()}
+
+	for _, e := range st.Items {
+		if e.Task == "" {
+			continue
+		}
+
+		if t, err := store.Get(e.Task); err == nil && t.State.Active() {
+			row.Open++
+		}
+	}
+
+	return row, nil
 }
 
 // Rows reads every plugin of the crew: where its program is, and what its told file says of its last run.
@@ -71,6 +107,12 @@ func Rows(c *crew.Crew) ([]Row, []string) {
 		}
 
 		row.Open, row.Waiting, row.Partial = st.Open(), len(st.Queue), shift.QuoteN(st.Partial, 200)
+		if pl.Source != nil {
+			if row.Source, err = sourceRow(c, pl.Name); err != nil {
+				warns = append(warns, err.Error())
+			}
+		}
+
 		rows = append(rows, row)
 	}
 

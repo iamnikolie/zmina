@@ -32,7 +32,7 @@ func (a *area) pluginCommand() *cobra.Command {
 		Short: "Plugins: programs told of what reaches the owner (a question on his todo or a role's screen), able to answer back",
 	}
 
-	c.AddCommand(a.pluginLsCommand(), a.pluginTestCommand(), a.pluginDeliverCommand())
+	c.AddCommand(a.pluginLsCommand(), a.pluginTestCommand(), a.pluginGiveUpCommand(), a.pluginDeliverCommand())
 
 	return c
 }
@@ -122,6 +122,21 @@ func lastWords(c *crew.Crew, r pluginhost.Row) string {
 		out += " · last look partial: " + r.Partial
 	}
 
+	if s := r.Source; s != nil {
+		out += " · source: "
+
+		switch p := s.Pull; {
+		case p == nil:
+			out += "not asked yet"
+		case p.OK:
+			out += "asked " + p.At.In(c.Location()).Format("Mon 15:04")
+		default:
+			out += "pull failed " + p.At.In(c.Location()).Format("Mon 15:04") + ": " + txt.Clip(cli.OneLine(p.Err), 80)
+		}
+
+		out += fmt.Sprintf(", %d open, %d reports waiting", s.Open, s.Waiting)
+	}
+
 	return out
 }
 
@@ -190,6 +205,59 @@ func (a *area) pluginTestCommand() *cobra.Command {
 	c.Flags().StringVar(&event, "event", "ask", "the event to send: ask, blocking, dialog, reminder or answered; to a source also pull, work or result")
 
 	return c
+}
+
+// pluginGiveUpCommand drops one report a source does not take: nothing else does, for a result is kept until it is taken.
+func (a *area) pluginGiveUpCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "give-up <name> <item>",
+		Short: "Stop sending a source the report of an item that it does not take (doctor names it); what comes after it is sent",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := a.OwnerHand("zmina plugin give-up"); err != nil {
+				return err
+			}
+
+			c, err := a.LoadCrew()
+			if err != nil {
+				return err
+			}
+
+			if pl, ok := c.PluginNamed(args[0]); !ok || pl.Source == nil {
+				return fmt.Errorf("%q is no plugin with a source: in the crew file", args[0])
+			}
+
+			release, ok := lockPlugin(c, args[0])
+			if !ok {
+				return fmt.Errorf("plugin %s is being served now: try again in a moment", args[0])
+			}
+			defer release()
+
+			path := c.Layout().PluginSource(args[0])
+
+			st, err := plugin.LoadSource(path)
+			if err != nil {
+				return err
+			}
+
+			e := st.Items[args[1]]
+			if e == nil || e.Tries == 0 {
+				return fmt.Errorf("no report of %s waits", shift.QuoteN(args[1], 80))
+			}
+
+			why := e.Err
+			e.Took()
+
+			if err := st.Save(path); err != nil {
+				return err
+			}
+
+			sourceLog(c, cli.By(), "source-given-up", e.Task, args[0]+" "+shift.QuoteN(args[1], 80)+": "+shift.QuoteN(why, 200))
+			fmt.Fprintf(a.Out, "%s: the report of %s is given up; the source does not know of it\n", args[0], shift.QuoteN(args[1], 80))
+
+			return nil
+		},
+	}
 }
 
 // sampleLine is the event plugin test sends, as its line: one of the owner's events, or, to a plugin that is a source, one of a

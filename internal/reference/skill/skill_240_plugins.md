@@ -208,7 +208,7 @@ the owner's pushes.
 ### Plugin sources — work from outside the crew
 
 A plugin with `source:` also brings work in from a tracker and is told what became of it. **This zmina
-files the work but sends no `work` or `result` yet, and reads no `changes`**; `doctor` says so.
+reads no `changes` yet.**
 
 ```yaml
 plugins:
@@ -260,6 +260,18 @@ class's pace as any does. `max_open` counts the source's active tasks, those tha
 `plugins/<name>.source.json`; either alone is enough, so a crash between the two, or an older zmina that rewrites the task, files nothing twice. An item
 whose task was closed is not filed again: new work has a new `id`. While that file or any task file does not read, no work is asked for. A
 refused item is judged anew each time it is offered. The log has `source-task` (with the keys that were ignored) and `source-refused`.
+
+**What it is told.** Each beat compares how an item's task stands with what the source took last, and sends the difference: `work` for a
+state, `result` before the `done` it belongs to, `done` only once the crew's own review is over (`review` until then). A state that came and
+went between two beats is not told; a reopened task is told again; an item offered again is told how it stands. The node that asks is the one
+that tells, and a stopped shift tells what is already done. Of a drop only the state goes, not its note. The task's packet tells the seat that
+its result is read outside the crew.
+
+**A report is never dropped.** One the source does not take (any exit but 0, or past the deadline) is tried again after 1, 5 and then 15
+minutes, under the same `seq`, for as long as it takes; the reports of other items go on. After a crash the same report may come twice: a plugin
+keeps the highest `seq` of each item and ignores one that is not higher. `plugin ls` has the last pull, the tasks open and the reports that
+wait; `doctor` names an item whose report failed four times or more, and `zmina plugin give-up <name> <item>`, the owner's alone, drops that one
+report. The log has `source-told` and `source-given-up`.
 
 ### Plugin delivery
 

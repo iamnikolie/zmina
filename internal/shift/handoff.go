@@ -31,6 +31,7 @@ func (s *Shift) TaskPacket(name string, t task.Task) (handoff.Packet, error) {
 	instructions += s.worksRule(t)
 	instructions += s.reviewChecksRule(t)
 	instructions += s.scoutRule(t)
+	instructions += sourceRule(t)
 	return handoff.Packet{Brief: brief, Version: 1, Role: name, Task: t, Shape: shape, Instructions: instructions}, nil
 }
 

@@ -506,6 +506,7 @@ zmina plan skip runs
   flag --url string=""
 zmina plugin deliver hidden runs
   flag --beat bool="false" bare="true"
+zmina plugin give-up runs
 zmina plugin group=setup runs
 zmina plugin ls runs
   flag --json bool="false" bare="true"
