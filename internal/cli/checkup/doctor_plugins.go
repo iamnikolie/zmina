@@ -11,6 +11,7 @@ import (
 	"github.com/iamnikolie/zmina/internal/crew"
 	"github.com/iamnikolie/zmina/internal/plugin"
 	"github.com/iamnikolie/zmina/internal/pluginhost"
+	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/txt"
 )
 
@@ -47,7 +48,6 @@ func checkPlugins(c *crew.Crew, add func(name, level, format string, args ...any
 		}
 
 		if pl, ok := c.PluginNamed(r.Name); ok && pl.Source != nil {
-			add("plugins", "warn", "%s: its source: brings work in, but this zmina does not tell it what became of the work yet", r.Name)
 			checkPluginSource(c, pl, add)
 		}
 
@@ -76,6 +76,17 @@ func checkPluginSource(c *crew.Crew, pl crew.Plugin, add func(name, level, forma
 	case st.Last != nil && !st.Last.OK:
 		add("plugins", "warn", "%s: last pull failed %s: %s", pl.Name, st.Last.At.In(c.Location()).Format("Mon 2 Jan 15:04"),
 			txt.Clip(cli.OneLine(st.Last.Err), 120))
+	}
+
+	if err != nil {
+		return
+	}
+
+	// Never dropped, so it is said for as long as it lasts, with what ends it.
+	for _, id := range st.Stuck() {
+		e := st.Items[id]
+		add("plugins", "warn", "%s: the source does not take the report of %s (%d tries: %s); zmina plugin give-up %s %s drops that one report",
+			pl.Name, shift.QuoteN(id, 80), e.Tries, txt.Clip(cli.OneLine(e.Err), 120), pl.Name, txt.QuoteArg(id))
 	}
 }
 

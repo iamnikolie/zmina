@@ -31,7 +31,7 @@ var errShiftStopped = errors.New("the shift is stopped")
 // sourcePull asks a plugin's source for work, when it is due here, and files what the crew takes.
 func (a *area) sourcePull(c *crew.Crew, pl crew.Plugin, now time.Time, caller string) []string {
 	src := pl.Source
-	if src == nil || !c.Runs() || c.SourcePlace(src) != "" && c.SourcePlace(src) != c.Here {
+	if !sourceHere(c, src) {
 		return nil
 	}
 
@@ -179,7 +179,7 @@ func sourceLedger(c *crew.Crew, name string, st *plugin.SourceState) ([]task.Tas
 		switch {
 		case t.Source != nil && t.Source.Plugin == name:
 			if e := st.Items[t.Source.ID]; e == nil || e.Task == "" {
-				st.Items[t.Source.ID] = &plugin.SourceEntry{Task: t.ID, Rev: t.Source.Rev, At: t.Created}
+				st.Take(t.Source.ID, t.Source.Rev, t.ID, t.Created)
 			}
 		case known:
 			t.Source = &task.Source{Plugin: name, ID: id, Rev: st.Items[id].Rev}
@@ -220,6 +220,8 @@ func (a *area) sourceAsk(c *crew.Crew, pl crew.Plugin, held []plugin.Held, now t
 // new. An error is an item left as it was: it is judged again when it is offered again.
 func (a *area) sourceTake(name string, st *plugin.SourceState, it plugin.SourceItem, now time.Time, caller string) (string, error) {
 	if e := st.Items[it.ID]; e != nil && e.Task != "" {
+		st.Again(it.ID)
+
 		return "", nil
 	}
 
@@ -294,7 +296,7 @@ func (a *area) sourceFile(s *shift.Shift, name string, st *plugin.SourceState, i
 	}
 
 	// The task is on the ledger, whatever went wrong after: the item is its.
-	st.Items[it.ID] = &plugin.SourceEntry{Task: t.ID, Rev: it.Rev, At: now}
+	st.Take(it.ID, it.Rev, t.ID, now)
 
 	detail := name + " " + id + " for " + t.Role
 	if len(it.Ignored) > 0 {

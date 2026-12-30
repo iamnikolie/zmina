@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,6 +25,21 @@ func sourceCrew(t *testing.T, accept string) (file, log string) {
 	log = recorder(t, file, "tracker", "[ \"$ZMINA_PLUGIN_EVENT\" = pull ] || exit 0\ncat '"+filepath.Join(filepath.Dir(file), "reply.json")+"' 2>/dev/null || true")
 
 	return file, log
+}
+
+// pulls is the pulls the source was asked.
+func pulls(t *testing.T, log string) []got {
+	t.Helper()
+
+	var out []got
+
+	for _, g := range told(t, log) {
+		if g.Event == "pull" {
+			out = append(out, g)
+		}
+	}
+
+	return out
 }
 
 func offer(t *testing.T, file, reply string) {
@@ -104,7 +120,7 @@ func TestSourceItemIsATask(t *testing.T) {
 	deliver(t, file, now.Add(2*time.Minute))
 	assert.Len(t, sourceTasks(t, file), 1)
 
-	got := told(t, log)
+	got := pulls(t, log)
 	require.Len(t, got, 3)
 	assert.Equal(t, float64(2), got[0].Line["free"])
 	assert.Equal(t, float64(1), got[1].Line["free"])
@@ -170,14 +186,14 @@ func TestSourceKeySurvives(t *testing.T) {
 	deliver(t, file, now.Add(2*time.Minute))
 	require.Len(t, sourceTasks(t, file), 1)
 
-	got := told(t, log)
+	got := pulls(t, log)
 	require.Len(t, got, 3)
 	assert.Len(t, got[2].Line["held"], 1, "still held")
 
 	// A file that does not read is not an empty one.
 	require.NoError(t, os.WriteFile(index, []byte("{"), 0o600))
 	deliver(t, file, now.Add(3*time.Minute))
-	assert.Len(t, told(t, log), 3, "nothing is asked")
+	assert.Len(t, pulls(t, log), 3, "nothing is asked")
 
 	out, _, _ := zm(t, file, "doctor")
 	assert.Contains(t, out, "tracker: no work is asked for")
@@ -257,4 +273,227 @@ func TestSourceWorktree(t *testing.T) {
 	assert.Equal(t, task.Open, all[0].State)
 	assert.Equal(t, "api", filepath.Base(all[0].Repo))
 	assert.DirExists(t, all[0].Worktree)
+}
+
+// reports are the works and results the source was told, as "<event> <state or note> <seq>".
+func reports(t *testing.T, log, item string) []string {
+	t.Helper()
+
+	var out []string
+
+	for _, g := range told(t, log) {
+		if g.Event == "pull" || g.Line["id"] != item {
+			continue
+		}
+
+		word := g.Line["state"]
+		if g.Event == "result" {
+			word = "result"
+		}
+
+		if on, ok := g.Line["on"]; ok {
+			word = fmt.Sprint(word, " on ", on)
+		}
+
+		out = append(out, fmt.Sprintf("%v %v", word, g.Line["seq"]))
+	}
+
+	return out
+}
+
+// setTask changes a task's file as the ledger would, for a state a test does not go through a seat to reach.
+func setTask(t *testing.T, file, id string, fn func(tk *task.Task)) {
+	t.Helper()
+
+	store := &task.Store{Dir: mustCrew(t, file).Layout().Tasks()}
+	tk, err := store.Get(id)
+	require.NoError(t, err)
+	fn(&tk)
+	require.NoError(t, store.Put(tk))
+}
+
+const resultJSON = `{"summary":"Fixed.\nTwice.","done":"the form","remaining":"none","open_questions":"none","artifacts":"none","next_step":"none"}`
+
+// The source hears each state once, the result before the done, and again what changed after a reopen.
+func TestSourceIsToldWhatBecameOfIt(t *testing.T) {
+	file, log := sourceCrew(t, `{kind: code, role: dev, asked: Do it.}`)
+	offer(t, file, `{"items":[{"id":"REC-1","kind":"code","title":"x","url":"https://t.example/1"}]}`)
+
+	now := time.Now()
+	beat := func() {
+		now = now.Add(time.Minute)
+		deliver(t, file, now)
+	}
+
+	beat()
+	offer(t, file, "")
+	beat()
+	assert.Equal(t, []string{"taken 1"}, reports(t, log, "REC-1"))
+
+	setTask(t, file, "T-1", func(tk *task.Task) { tk.Delivery = &task.Delivery{Role: "dev", AcceptedAt: now} })
+	beat()
+
+	_, _, err := zm(t, file, "task", "set", "T-1", "waiting")
+	require.NoError(t, err)
+	beat()
+	beat()
+	assert.Equal(t, []string{"taken 1", "started 2", "waiting on owner 3"}, reports(t, log, "REC-1"))
+
+	path := filepath.Join(t.TempDir(), "r.json")
+	require.NoError(t, os.WriteFile(path, []byte(resultJSON), 0o600))
+	_, _, err = zm(t, file, "task", "done", "T-1", "--result", path, "--note", "all good")
+	require.NoError(t, err)
+	beat()
+	beat()
+	assert.Equal(t, []string{"result 4", "done 5"}, reports(t, log, "REC-1")[3:])
+
+	for _, g := range told(t, log) {
+		if g.Event == "result" {
+			assert.Equal(t, "Fixed.\nTwice.", g.Line["sections"].(map[string]any)["summary"])
+			assert.Equal(t, "all good", g.Line["note"])
+			assert.Equal(t, "https://t.example/1", g.Line["url"])
+			assert.Equal(t, "T-1", g.Line["task"])
+			assert.Len(t, g.Line["revision"], 64)
+		}
+	}
+
+	_, _, err = zm(t, file, "task", "set", "T-1", "open")
+	require.NoError(t, err)
+	beat()
+	_, _, err = zm(t, file, "task", "drop", "T-1", "--note", "not needed")
+	require.NoError(t, err)
+	beat()
+	assert.Equal(t, []string{"started 6", "dropped 7"}, reports(t, log, "REC-1")[5:])
+
+	// Offered again as if it were new, it is told how it stands.
+	offer(t, file, `{"items":[{"id":"REC-1","kind":"code","title":"x"}]}`)
+	beat()
+	offer(t, file, "")
+	beat()
+	beat()
+	assert.Equal(t, []string{"dropped 8"}, reports(t, log, "REC-1")[7:])
+	assert.Len(t, sourceTasks(t, file), 1)
+}
+
+// A refusal is told, once more when the item is offered again, and the numbers go on when it is taken after all.
+func TestSourceIsToldARefusal(t *testing.T) {
+	file, log := sourceCrew(t, `{kind: code, role: dev, asked: Do it.}`)
+	offer(t, file, `{"items":[{"id":"A","kind":"code","title":"1"},{"id":"B","kind":"code","title":"2"},{"id":"C","kind":"code","title":"3"}]}`)
+
+	now := time.Now()
+	deliver(t, file, now)
+	deliver(t, file, now.Add(time.Minute))
+	deliver(t, file, now.Add(2*time.Minute))
+	assert.Equal(t, []string{"refused 1", "refused 2"}, reports(t, log, "C"))
+
+	for _, g := range told(t, log) {
+		if g.Event == "work" && g.Line["id"] == "C" {
+			assert.Equal(t, "full", g.Line["reason"])
+		}
+	}
+
+	_, _, err := zm(t, file, "task", "drop", "T-1")
+	require.NoError(t, err)
+	deliver(t, file, now.Add(3*time.Minute))
+	offer(t, file, "")
+	deliver(t, file, now.Add(4*time.Minute))
+	assert.Equal(t, []string{"refused 1", "refused 2", "refused 3", "taken 4"}, reports(t, log, "C"))
+}
+
+// A plugin that is down for an hour loses nothing: the result waits, the same report keeps its number, and a report that is never
+// taken is dropped by the owner alone.
+func TestSourceReportsWaitForThePlugin(t *testing.T) {
+	file, log := sourceCrew(t, `{kind: code, role: dev, asked: Do it.}`)
+	offer(t, file, `{"items":[{"id":"REC-1","kind":"code","title":"x"}]}`)
+
+	now := time.Now()
+	deliver(t, file, now)
+	deliver(t, file, now.Add(time.Minute))
+	require.Equal(t, []string{"taken 1"}, reports(t, log, "REC-1"))
+
+	path := filepath.Join(t.TempDir(), "r.json")
+	require.NoError(t, os.WriteFile(path, []byte(resultJSON), 0o600))
+	_, _, err := zm(t, file, "task", "done", "T-1", "--result", path)
+	require.NoError(t, err)
+
+	recorder(t, file, "tracker", "echo down >&2; exit 1")
+
+	for m := 2; m <= 62; m++ {
+		deliver(t, file, now.Add(time.Duration(m)*time.Minute))
+	}
+
+	tried := reports(t, log, "REC-1")[1:]
+	assert.Greater(t, len(tried), plugin.MaxTries, "never given up")
+	assert.Less(t, len(tried), 10, "and not every beat")
+
+	for _, r := range tried {
+		assert.Equal(t, "result 2", r)
+	}
+
+	out, _, _ := zm(t, file, "doctor")
+	assert.Contains(t, out, "tracker: the source does not take the report of REC-1")
+	out, _, err = zm(t, file, "plugin", "ls")
+	require.NoError(t, err)
+	assert.Contains(t, out, "0 open, 1 reports waiting")
+
+	recorder(t, file, "tracker", "")
+	deliver(t, file, now.Add(80*time.Minute))
+	got := reports(t, log, "REC-1")
+	assert.Equal(t, []string{"result 2", "done 3"}, got[len(got)-2:])
+
+	_, _, err = zm(t, file, "plugin", "give-up", "tracker", "REC-1")
+	require.ErrorContains(t, err, "no report of REC-1 waits")
+}
+
+func TestSourceGiveUp(t *testing.T) {
+	file, _ := sourceCrew(t, `{kind: code, role: dev, asked: Do it.}`)
+	offer(t, file, `{"items":[{"id":"REC-1","kind":"code","title":"x"}]}`)
+
+	now := time.Now()
+	deliver(t, file, now)
+	recorder(t, file, "tracker", "exit 1")
+	deliver(t, file, now.Add(time.Minute))
+
+	t.Setenv("ZMINA_ROLE", "dev")
+	_, _, err := zm(t, file, "plugin", "give-up", "tracker", "REC-1")
+	require.Error(t, err, "the owner's alone")
+	t.Setenv("ZMINA_ROLE", "")
+
+	_, _, err = zm(t, file, "plugin", "give-up", "tracker", "REC-1")
+	require.NoError(t, err)
+
+	log := recorder(t, file, "tracker", "")
+	deliver(t, file, now.Add(2*time.Minute))
+
+	for _, r := range reports(t, log, "REC-1") {
+		assert.Equal(t, "taken 1", r, "given up, and nothing new to tell")
+	}
+}
+
+// Nothing of the crew's own work is in what a source is sent.
+func TestSourceIsSentNothingPrivate(t *testing.T) {
+	file, log := sourceCrew(t, `{kind: code, role: dev, asked: Do it.}`)
+	offer(t, file, `{"items":[{"id":"REC-1","kind":"code","title":"x"}]}`)
+
+	_, _, err := zm(t, file, "task", "new", "sales", "--title", "SECRET deal", "SECRET words")
+	require.NoError(t, err)
+	_, _, err = zm(t, file, "todo", "add", "SECRET question?", "--from", "sales", "--blocks", "sales")
+	require.NoError(t, err)
+
+	now := time.Now()
+	deliver(t, file, now)
+	_, _, err = zm(t, file, "task", "done", "T-1", "--note", "SECRET end")
+	require.NoError(t, err)
+	_, _, err = zm(t, file, "task", "done", "T-2", "--note", "public end")
+	require.NoError(t, err)
+
+	for m := 1; m < 5; m++ {
+		deliver(t, file, now.Add(time.Duration(m)*time.Minute))
+	}
+
+	raw, err := os.ReadFile(log)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "public end")
+	assert.NotContains(t, string(raw), "SECRET")
+	assert.NotContains(t, string(raw), "T-1\"")
 }

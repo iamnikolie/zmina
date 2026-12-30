@@ -318,3 +318,17 @@ func (s *Shift) scoutRule(t task.Task) string {
 
 	return fmt.Sprintf(ScoutRule, t.Scout.Watch, cut, shellWord(t.Scout.Memory), shellWord(s.Crew.Path), t.ID, empty)
 }
+
+// SourceRule is what the packet of a task a source brought says on top: that what it ends with goes out of the crew.
+const SourceRule = "This task came from outside the crew, through the source %s, and goes back there: its state, its result (every " +
+	"section), the note it is closed with, its url and refs are sent to it once it is done, and people outside the crew read them. " +
+	"Write nothing there that they may not know: no secret, no other task or client of the crew, no path of this machine.\n"
+
+// sourceRule is SourceRule for a task a source brought, nothing for any other.
+func sourceRule(t task.Task) string {
+	if t.Source == nil {
+		return ""
+	}
+
+	return fmt.Sprintf(SourceRule, t.Source.Plugin)
+}

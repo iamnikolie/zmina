@@ -1,11 +1,15 @@
 package plugin
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/iamnikolie/zmina/internal/fsx"
@@ -19,6 +23,89 @@ type SourceEntry struct {
 	Refused string    `json:"refused,omitempty"`
 	Rev     string    `json:"rev,omitempty"`
 	At      time.Time `json:"at"`
+
+	// What the source was told of it. Taken: that it was taken. Told is the key of the last work it took, ToldResult of the last
+	// result.
+	Taken      bool   `json:"taken,omitempty"`
+	Told       string `json:"told,omitempty"`
+	ToldResult string `json:"told_result,omitempty"`
+	// Seq is the number of the last report sent, Trying the key it went under while the source has not taken it: the same report
+	// again has the same number, another one the next. Tries, Next and Err are of a report that failed.
+	Seq    int       `json:"seq,omitempty"`
+	Trying string    `json:"trying,omitempty"`
+	Tries  int       `json:"tries,omitempty"`
+	Next   time.Time `json:"next,omitzero"`
+	Err    string    `json:"err,omitempty"`
+}
+
+// workKey reports whether a report's key is a work's: it has its fields' bars, which a result's (a hash, a note's hash) never has.
+func workKey(key string) bool { return strings.Contains(key, "|") }
+
+// Try is the number a report goes under.
+func (e *SourceEntry) Try(key string) int {
+	if e.Trying != key {
+		e.Seq++
+		e.Trying, e.Tries = key, 0
+	}
+
+	return e.Seq
+}
+
+// Took records that the source took the report that was being tried, or that the owner gave it up.
+func (e *SourceEntry) Took() {
+	switch {
+	case !workKey(e.Trying):
+		e.ToldResult = e.Trying
+	default:
+		e.Told = e.Trying
+		e.Taken = e.Taken || e.Task != ""
+	}
+
+	e.Trying, e.Tries, e.Next, e.Err = "", 0, time.Time{}, ""
+}
+
+// Fail records that the source did not take the report being tried: it is tried again after Backoff, for as long as it takes.
+func (e *SourceEntry) Fail(now time.Time, why string) {
+	e.Tries++
+	e.Next, e.Err = now.Add(Backoff(e.Tries)), why
+}
+
+// ReportOrder is the items in the order they are reported: the oldest first, so that none waits behind new ones.
+func (s *SourceState) ReportOrder() []string {
+	ids := slices.Collect(maps.Keys(s.Items))
+	slices.SortFunc(ids, func(a, b string) int {
+		return cmp.Or(s.Items[a].Next.Compare(s.Items[b].Next), s.Items[a].At.Compare(s.Items[b].At), cmp.Compare(a, b))
+	})
+
+	return ids
+}
+
+// Stuck is the items whose report has failed MaxTries times or more, in the order of their ids.
+func (s *SourceState) Stuck() []string {
+	var out []string
+
+	for id, e := range s.Items {
+		if e.Tries >= MaxTries {
+			out = append(out, id)
+		}
+	}
+
+	slices.Sort(out)
+
+	return out
+}
+
+// Failing is how many items have a report that failed and waits for its next try.
+func (s *SourceState) Failing() int {
+	n := 0
+
+	for _, e := range s.Items {
+		if e.Tries > 0 {
+			n++
+		}
+	}
+
+	return n
 }
 
 // PullRun is how a source's last pull ended.
@@ -87,20 +174,45 @@ func (s *SourceState) Save(path string) error {
 // that has a task is left as it is.
 func (s *SourceState) Refuse(id, rev, why string, now time.Time) bool {
 	e := s.Items[id]
-	if e != nil && (e.Task != "" || e.Refused == why && e.Rev == rev) {
+	if e != nil && e.Task != "" {
 		return false
 	}
 
-	s.Items[id] = &SourceEntry{Refused: why, Rev: rev, At: now}
+	news := e == nil || e.Refused != why || e.Rev != rev
+	if e == nil {
+		e = &SourceEntry{}
+		s.Items[id] = e
+	}
 
-	return true
+	// Offered again, it was claimed again: the source hears the refusal once more, to let it go.
+	e.Refused, e.Rev, e.At, e.Told = why, rev, now, ""
+
+	return news
+}
+
+// Take keeps the task an item became. The numbers of the reports go on from those of its refusals.
+func (s *SourceState) Take(id, rev, taskID string, at time.Time) {
+	e := s.Items[id]
+	if e == nil {
+		e = &SourceEntry{}
+		s.Items[id] = e
+	}
+
+	e.Task, e.Refused, e.Rev, e.At, e.Told = taskID, "", rev, at, ""
+}
+
+// Again has the source told once more how an item that has a task stands: it offered the item as if it did not know.
+func (s *SourceState) Again(id string) {
+	if e := s.Items[id]; e != nil && e.Task != "" && e.Trying == "" {
+		e.Told = ""
+	}
 }
 
 // Prune forgets the refusals older than Keep. An item that has a task is never forgotten, however long ago the task was closed:
 // forgotten, it would be filed again.
 func (s *SourceState) Prune(now time.Time) {
 	for id, e := range s.Items {
-		if e.Task == "" && now.Sub(e.At) > Keep {
+		if e.Task == "" && e.Tries == 0 && now.Sub(e.At) > Keep {
 			delete(s.Items, id)
 		}
 	}
