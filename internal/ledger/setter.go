@@ -4,7 +4,7 @@ import "strings"
 
 // Setter is who set a task's criteria, its check or its check after merge, as task show names it: the owner, the dispatcher,
 // the task's own role (its author, whose work the check judges), zmina itself, the crew file (a scout's criteria), another
-// role, or nobody known (a task written before zmina kept it).
+// role, a source (a plugin that brings work in from outside the crew), or nobody known (a task written before zmina kept it).
 type Setter string
 
 // The setters a task's checks are told apart by.
@@ -14,6 +14,7 @@ const (
 	SetByAuthor     Setter = "author"
 	SetByZmina      Setter = "zmina"
 	SetByCrewFile   Setter = "crew file"
+	SetBySource     Setter = "source"
 	SetByRole       Setter = "another role"
 	SetByUnknown    Setter = "not kept"
 )
@@ -21,6 +22,12 @@ const (
 // zminaActors are the names zmina's own runs act under (Change.By, a task's By): the ticker, a schedule, a review it makes, a
 // move it takes.
 var zminaActors = map[string]bool{"zmina": true, "ticker": true, "schedule": true, "zmina move": true}
+
+// sourceBy starts the name a source's tasks are filed under. No role has it: a role's name holds no space.
+const sourceBy = "source "
+
+// SourceBy is who files the tasks of the source plugin of that name (Task.By): never the owner, whose word they are not.
+func SourceBy(plugin string) string { return sourceBy + plugin }
 
 // SetterOf is who by is to a task that role does, in a crew whose dispatcher is dispatcher. The task's own role comes first:
 // the dispatcher setting the check of a task it does itself is its author, not a judge from outside. A copy of the role
@@ -39,6 +46,8 @@ func SetterOf(by, role, dispatcher string) Setter {
 		return SetByZmina
 	case strings.HasPrefix(by, "scout "):
 		return SetByCrewFile
+	case strings.HasPrefix(by, sourceBy):
+		return SetBySource
 	default:
 		return SetByRole
 	}
@@ -63,6 +72,8 @@ func SetterWords(by, role, dispatcher string) string {
 		return "another role (" + by + ")"
 	case SetByCrewFile:
 		return "the crew file (" + by + ")"
+	case SetBySource:
+		return "a " + by + ", from outside the crew"
 	case SetByZmina:
 		if by != "zmina" {
 			return "zmina (" + by + ")"

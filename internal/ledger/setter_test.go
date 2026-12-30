@@ -26,6 +26,8 @@ func TestSetterOf(t *testing.T) {
 		{"ticker", "dev", SetByZmina},
 		{"zmina", "dev", SetByZmina},
 		{"scout errs", "dev", SetByCrewFile},
+		{SourceBy("tracker"), "dev", SetBySource},
+		{"source", "dev", SetByRole},
 		{"qa", "dev", SetByRole},
 		{"devops", "dev", SetByRole},
 	} {
@@ -37,6 +39,7 @@ func TestSetterOf(t *testing.T) {
 	assert.Equal(t, "the author (dev): self-set", SetterWords("dev", "dev", "lead"))
 	assert.Equal(t, "the dispatcher (lead)", SetterWords("lead", "dev", "lead"))
 	assert.Equal(t, "the owner", SetterWords(Hand, "dev", "lead"))
+	assert.Equal(t, "a source tracker, from outside the crew", SetterWords(SourceBy("tracker"), "dev", "lead"))
 	assert.Equal(t, "nobody known (not kept)", SetterWords("", "dev", "lead"))
 }
 

@@ -114,3 +114,117 @@ func TestPluginLayout(t *testing.T) {
 	assert.Equal(t, "/crew/plugins/pager.lock", l.PluginLock("pager"))
 	assert.Equal(t, "/crew/plugins/owner.json", l.PluginOwner())
 }
+
+// An empty on: is no event at all; one left out is the default.
+func TestPluginsOnEmpty(t *testing.T) {
+	c, err := Load(write(t, "plugins:\n  - {name: a, on: []}\n  - {name: b}\n  - {name: c, on: }\n"+pluginRoles))
+	require.NoError(t, err)
+
+	a, _ := c.PluginNamed("a")
+	assert.Empty(t, a.Events())
+	assert.False(t, a.Takes("ask"))
+
+	for _, name := range []string{"b", "c"} {
+		p, _ := c.PluginNamed(name)
+		assert.Equal(t, defaultPluginOn, p.Events(), name)
+	}
+}
+
+const sourceRoles = "namespace: /ns\nroles:\n  dispatcher:\n  dev: {}\n  sales: {}\n"
+
+func TestPluginSource(t *testing.T) {
+	c, err := Load(write(t, `plugins:
+  - name: tracker
+    on: []
+    source:
+      every: 5m
+      max_open: 2
+      on: [ask, answered]
+      accept:
+        - {kind: code, project: acme, role: dev, asked: Do it., repo: acme, worktree: true, class: urgent, criteria: [it runs]}
+        - {kind: code, role: sales, asked: Look at it.}
+  - name: plain
+    on: []
+    source:
+      accept:
+        - {kind: call-prep, role: sales, asked: Prepare the call.}
+`+sourceRoles))
+	require.NoError(t, err)
+	assert.Empty(t, c.Warnings)
+
+	p, _ := c.PluginNamed("tracker")
+	require.NotNil(t, p.Source)
+	assert.Equal(t, 5*time.Minute, p.Source.EveryD())
+	assert.Equal(t, 2, p.Source.MaxOpenN())
+
+	a, ok := p.Source.Match("code", "acme")
+	require.True(t, ok)
+	assert.Equal(t, "dev", a.Role, "the first entry that fits")
+
+	a, ok = p.Source.Match("code", "other")
+	require.True(t, ok)
+	assert.Equal(t, "sales", a.Role, "an entry with no project takes any")
+
+	_, ok = p.Source.Match("call-prep", "acme")
+	assert.False(t, ok, "nothing is taken that is not listed")
+
+	d, _ := c.PluginNamed("plain")
+	assert.Equal(t, time.Minute, d.Source.EveryD())
+	assert.Equal(t, 3, d.Source.MaxOpenN())
+}
+
+func TestPluginSourceCheck(t *testing.T) {
+	entry := "accept: [{kind: code, role: dev, asked: Do it.}]"
+
+	for name, tc := range map[string]struct{ body, want string }{
+		"on left out":        {"source: {" + entry + "}", "a plugin with source: says on: too"},
+		"on with no value":   {"on: , source: {" + entry + "}", "a plugin with source: says on: too"},
+		"nothing accepted":   {"on: [], source: {every: 1m}", "needs accept"},
+		"too often":          {"on: [], source: {every: 30s, " + entry + "}", "every: at least 1m0s"},
+		"every bad":          {"on: [], source: {every: soon, " + entry + "}", "every"},
+		"max_open zero":      {"on: [], source: {max_open: 0, " + entry + "}", "max_open: a number from 1 to 50, not 0"},
+		"a reminder":         {"on: [], source: {on: [reminder], " + entry + "}", `on "reminder": one of ask, blocking, dialog, answered`},
+		"place, no nodes":    {"on: [], source: {place: beta, " + entry + "}", "place has no meaning in a crew with no nodes"},
+		"no kind":            {"on: [], source: {accept: [{role: dev, asked: x}]}", "accept[0]: needs kind"},
+		"no asked":           {"on: [], source: {accept: [{kind: code, role: dev}]}", "accept[0]: needs asked"},
+		"worktree, no repo":  {"on: [], source: {accept: [{kind: code, role: dev, asked: x, worktree: true}]}", "worktree: true needs a repo"},
+		"class":              {"on: [], source: {accept: [{kind: code, role: dev, asked: x, class: fast}]}", `not "fast"`},
+		"empty criterion":    {"on: [], source: {accept: [{kind: code, role: dev, asked: x, criteria: [\"\"]}]}", "criteria: one line each"},
+		"no such role":       {"on: [], source: {accept: [{kind: code, role: qa, asked: x}]}", `role "qa" is no role`},
+		"the dispatcher":     {"on: [], source: {accept: [{kind: code, role: dispatcher, asked: x}]}", "the dispatcher hands work out"},
+		"no role, no routes": {"on: [], source: {accept: [{kind: code, asked: x}]}", "needs role:, or routes:"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(write(t, "plugins:\n  - {name: tracker, "+tc.body+"}\n"+sourceRoles))
+			require.Error(t, err)
+			assert.ErrorContains(t, err, "plugin tracker: ")
+			assert.ErrorContains(t, err, tc.want)
+		})
+	}
+}
+
+// In a crew over nodes one node asks the source, home unless placed, and the roles it feeds are on that node.
+func TestPluginSourcePlace(t *testing.T) {
+	load := func(source, role string) (*Crew, error) {
+		return Load(write(t, "nodes: {alpha: {}, beta: {}}\nhome: alpha\nplugins:\n  - {name: tracker, on: [], source: {"+source+
+			"accept: [{kind: code, role: "+role+", asked: x}]}}\n"+
+			"namespace: /ns\nroles:\n  dispatcher:\n  dev: {}\n  ops: {place: beta}\n  hand: {lead: ops}\n"))
+	}
+
+	c, err := load("", "dev")
+	require.NoError(t, err)
+	assert.Equal(t, "alpha", c.SourcePlace(c.Plugins[0].Source))
+
+	c, err = load("place: beta, ", "ops")
+	require.NoError(t, err)
+	assert.Equal(t, "beta", c.SourcePlace(c.Plugins[0].Source))
+
+	_, err = load("", "ops")
+	require.ErrorContains(t, err, "role ops is not placed on alpha")
+
+	_, err = load("", "hand")
+	require.ErrorContains(t, err, "role ops is not placed on alpha", "a worker's task is its lead's")
+
+	_, err = load("place: gamma, ", "dev")
+	require.ErrorContains(t, err, `place "gamma" is not one of nodes: (alpha, beta)`)
+}
