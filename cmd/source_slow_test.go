@@ -45,7 +45,8 @@ func TestSourceDirSharedByTwoCrews(t *testing.T) {
 	}
 
 	crewWith := func() string {
-		file := pluginCrew(t, "  dev: {}\n", "  - {name: dir, on: [], source: {max_open: 2, on: [ask, answered], accept: [{kind: code, role: dev, asked: Do it.}]}}\n")
+		file := pluginCrew(t, "  dev: {}\n", "  - {name: dir, on: [], source: {max_open: 2, on: [ask, answered]}}\n")
+		bypass(t, file, "on")
 		plugins := filepath.Join(filepath.Dir(file), "plugins")
 		require.NoError(t, os.MkdirAll(plugins, 0o700))
 		require.NoError(t, os.WriteFile(filepath.Join(plugins, "dir"), prog, 0o700))
@@ -56,10 +57,10 @@ func TestSourceDirSharedByTwoCrews(t *testing.T) {
 	one, two := crewWith(), crewWith()
 
 	for _, id := range []string{"A", "B", "C", "D", "E"} {
-		put(id, `{"kind":"code","title":"`+id+`"}`)
+		put(id, `{"role":"dev","title":"`+id+`"}`)
 	}
 
-	put("X", `{"kind":"call","title":"not taken by anyone"}`)
+	put("X", `{"role":"nobody","title":"not taken by anyone"}`)
 
 	out, _, err := zm(t, one, "plugin", "test", "dir", "--event", "pull")
 	require.NoError(t, err)
@@ -95,7 +96,7 @@ func TestSourceDirSharedByTwoCrews(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = zm(t, one, "todo", "add", "Which colour?", "--from", "dev", "--task", "T-2")
 	require.NoError(t, err)
-	put("C", `{"kind":"code","title":"C2","rev":2,"text":"more","messages":[{"message_id":"m1","by":"alex","text":"hello"}]}`)
+	put("C", `{"role":"dev","title":"C2","rev":2,"text":"more","messages":[{"message_id":"m1","by":"alex","text":"hello"}]}`)
 	put("D", `{"kind":"code","title":"D","cancelled":true}`)
 
 	for range 3 {

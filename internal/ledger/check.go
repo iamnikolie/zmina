@@ -434,8 +434,11 @@ func (l *Ledger) closeSweep(t task.Task, c Change) (*task.Unchecked, error) {
 
 // cleanCheck is spec as it is kept, once who sets it may, it is a command, and the task has a worktree to run it in.
 func (l *Ledger) cleanCheck(spec donecheck.Spec, by string, hasWorktree bool) (*donecheck.Spec, error) {
-	if err := l.refuseSetter(by, ErrCheckSetter); err != nil {
-		return nil, err
+	// A source files its own check with its item, and sets none after.
+	if !strings.HasPrefix(by, sourceBy) || l.InCheck {
+		if err := l.refuseSetter(by, ErrCheckSetter); err != nil {
+			return nil, err
+		}
 	}
 
 	if !hasWorktree {

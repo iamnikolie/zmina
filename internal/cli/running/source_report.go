@@ -172,6 +172,13 @@ func sourceNext(c *crew.Crew, id string, e *plugin.SourceEntry, t task.Task, pen
 	}
 
 	if e.Task == "" {
+		switch {
+		case e.Ask != "":
+			return due(e, sourceNote{state: plugin.WorkAsked, at: e.At})
+		case e.Refused == plugin.RefusedCancelled:
+			return due(e, sourceNote{state: plugin.WorkDropped, at: e.At})
+		}
+
 		return due(e, sourceNote{state: plugin.WorkRefused, reason: e.Refused, at: e.At})
 	}
 

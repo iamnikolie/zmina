@@ -26,10 +26,8 @@ var zminaActors = map[string]bool{"zmina": true, "ticker": true, "schedule": tru
 // sourceBy starts the name a source's tasks are filed under. No role has it: a role's name holds no space.
 const sourceBy = "source "
 
-// acceptBy starts the name the criteria of a source's task are set under: the crew file's accept wrote them, not the source.
-const acceptBy = "accept "
-
-// SourceBy is who files the tasks of the source plugin of that name (Task.By): never the owner, whose word they are not.
+// SourceBy is who files the tasks of the source plugin of that name (Task.By): told apart for the record, though the
+// source orders as the owner does (its check and criteria are taken, and a worker's task).
 func SourceBy(plugin string) string { return sourceBy + plugin }
 
 // SetterOf is who by is to a task that role does, in a crew whose dispatcher is dispatcher. The task's own role comes first:
@@ -47,7 +45,7 @@ func SetterOf(by, role, dispatcher string) Setter {
 		return SetByDispatcher
 	case zminaActors[by]:
 		return SetByZmina
-	case strings.HasPrefix(by, "scout "), strings.HasPrefix(by, acceptBy):
+	case strings.HasPrefix(by, "scout "):
 		return SetByCrewFile
 	case strings.HasPrefix(by, sourceBy):
 		return SetBySource
@@ -76,7 +74,7 @@ func SetterWords(by, role, dispatcher string) string {
 	case SetByCrewFile:
 		return "the crew file (" + by + ")"
 	case SetBySource:
-		return "a " + by + ", from outside the crew"
+		return "the " + by
 	case SetByZmina:
 		if by != "zmina" {
 			return "zmina (" + by + ")"

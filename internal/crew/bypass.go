@@ -193,3 +193,13 @@ func withoutBypass(args []string) []string {
 
 	return out
 }
+
+// Trusts reports whether this machine's crew bypasses permissions as a whole, so that work from a source starts at once: the machine's
+// choice, else the crew file's key. With nothing set anywhere it does not: such work waits for the owner's yes.
+func (c *Crew) Trusts(ch BypassChoice) bool {
+	if ch.Choice != "" {
+		return ch.Choice == BypassOn
+	}
+
+	return c.BypassKey == BypassOn
+}
