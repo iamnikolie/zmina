@@ -207,8 +207,7 @@ the owner's pushes.
 
 ### Plugin sources — work from outside the crew
 
-A plugin with `source:` also brings work in from a tracker and is told what became of it. **This zmina
-reads no `changes` yet.**
+A plugin with `source:` also brings work in from a tracker and is told what became of it.
 
 ```yaml
 plugins:
@@ -235,7 +234,7 @@ The crew check refuses a source with no `on:` beside it, with no `accept`, an en
 default, so it would tell a tracker the crew's own questions: every node runs this build before the crew file has such a plugin.
 
 `pull` is the one event whose stdout is read: `free` (how many items more are taken), `accept` (`[{kind, project}]`), `held`
-(`[{id, rev, task}]`: what the crew has, which renews its claim). The plugin claims an item in the tracker before it prints it. It
+(`[{id, rev, task, messages}]`: what the crew has, which renews its claim). The plugin claims an item in the tracker before it prints it. It
 prints nothing, or one JSON object of at most 1 MiB and 200 entries:
 
 - `items`: `id` (one printable word, the key), `rev`, `kind`, `project`, `title`, `text`, `url` (http or https), `by`, `criteria`, `due`. Any other
@@ -266,6 +265,13 @@ state, `result` before the `done` it belongs to, `done` only once the crew's own
 went between two beats is not told; a reopened task is told again; an item offered again is told how it stands. The node that asks is the one
 that tells, and a stopped shift tells what is already done. Of a drop only the state goes, not its note. The task's packet tells the seat that
 its result is read outside the crew.
+
+**Changes.** They are for held items; one for an item that is not held does nothing. The plugin offers a change again until `held` shows it: an
+`edited` until `rev` is the new one, a `message` until its `message_id` is in `messages` (the last 50), `cancelled` and `lost` until the item is
+gone from it. Each is taken once. An `edited` and a `message` go to the end of the task's asked text, quoted as the item was, and the seat is told in a
+line to read it with `task show`; the criteria stay the crew file's. `cancelled` drops the task, uncommitted changes or not: the worktree stays, and
+the seat is told to stop. `lost` drops it the same way, and nothing more is told of that item. A dropped task is reopened by the owner as any
+is. The log has `source-change`.
 
 **A report is never dropped.** One the source does not take (any exit but 0, or past the deadline) is tried again after 1, 5 and then 15
 minutes, under the same `seq`, for as long as it takes; the reports of other items go on. After a crash the same report may come twice: a plugin

@@ -35,6 +35,8 @@ func (a *area) sourcePull(c *crew.Crew, pl crew.Plugin, now time.Time, caller st
 		return nil
 	}
 
+	a.sourceSay(c, pl.Name)
+
 	var lines []string
 
 	say := func(format string, args ...any) {
@@ -100,6 +102,27 @@ func (a *area) sourcePull(c *crew.Crew, pl crew.Plugin, now time.Time, caller st
 		return lines
 	}
 
+	// The changes first: a cancelled item makes room for a new one.
+	for _, ch := range reply.Changes {
+		line, err := a.sourceChange(pl.Name, st, ch, caller)
+		if errors.Is(err, errShiftStopped) {
+			return lines
+		}
+
+		if err != nil {
+			line = fmt.Sprintf("%s: %s not taken: %v", shift.QuoteN(ch.ID, 80), ch.Change, err)
+			pluginProblem(c, caller, pl.Name, line)
+		}
+
+		if line != "" {
+			say("%s", line)
+		}
+
+		if !save() {
+			return lines
+		}
+	}
+
 	for _, it := range reply.Items {
 		line, err := a.sourceTake(pl.Name, st, it, now, caller)
 		if errors.Is(err, errShiftStopped) {
@@ -140,7 +163,8 @@ func (a *area) sourceHeld(c *crew.Crew, name string, st *plugin.SourceState) ([]
 
 		for _, t := range all {
 			if t.State.Active() {
-				held = append(held, plugin.Held{ID: t.Source.ID, Rev: t.Source.Rev, Task: t.ID})
+				last := t.Source.Messages
+				held = append(held, plugin.Held{ID: t.Source.ID, Rev: t.Source.Rev, Task: t.ID, Messages: last[max(0, len(last)-plugin.HeldMessages):]})
 			}
 		}
 
@@ -180,9 +204,10 @@ func sourceLedger(c *crew.Crew, name string, st *plugin.SourceState) ([]task.Tas
 		case t.Source != nil && t.Source.Plugin == name:
 			if e := st.Items[t.Source.ID]; e == nil || e.Task == "" {
 				st.Take(t.Source.ID, t.Source.Rev, t.ID, t.Created)
+				st.Items[t.Source.ID].Messages = t.Source.Messages
 			}
 		case known:
-			t.Source = &task.Source{Plugin: name, ID: id, Rev: st.Items[id].Rev}
+			t.Source = &task.Source{Plugin: name, ID: id, Rev: st.Items[id].Rev, Messages: st.Items[id].Messages}
 		default:
 			continue
 		}

@@ -497,3 +497,127 @@ func TestSourceIsSentNothingPrivate(t *testing.T) {
 	assert.NotContains(t, string(raw), "SECRET")
 	assert.NotContains(t, string(raw), "T-1\"")
 }
+
+// held is what the last pull said the crew has of the item, nil when it is not held.
+func held(t *testing.T, log, item string) map[string]any {
+	t.Helper()
+
+	all := pulls(t, log)
+	require.NotEmpty(t, all)
+
+	for _, h := range all[len(all)-1].Line["held"].([]any) {
+		if m := h.(map[string]any); m["id"] == item {
+			return m
+		}
+	}
+
+	return nil
+}
+
+// An edit and a message are each taken once into the task's text, quoted, and the seat that has the task is told once.
+func TestSourceEditAndMessage(t *testing.T) {
+	file, log := sourceCrew(t, devCode)
+	offer(t, file, `{"items":[{"id":"REC-1","rev":"1","kind":"code","title":"x"}]}`)
+
+	now := time.Now()
+	beat := func() {
+		now = now.Add(time.Minute)
+		deliver(t, file, now)
+	}
+
+	beat()
+	setTask(t, file, "T-1", func(tk *task.Task) { tk.Delivery = &task.Delivery{Role: "dev", AcceptedAt: now} })
+	offer(t, file, `{"changes":[{"id":"REC-1","change":"edited","rev":"2","title":"y","text":"Now do\nthis."},
+		{"id":"REC-1","change":"message","message_id":"c-1","by":"alex","text":"and that"},
+		{"id":"REC-1","change":"message","message_id":"c-2"},{"id":"NONE","change":"cancelled"}]}`)
+
+	for range 4 {
+		beat()
+	}
+
+	tk := sourceTasks(t, file)[0]
+	assert.Equal(t, "y", tk.Title)
+	assert.Equal(t, "2", tk.Source.Rev)
+	assert.Equal(t, []string{"it is tested"}, tk.Criteria)
+	assert.Equal(t, 1, strings.Count(tk.Asked, "\n> Title: y\n> Now do\n> this."))
+	assert.Equal(t, 1, strings.Count(tk.Asked, "\n> By: alex\n> and that"))
+	assert.False(t, tk.Source.Unsaid)
+
+	h := held(t, log, "REC-1")
+	assert.Equal(t, "2", h["rev"])
+	assert.Equal(t, []any{"c-1"}, h["messages"])
+
+	said := 0
+
+	for _, line := range stateOf(t, file).Role("dev").Inbox {
+		if strings.Contains(line, "T-1 has more from its source") {
+			said++
+		}
+	}
+
+	assert.Equal(t, 1, said, "one line for both")
+
+	raw, err := os.ReadFile(mustCrew(t, file).Layout().Events())
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(string(raw), "message needs message_id and text"), "a refused change is said once")
+
+	// An addition whose telling was cut short is told by the next beat.
+	setTask(t, file, "T-1", func(tk *task.Task) { tk.Source.Unsaid = true })
+	beat()
+	assert.False(t, sourceTasks(t, file)[0].Source.Unsaid)
+}
+
+// A cancelled item drops its task with uncommitted work in the worktree, which stays; the room it leaves is used at once.
+func TestSourceCancelled(t *testing.T) {
+	file, log := sourceCrew(t, `{kind: code, role: dev, asked: Do it., repo: api, worktree: true}`)
+	repo := filepath.Join(filepath.Dir(file), "api")
+	git := testgit.For(t)
+
+	require.NoError(t, os.MkdirAll(repo, 0o700))
+	git(repo, "init", "-q", "-b", "main")
+	git(repo, "commit", "-q", "--allow-empty", "-m", "a")
+
+	offer(t, file, `{"items":[{"id":"A","kind":"code","title":"1"},{"id":"B","kind":"code","title":"2"}]}`)
+
+	now := time.Now()
+	deliver(t, file, now)
+
+	wt := sourceTasks(t, file)[0].Worktree
+	work := filepath.Join(wt, "work")
+	require.NoError(t, os.WriteFile(work, []byte("x"), 0o600))
+
+	offer(t, file, `{"changes":[{"id":"A","change":"cancelled","by":"alex","text":"not\nneeded"}],"items":[{"id":"C","kind":"code","title":"3"}]}`)
+	deliver(t, file, now.Add(time.Minute))
+
+	all := sourceTasks(t, file)
+	require.Len(t, all, 3)
+	assert.Equal(t, task.Dropped, all[0].State)
+	assert.Equal(t, "source tracker", all[0].Closed.By)
+	assert.Contains(t, all[0].Closed.Note, "cancelled at the source tracker by ")
+	assert.NotContains(t, all[0].Closed.Note, "\n")
+	assert.FileExists(t, work)
+
+	offer(t, file, "")
+	deliver(t, file, now.Add(2*time.Minute))
+	assert.Nil(t, held(t, log, "A"))
+
+	got := reports(t, log, "A")
+	assert.Equal(t, "dropped 2", got[len(got)-1])
+}
+
+// A lost claim drops the task, and the source hears no more of an item that is another crew's.
+func TestSourceLost(t *testing.T) {
+	file, log := sourceCrew(t, devCode)
+	offer(t, file, `{"items":[{"id":"REC-1","kind":"code","title":"x"}]}`)
+
+	now := time.Now()
+	deliver(t, file, now)
+	offer(t, file, `{"changes":[{"id":"REC-1","change":"lost"}]}`)
+
+	for m := 1; m < 4; m++ {
+		deliver(t, file, now.Add(time.Duration(m)*time.Minute))
+	}
+
+	assert.Equal(t, task.Dropped, sourceTasks(t, file)[0].State)
+	assert.Equal(t, []string{"taken 1"}, reports(t, log, "REC-1"))
+}

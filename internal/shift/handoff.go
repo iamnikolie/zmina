@@ -42,6 +42,13 @@ func (s *Shift) packetBody(name string, t task.Task) (string, error) {
 	t.Checkpoint, t.CheckpointTaskUpdated, t.HandoffIncomplete, t.Updated = nil, time.Time{}, false, time.Time{}
 	t.Conversations = nil
 
+	// That the seat was told of an addition is no change of the task; the addition itself, in its text, is one.
+	if t.Source != nil {
+		src := *t.Source
+		src.Unsaid = false
+		t.Source = &src
+	}
+
 	p, err := s.TaskPacket(name, t)
 	if err != nil {
 		return "", err
