@@ -167,6 +167,9 @@ func (a *area) attachProcess(name string, raw bool) (*exec.Cmd, error) {
 			if dir == "" {
 				dir = r.Dir
 			}
+			// In the mode the seat runs in: the native client's own would replace the thread's.
+			r = shift.RoleIn(r, shift.StartedIn(s.State.Role(name)))
+
 			argv := []string{"resume", current.SessionID, "--remote", "unix://", "--cd", dir}
 			for _, pair := range [][2]string{{"--profile", r.Profile}, {"--model", r.Model}, {"--sandbox", r.Sandbox}} {
 				if pair[1] != "" {

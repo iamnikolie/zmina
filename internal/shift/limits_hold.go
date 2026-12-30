@@ -132,10 +132,11 @@ func (s *Shift) PlanHeldFor(plan limits.Plan, now time.Time) bool {
 }
 
 // deliveryHeld reports whether a line queued for a role waits at now: its plan is held, or its turn after a hold has not come, or its last
-// turn ended on an API error that still holds it (failureHeld). Whichever ends later wins, since any one alone keeps the line. The owner's
+// turn ended on an API error that still holds it (failureHeld). So does one for a role that
+// has yet to start again in the mode the owner switched the crew to (BypassStale): new work is not begun in the old one. Whichever ends later wins, since any one alone keeps the line. The owner's
 // own line passes all of them (ownerLine, ownerWaits, deliverInboxOnce).
 func (s *Shift) deliveryHeld(name string, now time.Time) bool {
-	return s.planHeld(name, now) || s.failureHeld(name, now)
+	return s.planHeld(name, now) || s.failureHeld(name, now) || s.BypassStale(name)
 }
 
 // rolesOf are the roles of the crew that bill a plan, the dispatcher first and each role's instances after it; for Codex, only the seats

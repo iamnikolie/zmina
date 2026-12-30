@@ -1,7 +1,7 @@
 # The JSON fields of state.json (everything reachable from shift.State) and the schema number they were
 # recorded under. Written by TestStateFieldsGolden -update; do not edit by hand. A change to the fields
 # needs a higher stateVersion in state.go first (see state_schema_test.go).
-schema 11
+schema 12
 . object
 acceptance_notified map
 acceptance_notified.* time
@@ -65,6 +65,7 @@ roles.*.batched_at time
 roles.*.blocked_noted bool
 roles.*.booted time
 roles.*.broken bool
+roles.*.bypass string
 roles.*.chat_receipts array
 roles.*.chat_receipts[] object
 roles.*.chat_receipts[].at time
@@ -148,10 +149,12 @@ roles.*.now_at time
 roles.*.partial string
 roles.*.pending object
 roles.*.pending.claim time
+roles.*.pending.cut bool
 roles.*.pending.dir string
 roles.*.pending.done string
 roles.*.pending.kind string
 roles.*.pending.notes string
+roles.*.pending.resume string
 roles.*.pending.tasks array
 roles.*.pending.tasks[] string
 roles.*.pending.why string

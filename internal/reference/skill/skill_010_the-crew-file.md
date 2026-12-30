@@ -320,7 +320,7 @@ start passes the flags above after the role's `args`, and zmina's `--settings` a
 `--setting-sources project,local` the namespace's user settings, skills, plugins, subagents, `CLAUDE.md`, hooks and MCP
 servers stay out (the repo's own `CLAUDE.md`, `AGENTS.md` and project settings, Claude Code's built-ins and zmina's own
 hooks and status line stay in), so a role whose `args` bypass permission prompts (`--dangerously-skip-permissions`,
-`--permission-mode bypassPermissions`) gets `skipDangerousModePermissionPrompt` in zmina's `--settings`. The login is
+`--permission-mode bypassPermissions`) gets `skipDangerousModePermissionPrompt` in zmina's `--settings`; so does any role `bypass: on` starts. The login is
 the namespace's, read in place. A role with a kit whose `args` pass `--settings`, `--setting-sources`, `--plugin-dir`,
 `--append-system-prompt-file`, `--strict-mcp-config` or `--mcp-config` is a load error.
 

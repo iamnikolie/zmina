@@ -100,6 +100,10 @@ zmina benchmark history runs
 zmina benchmark run runs
   flag --repeat int="1"
   flag --timeout duration="1m0s"
+zmina bypass group=owner runs
+  flag --clear bool="false" bare="true"
+  flag --json bool="false" bare="true"
+  flag --now bool="false" bare="true"
 zmina choose group=setup hidden runs
   flag --by string=""
   flag --dialog string=""

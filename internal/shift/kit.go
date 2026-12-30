@@ -220,12 +220,16 @@ func (s *Shift) CodexKitHome(r *crew.Role) (kit.CodexHome, error) {
 // with its kit's settings under them (withKit); any other role gets the crew file's settings for it, if any. The
 // error is withKit's: the kit's settings no longer pass the rule, and the settings carry none of them.
 func (s *Shift) startSettings(r *crew.Role, dir string) (map[string]any, error) {
+	r, mode := s.StartsIn(r)
+
 	set := s.zminaSettings(r, dir)
 	if set != nil && s.Crew.KitHere(r) {
-		return withKit(r, set)
+		set, err := withKit(r, set)
+
+		return bypassSettings(mode, set), err
 	}
 
-	return set, nil
+	return bypassSettings(mode, set), nil
 }
 
 // zminaSettings is startSettings without the kit's settings: what zmina itself sets.

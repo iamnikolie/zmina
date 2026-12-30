@@ -268,7 +268,7 @@ func (a *area) lsCompact(s *shift.Shift, views []shift.View, all bool) error {
 		fmt.Fprintln(a.Out, line)
 	}
 
-	for _, line := range holdFooter(s) {
+	for _, line := range append(holdFooter(s), oldModeLines(views)...) {
 		fmt.Fprintln(a.Out, line)
 	}
 
@@ -465,7 +465,7 @@ func (a *area) lsWide(s *shift.Shift, views []shift.View, now bool) error {
 		}
 	}
 
-	for _, line := range holdFooter(s) {
+	for _, line := range append(holdFooter(s), oldModeLines(views)...) {
 		fmt.Fprintln(a.Out, line)
 	}
 
@@ -515,6 +515,23 @@ func contextCell(v shift.View) string {
 	}
 
 	return cell
+}
+
+// oldModeLines names the roles that still run in the permission mode of before the last zmina bypass.
+func oldModeLines(views []shift.View) []string {
+	var old []string
+
+	for _, v := range views {
+		if v.OldMode {
+			old = append(old, v.Role)
+		}
+	}
+
+	if len(old) == 0 {
+		return nil
+	}
+
+	return []string{"bypass was switched; still in the old mode until their turn ends: " + strings.Join(old, ", ") + " (zmina bypass)"}
 }
 
 func (a *area) upCommand() *cobra.Command {

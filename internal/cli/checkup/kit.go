@@ -139,7 +139,8 @@ func kitView(c *crew.Crew, r *crew.Role, name string) kitShow {
 		v.Flags = kit.AntigravityFlags(v.Dir)
 	default:
 		v.Flags = k.Flags(v.Dir)
-		v.Bypasses = r.Bypasses()
+		started, _ := (&shift.Shift{Crew: c}).StartsIn(r)
+		v.Bypasses = started.Bypasses()
 	}
 
 	err := k.Check()
