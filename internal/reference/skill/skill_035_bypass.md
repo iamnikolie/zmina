@@ -20,11 +20,11 @@ file is a default like `on`: it does not reach a role that names a mode.
 
 | | `on` | `off` |
 |---|---|---|
-| Claude | `--permission-mode bypassPermissions` | that and `--dangerously-skip-permissions` left out, and `disableBypassPermissionsMode` in zmina's `--settings`, so the user's or a project's settings cannot turn it on either |
+| Claude | `--permission-mode bypassPermissions` | `--permission-mode default` in place of that and of `--dangerously-skip-permissions`, and `disableBypassPermissionsMode` in zmina's `--settings`, so the user's or a project's settings cannot turn it on either |
 | Codex | `approval_policy: never`, `sandbox: danger-full-access` | `on-request`, `workspace-write` |
 | Antigravity | `approval_policy: never` | `on-request`, `workspace-write` |
 
-`off` never loosens: a `read-only` sandbox and an `untrusted` policy stay. A role that asks for permission already is not touched. Hooks, a kit's deny rules, limits
+`off` never loosens: a `read-only` sandbox and an `untrusted` policy stay. A role that names a mode other than bypass is not touched. Hooks, a kit's deny rules, limits
 and budgets hold in both.
 
 **Roles that are up** take the new mode by a restart on the conversation they are on: an idle one at once, a busy one when its turn ends (the beat does it, also after

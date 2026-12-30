@@ -43,7 +43,7 @@ func TestBypassOrder(t *testing.T) {
 
 func TestWithBypass(t *testing.T) {
 	r := &Role{Args: []string{"--dangerously-skip-permissions", "--verbose", "--permission-mode", "bypassPermissions", "--allow-dangerously-skip-permissions", "--permission-mode=bypassPermissions", "--x"}}
-	assert.Equal(t, []string{"--verbose", "--x"}, r.WithBypass(BypassOff).Args)
+	assert.Equal(t, []string{"--verbose", "--x", "--permission-mode", "default"}, r.WithBypass(BypassOff).Args)
 	assert.Len(t, r.Args, 7, "the role itself is not changed")
 	assert.Same(t, r, r.WithBypass(BypassOwn))
 

@@ -88,7 +88,7 @@ func (c *Crew) BypassOf(r *Role, ch BypassChoice) (mode, why string) {
 	case r.IsPass():
 		return BypassOwn, "runs no session of its own"
 	case ch.Choice == BypassOff && prompts:
-		return BypassOwn, "its own mode asks for permission already"
+		return BypassOwn, "its own mode is not bypass"
 	case ch.Choice == BypassOff:
 		return BypassOff, "off on this machine"
 	case names:
@@ -167,7 +167,8 @@ func (r *Role) WithBypass(mode string) *Role {
 			cp.Sandbox = "workspace-write"
 		}
 	default:
-		cp.Args = withoutBypass(cp.Args)
+		// Named, not only left out: the namespace's settings may start a session in a mode that decides for itself (auto).
+		cp.Args = append(withoutBypass(cp.Args), permissionMode, "default")
 	}
 
 	return &cp
