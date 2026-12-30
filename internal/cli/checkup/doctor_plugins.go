@@ -1,6 +1,7 @@
 package checkup
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -42,7 +43,11 @@ func checkPlugins(c *crew.Crew, add func(name, level, format string, args ...any
 		case r.Last != nil:
 			add("plugins", "ok", "%s: %s · last run %s %s %s%s", r.Name, r.Program, r.Last.Event, r.Last.ID, when(r.Last.At), waitingWords(r))
 		default:
-			add("plugins", "ok", "%s: %s · told of %s · no run yet", r.Name, r.Program, strings.Join(r.Events, ", "))
+			add("plugins", "ok", "%s: %s · told of %s · no run yet", r.Name, r.Program, cmp.Or(strings.Join(r.Events, ", "), "nothing"))
+		}
+
+		if pl, ok := c.PluginNamed(r.Name); ok && pl.Source != nil {
+			add("plugins", "warn", "%s: its source: is read and checked, but this zmina brings no work in from it yet", r.Name)
 		}
 
 		// A delivery that holds its plugin's lock far longer than a pass can take is stuck: a pass is at most MaxPerBeat events, each

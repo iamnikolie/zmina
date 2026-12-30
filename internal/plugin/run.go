@@ -148,15 +148,19 @@ type Spec struct {
 	Env     []string
 	Stdin   []byte
 	Timeout time.Duration
+	// StdoutMax is how much of its stdout is kept; 0: OutputMax. A pull's is read, so it may be longer (PullMax).
+	StdoutMax int
 }
 
-// Result is how a run ended. Stdout and Stderr are what it printed, at most OutputMax bytes each.
+// Result is how a run ended. Stdout and Stderr are what it printed, at most OutputMax bytes each (stdout: Spec.StdoutMax).
 type Result struct {
 	// Code is the exit code; -1 when it did not exit with one (not started, killed at its deadline).
-	Code     int
-	Stdout   string
-	Stderr   string
-	TimedOut bool
+	Code   int
+	Stdout string
+	Stderr string
+	// StdoutCut: it printed more than was kept, so what is there is not all of it.
+	StdoutCut bool
+	TimedOut  bool
 	// Err is why it did not run at all, or ended on a signal.
 	Err  error
 	Took time.Duration
@@ -215,12 +219,17 @@ func Exec(spec Spec) Result {
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = waitDelay
 
-	stdout, stderr := &capped{max: OutputMax}, &capped{max: OutputMax}
+	most := spec.StdoutMax
+	if most <= 0 {
+		most = OutputMax
+	}
+
+	stdout, stderr := &capped{max: most}, &capped{max: OutputMax}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 
 	start := time.Now()
 	err := cmd.Run()
-	res := Result{Stdout: stdout.buf.String(), Stderr: stderr.buf.String(), Took: time.Since(start)}
+	res := Result{Stdout: stdout.buf.String(), Stderr: stderr.buf.String(), StdoutCut: stdout.cut, Took: time.Since(start)}
 
 	var ee *exec.ExitError
 
@@ -247,12 +256,16 @@ func Exec(spec Spec) Result {
 type capped struct {
 	buf bytes.Buffer
 	max int
+	cut bool
 }
 
 func (c *capped) Write(p []byte) (int, error) {
-	if room := c.max - c.buf.Len(); room > 0 {
+	room := c.max - c.buf.Len()
+	if room > 0 {
 		c.buf.Write(p[:min(room, len(p))])
 	}
+
+	c.cut = c.cut || len(p) > room
 
 	return len(p), nil
 }

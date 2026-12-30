@@ -20,7 +20,7 @@ laptop keeps open to it, so it can run on a server (its README has the unit, the
 plugins:
   - name: pager                        # a plain word, unique; zmina-plugin-pager on PATH, or <crew dir>/plugins/pager
     run: [zmina-plugin-pager, --quiet] # optional: the argv to run instead of that lookup
-    on: [ask, blocking, dialog, reminder, answered]   # default: ask, blocking, dialog, answered
+    on: [ask, blocking, dialog, reminder, answered]   # default: ask, blocking, dialog, answered; [] is none
     quiet_when_active: 5m              # hold the push while the owner was at the machine this recently (default 5m; off)
     timeout: 10s                       # one run's deadline (default 10s, 1s to 60s)
     dialog_after: 60s                  # a question on a role's screen stands this long before it is told (default 60s, up to 1h)
@@ -205,6 +205,52 @@ session says it waits on a dialog, and is the CLI of Chat's `choose`. The cockpi
 is cut or was not checked against the screen. `plugin test` and `plugin deliver` refuse a role, and a role that says `--from hand` is refused, so it holds none of
 the owner's pushes.
 
+### Plugin sources — work from outside the crew
+
+A plugin with `source:` also brings work in from a tracker and is told what became of it. **This zmina reads and checks the block and
+can test the program against it (`plugin test --event pull`); it does not ask a source for work yet**, and `doctor` says so.
+
+```yaml
+plugins:
+  - name: tracker
+    on: []                       # needed beside source: : the events of the whole crew it is told of, private questions included
+    source:
+      every: 1m                  # how often it is asked for work (default 1m, the least)
+      max_open: 3                # its tasks active at once (default 3, 1 to 50)
+      place: beta                # only in a crew over nodes: the one node that asks it (default: home)
+      on: [ask, answered]        # ask, blocking, dialog, answered, about its own tasks only (default: none)
+      accept:                    # nothing is taken that is not listed; the first entry that fits holds
+        - kind: code             # the item's kind
+          project: acme          # the item's project; left out: any
+          asked: Do the change described below.
+          role: dev              # left out: the routes pick
+          repo: acme
+          worktree: true
+          class: normal          # urgent, normal or background
+          criteria: [make verify passes]
+```
+
+The crew check refuses a source with no `on:` beside it, with no `accept`, an entry with no `kind` or `asked`, the dispatcher as its
+`role`, and a role (or its lead) that is not placed on the node that asks. An older zmina ignores `source:` and takes `on: []` for the
+default, so it would tell a tracker the crew's own questions: every node runs this build before the crew file has such a plugin.
+
+`pull` is the one event whose stdout is read: `free` (how many items more are taken), `accept` (`[{kind, project}]`), `held`
+(`[{id, rev, task}]`: what the crew has, which renews its claim). The plugin claims an item in the tracker before it prints it. It
+prints nothing, or one JSON object of at most 1 MiB and 200 entries:
+
+- `items`: `id` (one printable word, the key), `rev`, `kind`, `project`, `title`, `text`, `url` (http or https), `by`, `criteria`, `due`. Any other
+  key (a `role`, a `repo`, a `check`, a `budget`) is ignored: the crew file alone says those. `text` and `criteria` are at most 20000 characters
+  together; an item over a bound is refused, never cut.
+- `changes` to what is held: `{id, change}` with `change` one of `edited` (with `rev`, `title`, `text`), `message` (with `message_id`, `by`, `text`),
+  `cancelled` (with `by`, `text`) and `lost` (the claim is another crew's now).
+
+A reply that does not read, is over the bound or comes with a failing exit is taken not at all. `work` tells of an item: `id`, `seq` (one
+more with each report of it), `task`, `state` (`taken`, `refused`, `started`, `waiting`, `review`, `done`, `dropped`, `parked`), `role`, `at`, `on` (whom a waiting
+task waits on: `owner`, `other`, `pace`), `reason` (of a refusal: `kind`, `full`, `invalid`). `result` carries `id`, `seq`, `task`, `revision`, `sections` (the
+role's handoff sections by name), `note`, `url`, `refs`, `at`.
+
+What a source brings is an outsider's words, never the owner's: its tasks are filed by `source <name>`, and `task show` says so.
+
 ### Plugin delivery
 
 **Delivery.** The beat starts `zmina plugin deliver --beat` (hidden; a role refuses it, and a Codex session as for `crew push`: it is the ticker's and the owner's, and the log names who
@@ -242,7 +288,7 @@ the span (a dialog: has stood it) is sent whatever he does, so a busy owner neve
 | Command | Does |
 |---|---|
 | `zmina plugin ls [--json]` | each plugin: its program's path or `not found` (with where it was looked for, or why it is refused), the events it is told of, its last run and how it ended, what waits for a retry. |
-| `zmina plugin test <name> [--event ask]` | run the plugin once on a made-up event (`ask`, `blocking`, `dialog`, `reminder`, `answered`) marked `"test": true` and print the outcome, exit code and what it printed; exit 1 when it failed. It touches no todo item and keeps no record. |
+| `zmina plugin test <name> [--event ask]` | run the plugin once on a made-up event (`ask`, `blocking`, `dialog`, `reminder`, `answered`; for a source also `pull`, `work`, `result`) marked `"test": true` and print the outcome, exit code and what it printed; exit 1 when it failed. A `pull`'s reply is read, and each item is told what the crew file makes of it (taken for a role, or refused and why); nothing is filed. It touches no todo item and keeps no record. |
 | `zmina doctor` | a `plugins` line each: the program (ok), `program not found` or refused, or the last failure and when, with what waits for a retry. |
 
 `examples/plugins/zmina-plugin-log` is a short POSIX `sh` plugin that appends each event line to the file named by

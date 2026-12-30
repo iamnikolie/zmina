@@ -1,6 +1,7 @@
 package running
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -78,7 +79,7 @@ func (a *area) pluginLsCommand() *cobra.Command {
 					program += " (on PATH)"
 				}
 
-				fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", r.Name, program, strings.Join(r.Events, ","), lastWords(c, r))
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", r.Name, program, cmp.Or(strings.Join(r.Events, ","), "no events"), lastWords(c, r))
 			}
 
 			if err := w.Flush(); err != nil {
@@ -147,11 +148,9 @@ func (a *area) pluginTestCommand() *cobra.Command {
 				return fmt.Errorf("no plugin %q in the crew file (plugins: %s)", args[0], pluginNames(c))
 			}
 
-			b := plugin.Builder{Crew: c.Path, Plugin: pl.Name, Lang: cli.OwnerLang(c), Clean: shift.QuoteN}
-
-			ev, ok := b.Sample(event, time.Now())
-			if !ok {
-				return fmt.Errorf("--event %q: one of ask, blocking, dialog, reminder, answered", event)
+			line, err := sampleLine(c, pl, event, time.Now())
+			if err != nil {
+				return err
 			}
 
 			prog, err := plugin.Resolve(pl, c.Layout().Dir)
@@ -159,10 +158,15 @@ func (a *area) pluginTestCommand() *cobra.Command {
 				return err
 			}
 
-			res := plugin.Exec(plugin.Spec{Program: prog, Dir: c.Dir, Stdin: ev.Line(), Timeout: pl.TimeoutD(),
-				Env: plugin.Env(os.Environ(), pl.Name, ev.Event, c.Path)})
+			spec := plugin.Spec{Program: prog, Dir: c.Dir, Stdin: line, Timeout: pl.TimeoutD(),
+				Env: plugin.Env(os.Environ(), pl.Name, event, c.Path)}
+			if event == plugin.Pull {
+				spec.StdoutMax = plugin.PullMax
+			}
 
-			fmt.Fprintf(a.Out, "%s: %s (test) → %s, %s\n", pl.Name, ev.Event, outcome(res, pl.TimeoutD()), res.Took.Round(time.Millisecond))
+			res := plugin.Exec(spec)
+
+			fmt.Fprintf(a.Out, "%s: %s (test) → %s, %s\n", pl.Name, event, outcome(res, pl.TimeoutD()), res.Took.Round(time.Millisecond))
 			fmt.Fprintf(a.Out, "program: %s\nexit code: %d\n", prog.Path, res.Code)
 
 			for _, o := range []struct{ label, text string }{{"stdout", res.Stdout}, {"stderr", res.Stderr}} {
@@ -175,13 +179,84 @@ func (a *area) pluginTestCommand() *cobra.Command {
 				return &cli.ExitError{Code: 1, Msg: fmt.Sprintf("%s: %s", pl.Name, res.Reason(pl.TimeoutD()))}
 			}
 
+			if event == plugin.Pull {
+				return a.pullVerdicts(pl, res)
+			}
+
 			return nil
 		},
 	}
 
-	c.Flags().StringVar(&event, "event", "ask", "the event to send: ask, blocking, dialog, reminder or answered")
+	c.Flags().StringVar(&event, "event", "ask", "the event to send: ask, blocking, dialog, reminder or answered; to a source also pull, work or result")
 
 	return c
+}
+
+// sampleLine is the event plugin test sends, as its line: one of the owner's events, or, to a plugin that is a source, one of a
+// source's.
+func sampleLine(c *crew.Crew, pl crew.Plugin, event string, now time.Time) ([]byte, error) {
+	b := plugin.Builder{Crew: c.Path, Plugin: pl.Name, Lang: cli.OwnerLang(c), Clean: shift.QuoteN}
+	if ev, ok := b.Sample(event, now); ok {
+		return ev.Line(), nil
+	}
+
+	switch event {
+	case plugin.Pull, plugin.Work, plugin.SourceResult:
+		if pl.Source == nil {
+			return nil, fmt.Errorf("--event %s: plugin %s is no source (it has no source: in the crew file)", event, pl.Name)
+		}
+
+		line, _ := plugin.SampleSource(event, pl.Source, now)
+
+		return line, nil
+	}
+
+	return nil, fmt.Errorf("--event %q: one of ask, blocking, dialog, reminder, answered; to a source also pull, work, result", event)
+}
+
+// pullVerdicts prints what the crew file makes of each item a tested pull printed. Nothing is filed.
+func (a *area) pullVerdicts(pl crew.Plugin, res plugin.Result) error {
+	bad := func(err error) error { return &cli.ExitError{Code: 1, Msg: fmt.Sprintf("%s: pull: %v", pl.Name, err)} }
+
+	if res.StdoutCut {
+		return bad(fmt.Errorf("it printed over %d bytes: nothing of such a reply is taken", plugin.PullMax))
+	}
+
+	reply, err := plugin.ParsePull(res.Stdout)
+	if err != nil {
+		return bad(err)
+	}
+
+	fmt.Fprintf(a.Out, "read: %d items, %d changes; nothing is filed by a test\n", len(reply.Items), len(reply.Changes))
+
+	for _, it := range reply.Items {
+		took, refused := plugin.Verdict(pl.Source, it)
+
+		words := "taken for " + cmp.Or(took.Role, "the seat the routes pick")
+		if refused != "" {
+			words = "refused: " + refused
+			if it.Problem != "" {
+				words += " (" + it.Problem + ")"
+			}
+		}
+
+		if len(it.Ignored) > 0 {
+			words += "; ignored: " + shift.QuoteN(strings.Join(it.Ignored, ", "), 200)
+		}
+
+		fmt.Fprintf(a.Out, "  %s: %s\n", shift.QuoteN(it.ID, 80), words)
+	}
+
+	for _, ch := range reply.Changes {
+		words := shift.QuoteN(ch.Change, 40)
+		if ch.Problem != "" {
+			words += ", refused: " + ch.Problem
+		}
+
+		fmt.Fprintf(a.Out, "  %s: %s\n", shift.QuoteN(ch.ID, 80), words)
+	}
+
+	return nil
 }
 
 // printable is what a plugin printed, fit for the owner's terminal: its lines as they were, with every control character but the

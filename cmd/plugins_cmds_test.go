@@ -118,7 +118,7 @@ func TestPluginTest(t *testing.T) {
 	}
 
 	_, _, err = zm(t, file, "plugin", "test", "pager", "--event", "shout")
-	require.ErrorContains(t, err, `--event "shout": one of ask, blocking, dialog, reminder, answered`)
+	require.ErrorContains(t, err, `--event "shout": one of ask, blocking, dialog, reminder, answered; to a source also pull, work, result`)
 
 	// A plugin that fails: the outcome and what it printed, and a failing exit.
 	out, _, err = zm(t, file, "plugin", "test", "bad")
@@ -386,4 +386,72 @@ func TestPluginLsQuotesWhatTheToldFileSays(t *testing.T) {
 		assert.NotContains(t, out, "\x1b", "%v", args)
 		assert.NotContains(t, out, "\x07", "%v", args)
 	}
+}
+
+// A source is tested with its own events; a pull's reply is read, and each item is told what the crew file makes of it. Nothing is filed.
+func TestPluginTestSource(t *testing.T) {
+	source := "on: [], source: {accept: [{kind: code, role: dev, asked: Do it.}]}"
+	file := pluginCrew(t, "  dev: {}\n", "  - {name: tracker, "+source+"}\n  - {name: loud, "+source+"}\n  - {name: odd, "+source+"}\n  - {name: pager}\n")
+	log := recorder(t, file, "tracker", `[ "$ZMINA_PLUGIN_EVENT" = pull ] || exit 0
+cat <<'END'
+{"items":[{"id":"REC-1","kind":"code","title":"x","role":"lead"},{"id":"REC-2","kind":"call","title":"x"},{"id":"REC-3","kind":"code"}],
+"changes":[{"id":"REC-9","change":"cancelled"}]}
+END`)
+	recorder(t, file, "loud", "head -c 1100000 /dev/zero | tr '\\0' ' '")
+	recorder(t, file, "odd", "echo no news")
+	recorder(t, file, "pager", "")
+
+	out, _, err := zm(t, file, "plugin", "test", "tracker", "--event", "pull")
+	require.NoError(t, err)
+	assert.Contains(t, out, "read: 3 items, 1 changes; nothing is filed by a test")
+	assert.Contains(t, out, "REC-1: taken for dev; ignored: role")
+	assert.Contains(t, out, "REC-2: refused: kind")
+	assert.Contains(t, out, "REC-3: refused: invalid (no title)")
+	assert.Contains(t, out, "REC-9: cancelled")
+
+	for _, kind := range []string{"work", "result"} {
+		_, _, err = zm(t, file, "plugin", "test", "tracker", "--event", kind)
+		require.NoError(t, err, kind)
+	}
+
+	got := told(t, log)
+	require.Len(t, got, 3)
+
+	for i, kind := range []string{"pull", "work", "result"} {
+		assert.Equal(t, kind, got[i].Event)
+		assert.Equal(t, true, got[i].Line["test"])
+	}
+
+	out, _, err = zm(t, file, "task", "ls", "--all")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "T-1")
+
+	_, _, err = zm(t, file, "plugin", "test", "loud", "--event", "pull")
+	require.ErrorContains(t, err, "nothing of such a reply is taken")
+
+	_, _, err = zm(t, file, "plugin", "test", "odd", "--event", "pull")
+	require.ErrorContains(t, err, "not one JSON object")
+
+	_, _, err = zm(t, file, "plugin", "test", "pager", "--event", "pull")
+	require.ErrorContains(t, err, "plugin pager is no source")
+
+	out, _, err = zm(t, file, "plugin", "ls")
+	require.NoError(t, err)
+	assert.Regexp(t, `tracker +\S+ +no events`, out)
+
+	out, _, _ = zm(t, file, "doctor")
+	assert.Contains(t, out, "tracker: its source: is read and checked, but this zmina brings no work in from it yet")
+}
+
+// A plugin with on: [] hears of nothing that reaches the owner.
+func TestPluginOnEmptyIsToldNothing(t *testing.T) {
+	file := pluginCrew(t, "  dev: {}\n", "  - {name: quiet, on: [], quiet_when_active: off}\n")
+	log := recorder(t, file, "quiet", "")
+	now := time.Now()
+	deliver(t, file, now)
+
+	_, _, err := zm(t, file, "todo", "add", "Which name?", "--from", "dev")
+	require.NoError(t, err)
+	deliver(t, file, now.Add(time.Minute))
+	assert.Empty(t, told(t, log))
 }

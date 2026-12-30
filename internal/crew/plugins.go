@@ -48,7 +48,9 @@ type Plugin struct {
 	Name string `yaml:"name"`
 	// Run is the argv to run instead of looking the program up: its first word is a path or a name on PATH.
 	Run []string `yaml:"run"`
-	// On are the events it is told of (ask, blocking, dialog, reminder, answered); default ask, blocking, dialog, answered.
+	// On are the events of the whole crew it is told of (ask, blocking, dialog, reminder, answered); default ask, blocking,
+	// dialog, answered. An empty list is none; a plugin with a Source writes the key out, so that nobody sends the crew's
+	// questions to a tracker by leaving it out.
 	On []string `yaml:"on"`
 	// QuietWhenActive holds the push while the owner was at the machine within this span (he typed to a role, or
 	// answered in a terminal): default 5m, off for never. Answered is never held.
@@ -60,6 +62,8 @@ type Plugin struct {
 	// Actions are what a yes given through this plugin may run (PluginActions): none unless named. It is the owner's word
 	// in the crew file, which no seat edit writes.
 	Actions []string `yaml:"actions"`
+	// Source makes the plugin one that brings work in (PluginSource); nil: it does not.
+	Source *PluginSource `yaml:"source"`
 }
 
 // PluginActionCrewPush is the action of a crew push asked of the owner (zmina todo add --action crew-push): a plugin that
@@ -78,7 +82,7 @@ func (p Plugin) Takes(event string) bool { return slices.Contains(p.Events(), ev
 
 // Events are the events the plugin is told of, in the order they are documented.
 func (p Plugin) Events() []string {
-	if len(p.On) == 0 {
+	if p.On == nil {
 		return slices.Clone(defaultPluginOn)
 	}
 
@@ -188,6 +192,16 @@ func (c *Crew) checkPlugins() error {
 		for _, w := range p.Actions {
 			if !slices.Contains(pluginActions, strings.TrimSpace(w)) {
 				return fmt.Errorf("%s: actions %q: one of %s", label, w, strings.Join(pluginActions, ", "))
+			}
+		}
+
+		if p.Source != nil {
+			if p.On == nil {
+				return fmt.Errorf("%s: a plugin with source: says on: too, the events of the whole crew it is told of; on: [] for none", label)
+			}
+
+			if err := p.Source.check(c); err != nil {
+				return fmt.Errorf("%s: source: %w", label, err)
 			}
 		}
 

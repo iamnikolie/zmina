@@ -5,8 +5,6 @@
 package plugin
 
 import (
-	"bytes"
-	"encoding/json"
 	"regexp"
 	"strconv"
 	"time"
@@ -165,17 +163,7 @@ type Event struct {
 }
 
 // Line is the event as it goes on a plugin's stdin: one JSON object on one line, UTF-8, newline last.
-func (e Event) Line() []byte {
-	var b bytes.Buffer
-
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-
-	// An event holds only strings, numbers and booleans: it always marshals.
-	_ = enc.Encode(e)
-
-	return b.Bytes()
-}
+func (e Event) Line() []byte { return JSONLine(e) }
 
 // Builder makes the events of one plugin of one crew. Clean is how a text a role wrote is made fit to hand on (control
 // characters stripped, a session tag masked, cut to n characters: shift.QuoteN); Crew is the crew file, Plugin the
