@@ -160,6 +160,16 @@ type Event struct {
 	How    string `json:"how,omitempty"`
 	By     string `json:"by,omitempty"`
 	Closed string `json:"closed,omitempty"`
+
+	// Source is the item the task it is about was brought in as; absent for the crew's own work, and for a dialog of a role that holds
+	// several tasks, since which of them it is about is not known.
+	Source *SourceRef `json:"source,omitempty"`
+}
+
+// SourceRef names the item of a source that an event's task was made of: the plugin, and the item's id there.
+type SourceRef struct {
+	Plugin string `json:"plugin"`
+	ID     string `json:"id"`
 }
 
 // Line is the event as it goes on a plugin's stdin: one JSON object on one line, UTF-8, newline last.

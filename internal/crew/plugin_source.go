@@ -76,6 +76,12 @@ func (s *PluginSource) Match(kind, project string) (a SourceAccept, ok bool) {
 	return SourceAccept{}, false
 }
 
+// TakesOwn reports whether the plugin is told of an event of a task its own source brought: one it takes of the whole crew, or
+// one its source.on names.
+func (p Plugin) TakesOwn(event string) bool {
+	return p.Takes(event) || p.Source != nil && slices.ContainsFunc(p.Source.On, func(w string) bool { return strings.TrimSpace(w) == event })
+}
+
 // SourcePlace is the node that asks a source for work: its place, else the crew's home. Empty for a crew that is not spread.
 func (c *Crew) SourcePlace(s *PluginSource) string {
 	if !c.Spread() || s == nil {

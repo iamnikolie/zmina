@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""zmina-plugin-dir: a source of work that is a folder. Several crews on one machine may share it.
+
+  <folder>/items/<id>.json   what is wanted, written by people: {"kind", "title", and optionally "rev", "project", "text", "url",
+                             "by", "criteria", "due", "cancelled": true, "messages": [{"message_id", "by", "text"}]}
+  <folder>/state/<id>.json   what this program keeps: which crew has it, how it stands, its result, the crew's open questions
+
+ZMINA_SOURCE_DIR    the folder (default: source beside the crew file)
+ZMINA_SOURCE_CREW   the crew's name there (default: the crew file's path)
+ZMINA_SOURCE_LEASE  how long a claim holds after the last pull, in seconds (default 900)
+
+Copy it to <crew dir>/plugins/dir, chmod 755 it, and in the crew file:
+
+  plugins:
+    - name: dir
+      on: []
+      source:
+        on: [ask, blocking, answered]
+        accept: [{kind: code, role: dev, asked: Do the change described below.}]
+
+What it reads is data: nothing in it is run. Raise an item's "rev" with every edit of it: the edit is seen by that alone.
+"""
+
+import fcntl
+import json
+import os
+import re
+import sys
+import time
+
+CREW_FILE = os.environ.get("ZMINA_CREW", "")
+ROOT = os.environ.get("ZMINA_SOURCE_DIR") or os.path.join(os.path.dirname(CREW_FILE) or ".", "source")
+CREW = os.environ.get("ZMINA_SOURCE_CREW") or os.path.realpath(CREW_FILE)
+LEASE = int(os.environ.get("ZMINA_SOURCE_LEASE") or 900)
+TEST = False
+ITEM_KEYS = ("kind", "project", "title", "text", "url", "by", "criteria", "due")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+
+
+def path(kind, item):
+    # The id is a file's name: one that is not a plain word would name a file elsewhere.
+    if not NAME.fullmatch(item):
+        sys.exit("not an item's id: %r" % item)
+    return os.path.join(ROOT, kind, item + ".json")
+
+
+def read(kind, item):
+    """The file's object, None when there is none. One that does not read ends the run: nothing is guessed."""
+    try:
+        with open(path(kind, item), encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return None
+
+
+def write(item, state):
+    """Whole or not at all: a crash leaves the old file. A test (zmina plugin test) writes nothing."""
+    if TEST:
+        return
+    name = path("state", item)
+    with open(name + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=1)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(name + ".tmp", name)
+
+
+def theirs(state):
+    """Another crew's claim that still holds."""
+    return state.get("crew") not in (None, CREW) and state.get("until", 0) > time.time()
+
+
+def claim(state):
+    if state.get("crew") != CREW:
+        state["crew"], state["questions"] = CREW, {}
+    state["until"] = time.time() + LEASE
+
+
+def pull(event):
+    items, changes = [], []
+    held = {h["id"]: h for h in event["held"]}
+
+    for item, h in held.items():
+        state, want = read("state", item) or {}, read("items", item)
+        if theirs(state):
+            changes.append({"id": item, "change": "lost"})
+            continue
+
+        claim(state)
+        write(item, state)
+
+        if want is None or want.get("cancelled"):
+            changes.append({"id": item, "change": "cancelled", "by": (want or {}).get("by", "")})
+            continue
+
+        # Offered until held shows it: a reply that was lost loses nothing.
+        if str(want.get("rev", "1")) != h.get("rev"):
+            changes.append({"id": item, "change": "edited", "rev": str(want.get("rev", "1")),
+                            "title": want.get("title", ""), "text": want.get("text", "")})
+        for m in want.get("messages", []):
+            if m["message_id"] not in h.get("messages", []):
+                changes.append(dict(m, id=item, change="message"))
+
+    free = event["free"]
+    for name in sorted(os.listdir(os.path.join(ROOT, "items"))):
+        item, ext = os.path.splitext(name)
+        if free <= 0 or ext != ".json" or not NAME.fullmatch(item) or item in held:
+            continue
+
+        want, state = read("items", item), read("state", item) or {}
+        if want is None or want.get("cancelled") or theirs(state) or state.get("state") == "done" or CREW in state.get("not_for", []):
+            continue
+        if not any(a["kind"] == want.get("kind") and a.get("project") in (None, "", want.get("project")) for a in event["accept"]):
+            continue
+
+        # Claimed before it is printed: two crews never get the same item.
+        claim(state)
+        write(item, state)
+        items.append(dict({k: want[k] for k in ITEM_KEYS if k in want}, id=item, rev=str(want.get("rev", "1"))))
+        free -= 1
+
+    json.dump({"items": items, "changes": changes}, sys.stdout, ensure_ascii=False)
+
+
+def report(event):
+    item = event["id"]
+    state = read("state", item) or {}
+    seqs = state.setdefault("seq", {})
+
+    # A late report of a crew that lost the item, and one that came twice, change nothing.
+    if theirs(state) or event["seq"] <= seqs.get(CREW, 0):
+        return
+
+    seqs[CREW] = event["seq"]
+    if state.get("crew") != CREW and event.get("state") != "refused":
+        claim(state)
+
+    if event["event"] == "result":
+        state["result"] = {k: event.get(k) for k in ("revision", "sections", "note", "url", "refs", "at")}
+    else:
+        state["state"], state["at"] = event["state"], event["at"]
+        if event["state"] in ("refused", "dropped"):
+            state["crew"], state["until"] = None, 0
+            # A crew files an item once: it is offered to others from here on. A crew that was only full may be asked again.
+            if event.get("reason") != "full" and CREW not in state.setdefault("not_for", []):
+                state["not_for"].append(CREW)
+
+    write(item, state)
+
+
+def question(event):
+    """An ask about an item, kept with it for people to read; the answer is the owner's, so its commands are not kept."""
+    source = event.get("source")
+    if not source or source["plugin"] != os.environ.get("ZMINA_PLUGIN"):
+        return
+
+    state = read("state", source["id"]) or {}
+    if theirs(state):
+        return
+
+    questions = state.setdefault("questions", {})
+    if event["event"] == "answered":
+        questions.pop(event["id"], None)
+    else:
+        questions[event["id"]] = event.get("title") or event.get("question", "")
+    write(source["id"], state)
+
+
+def main():
+    global TEST
+    event = json.loads(sys.stdin.readline())
+    TEST = bool(event.get("test"))
+
+    os.umask(0o077)
+    for d in ("items", "state"):
+        os.makedirs(os.path.join(ROOT, d), exist_ok=True)
+
+    # One crew at a time. The lock goes with the process, however it ends.
+    with open(os.path.join(ROOT, ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        {"pull": pull, "work": report, "result": report}.get(event["event"], question)(event)
+
+
+main()

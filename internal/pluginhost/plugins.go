@@ -48,6 +48,8 @@ type Row struct {
 
 // SourceRow is how a plugin's source stands: its last pull, its tasks that are active, the reports that failed and wait.
 type SourceRow struct {
+	// On is the events of its own tasks it is told of besides the crew's (source.on).
+	On      []string        `json:"on,omitempty"`
 	Pull    *plugin.PullRun `json:"pull,omitempty"`
 	Open    int             `json:"open"`
 	Waiting int             `json:"waiting"`
@@ -111,6 +113,8 @@ func Rows(c *crew.Crew) ([]Row, []string) {
 			if row.Source, err = sourceRow(c, pl.Name); err != nil {
 				warns = append(warns, err.Error())
 			}
+
+			row.Source.On = pl.Source.On
 		}
 
 		rows = append(rows, row)

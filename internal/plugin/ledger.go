@@ -74,6 +74,8 @@ type Entry struct {
 	Class string `json:"class,omitempty"`
 	// Plain: it was told with its owner-language text.
 	Plain bool `json:"plain,omitempty"`
+	// Source is the item its task was made of (Thing.Source): the answered that closes it carries it too.
+	Source *SourceRef `json:"source,omitempty"`
 	// Closed is when its answered went out (or was given up, or the plugin takes none); zero while it is open.
 	Closed time.Time `json:"closed,omitzero"`
 }
