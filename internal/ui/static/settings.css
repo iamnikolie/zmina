@@ -21,10 +21,18 @@ body { display: flex; flex-direction: column; height: 100vh; }
 .cap button:hover { border-color: var(--muted); }
 .spent { font: 13px var(--mono); color: var(--faint); }
 .set + .set { margin-top: 2.25rem; }
+.crew-mode + .crew-mode { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.crew-mode h3 { margin: 0 0 .5rem; font-size: 14px; font-weight: 500; }
+.crew-mode .hint { margin: .6rem 0 0; }
+.modes { display: flex; flex-wrap: wrap; gap: .5rem; }
+.modes button { padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line2); background: none; color: var(--ink); font: 500 13px var(--sans); cursor: pointer; }
+.modes button:hover:enabled { border-color: var(--muted); }
+.modes button[aria-pressed="true"] { border-color: var(--work); background: var(--panel2); }
+.modes button:disabled { opacity: .55; cursor: default; }
 
 #interface { display: flex; flex-wrap: wrap; gap: .6rem; }
 #interface button { min-width: 7rem; justify-content: center; }
 @media (max-width: 900px) {
-  .cap :is(input, button), .lang { min-height: 44px; }
+  .cap :is(input, button), .lang, .modes button { min-height: 44px; }
   .cap input { font-size: 16px; }
 }

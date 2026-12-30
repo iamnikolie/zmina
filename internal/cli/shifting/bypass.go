@@ -10,32 +10,11 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/iamnikolie/zmina/internal/cli"
+	"github.com/iamnikolie/zmina/internal/cli/ops/bypassing"
 	"github.com/iamnikolie/zmina/internal/crew"
-	"github.com/iamnikolie/zmina/internal/shift"
 )
 
 func init() { commands.Add(cli.GroupOwner, build((*area).bypassCommand)) }
-
-// bypassView is what zmina bypass says.
-type bypassView struct {
-	// Machine is the choice made here (on, off, or empty), By and At who made it and when; Crew is the crew file's key.
-	Machine string       `json:"machine,omitempty"`
-	By      string       `json:"by,omitempty"`
-	At      string       `json:"at,omitempty"`
-	Crew    string       `json:"crew,omitempty"`
-	Roles   []bypassRole `json:"roles"`
-}
-
-// bypassRole is one role: the mode it starts in and why; for one that is up, the mode it runs in, and Stale when that is one from before
-// the switch.
-type bypassRole struct {
-	Role  string `json:"role"`
-	Mode  string `json:"mode"`
-	Why   string `json:"why"`
-	Up    bool   `json:"up"`
-	Runs  string `json:"runs,omitempty"`
-	Stale bool   `json:"stale,omitempty"`
-}
 
 func (a *area) bypassCommand() *cobra.Command {
 	var now, clearIt, asJSON bool
@@ -77,61 +56,22 @@ func (a *area) bypassCommand() *cobra.Command {
 	return c
 }
 
-// switchBypass keeps the choice and starts again the roles that can be now. The choice is written first: whatever stops this command
-// after that, the beat starts the rest.
 func (a *area) switchBypass(want string, now bool) error {
-	var restarts []shift.Restart
-
-	err := a.WithState(func(s *shift.Shift) error {
-		if err := s.Crew.Layout().WriteBypass(crew.BypassChoice{Choice: want, By: cli.By(), At: s.Now()}); err != nil {
-			return err
-		}
-
-		said := cmp.Or(want, "cleared")
-		if now {
-			said += " --now"
-		}
-
-		s.Log("", "bypass", "", said)
-		fmt.Fprintf(a.Out, "bypass on this machine: %s\n", said)
-
-		for _, name := range s.Names() {
-			if !s.State.Role(name).Up {
-				continue
-			}
-
-			if line := s.BypassRestart(name, s.Now(), now); line != "" {
-				fmt.Fprintln(a.Out, line)
-			}
-		}
-
-		restarts = s.Restarts
-
-		return nil
-	})
-	if err != nil {
+	if err := bypassing.Switch(a.App, want, cli.By(), now); err != nil {
 		return err
 	}
 
-	if len(restarts) > 0 {
-		if err := a.finishBypass(restarts); err != nil {
-			return err
-		}
+	v, err := bypassing.Read(a.App, a.Err)
+	if err != nil {
+		return err
 	}
 
 	var waits []string
 
-	err = a.ReadState(func(s *shift.Shift) error {
-		for _, name := range s.Names() {
-			if s.BypassStale(name) {
-				waits = append(waits, name)
-			}
+	for _, r := range v.Roles {
+		if r.Stale {
+			waits = append(waits, r.Role)
 		}
-
-		return nil
-	})
-	if err != nil {
-		return err
 	}
 
 	if len(waits) > 0 {
@@ -141,60 +81,8 @@ func (a *area) switchBypass(want string, now bool) error {
 	return nil
 }
 
-func (a *area) finishBypass(restarts []shift.Restart) error {
-	s, err := a.NewShift()
-	if err != nil {
-		return err
-	}
-
-	names := make([]string, 0, len(restarts))
-	for _, r := range restarts {
-		names = append(names, r.Name)
-	}
-
-	s.WaitGone(names, shift.ExitWait)
-
-	return a.WithState(func(s *shift.Shift) error {
-		for _, r := range restarts {
-			fmt.Fprintln(a.Out, s.FinishRestart(r))
-		}
-
-		return nil
-	})
-}
-
 func (a *area) showBypass(asJSON bool) error {
-	var v bypassView
-
-	err := a.ReadState(func(s *shift.Shift) error {
-		ch, err := s.Crew.Layout().ReadBypass()
-		if err != nil {
-			fmt.Fprintln(a.Err, "zmina: warning:", err)
-		}
-
-		v = bypassView{Machine: ch.Choice, By: ch.By, Crew: s.Crew.BypassKey, Roles: []bypassRole{}}
-		if !ch.At.IsZero() {
-			v.At = ch.At.In(s.Crew.Location()).Format("Mon 2 Jan 15:04")
-		}
-
-		for _, view := range s.Views() {
-			r, err := s.Role(view.Role)
-			if err != nil || r.IsPass() {
-				continue
-			}
-
-			row := bypassRole{Role: view.Role, Up: view.State == shift.PresenceUp}
-			row.Mode, row.Why = s.Crew.BypassOf(r, ch)
-
-			if row.Up {
-				row.Runs, row.Stale = shift.StartedIn(s.State.Role(view.Role)), s.BypassStale(view.Role)
-			}
-
-			v.Roles = append(v.Roles, row)
-		}
-
-		return nil
-	})
+	v, err := bypassing.Read(a.App, a.Err)
 	if err != nil {
 		return err
 	}
