@@ -183,6 +183,8 @@ type NewTask struct {
 	Sweep []string
 	// Scout is the scout that made the task (task.Task.Scout).
 	Scout *task.Scout
+	// Source is the item of a source the task is made of (task.Task.Source).
+	Source *task.Source
 	// Review makes the task a review of another (task.Task.Review).
 	Review *task.Review
 	// Verify makes the task a verify of a review's findings (task.Task.Verify).
@@ -232,7 +234,7 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 	}
 
 	t := task.Task{Execution: n.Execution, TakenFrom: n.TakenFrom, Role: n.Role, Asked: n.Asked, Note: n.Note, By: n.By, Title: n.Title, Project: n.Project, URL: n.URL, Refs: refs,
-		Budget: n.Budget, Class: n.Class, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout, Works: n.Works,
+		Budget: n.Budget, Class: n.Class, Route: n.Route, Criteria: criteria, Sweep: n.Sweep, Scout: n.Scout, Source: n.Source, Works: n.Works,
 		Review: n.Review, Verify: n.Verify, AfterMergeOf: n.AfterMergeOf}
 
 	if n.Paced != nil {
@@ -248,6 +250,11 @@ func (l *Ledger) New(n NewTask) (task.Task, error) {
 		t.CriteriaBy = n.By
 		if n.Scout != nil {
 			t.CriteriaBy = "scout " + n.Scout.Watch
+		}
+
+		// The criteria are the crew file's; what the item itself wants stays in its quoted text.
+		if n.Source != nil {
+			t.CriteriaBy = acceptBy + n.Source.Plugin
 		}
 	}
 

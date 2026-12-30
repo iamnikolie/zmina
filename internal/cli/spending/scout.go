@@ -10,7 +10,6 @@ import (
 	"github.com/iamnikolie/zmina/internal/ledger"
 	"github.com/iamnikolie/zmina/internal/shift"
 	"github.com/iamnikolie/zmina/internal/task"
-	"github.com/iamnikolie/zmina/internal/tmux"
 	"github.com/iamnikolie/zmina/internal/txt"
 	"github.com/iamnikolie/zmina/internal/watch"
 	"github.com/spf13/cobra"
@@ -67,18 +66,7 @@ func (a *area) scoutTask(s *shift.Shift, w *crew.Watch, e watch.Event) (task.Tas
 		return t, err
 	}
 
-	if pane.State == tmux.Up {
-		return assign.HandOut(a.Err, s, t)
-	}
-
-	// A seat that is down is started on it with reconcile: assign; else the task waits for it, as any task does.
-	if started, _ := assign.AssignTo(a.Err, s, t, pane); started {
-		if again, gerr := s.Tasks.Get(t.ID); gerr == nil {
-			t = again
-		}
-	}
-
-	return t, nil
+	return assign.Give(a.Err, s, t, pane)
 }
 
 // withoutURLs is a line without its links: a title says what, the asked text says where.

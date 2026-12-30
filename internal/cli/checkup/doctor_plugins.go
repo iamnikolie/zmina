@@ -47,7 +47,8 @@ func checkPlugins(c *crew.Crew, add func(name, level, format string, args ...any
 		}
 
 		if pl, ok := c.PluginNamed(r.Name); ok && pl.Source != nil {
-			add("plugins", "warn", "%s: its source: is read and checked, but this zmina brings no work in from it yet", r.Name)
+			add("plugins", "warn", "%s: its source: brings work in, but this zmina does not tell it what became of the work yet", r.Name)
+			checkPluginSource(c, pl, add)
 		}
 
 		// A delivery that holds its plugin's lock far longer than a pass can take is stuck: a pass is at most MaxPerBeat events, each
@@ -63,6 +64,19 @@ func checkPlugins(c *crew.Crew, add func(name, level, format string, args ...any
 		}
 	}
 
+}
+
+// checkPluginSource is doctor's word on a plugin's source: that its last pull failed, or that its file does not read, which stops it.
+func checkPluginSource(c *crew.Crew, pl crew.Plugin, add func(name, level, format string, args ...any)) {
+	st, err := plugin.LoadSource(c.Layout().PluginSource(pl.Name))
+
+	switch {
+	case err != nil:
+		add("plugins", "warn", "%s: no work is asked for: %v (mend or restore the file: it is what keeps an item from being filed twice)", pl.Name, err)
+	case st.Last != nil && !st.Last.OK:
+		add("plugins", "warn", "%s: last pull failed %s: %s", pl.Name, st.Last.At.In(c.Location()).Format("Mon 2 Jan 15:04"),
+			txt.Clip(cli.OneLine(st.Last.Err), 120))
+	}
 }
 
 func waitingWords(r pluginhost.Row) string {

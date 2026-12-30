@@ -440,7 +440,7 @@ END`)
 	assert.Regexp(t, `tracker +\S+ +no events`, out)
 
 	out, _, _ = zm(t, file, "doctor")
-	assert.Contains(t, out, "tracker: its source: is read and checked, but this zmina brings no work in from it yet")
+	assert.Contains(t, out, "tracker: its source: brings work in, but this zmina does not tell it what became of the work yet")
 }
 
 // A plugin with on: [] hears of nothing that reaches the owner.

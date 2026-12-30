@@ -146,6 +146,9 @@ type Task struct {
 	Sweep []string `json:"sweep,omitempty"`
 	// Scout is set on a task a scout made (a watch with task:): which, its memory file and what that said when the task was made.
 	Scout *Scout `json:"scout,omitempty"`
+	// Source is set on a task made of an item a source brought (a plugin with source:): which plugin, and the item's id there. It is
+	// the item's key: one that has a task is never filed again.
+	Source *Source `json:"source,omitempty"`
 	// Class is what the task is worth against its plan's pace (urgent, normal, background); empty: its default (ClassOf).
 	Class Class `json:"class,omitempty"`
 	// Paced is set while the task waits for its plan's pace: made while its class waited, it was not handed; it is waiting on
@@ -548,6 +551,13 @@ type Scout struct {
 	Memory string `json:"memory"`
 	Text   string `json:"text,omitempty"`
 	Cut    bool   `json:"cut,omitempty"`
+}
+
+// Source is the item of a source a task was made of: the plugin, the item's id at the source, and the revision of it the crew has.
+type Source struct {
+	Plugin string `json:"plugin"`
+	ID     string `json:"id"`
+	Rev    string `json:"rev,omitempty"`
 }
 
 // Closure is how a task was closed: by whom (a role, "hand" for the owner), when, as what, and the note it was

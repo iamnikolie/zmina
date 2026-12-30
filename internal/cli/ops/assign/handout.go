@@ -103,6 +103,22 @@ func AssignTo(errw io.Writer, s *shift.Shift, t task.Task, pane tmux.Pane) (star
 	return started, why
 }
 
+// Give gives a task zmina's own machinery just made (a scout's news, an item of a source) to its seat: handed at once when the seat
+// is up; one that is down is started on it with reconcile: assign, else the task waits for it, as any task does.
+func Give(errw io.Writer, s *shift.Shift, t task.Task, pane tmux.Pane) (task.Task, error) {
+	if pane.State == tmux.Up {
+		return HandOut(errw, s, t)
+	}
+
+	if started, _ := AssignTo(errw, s, t, pane); started {
+		if again, err := s.Tasks.Get(t.ID); err == nil {
+			t = again
+		}
+	}
+
+	return t, nil
+}
+
 // HandOut gives a task recorded for a role that is up its handoff packet: the line is queued, and goes now when the role can
 // take it, else with the beat. It returns the task as the hand-out left it.
 func HandOut(errw io.Writer, s *shift.Shift, t task.Task) (task.Task, error) {
